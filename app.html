@@ -5071,8 +5071,12 @@ const tlPurFrom=()=>{const s=tlOn()&&tlStatus();return(s&&s.purFrom)||""};
    With Tally sending purchase totals: Tally purchase vouchers less debit notes, so the figure matches Tally.
    Otherwise (and for months before Tally's data starts): booked GRNs in the ERP. */
 function purMonths(MS){const pf=tlPurFrom(),pm=pf.slice(0,7),m=tlMap(),GR=grns.filter(g=>inPlant(g)&&g.status!=="With accounts"),P=pf?tlAll().filter(x=>x&&x.t==="p"&&inPlant({plant:m.co[x.co]||""})):[];
-  return MS.map(k=>{let g=0,n=0;if(pf&&k>=pm){P.forEach(x=>{if(x.m===k){const sg=x.type==="dn"?-1:1;g+=sg*(+x.amt||0);n+=sg*(+x.net||0)}});return{g,n,tl:true}}
-    GR.forEach(r=>{if(m7(r.bookedAt||r.date)===k){const c=grnCalc(r);g+=c.total;n+=c.sub}});return{g,n,tl:false}})}
+  return MS.map(k=>{let g=0,n=0;const wk=isWkKey(k);if(pf&&!wk&&k>=pm){P.forEach(x=>{if(x.m===k){const sg=x.type==="dn"?-1:1;g+=sg*(+x.amt||0);n+=sg*(+x.net||0)}});return{g,n,tl:true}}
+    const b=wk?wkKey:m7;GR.forEach(r=>{if(b(r.bookedAt||r.date)===k){const c=grnCalc(r);g+=c.total;n+=c.sub}});return{g,n,tl:false}})}
+/* purchase total for a period. Tally sends purchases as month totals only, so for week buckets ("Last 1 month")
+   the total is Tally's figure for this month, while the week bars (purMonths) fall back to booked GRNs. */
+function purTot(MS,PM){if(isWkKey(MS[0]||"")&&tlPurFrom()){const M=purMonths([MS[0].slice(0,7)])[0];return{g:M.g,n:M.n}}return{g:sum(PM.map(x=>x.g)),n:sum(PM.map(x=>x.n))}}
+const purBarSrc=MS=>isWkKey(MS[0]||"")&&tlPurFrom()?"booked GRNs by week (Tally sends purchases as a month total, used in the Purchases tile)":purSrc().replace(/^T/,"t").replace(/^B/,"b");
 /* where the purchase figures come from, for the line under a tile or chart */
 const purSrc=()=>tlPurFrom()?"Tally purchases less debit notes":"Booked GRNs";
 /* first day Tally sent receipts and payments for (the sync program sends the last 90 days) */
@@ -6390,16 +6394,26 @@ window.__words=words;
 
 if(CLOUD)cloudWire();
 /* ---------- dashboards: each user's own performance, and the company overview for admin/owner ---------- */
-const DASH_PER=[["3","Last 3 months"],["6","Last 6 months"],["12","Last 12 months"],["fy","This financial year"]];
+const DASH_PER=[["1","Last 1 month"],["3","Last 3 months"],["6","Last 6 months"],["12","Last 12 months"],["fy","This financial year"]];
 let dashPer=(()=>{try{return localStorage.getItem("zpo:dashPer")||"6"}catch(e){return"6"}})(),dashUser="",dashTab="";
 const isBoss=()=>isRole("Admin")||isRole("Director")||has("users.edit");
 const hasU=(u,r)=>{const s=rightsOf(u);return s.includes(r)||(ALIAS[r]||[]).some(x=>s.includes(x))};
 const d10=s=>sortDay(s),m7=s=>sortDay(s).slice(0,7);
 const sameName=(a,b)=>!!a&&!!b&&key(String(a).replace(/\s*\(.*\)$/,""))===key(b);
-function dashMonths(){const t=today(),y=+t.slice(0,4),m=+t.slice(5,7);let n=+dashPer||6;if(dashPer==="fy"){const fs=m>=4?y:y-1;n=(y-fs)*12+m-3}
+/* "Last 1 month" is this calendar month (like the other periods, which end with this month), split into weeks:
+   1-7, 8-14, 15-21, 22-28, 29-end. A week bucket's key is its first day (2026-11-08); a month bucket's key is 2026-11. */
+const wkKey=s=>{const d=sortDay(s),n=+d.slice(8,10);return n?d.slice(0,8)+String(1+7*Math.floor((n-1)/7)).padStart(2,"0"):""};
+const isWkKey=k=>String(k).length>7;
+const bkOf=k=>isWkKey(k)?wkKey:m7;
+const wkEnd=k=>{const y=+k.slice(0,4),m=+k.slice(5,7),last=new Date(Date.UTC(y,m,0)).getUTCDate();return Math.min(last,+k.slice(8,10)+6)};
+let dashWk=false;
+const inMS=MS=>{const b=bkOf(MS[0]||"");return d=>!!d&&MS.includes(b(d))};
+function dashMonths(){const t=today(),y=+t.slice(0,4),m=+t.slice(5,7);
+  if(dashPer==="1"){const out=[],cm=t.slice(0,7),last=+t.slice(8,10);for(let d=1;d<=last;d+=7)out.push(cm+"-"+String(d).padStart(2,"0"));return out}
+  let n=+dashPer||6;if(dashPer==="fy"){const fs=m>=4?y:y-1;n=(y-fs)*12+m-3}
   const out=[];for(let i=n-1;i>=0;i--)out.push(new Date(Date.UTC(y,m-1-i,1)).toISOString().slice(0,7));return out}
-const monLbl=k=>new Date(k+"-01T00:00:00Z").toLocaleString("en-IN",{month:"short",timeZone:"UTC"})+(k.slice(5)==="01"||k.slice(5)==="04"?" "+k.slice(2,4):"");
-const byMonth=(MS,arr,dateOf,valOf)=>MS.map(k=>arr.filter(x=>m7(dateOf(x))===k).reduce((a,x)=>a+(valOf?(+valOf(x)||0):1),0));
+const monLbl=k=>isWkKey(k)?`${+k.slice(8,10)}–${wkEnd(k)} `+new Date(k+"T00:00:00Z").toLocaleString("en-IN",{month:"short",timeZone:"UTC"}):new Date(k+"-01T00:00:00Z").toLocaleString("en-IN",{month:"short",timeZone:"UTC"})+(k.slice(5)==="01"||k.slice(5)==="04"?" "+k.slice(2,4):"");
+const byMonth=(MS,arr,dateOf,valOf)=>{const b=bkOf(MS[0]||"");return MS.map(k=>arr.filter(x=>{const d=dateOf(x);return d&&b(d)===k}).reduce((a,x)=>a+(valOf?(+valOf(x)||0):1),0))};
 const sum=a=>a.reduce((x,y)=>x+(+y||0),0);
 const pct=(a,b)=>b?Math.round(a/b*100)+"%":"-";
 const daysTxt=v=>{if(v==null)return"-";const x=Math.round(v*10)/10;return x+(x===1?" day":" days")};
@@ -6432,7 +6446,7 @@ const SC=["var(--s1)","var(--s2)","var(--s3)","var(--s4)","var(--s5)","var(--s6)
 const tile=(n,t,d,w,go)=>`<${go?`button type="button" data-dgo="${esc(go)}"`:"div"} class="card dtile${w?" warn":""}"><span class="n">${n}</span><span class="t">${esc(t)}</span><span class="d">${esc(d||"")}</span></${go?"button":"div"}>`;
 /* phones have no hover: a tap on a short money figure shows the exact rupees (tap again for short), without opening the tile's page */
 document.addEventListener("click",e=>{const el=e.target.closest&&e.target.closest(".amt[data-full]");if(!el||!matchMedia("(hover: none)").matches)return;e.preventDefault();e.stopPropagation();const on=!el.classList.contains("full");el.classList.toggle("full",on);el.textContent=on?el.dataset.full:el.dataset.short},true);
-const chartBox=(title,sub,body,wide,link)=>`<div class="panel dchart${wide?" wide":""}">${link&&link.go?`<div class="row" style="align-items:baseline"><h3>${esc(title)}</h3><span style="flex:1"></span><button type="button" class="linkbtn" data-dgo="${esc(link.go)}">${esc(link.label)} →</button></div>`:`<h3>${esc(title)}</h3>`}${sub?`<div class="note">${esc(sub)}</div>`:""}${body}</div>`;
+const chartBox=(title,sub,body,wide,link)=>(dashWk&&(title=title.replace(/ by month\b/," by week")),`<div class="panel dchart${wide?" wide":""}">${link&&link.go?`<div class="row" style="align-items:baseline"><h3>${esc(title)}</h3><span style="flex:1"></span><button type="button" class="linkbtn" data-dgo="${esc(link.go)}">${esc(link.label)} →</button></div>`:`<h3>${esc(title)}</h3>`}${sub?`<div class="note">${esc(sub)}</div>`:""}${body}</div>`);
 
 /* everything one person did, as dated events */
 function userEvents(U){const E=[];const add=(t,d,v)=>{if(d)E.push({t,d:d10(d),v:+v||0})};const pl=x=>inPlant(x);
@@ -6454,12 +6468,12 @@ function userEvents(U){const E=[];const add=(t,d,v)=>{if(d)E.push({t,d:d10(d),v:
   return E}
 
 /* ---------- my performance ---------- */
-function dashMine(U){const MS=dashMonths(),inP=d=>MS.includes(m7(d)),t=today(),cm=t.slice(0,7),pm=new Date(Date.UTC(+t.slice(0,4),+t.slice(5,7)-2,1)).toISOString().slice(0,7);
+function dashMine(U){const MS=dashMonths(),inP=inMS(MS),t=today(),cm=t.slice(0,7),pm=new Date(Date.UTC(+t.slice(0,4),+t.slice(5,7)-2,1)).toISOString().slice(0,7);
   const u=M.users.find(x=>x.name===U)||{name:U,role:""},self=me&&U===me.name;const hasR=r=>u.role!=="Admin"&&hasU(u,r);const go=v=>self&&can(v)?v:"";
   const E=userEvents(U),EP=E.filter(e=>inP(e.d));
   const types={};EP.forEach(e=>types[e.t]=(types[e.t]||0)+1);
   const thisM=E.filter(e=>m7(e.d)===cm).length,lastM=E.filter(e=>m7(e.d)===pm).length;
-  let h=`<div class="cards dtiles">${tile(fmt0(EP.length),"Entries made","In the selected period")}${tile(fmt0(thisM),"This month",lastM?`${thisM>=lastM?"Up":"Down"} from ${lastM} last month`:"Nothing last month")}${tile(fmt0(Object.keys(types).length),"Kinds of work","Documents and tasks handled")}${tile(EP.length?fmt0(Math.round(EP.length/MS.length*10)/10):"0","Per month","Average entries")}</div>`;
+  let h=`<div class="cards dtiles">${tile(fmt0(EP.length),"Entries made","In the selected period")}${tile(fmt0(thisM),"This month",lastM?`${thisM>=lastM?"Up":"Down"} from ${lastM} last month`:"Nothing last month")}${tile(fmt0(Object.keys(types).length),"Kinds of work","Documents and tasks handled")}${tile(EP.length?fmt0(Math.round(EP.length/MS.length*10)/10):"0",dashWk?"Per week":"Per month","Average entries")}</div>`;
   const charts=[chartBox("My entries by month","Every document or task you recorded",vBars(MS,[{name:"Entries",c:"var(--s1)",vals:byMonth(MS,E,e=>e.d)}])),
     chartBox("What I worked on","Count in the selected period",hBars(Object.entries(types).sort((a,b)=>b[1]-a[1]).map(([k,v],i)=>({label:k,val:v,c:SC[i%8]})),{empty:"No entries in this period yet."}))];
   const sec=[];const S=(title,tiles,ch)=>sec.push(`<h2 class="sec dsec">${esc(title)}</h2><div class="cards dtiles">${tiles.join("")}</div>${ch&&ch.length?`<div class="dgrid">${ch.join("")}</div>`:""}`);
@@ -6544,18 +6558,18 @@ function dashMoney(MS){const INV=invoices.filter(x=>inPlant(x)&&!x.cancelled),CN
   /* with Tally linked, Collected comes from Tally receipts, the same source as To collect */
   const R=[];if(tlOn())tlVch("rcpt").forEach(v=>R.push({date:v.date,amt:+v.amt||0}));else{invoices.filter(inPlant).forEach(v=>rcptsOf(v).forEach(r=>R.push(r)));sorders.filter(inPlant).forEach(s=>(s.adv||[]).forEach(a=>R.push({date:a.date,amt:a.amt})))}
   const openSO=sorders.filter(s=>inPlant(s)&&["Open","Part dispatched"].includes(soStatus(s)));
-  return{sales,purch,salesB,purchB,coll:byMonth(MS,R,r=>r.date,r=>r.amt),recv:tlOn()?tlDue("cust"):INV.reduce((a,v)=>a+invDue(v),0)+obCustDue(),payb:tlOn()?tlDue("sup"):plantDue()+obSupDue(),so:openSO.length,soVal:sum(openSO.map(sdSub))}}
+  return{sales,purch,salesB,purchB,purT:purTot(MS,PM),coll:byMonth(MS,R,r=>r.date,r=>r.amt),recv:tlOn()?tlDue("cust"):INV.reduce((a,v)=>a+invDue(v),0)+obCustDue(),payb:tlOn()?tlDue("sup"):plantDue()+obSupDue(),so:openSO.length,soVal:sum(openSO.map(sdSub))}}
 function dashPlants(MS){const PL=plants(),X=PL.map(p=>({p,d:withPlant(p.id,()=>dashMoney(MS))}));
-  const rows=[["Sales","inv",x=>sum(x.sales),x=>sum(x.salesB)],["Purchases","acct",x=>sum(x.purch),x=>sum(x.purchB)],["Collected","inv",x=>sum(x.coll)],["To collect now","inv",x=>x.recv],["To pay now","acct",x=>x.payb],["Orders to dispatch","so",x=>x.soVal]].filter(r=>can(r[1]));
+  const rows=[["Sales","inv",x=>sum(x.sales),x=>sum(x.salesB)],["Purchases","acct",x=>x.purT.g,x=>x.purT.n],["Collected","inv",x=>sum(x.coll)],["To collect now","inv",x=>x.recv],["To pay now","acct",x=>x.payb],["Orders to dispatch","so",x=>x.soVal]].filter(r=>can(r[1]));
   const mx=niceMax(Math.max(1000,...X.flatMap(x=>x.d.sales.concat(x.d.purch))));
   return{table:`<div class="panel dchart wide"><h3>By plant</h3><div class="note">Selected period. Sales and purchases are with GST, the amount before GST is in brackets. To collect / to pay are as of today, ${tlOn()?"from Tally":"including unpaid bills from the old ERP"}.</div>
     <div class="tablebox"><table class="est dplant"><thead><tr><th></th>${X.map(x=>`<th class="num">${esc(x.p.name)}</th>`).join("")}<th class="num">Both plants</th></tr></thead><tbody>${rows.map(([l,,f,fb])=>{const v=X.map(x=>f(x.d)),vb=fb?X.map(x=>fb(x.d)):null,br=n=>vb?` <span class="dbr">(${amtH(n)} before GST)</span>`:"";return`<tr><td>${esc(l)}</td>${v.map((n,i)=>`<td class="num">${amtH(n)}${br(vb&&vb[i])}</td>`).join("")}<td class="num"><b>${amtH(sum(v))}</b>${br(vb&&sum(vb))}</td></tr>`}).join("")}</tbody></table></div></div>`,
-    charts:X.map(x=>chartBox(`Sales and purchases · ${x.p.name}`,"Same scale for both plants, incl. GST",vBars(MS,[{name:"Sales",c:"var(--s1)",vals:x.d.sales},{name:"Purchases",c:"var(--s2)",vals:x.d.purch}],{money:true,max:mx})))}}
-function dashCompany(){const MS=dashMonths(),inP=d=>MS.includes(m7(d)),t=today();
+    charts:X.map(x=>chartBox(`Sales and purchases · ${x.p.name}`,`Same scale for both plants, incl. GST${isWkKey(MS[0]||"")&&tlPurFrom()?" · purchase bars are booked GRNs":""}`,vBars(MS,[{name:"Sales",c:"var(--s1)",vals:x.d.sales},{name:"Purchases",c:"var(--s2)",vals:x.d.purch}],{money:true,max:mx})))}}
+function dashCompany(){const MS=dashMonths(),inP=inMS(MS),t=today();
   const INV=invoices.filter(x=>inPlant(x)&&!x.cancelled),CN=cnotes.filter(inPlant),GR=grns.filter(g=>inPlant(g)&&g.status!=="With accounts");
   const sales=byMonth(MS,INV,x=>x.date,invTot).map((v,i)=>v-byMonth(MS,CN,n=>n.date,n=>ntCalc("cn",n).grand)[i]);
   const PM=purMonths(MS),purch=PM.map(x=>x.g);
-  const salesB=sum(INV.filter(x=>inP(x.date)).map(x=>invCalc(x).ass))-sum(CN.filter(n=>inP(n.date)).map(n=>ntCalc("cn",n).ass)),purchB=sum(PM.map(x=>x.n));
+  const PT=purTot(MS,PM),salesB=sum(INV.filter(x=>inP(x.date)).map(x=>invCalc(x).ass))-sum(CN.filter(n=>inP(n.date)).map(n=>ntCalc("cn",n).ass)),purchB=PT.n;
   const R=[];invoices.concat(obills.filter(o=>o.kind==="cust")).filter(inPlant).forEach(v=>rcptsOf(v).forEach(r=>R.push(r)));sorders.forEach(s=>(s.adv||[]).forEach(a=>R.push({date:a.date,amt:a.amt})));
   const TL=tlOn(),tlFrom=TL?tlVchFrom():"";
   /* with Tally linked, money in and out comes from Tally receipts and payments, the same source as To collect / To pay */
@@ -6563,10 +6577,10 @@ function dashCompany(){const MS=dashMonths(),inP=d=>MS.includes(m7(d)),t=today()
   const recv=TL?tlDue("cust"):invoices.filter(inPlant).reduce((a,v)=>a+invDue(v),0)+obCustDue(),payb=TL?tlDue("sup"):curPlant?plantDue()+obSupDue():vendSummary().reduce((a,v)=>a+v.booked-v.paid,0),stv=stockItems().reduce((a,i)=>a+i.value,0);
   const openSO=sorders.filter(s=>inPlant(s)&&["Open","Part dispatched"].includes(soStatus(s))),J=jobs.filter(j=>j.status!=="Completed"),lateJ=J.filter(j=>j.due&&j.due<t);
   const go=v=>can(v)?v:"";
-  let h=`<div class="cards dtiles">${tile(amtH(sum(sales)),"Sales",`With GST (${moneyTxt(salesB)} before GST)`,false,go("inv"))}${tile(amtH(sum(purch)),"Purchases",`With GST (${moneyTxt(purchB)} before GST)${tlPurFrom()?" · from Tally, less debit notes":""}`,false,go(tlPurFrom()&&can("tally")?"tally":"acct"))}${tile(amtH(sum(coll)),"Collected",TL?"Tally receipts since "+dmy(tlFrom):"Customer receipts and advances",false,go(TL&&can("tally")?"tally":"inv"))}${tile(amtH(sum(paid)),"Paid to vendors",TL?"Tally payments since "+dmy(tlFrom):"Payments made",false,go(TL&&can("tally")?"tally":"acct"))}
+  let h=`<div class="cards dtiles">${tile(amtH(sum(sales)),"Sales",`With GST (${moneyTxt(salesB)} before GST)`,false,go("inv"))}${tile(amtH(PT.g),"Purchases",`With GST (${moneyTxt(purchB)} before GST)${tlPurFrom()?" · from Tally, less debit notes":""}`,false,go(tlPurFrom()&&can("tally")?"tally":"acct"))}${tile(amtH(sum(coll)),"Collected",TL?"Tally receipts since "+dmy(tlFrom):"Customer receipts and advances",false,go(TL&&can("tally")?"tally":"inv"))}${tile(amtH(sum(paid)),"Paid to vendors",TL?"Tally payments since "+dmy(tlFrom):"Payments made",false,go(TL&&can("tally")?"tally":"acct"))}
     ${tile(amtH(recv),"To collect now",TL?"From Tally":"All open invoices",recv>0,go(TL&&can("tally")?"tally":"inv"))}${tile(amtH(payb),"To pay now",TL?"From Tally":"Booked, not yet paid",false,go(TL&&can("tally")?"tally":"acct"))}${tile(fmt0(openSO.length),"Orders to dispatch",moneyTxt(sum(openSO.map(sdSub)))+" order value",false,go("so"))}${tile(fmt0(J.length),"Jobs on the floor",lateJ.length+" past due date",lateJ.length>0,go("prod"))}${tile(amtH(stv),"Stock value","At average purchase rate",false,go("stock"))}</div>`;
   const ch=[],BP=splitPlants()?dashPlants(MS):null;if(BP){h+=BP.table;ch.push(...BP.charts)}else
-  ch.push(chartBox("Sales and purchases by month",`Sales = invoices less credit notes · Purchases = ${purSrc().replace(/^T/,"t").replace(/^B/,"b")} · incl. GST`,vBars(MS,[{name:"Sales",c:"var(--s1)",vals:sales},{name:"Purchases",c:"var(--s2)",vals:purch}],{money:true}),true));
+  ch.push(chartBox("Sales and purchases by month",`Sales = invoices less credit notes · Purchases = ${purBarSrc(MS)} · incl. GST`,vBars(MS,[{name:"Sales",c:"var(--s1)",vals:sales},{name:"Purchases",c:"var(--s2)",vals:purch}],{money:true}),true));
   ch.push(chartBox("Money in and out by month",TL?`Tally receipts vs payments, from ${dmy(tlFrom)} (Tally sends the last 90 days)`:"Customer receipts vs vendor payments",vBars(MS,[{name:"Collected",c:"var(--s3)",vals:coll},{name:"Paid",c:"var(--s2)",vals:paid}],{money:true}),true));
   /* money to collect and to pay by age: Tally bills when linked, else open ERP invoices / unpaid booked GRNs and opening bills */
   const ageOf=L=>{const b=[0,0,0,0];L.forEach(([d,v])=>{const a=Math.round((new Date(t)-new Date(d))/864e5);b[a<=30?0:a<=60?1:a<=90?2:3]+=v});return b};
@@ -6616,8 +6630,9 @@ function renderDash(){const P=$("#dashBody");if(!P||!me)return;const boss=isBoss
   const us=$("#dashUserSel");us.hidden=!boss||dashTab!=="me";if(boss)us.innerHTML=M.users.map(u=>`<option value="${esc(u.name)}"${u.name===(dashUser||me.name)?" selected":""}>${esc(u.name)}${u.name===me.name?" (me)":""}</option>`).join("");
   $("#dashPer").innerHTML=DASH_PER.map(([v,l])=>`<option value="${v}"${v===dashPer?" selected":""}>${l}</option>`).join("");
   $("#dashTitle").textContent=dashTab==="co"?"Company performance":"My dashboard";
-  const MS=dashMonths();$("#dashRange").textContent=`${monLbl(MS[0])} ${MS[0].slice(0,4)} to ${monLbl(MS[MS.length-1])} ${MS[MS.length-1].slice(0,4)}${curPlant?" · "+plantName(curPlant)+" only":""}`;
-  P.innerHTML=dashTab==="co"?dashCompany():dashMine(dashUser||me.name)}
+  const MS=dashMonths(),wk=isWkKey(MS[0]),t=today(),ml=k=>new Date(k.slice(0,7)+"-01T00:00:00Z").toLocaleString("en-IN",{month:"short",timeZone:"UTC"});
+  $("#dashRange").textContent=(wk?`1 ${ml(t)} to ${+t.slice(8,10)} ${ml(t)} ${t.slice(0,4)} · by week`:`${monLbl(MS[0])} ${MS[0].slice(0,4)} to ${monLbl(MS[MS.length-1])} ${MS[MS.length-1].slice(0,4)}`)+(curPlant?" · "+plantName(curPlant)+" only":"");
+  dashWk=wk;try{P.innerHTML=dashTab==="co"?dashCompany():dashMine(dashUser||me.name)}finally{dashWk=false}}
 (function(){const tip=document.createElement("div");tip.id="dashTip";tip.hidden=true;tip.setAttribute("role","tooltip");document.body.appendChild(tip);
   const showTip=(el,x,y)=>{tip.innerHTML=el.dataset.tip;tip.hidden=false;const r=tip.getBoundingClientRect();let L=x+14,T=y+14;if(L+r.width>innerWidth-8)L=x-r.width-14;if(T+r.height>innerHeight-8)T=y-r.height-14;tip.style.left=Math.max(8,L)+"px";tip.style.top=Math.max(8,T)+"px"};
   [$("#view-dash"),$("#view-home")].forEach(V=>{V.addEventListener("mousemove",e=>{const el=e.target.closest("[data-tip]");if(el)showTip(el,e.clientX,e.clientY);else tip.hidden=true});
