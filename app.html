@@ -182,6 +182,13 @@ table.lt td.num{text-align:left}table.lt td.act{grid-column:1/-1;text-align:left
 .am-menu[hidden]{display:none!important}
 .am-menu>.btn,.am-menu>a.btn{display:block!important;width:100%!important;text-align:left!important;border:0!important;border-radius:6px!important;background:none!important;color:var(--ink)!important;padding:7px 12px!important;font-size:13px!important;font-weight:500;white-space:nowrap;box-shadow:none!important;margin:0!important}
 .am-menu>.btn:hover,.am-menu>.btn:focus-visible{background:var(--sb-hover)!important}.am-menu>.btn:disabled{opacity:.5}
+/* phone lists: compact cards, 3 fields per line, empty fields hidden, second-line notes on the same line, vendor/customer across 2 */
+@media (max-width:640px){table.lt tr{grid-template-columns:repeat(3,minmax(0,1fr));gap:3px 10px;padding:8px 0}
+  table.lt td{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:13px}table.lt td[data-l]::before{font-size:9.5px;letter-spacing:.04em}
+  table.lt td.grow{grid-column:span 2}table.lt td.act,table.lt td:has(> .chip){overflow:visible}table.lt td[data-l]:empty{display:none}
+  table.lt td br{display:none}table.lt td br+.note::before,table.lt td br+small::before{content:"· "}table.lt td.no small,table.lt td small{display:inline;margin-left:4px}
+  table.lt tr{position:relative}table.lt td.sel{position:absolute;right:0;top:8px;width:auto}table.lt td.sel::before{display:none}table.lt tr:has(> td.sel) td.no{padding-right:28px}
+  table.lt td.no{grid-column:span 2;font-size:12.5px}table.lt td.act{padding-top:3px}table.lt td .chip{font-size:11px;padding:2px 7px;white-space:normal!important;max-width:100%}table.lt td:has(> .chip){white-space:normal}}
 .chip.st-Submitted{background:var(--sugg-bg);color:var(--sugg)}
 .chip.st-Approved{background:var(--bg);color:var(--accent);border:1px solid var(--accent)}
 .chip.st-Estimated{background:var(--bg);color:var(--muted);border:1px solid var(--line)}
@@ -494,6 +501,9 @@ table.lt .chip{white-space:nowrap!important}table.lt td.upd{white-space:nowrap;m
   table.lt td br{display:none}table.lt td br+.note::before,table.lt td br+small::before{content:"· "}
   table.lt td.no small,table.lt td small{display:inline;margin-left:6px}table.lt td .note{margin-left:4px}
   .listrow .wide{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  /* columns fit their content; the spare width goes to the vendor / customer column instead of gaps between columns */
+  table.lt th.grow,table.lt td.grow{width:100%;min-width:120px}table.lt td.grow{max-width:0}
+  table.lt td:not(.grow){max-width:150px}table.lt th.sel,table.lt td.sel{width:28px;padding-left:8px!important;padding-right:2px!important}table.lt th.sel{font-size:0}
   .listrow br{display:none}.listrow br+.note::before{content:"· "}
   .listrow > :first-child .note{margin-left:6px}
 }
@@ -1128,7 +1138,8 @@ const ltT=(cols0,rows0)=>{const o=ltOrd(cols0),cols=o.map(i=>cols0[i]),rows=rows
 /* long tables draw the newest LT_CAP rows at once; the rest wait in a <template> (not drawn) until "Show all" or Export to Excel.
    "Show all" is remembered for that list until the page is reloaded. Totals always count every row. */
 const LT_CAP=200,LTALL=new Set();
-const ltT0=(cols,rows,F={})=>{const tr=r=>`<tr${r.a||""}>${r.c.map((x,i)=>`<td data-l="${cols[i][0]}"${cols[i][1]?` class="${cols[i][1]}"`:""}>${x??""}</td>`).join("")}</tr>`;
+const LT_GROW=/^(vendor|supplier|customer|party|requested by|description|material|item|name|title|narration)/i;
+const ltT0=(cols,rows,F={})=>{{const g=cols.findIndex(c=>!c[1]&&LT_GROW.test(c[0]));if(g>=0)cols=cols.map((c,i)=>i===g?[c[0],"grow"]:c)}const tr=r=>`<tr${r.a||""}>${r.c.map((x,i)=>`<td data-l="${cols[i][0]}"${cols[i][1]?` class="${cols[i][1]}"`:""}>${x??""}</td>`).join("")}</tr>`;
   const id=cols.map(c=>c[0]).join("|"),cut=rows.length>LT_CAP+50&&!LTALL.has(id)&&!rows.slice(LT_CAP).some(r=>/aria-selected="true"/.test(r.a||""));
   const head=cut?rows.slice(0,LT_CAP):rows;
   return`<div class="ltbar">${F.sum||""}<button class="btn" type="button" data-ltx title="Download the rows shown, with the current filters, as an Excel file">Export to Excel</button></div><div class="tablebox"><table class="lt" data-ltid="${esc(id)}"><thead><tr>${cols.map(c=>`<th${c[1]?` class="${c[1]}"`:""}>${c[0]}</th>`).join("")}</tr></thead><tbody>${head.map(tr).join("")}${cut?`<template class="ltmore">${rows.slice(LT_CAP).map(tr).join("")}</template>`:""}</tbody>${F.foot||""}</table>${cut?`<div class="row ltmorebar" style="gap:8px;padding:8px"><span class="note">Showing the newest ${LT_CAP} of ${rows.length}. Search or pick a period to narrow it, or</span><button class="btn" type="button" data-ltall>Show all ${rows.length}</button></div>`:""}</div>`};
@@ -1178,7 +1189,7 @@ document.addEventListener("click",async e=>{const b=e.target.closest("[data-xlx]
   if(await deliver(blob,`${nm.replace(/[^A-Za-z0-9]+/g,"-")}-${today()}.xlsx`))toast(`Saved ${aoa.length-1} row${aoa.length===2?"":"s"} to Excel`)});
 const MON3=["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
 const ltD=iso=>{const x=sortDay(iso);if(!/^\d{4}-\d\d-\d\d/.test(x))return"-";return`${+x.slice(8,10)} ${MON3[+x.slice(5,7)-1]} ${x.slice(0,4)}`};
-const ltDT=iso=>{const x=String(iso||"");if(x.length<=10)return ltD(x);const d=new Date(x);if(isNaN(d))return ltD(x);const h=d.getHours(),m=String(d.getMinutes()).padStart(2,"0");return`${d.getDate()} ${MON3[d.getMonth()]} ${d.getFullYear()}, ${String(h%12||12).padStart(2,"0")}:${m} ${h<12?"am":"pm"}`};
+const ltDT=iso=>{const x=String(iso||"");if(x.length<=10)return ltD(x);const d=new Date(x);if(isNaN(d))return ltD(x);const h=d.getHours(),m=String(d.getMinutes()).padStart(2,"0");return`${d.getDate()} ${MON3[d.getMonth()]}${d.getFullYear()===new Date().getFullYear()?"":" "+d.getFullYear()}, ${h%12||12}:${m} ${h<12?"am":"pm"}`};
 const oldRefNote=x=>x&&x.oldRef?`<br><span class="note" title="From the old ERP's Project / Job No field">${esc(x.oldRef)}</span>`:"";
 const isJobNo=t=>/^ZT\d{2,6}$/.test(key(t).replace(/[\s_\-]+/g,""));
 const jobRest=t=>String(t||"").toUpperCase().replace(/ZT[\s_\-]*\d{2,6}/g," ").replace(/\b(TO|AND)\b/g," ").replace(/[\d\s&,\/.\-_+;:()]+/g,"");
