@@ -8,7 +8,7 @@ assert.ok(app.includes("const invVoid=v=>!!v.cancelled||cnotes.some(c=>c.inv===n
 assert.ok(app.includes('invoices.filter(v=>String(v.so)===String(so)&&!invVoid(v))'), "SO billed qty skips void invoices");
 assert.ok(app.includes('&&!v.old&&!v.cancelled).forEach(v=>out(v,"INV "'), "no stock out for cancelled invoices");
 assert.ok(app.includes('invoices.filter(v=>!v.cancelled&&!v.old&&v.date'), "Send to Tally skips cancelled");
-assert.ok(app.includes('if(kind==="sales"){invoices.filter(v=>!v.cancelled&&'), "sales register skips cancelled");
+assert.ok(app.includes('Type:"Invoice (cancelled)"') && app.includes('"Taxable value":0,"GST %":"",CGST:0,SGST:0,IGST:0,"Invoice total":0'), "sales register shows cancelled invoices with zero values");
 for (const id of ["sd-cnl", "sd-cnl-mark", "sd-fullcn", "sd-cnl-undo"]) assert.ok(app.includes(`id==="${id}"`), id + " handler");
 assert.ok(app.includes("function invCnlSection(x)") && app.includes("${gstSection(\"inv\",x)}${invCnlSection(x)}"));
 console.log("invcancel ok");
