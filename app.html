@@ -577,6 +577,7 @@ table.lt td.days{text-align:right;white-space:nowrap}table.lt th.days{text-align
     <button id="tab-est" data-view="est" style="display:none">Old pre-estimate</button>
     <button id="tab-rmast" data-view="rmast">Rates &amp; costing</button>
     <button id="tab-rates" data-view="rates">Rate list</button>
+    <button id="tab-preg" data-view="preg">Purchase register</button>
 </nav>
 <nav class="subnav" id="subnav-sal" aria-label="Sales department" hidden><span class="subnav-t">Sales department</span>
     <button id="tab-sales" data-view="sales">RFQ &amp; quotations</button>
@@ -584,6 +585,7 @@ table.lt td.days{text-align:right;white-space:nowrap}table.lt th.days{text-align
     <button id="tab-dc" data-view="dc">Delivery challans</button>
     <button id="tab-inv" data-view="inv">Tax invoices</button>
     <button id="tab-cn" data-view="cn">Credit notes</button>
+    <button id="tab-sreg" data-view="sreg">Sales register</button>
 </nav><div class="menuback" id="menuBack"></div></header>
 
 <div id="boot" role="status" aria-live="polite"><img id="bootLogo" alt="Zoom Technologies"><b>ZT-ERP LITE</b><div class="spin" aria-hidden="true"></div><span class="note" id="bootMsg">Loading your data…</span><div class="slow stack" id="bootSlow" hidden><span class="note">This is taking longer than usual. Check the internet connection.</span><button type="button" class="btn primary" onclick="location.reload()">Reload</button></div></div>
@@ -944,6 +946,12 @@ setTimeout(function(){var b=document.body;if(b&&!b.classList.contains("ready")&&
 <section id="view-fin" class="stack" hidden>
   <div class="panel stack" id="finPanel"></div>
 </section>
+<section id="view-sreg" class="stack" hidden>
+  <div class="panel stack" id="sregPanel"></div>
+</section>
+<section id="view-preg" class="stack" hidden>
+  <div class="panel stack" id="pregPanel"></div>
+</section>
 <section id="view-gstr" class="stack" hidden>
   <div class="panel stack" id="gstrPanel"></div>
 </section>
@@ -1201,7 +1209,7 @@ document.addEventListener("click",async e=>{const b=e.target.closest("[data-ltx]
   const blob=new Blob([XLSX.write(wb,{bookType:"xlsx",type:"array"})],{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"});
   if(await deliver(blob,`${nm.replace(/[^A-Za-z0-9]+/g,"-")}-${today()}.xlsx`))toast(`Saved ${aoa.length-1} row${aoa.length===2?"":"s"} to Excel`)});
 /* Export to Excel on every other list (masters, reports, notes, challans, slips ...): a button is added above each list table or row list as it appears */
-const XL_SKIP='#view-po,#view-est,[id$="Form"],[id$="-form"],.ltbar,.tablebox:has(#estBody,#poBody,#poTot,#reqBody,#grnBody,#dl-lines,#v-alloc),.finx';
+const XL_SKIP='#view-po,#view-sreg,#view-preg,#view-est,[id$="Form"],[id$="-form"],.ltbar,.tablebox:has(#estBody,#poBody,#poTot,#reqBody,#grnBody,#dl-lines,#v-alloc),.finx';
 const xlName=el=>((el.closest(".panel,section,.stack")||document).querySelector("h2.sec,h2,h3")?.textContent||"List").trim().replace(/\s+/g," ");
 function xlTargets(){const T=[];document.querySelectorAll(".tablebox:not(:has(table.lt))").forEach(b=>{const t=b.querySelector("table");if(t&&t.tBodies[0]&&t.tBodies[0].rows.length)T.push(b)});
   new Set([...document.querySelectorAll(".listrow")].map(r=>r.parentElement)).forEach(c=>T.push(c));return T.filter(x=>!x.closest(XL_SKIP))}
@@ -1334,7 +1342,7 @@ const rkey=(i,sp)=>key(i+" "+(sp||""));
 function suggest(item,spec){const r=rates[rkey(item,spec)];if(r)return r.rate;const it=typeof itemByName==="function"&&itemByName(item);return it&&+it.rate?+it.rate:null}
 
 /* ---------- views ---------- */
-const views=["home","dash","req","buy","est","po","saved","appr","grn","jw","stock","prod","acct","sales","so","dc","inv","cn","rep","rates","rmast","mast","users","imp","undo","tally","fin","gstr"];
+const views=["home","dash","req","buy","est","po","saved","appr","grn","jw","stock","prod","acct","sales","so","dc","inv","cn","rep","rates","rmast","mast","users","imp","undo","tally","fin","gstr","sreg","preg"];
 const RIGHTS=[
  ["Pages","page.req","Purchase request"],["Pages","page.est","Old pre-estimate (direct PO)"],["Pages","page.po","Purchase order"],["Pages","page.saved","PO list"],["Pages","page.appr","PO approvals"],["Pages","page.grn","Store / GRN"],["Pages","page.stock","Stock & issue"],["Pages","page.acct","Accounts"],["Pages","page.sales","Sales & CRM"],["Pages","page.prod","Production"],["Pages","page.rep","Reports"],["Pages","page.rates","Rate list"],["Pages","page.mast","Masters"],["Pages","page.users","Users & rights"],
  ["Actions","req.create","Raise purchase requests","Own requests only"],["Actions","req.check","Approve or send back requests (department head)","For their own department"],["Actions","req.approve","Approve or send back checked requests (approver)","Any department"],["Actions","req.all","See all departments' requests","Check any department if also allowed to check"],
@@ -1365,20 +1373,20 @@ const ALIAS={"page.req":["req.view"],"page.est":["est.view"],"page.po":["po.view
   "sales.edit":["sales.create","sales.edit"],"prod.edit":["prod.create","prod.edit"]};
 const has=r=>{const s=rightsOf(me);if(s.includes(r))return true;const a=ALIAS[r];return!!a&&a.some(x=>s.includes(x))};
 const TABS={req:["Staff","Department head","Director","Purchase","Admin"],est:["Purchase","Admin"],po:["Purchase","Director","Admin"],saved:["Purchase","Director","Admin"],appr:["Director","Admin"],grn:["Store","Admin"],acct:["Accounts","Admin"],rates:["Purchase","Admin"],mast:["Admin"]};
-const can=v=>v==="home"||v==="dash"||(v==="fin"?finCan():false)||(v==="gstr"?gstCan():false)||(v==="jw"?(has("page.grn")||has("rgp.manage")||has("inv.view")):false)||(v==="undo"?canUndo():false)||(v==="tally"?tlCan():false)||(v==="imp"?(()=>{try{return impRows().length>0}catch(e){return isRole("Admin")}})():false)||(v==="buy"?has("po.create"):v==="rmast"?(has("po.create")||isRole("Admin")||has("page.rates")):false)||(["so","dc","inv","cn"].includes(v)?has(v+".view"):has("page."+v));
+const can=v=>v==="home"||v==="dash"||(v==="sreg"?regCan("sales"):false)||(v==="preg"?regCan("pur"):false)||(v==="fin"?finCan():false)||(v==="gstr"?gstCan():false)||(v==="jw"?(has("page.grn")||has("rgp.manage")||has("inv.view")):false)||(v==="undo"?canUndo():false)||(v==="tally"?tlCan():false)||(v==="imp"?(()=>{try{return impRows().length>0}catch(e){return isRole("Admin")}})():false)||(v==="buy"?has("po.create"):v==="rmast"?(has("po.create")||isRole("Admin")||has("page.rates")):false)||(["so","dc","inv","cn"].includes(v)?has(v+".view"):has("page."+v));
 const isRole=(...r)=>!!me&&r.includes(me.role);
 const LAND={Director:"appr",Store:"grn",Accounts:"acct"};
 const landing=()=>"home";
 /* forms opened with scrollIntoView stop below the sticky header instead of under it */
 const hdrPad=()=>{const h=document.querySelector("header.bar");if(h)document.documentElement.style.scrollPaddingTop=(h.offsetHeight+8)+"px"};addEventListener("resize",hdrPad);
-function show(v){hdrPad();if(!can(v))v=landing();if(!show.gs){show.gs=1;setTimeout(gsAuto,2500)}if(isRole("Admin","Director")&&v!=="imp"&&v!=="mast"){let jf=null;try{jf=oldJobFix()}catch(e){}if(jf)setTimeout(()=>toast(`Project numbers cleaned on ${[jf.po&&jf.po+" old POs",jf.grn&&jf.grn+" old GRNs",jf.inv&&jf.inv+" old invoices"].filter(Boolean).join(", ")}: only ZT numbers stay as the project, other old ERP text is kept under it`),400)}fillPlantSels();setTimeout(renderBadges,0);views.forEach(x=>{$("#view-"+x).hidden=x!==v;$("#tab-"+x).setAttribute("aria-current",x===v?"true":"false")});if(v==="po")renderPO();if(v==="req"){if(cur&&cur.status!=="Draft")cur=null;renderReq()}if(v==="mast"||v==="users"){renderMasters();renderPlants()}if(v==="users"){renderRights();renderLogins();renderPush();renderTg()}if(v==="est")renderEstReq();if(v==="buy")renderBuy();if(v==="saved")renderSaved();if(v==="appr")renderAppr();if(v==="home")renderHome();if(v==="dash")renderDash();if(v==="rep")renderRep();if(v==="grn"){jwFormHome("grn");renderGRN();renderRgp();renderJwin();grnTab()}if(v==="jw"){jwFormHome("jw");renderJwin()}if(v==="acct")renderAcct();if(v==="stock")renderStock();if(v==="rates")renderRates();if(v==="rmast")renderCost();if(v==="tally")renderTally();if(v==="fin")renderFin();if(v==="gstr")renderGstr();if(v==="imp"){renderImportHub();renderOpening()}if(v==="undo")renderUndo();if(v==="sales")renderSales();if(v==="prod")renderProd();if(["so","dc","inv"].includes(v))renderSD(v);if(v==="cn")renderNotes("cn");if(v==="stock")renderReorder();if(v==="inv")renderAgeing();if(v==="rep"){renderJobCost();renderGstReg()}if(v==="home")renderOwner();if(v==="acct")renderNotes("dn");syncGroups(v);setHdrCur(v);renderMnav();window.scrollTo(0,0)}
-const GROUPS={pur:["buy","po","saved","rmast","rates"],sal:["sales","so","dc","inv","cn"]};
+function show(v){hdrPad();if(!can(v))v=landing();if(!show.gs){show.gs=1;setTimeout(gsAuto,2500)}if(isRole("Admin","Director")&&v!=="imp"&&v!=="mast"){let jf=null;try{jf=oldJobFix()}catch(e){}if(jf)setTimeout(()=>toast(`Project numbers cleaned on ${[jf.po&&jf.po+" old POs",jf.grn&&jf.grn+" old GRNs",jf.inv&&jf.inv+" old invoices"].filter(Boolean).join(", ")}: only ZT numbers stay as the project, other old ERP text is kept under it`),400)}fillPlantSels();setTimeout(renderBadges,0);views.forEach(x=>{$("#view-"+x).hidden=x!==v;$("#tab-"+x).setAttribute("aria-current",x===v?"true":"false")});if(v==="po")renderPO();if(v==="req"){if(cur&&cur.status!=="Draft")cur=null;renderReq()}if(v==="mast"||v==="users"){renderMasters();renderPlants()}if(v==="users"){renderRights();renderLogins();renderPush();renderTg()}if(v==="est")renderEstReq();if(v==="buy")renderBuy();if(v==="saved")renderSaved();if(v==="appr")renderAppr();if(v==="home")renderHome();if(v==="dash")renderDash();if(v==="rep")renderRep();if(v==="grn"){jwFormHome("grn");renderGRN();renderRgp();renderJwin();grnTab()}if(v==="jw"){jwFormHome("jw");renderJwin()}if(v==="acct")renderAcct();if(v==="stock")renderStock();if(v==="rates")renderRates();if(v==="rmast")renderCost();if(v==="tally")renderTally();if(v==="fin")renderFin();if(v==="gstr")renderGstr();if(v==="sreg")renderReg("sales");if(v==="preg")renderReg("pur");if(v==="imp"){renderImportHub();renderOpening()}if(v==="undo")renderUndo();if(v==="sales")renderSales();if(v==="prod")renderProd();if(["so","dc","inv"].includes(v))renderSD(v);if(v==="cn")renderNotes("cn");if(v==="stock")renderReorder();if(v==="inv")renderAgeing();if(v==="rep"){renderJobCost();renderGstReg()}if(v==="home")renderOwner();if(v==="acct")renderNotes("dn");syncGroups(v);setHdrCur(v);renderMnav();window.scrollTo(0,0)}
+const GROUPS={pur:["buy","po","saved","rmast","rates","preg"],sal:["sales","so","dc","inv","cn","sreg"]};
 document.querySelectorAll("nav button").forEach(b=>b.onclick=()=>{if(b.dataset.group){const v=GROUPS[b.dataset.group].find(x=>can(x));if(v)show(v);return}show(b.dataset.view)});
 /* phone menu: open/close the slide-out section menu; show the current section and a dot when anything is waiting */
 function setHdrCur(v){const el=$("#hdrCur"),b=$("#tab-"+v);if(el)el.textContent=b?[...b.childNodes].filter(n=>!(n.classList&&(n.classList.contains("step")||n.classList.contains("badge")))).map(n=>n.textContent).join("").trim():""}
 const MNAV=[["",[["home","🏠","Home"],["dash","📊","Dashboard"]]],
-  ["Sales",[["sales","💬","RFQ & quotations"],["so","📥","Sales orders"],["dc","🚚","Delivery challans"],["inv","🧾","Sales invoices"],["cn","↩️","Credit notes"]]],
-  ["Purchase",[["req","📝","Purchase requests"],["buy","🧾","Pre-estimate"],["po","🛒","Purchase orders"],["saved","📋","PO list"],["appr","✅","PO approvals"],["rmast","📐","Rates & costing"],["rates","🏷️","Rate list"]]],
+  ["Sales",[["sales","💬","RFQ & quotations"],["so","📥","Sales orders"],["dc","🚚","Delivery challans"],["inv","🧾","Sales invoices"],["cn","↩️","Credit notes"],["sreg","📑","Sales register"]]],
+  ["Purchase",[["req","📝","Purchase requests"],["buy","🧾","Pre-estimate"],["po","🛒","Purchase orders"],["saved","📋","PO list"],["appr","✅","PO approvals"],["rmast","📐","Rates & costing"],["rates","🏷️","Rate list"],["preg","📑","Purchase register"]]],
   ["Stock & accounts",[["grn","📦","Goods receipts (GRN)"],["jw","🔧","Job work desk"],["stock","📊","Stock & issue"],["prod","🏭","Production"],["acct","💰","Accounts"],["tally","🔗","Tally sync"],["fin","📒","Final accounts"],["gstr","🧮","GST & tax"],["rep","📈","Reports"]]],
   ["Masters",[["mast","🗂️","Masters"],["users","👥","Users & rights"],["imp","📥","Import old data"],["undo","⏪","Restore data"]]]];
 function renderMnav(){const cur=views.find(x=>!$("#view-"+x).hidden);const mn=$("#mnav");mn.innerHTML=MNAV.map(([h,L])=>{const vis=L.filter(([v])=>{if(v==="rgp")return can("grn")&&!$("#tab-grn").hidden;const b=$("#tab-"+v);return b&&!b.hidden&&can(v)});if(!vis.length)return"";
@@ -5387,6 +5395,20 @@ function gstTds(P){const out=pays.filter(p=>+p.tds&&inR(p.date,P)&&(!curPlant||!
   return{out,inn:inn.sort((a,b)=>a.date.localeCompare(b.date))}}
 const gTbl=(head,rows,foot,minw)=>`<div class="tablebox"><table class="mt" style="min-width:${minw||600}px"><thead><tr>${head.map(h=>`<th${/₹|Qty|No\.|Count|%/.test(h)?' class="num"':""}>${esc(h)}</th>`).join("")}</tr></thead><tbody>${rows.join("")||`<tr><td colspan="${head.length}" class="note">Nothing in this period</td></tr>`}</tbody>${foot?`<tfoot>${foot}</tfoot>`:""}</table></div>`;
 const nc=v=>`<td class="num">${fmt(v)}</td>`;
+function gstRegHTML(k,per){const R=gstRegRows(k,per),T=gstRegTot(R),H=R.length?Object.keys(R.reduce((a,r)=>Object.assign(a,r),{})):[],num=h=>/value|CGST|SGST|IGST|total|Difference|GST %/i.test(h);
+  return{n:R.length,html:`${finCards([["Taxable value",T.t],["CGST",T.c],["SGST",T.s],["IGST",T.i],["Total GST",T.c+T.s+T.i]])}
+     ${R.length?`<div class="tablebox"><table class="mt" style="min-width:${Math.max(900,H.length*95)}px"><thead><tr>${H.map(h=>`<th${num(h)?' class="num"':""}>${esc(h)}</th>`).join("")}</tr></thead><tbody>${R.map(r=>`<tr>${H.map(h=>{const v=r[h];return num(h)&&v!==""&&v!=null&&isFinite(+v)?`<td class="num">${h==="GST %"?esc(v):fmt(v)}</td>`:`<td>${esc(v??"")}</td>`}).join("")}</tr>`).join("")}</tbody>
+       <tfoot><tr>${H.map(h=>`<th${num(h)?' class="num"':""}>${h==="Taxable value"?fmt(T.t):h==="CGST"?fmt(T.c):h==="SGST"?fmt(T.s):h==="IGST"?fmt(T.i):h===H[0]?"Total":""}</th>`).join("")}</tr></tfoot></table></div>`:`<div class="note">Nothing in this period.</div>`}`}}
+/* Sales register under Sales, Purchase register under Purchase: same rows as GST & tax > Registers, shown on screen first */
+const regCan=k=>!!me&&(gstCan()||(k==="sales"?(has("inv.view")||has("cn.view")):(has("po.view")||has("acct.view"))));
+const regUI={sales:"",pur:""};
+function renderReg(k){const P=$(k==="sales"?"#sregPanel":"#pregPanel");if(!P)return;const PS=gstPeriods();let per=PS.find(x=>x.v===regUI[k]);if(!per){per=PS.find(x=>x.v==="m"+today().slice(0,7))||PS.find(x=>x.v[0]==="m");regUI[k]=per.v}
+  const G=gstRegHTML(k,per),id=k==="sales"?"sreg":"preg";
+  const pl=curPlant?`Plant: <b>${esc(plantName(curPlant))}</b> (change it with Plant at the top).`:"All plants.";
+  P.innerHTML=`<div class="row"><h2 class="sec">${k==="sales"?"Sales register":"Purchase register"}</h2><span style="flex:1"></span></div>
+   <div class="row" style="gap:12px;flex-wrap:wrap"><label class="f" style="flex-direction:row;align-items:center;gap:8px;max-width:100%;min-width:0">Period<select id="${id}-per" style="width:auto;max-width:100%;min-width:0">${PS.map(p=>`<option value="${p.v}"${p.v===per.v?" selected":""}>${esc(p.l)}</option>`).join("")}</select></label><span style="flex:1"></span><button class="btn" type="button" id="${id}-x"${G.n?"":" disabled"}>Download Excel</button></div>
+   <div class="note">${esc(per.l)}: ${esc(dmy(per.from))} to ${esc(dmy(per.to))}. ${pl} ${k==="sales"?"Tax invoices and credit notes":"Booked GRNs and debit notes"} · ${fmt0(G.n)} rows. The same register is under GST &amp; tax for the CA.</div>${G.html}`;
+  $("#"+id+"-per").onchange=e=>{regUI[k]=e.target.value;renderReg(k)};$("#"+id+"-x").onclick=()=>gstExport(k,per)}
 function renderGstr(){const P=$("#gstrPanel");if(!P)return;const per=gstPer(),PS=gstPeriods();
   const tabs=`<div class="htabs gtabs" role="tablist" aria-label="GST and tax">${GST_TABS.map(([k,t])=>`<button type="button" role="tab" data-gsttab="${k}" aria-selected="${gstUI.tab===k}" tabindex="${gstUI.tab===k?0:-1}">${esc(t)}</button>`).join("")}</div>`;
   const sel=`<label class="f" style="flex-direction:row;align-items:center;gap:8px;max-width:100%;min-width:0">Period<select id="gst-per" style="width:auto;max-width:100%;min-width:0">${PS.map(p=>`<option value="${p.v}"${p.v===per.v?" selected":""}>${esc(p.l)}</option>`).join("")}</select></label>`;
@@ -5420,12 +5442,10 @@ function renderGstr(){const P=$("#gstrPanel");if(!P)return;const per=gstPer(),PS
      ${gTbl(["Date","Customer","Bill","PAN","Received ₹","TDS ₹"],T.inn.map(r=>`<tr><td>${esc(dmy(r.date))}</td><td>${esc(r.party)}</td><td>${esc(r.bill)}</td><td>${esc(r.pan||"-")}</td>${nc(r.amt)}${nc(r.tds)}</tr>`),T.inn.length?`<tr><th colspan="4">Total</th><th class="num">${fmt(T.inn.reduce((a,r)=>a+r.amt,0))}</th><th class="num">${fmt(T.inn.reduce((a,r)=>a+r.tds,0))}</th></tr>`:"",720)}
      <h3 class="rg">TDS ledgers in Tally</h3>${tl?gTbl(["Ledger","Group","Balance now ₹","31 Mar last year ₹"],tl.map(r=>`<tr><td>${esc(r.name)}</td><td>${esc(r.group)}</td><td class="num">${fmt(Math.abs(r.cl))} ${r.cl>0?"Dr":r.cl<0?"Cr":""}</td><td class="num">${r.pcl?fmt(Math.abs(r.pcl))+(r.pcl>0?" Dr":" Cr"):""}</td></tr>`),"",620):`<div class="note">Shown once the Tally sync program 1.2 sends the ledger balances.</div>`}
      <div class="note">Only payments made in the ERP (Accounts > vendor payments and bank statement matching) are counted. The section is worked out from the rate used.</div>`}
-  else{const k=gstUI.reg==="pur"?"pur":"sales",R=gstRegRows(k,per),T=gstRegTot(R),H=R.length?Object.keys(R.reduce((a,r)=>Object.assign(a,r),{})):[],num=h=>/value|CGST|SGST|IGST|total|Difference|GST %/i.test(h);
+  else{const k=gstUI.reg==="pur"?"pur":"sales",G=gstRegHTML(k,per),R={length:G.n};
     xl=`<button class="btn" type="button" id="gst-regx"${R.length?"":" disabled"}>Download Excel</button>`;
     body=`<div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn${k==="sales"?" primary":""}" type="button" data-greg="sales">Sales register</button><button class="btn${k==="pur"?" primary":""}" type="button" data-greg="pur">Purchase register</button><span class="note">${k==="sales"?"Tax invoices and credit notes":"Booked GRNs and debit notes"} · ${fmt0(R.length)} rows</span></div>
-     ${finCards([["Taxable value",T.t],["CGST",T.c],["SGST",T.s],["IGST",T.i],["Total GST",T.c+T.s+T.i]])}
-     ${R.length?`<div class="tablebox"><table class="mt" style="min-width:${Math.max(900,H.length*95)}px"><thead><tr>${H.map(h=>`<th${num(h)?' class="num"':""}>${esc(h)}</th>`).join("")}</tr></thead><tbody>${R.map(r=>`<tr>${H.map(h=>{const v=r[h];return num(h)&&v!==""&&v!=null&&isFinite(+v)?`<td class="num">${h==="GST %"?esc(v):fmt(v)}</td>`:`<td>${esc(v??"")}</td>`}).join("")}</tr>`).join("")}</tbody>
-       <tfoot><tr>${H.map(h=>`<th${num(h)?' class="num"':""}>${h==="Taxable value"?fmt(T.t):h==="CGST"?fmt(T.c):h==="SGST"?fmt(T.s):h==="IGST"?fmt(T.i):h===H[0]?"Total":""}</th>`).join("")}</tr></tfoot></table></div>`:`<div class="note">Nothing in this period.</div>`}`}
+     ${G.html}`}
   P.innerHTML=`<div class="row"><h2 class="sec">GST &amp; tax reports</h2><span style="flex:1"></span></div>${tabs}<div class="row" style="gap:12px;flex-wrap:wrap">${sel}<span style="flex:1"></span>${xl}</div><div class="note">${esc(per.l)}: ${esc(dmy(per.from))} to ${esc(dmy(per.to))}. ${pl} Worked out from the ERP's tax invoices, credit notes, booked GRNs and debit notes.</div>${body}`;
   P.querySelectorAll("[data-gsttab]").forEach(b=>b.onclick=()=>{gstUI.tab=b.dataset.gsttab;renderGstr()});
   $("#gst-per").onchange=e=>{gstUI.per=e.target.value;renderGstr()};
