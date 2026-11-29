@@ -12,3 +12,8 @@ assert.ok(app.includes('if(kind==="sales"){invoices.filter(v=>!v.cancelled&&'), 
 for (const id of ["sd-cnl", "sd-cnl-mark", "sd-fullcn", "sd-cnl-undo"]) assert.ok(app.includes(`id==="${id}"`), id + " handler");
 assert.ok(app.includes("function invCnlSection(x)") && app.includes("${gstSection(\"inv\",x)}${invCnlSection(x)}"));
 console.log("invcancel ok");
+// edit before IRN (and job work balance lines)
+assert.ok(app.includes('const invCanEdit=x=>!!x&&!x.irn&&!x.cancelled&&!x.old&&has("inv.edit");'));
+assert.ok(app.includes('if(id==="sd-save"){if(t==="inv")sdPreview(true);else sdSaveCur()}'), "invoice edits are previewed too");
+assert.ok(app.includes("function invJwBalance(x,saved)") && app.includes('id==="sd-jwbal"'));
+console.log("invedit ok");

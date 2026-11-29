@@ -31,6 +31,8 @@ Netlify environment variables (never put these in code):
 | `GSP_EMAIL` / `GSP_CLIENT_ID` / `GSP_CLIENT_SECRET` | From the GSP account. |
 | `GSP_BASE_URL` | Optional, default `https://api.mastergst.com`. |
 
+**Editing a tax invoice**: a saved invoice can be changed (list button *Edit*) until its IRN is generated; then it is locked (list says *View*). Changes are previewed before saving, keep the number and financial year, and make a fresh PDF. A job work invoice has *+ Balance items from JW-n* to add the inward lines or qty not billed yet. An invoice already sent to Tally shows "Changed since sent" there after an edit.
+
 **Cancelling a tax invoice** (block "Cancel this invoice" on the invoice): within 24 hours of the IRN, cancel the IRN (e-way bill first) with "Cancel IRN" when the GSP is set up, or on einvoice1.gst.gov.in and then "Mark IRN cancelled". An invoice without IRN can be cancelled with "Cancel invoice" if it is not in a filed GSTR-1. Otherwise "Full credit note" opens a credit note for what is left of the invoice (reason "Invoice cancelled (full value)"). A cancelled invoice keeps its number, is locked, prints CANCELLED, and is left out of sales, To collect, stock, GSTR-1 (counted in Table 13) and Send to Tally; its challans and order quantities can be billed again. Admin can undo a cancel made here by mistake.
 
 Test IRNs (sandbox, mock or preview) print "TEST IRN · NOT VALID FOR GST" on the PDF and can be cleared with "Clear test IRN".
