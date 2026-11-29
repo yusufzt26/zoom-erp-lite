@@ -15,16 +15,17 @@ export function stable(v) {
   return JSON.stringify(v ?? null);
 }
 
-export const LIMITS = { companies: 10, bills: 30000, ledgers: 20000, vch: 30000, pur: 120 };
+export const LIMITS = { companies: 10, bills: 30000, ledgers: 20000, vch: 30000, pur: 120, groups: 3000, acc: 20000 };
 
-// payload from the sync program -> { status, recs: Map(id -> data), okCos: Set(company), purCos: Set(company whose purchases were read) }
+// payload from the sync program -> { status, recs: Map(id -> data), okCos: Set(company), purCos: Set(company whose purchases were read), accCos: Set(company whose final accounts were read) }
+// Final accounts (sync program 1.2, about once an hour): "g" groups, "a" every ledger's balance (debit positive: op/cl this year, pop/pcl last year), "x" the period and closing stock.
 // Purchases ("p" records) are monthly totals of Tally purchase vouchers ("pur") and debit notes ("dn"); amt with GST, net before GST.
 export function tallyRecords(b, keyLabel, now = new Date()) {
   const cos = Array.isArray(b && b.companies) ? b.companies.slice(0, LIMITS.companies) : [];
-  const recs = new Map(); const okCos = new Set(); const purCos = new Set(); const sum = [];
+  const recs = new Map(); const okCos = new Set(); const purCos = new Set(); const accCos = new Set(); const sum = [];
   for (const c of cos) {
     const co = S(c && c.name); if (!co) continue;
-    const ok = !!c.ok; const st = { name: co, ok, error: ok ? "" : S(c.error, 300) || "Could not read this company", bills: 0, ledgers: 0, vch: 0, pur: 0, purOk: false, purErr: "", cust: 0, sup: 0, flip: !!c.flip };
+    const ok = !!c.ok; const st = { name: co, ok, error: ok ? "" : S(c.error, 300) || "Could not read this company", bills: 0, ledgers: 0, vch: 0, pur: 0, purOk: false, purErr: "", accOk: false, accErr: "", acc: 0, cust: 0, sup: 0, flip: !!c.flip };
     if (ok) {
       okCos.add(co);
       for (const x of (Array.isArray(c.ledgers) ? c.ledgers : []).slice(0, LIMITS.ledgers)) {
@@ -59,24 +60,45 @@ export function tallyRecords(b, keyLabel, now = new Date()) {
           if (type === "pur") st.pur = N(st.pur + N(x.amt));
         }
       } else st.purErr = S(c.purErr, 300);
+      const a = c.acc && typeof c.acc === "object" ? c.acc : null;
+      if (a && Array.isArray(a.ledgers) && Array.isArray(a.groups)) {
+        accCos.add(co); st.accOk = true;
+        for (const x of a.groups.slice(0, LIMITS.groups)) {
+          const name = S(x && x.n); if (!name) continue;
+          const id = "g:" + h(co, name);
+          recs.set(id, { id, t: "g", co, name, parent: S(x.p), res: S(x.r, 60), rev: !!x.rev, gp: !!x.gp, dr: !!x.dr });
+        }
+        for (const x of a.ledgers.slice(0, LIMITS.acc)) {
+          const name = S(x && x.n); if (!name) continue;
+          const id = "a:" + h(co, name);
+          recs.set(id, { id, t: "a", co, name, group: S(x.g), op: N(x.op), cl: N(x.cl), pop: N(x.pop), pcl: N(x.pcl) });
+          st.acc++;
+        }
+        const k = a.stock && typeof a.stock === "object" ? a.stock : {};
+        const id = "x:" + h(co);
+        recs.set(id, { id, t: "x", co, fyFrom: D(a.fyFrom), asOn: D(a.asOn), prevFrom: D(a.prevFrom), prevTo: D(a.prevTo),
+          stock: { items: Math.max(0, Math.round(+k.items || 0)), cl: N(k.cl), pcl: N(k.pcl), ppcl: N(k.ppcl) }, stockErr: S(a.stockErr, 300) });
+      } else st.accErr = S(c.accErr, 300);
     }
     sum.push(st);
   }
   const status = { id: "status", t: "s", at: now.toISOString(), agentAt: S(b && b.at, 40), pc: S(b && b.pc, 80), user: S(b && b.user, 80), v: S(b && b.v, 20), key: S(keyLabel, 80),
     from: D(b && b.from), purFrom: D(b && b.purFrom), tally: S(b && b.tally, 120), error: S(b && b.error, 300), companies: sum };
-  return { status, recs, okCos, purCos };
+  return { status, recs, okCos, purCos, accCos };
 }
 
 // existing rows [{id,data}] + new records -> rows to write and ids to delete.
 // Records of a company that could not be read this time are left as they were; so are its purchase totals when
-// its purchases were not read (an older sync program, or Tally refused that part).
-export function tallyDiff(existing, recs, okCos, purCos = new Set()) {
+// its purchases were not read (an older sync program, or Tally refused that part), and its final-accounts figures
+// between the hourly reads.
+const ACC_T = new Set(["g", "a", "x"]);
+export function tallyDiff(existing, recs, okCos, purCos = new Set(), accCos = new Set()) {
   const have = new Map(existing.map((r) => [r.id, r.data]));
   const write = []; const del = [];
   for (const [id, d] of recs) { const o = have.get(id); if (!o || stable(o) !== stable(d)) write.push({ id, data: d }); }
   for (const [id, d] of have) {
     if (id === "status" || recs.has(id)) continue;
-    if (d && okCos.has(d.co) && (d.t !== "p" || purCos.has(d.co))) del.push(id);
+    if (d && okCos.has(d.co) && (d.t !== "p" || purCos.has(d.co)) && (!ACC_T.has(d.t) || accCos.has(d.co))) del.push(id);
   }
   return { write, del };
 }

@@ -26,6 +26,18 @@ const ex4 = [...r4.recs].map(([id, data]) => ({ id, data: JSON.parse(JSON.string
 const r5 = tallyRecords(PP([], false), "x"); d = tallyDiff(ex4, r5.recs, r5.okCos, r5.purCos); assert.equal(d.del.filter((id) => id.startsWith("p:")).length, 0, "purchases not read: keep the last totals");
 const r6 = tallyRecords(P([]), "x"); d = tallyDiff(ex4, r6.recs, r6.okCos, r6.purCos); assert.equal(d.del.filter((id) => id.startsWith("p:")).length, 0, "older sync program: keep the last totals");
 const r7 = tallyRecords(PP([]), "x"); d = tallyDiff(ex4, r7.recs, r7.okCos, r7.purCos); assert.equal(d.del.filter((id) => id.startsWith("p:")).length, 2, "month no longer sent: removed");
+// final accounts (sync 1.2): groups, every ledger, stock; kept between the hourly reads
+const PA = (acc) => { const p = P([]); if (acc) p.companies[0].acc = acc; else p.companies[0].accErr = "not this time"; return p; };
+const A1 = { fyFrom: "2026-04-01", asOn: "2026-11-29", prevFrom: "2025-04-01", prevTo: "2026-03-31", groups: [{ n: "Sales Accounts", p: "", r: "Sales Accounts", rev: true, gp: true }, { n: "" }],
+  ledgers: [{ n: "Sales GST 18%", g: "Sales Accounts", op: 0, cl: -385040.004, pop: 0, pcl: -900000 }, { n: "Cash", g: "Cash-in-Hand", cl: 5000 }], stock: { items: 2, cl: 13000.5, pcl: 4000, ppcl: 3000 } };
+const r8 = tallyRecords(PA(A1), "x"); const R8 = [...r8.recs.values()];
+assert.equal(R8.filter((x) => x.t === "g").length, 1, "empty group name skipped"); assert.equal(R8.filter((x) => x.t === "a").length, 2);
+assert.equal(R8.find((x) => x.name === "Sales GST 18%").cl, -385040); assert.equal(R8.find((x) => x.t === "x").stock.cl, 13000.5); assert.equal(r8.status.companies[0].acc, 2); assert.ok(r8.accCos.has("Zoom Technologies"));
+const ex8 = [...r8.recs].map(([id, data]) => ({ id, data: JSON.parse(JSON.stringify(data)) }));
+const r9 = tallyRecords(PA(null), "x"); d = tallyDiff(ex8, r9.recs, r9.okCos, r9.purCos, r9.accCos); assert.equal(d.del.filter((id) => /^[gax]:/.test(id)).length, 0, "between hourly reads: keep the accounts");
+assert.equal(r9.status.companies[0].accErr, "not this time");
+const r10 = tallyRecords(PA({ ...A1, ledgers: [A1.ledgers[0]] }), "x"); d = tallyDiff(ex8, r10.recs, r10.okCos, r10.purCos, r10.accCos); assert.deepEqual(d.del.filter((id) => /^[gax]:/.test(id)).length, 1, "ledger gone from Tally: removed");
+assert.equal(d.write.length, 0, "same figures: nothing written");
 
 if (!process.env.ZPO_DB_URL) { console.log("tally: pure part ok, DB part skipped (set ZPO_DB_URL to a test database)"); process.exit(0); }
 const pg = (await import("pg")).default;
