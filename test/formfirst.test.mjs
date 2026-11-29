@@ -14,8 +14,8 @@ before('id="jwGrnSlot"', 'id="jwList"');
 before('id="slipForm"', 'id="stkTable"');
 before('id="jobForm"', 'id="pj-board"');
 before('id="jwbForm"', 'id="jwdList"');
-// new invoice: Save opens the preview; the preview's Save invoice button saves
-assert.ok(app.includes('if(id==="sd-save"){if(sdCur.isNew&&t==="inv")sdPreview(true);else sdSaveCur()}'));
+// invoice (new, or edited before its IRN): Save opens the preview; the preview's Save button saves
+assert.ok(app.includes('if(id==="sd-save"){if(t==="inv")sdPreview(true);else sdSaveCur()}'));
 const pv = app.slice(app.indexOf("function sdPreview("), app.indexOf("function sdSaveCur("));
 assert.ok(pv.includes('if(b.dataset.pv==="save"){close();sdSaveCur()}'));
 assert.ok(pv.includes("Back to correct"));
