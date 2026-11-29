@@ -5101,18 +5101,37 @@ const tlOn=()=>!!tlStatus()&&tlMap().use!==false;
 const tlAgo=iso=>{const t=new Date(iso).getTime();if(!t)return"";const m=Math.round((Date.now()-t)/60000);return m<1?"just now":m<60?m+" min ago":m<1440?Math.round(m/60)+" h ago":Math.round(m/1440)+" days ago"};
 const tlStale=()=>{const s=tlStatus();return!!s&&Date.now()-new Date(s.at).getTime()>20*60000};
 const tlKindW=k=>k==="cust"?"Customer":"Supplier";
-function tlData(){const S=tlStatus(),m=tlMap(),A=tlAll();const sig=(S&&S.at)+"|"+A.length+"|"+JSON.stringify(m)+"|"+customers.length+"|"+suppliers.length;
+/* Which plant a Tally amount belongs to, when one Tally company keeps the books of both plants ("By bill number" on the Tally sync page).
+   Customer bills: the letter of the bill number (Z = Plant 1, J = Plant 2). Supplier bills: the GRN or opening bill in the ERP with that supplier
+   invoice number. Receipts, payments, on-account amounts and bills with no match: bill numbers named in the narration, else the plant the party
+   mostly deals with (its ERP invoices or GRNs, plus its numbered Tally bills), else Plant 1. */
+const tlRef=s=>String(s||"").toUpperCase().replace(/\s*\/\s*\d{2}-\d{2}\s*$/,"").replace(/[^A-Z0-9]/g,"").replace(/^([A-Z]*)0+(?=\d)/,"$1");
+function tlPlantWho(){const ok=new Set(plants().map(p=>p.id)),pl=p=>ok.has(p)?p:"P1",W=new Map(),R=new Map();
+  const add=(kind,party,ledger,p,w)=>{[party&&key(party),ledger&&"\u0001"+key(ledger)].forEach(k=>{if(!k)return;k=kind+"|"+k;const o=W.get(k)||W.set(k,{}).get(k);o[p]=(o[p]||0)+(w||1)})};
+  const ref=(kind,party,no,p)=>{const r=tlRef(no);if(!r)return;R.set(kind+"|"+key(party)+"|"+r,p);if(!R.has(kind+"||"+r))R.set(kind+"||"+r,p);else if(R.get(kind+"||"+r)!==p)R.set(kind+"||"+r,"")};
+  invoices.forEach(x=>{if(!x||x.cancelled)return;const p=pl(x.plant||"P1");invNos(x).forEach(n=>ref("cust",x.cust,n,p));add("cust",x.cust,"",p,invTot(x))});
+  grns.forEach(g=>{if(!g)return;const p=pl(g.plant||"P1");ref("sup",g.sup,g.inv,p);let v=0;try{v=grnCalc(g).total}catch(e){}add("sup",g.sup,"",p,v)});
+  obills.forEach(o=>{if(!o||!o.kind)return;const p=pl(o.plant||"P1");ref(o.kind,o.party,o.bill,p);add(o.kind,o.party,"",p,+o.amt||0)});
+  const pre=no=>{const f=String(no||"").trim().charAt(0).toUpperCase(),m=String(no||"").trim().match(/^([A-Za-z]+)\d/);if(OLD_PRE[f])return OLD_PRE[f];const P=m&&plants().find(x=>String(x.pre||"").toUpperCase()===m[1].toUpperCase());return P?P.id:""};
+  const byRef=(kind,no,party)=>{const r=tlRef(no);if(!r)return"";if(kind==="cust"){const p=pre(no);if(p)return p}return(party&&R.get(kind+"|"+key(party)+"|"+r))||R.get(kind+"||"+r)||""};
+  const home=(kind,party,ledger)=>{for(const k of[party&&key(party),ledger&&"\u0001"+key(ledger)]){const o=k&&W.get(kind+"|"+k);if(o){const b=Object.keys(o).sort((a,c)=>o[c]-o[a]||a.localeCompare(c))[0];if(b)return b}}return"P1"};
+  return{add,ref:byRef,bill:(kind,no,party,ledger)=>byRef(kind,no,party)||home(kind,party,ledger),
+    vch:(kind,narr,party,ledger)=>{const P=new Set();String(narr||"").toUpperCase().replace(/\b([ZJ])\s*-?\s*(\d{3,5})\b/g,(t,a)=>{P.add(OLD_PRE[a]);return t});return P.size===1?[...P][0]:home(kind,party,ledger)}}}
+function tlData(){const S=tlStatus(),m=tlMap(),A=tlAll();const sig=(S&&S.at)+"|"+A.length+"|"+JSON.stringify(m)+"|"+customers.length+"|"+suppliers.length+"|"+invoices.length+"|"+grns.length+"|"+obills.length;
   if(tlData.c&&tlData.sig===sig)return tlData.c;
   const L=A.filter(x=>x&&x.t==="l"),B0=A.filter(x=>x&&x.t==="b"),V0=A.filter(x=>x&&x.t==="v");
   const idx={};[["cust",customers],["sup",suppliers]].forEach(([k,P])=>{const mp=new Map();(P||[]).forEach(p=>{const kk=key(p&&p.name);if(!kk)return;mp.set(kk,mp.has(kk)&&mp.get(kk)!==p.name?null:p.name)});idx[k]=mp});
   const link=(name,kind)=>{const e=m.led[name];if(e&&e.skip)return{party:"",how:"skip",by:e.by,at:e.at};if(e&&e.party)return{party:e.party,how:"hand",by:e.by,at:e.at};const n=idx[kind]&&idx[kind].get(key(name));return n?{party:n,how:"name"}:{party:"",how:""}};
-  const plantOf=(co,kind,bill)=>{const p=m.co[co];if(p)return p;return kind==="cust"?ohPlant("",bill):"P1"};
+  const PW=tlPlantWho(),plantOf=(co,kind,bill,party,ledger)=>{const p=m.co[co];if(p)return p;return PW.bill(kind,bill,party,ledger)};
   // a ledger's balance that is not in its bill list (on-account amounts, or a ledger not kept bill-by-bill) is shown as one line, so totals match Tally
   const bsum=new Map();B0.forEach(b=>{const k=b.co+"\u0001"+b.ledger;bsum.set(k,(bsum.get(k)||0)+(+b.due||0))});
   const B=B0.map(b=>Object.assign({},b));L.forEach(l=>{const r=Math.round(((+l.due||0)-(bsum.get(l.co+"\u0001"+l.name)||0))*100)/100;if(Math.abs(r)>=1)B.push({t:"b",co:l.co,kind:l.kind,ledger:l.name,bill:"",date:"",due:r,oa:true})});
-  B.forEach(b=>{Object.assign(b,link(b.ledger,b.kind));b.plant=plantOf(b.co,b.kind,b.bill)});
+  B.forEach(b=>Object.assign(b,link(b.ledger,b.kind)));
+  // a bill's plant: its number (Z / J), else the ERP bill with that number, else the plant this party mostly deals with (bill-numbered Tally bills and ERP documents)
+  B.forEach(b=>{if(!m.co[b.co]&&b.bill){const p=PW.ref(b.kind,b.bill,b.party);if(p)PW.add(b.kind,b.party,b.ledger,p,Math.abs(+b.due||0))}});
+  B.forEach(b=>{b.plant=plantOf(b.co,b.kind,b.bill,b.party,b.ledger)});
   const kindOf=new Map();L.forEach(l=>kindOf.set(l.name,l.kind));
-  const V=V0.map(v=>Object.assign({},v,link(v.ledger,kindOf.get(v.ledger)||(v.type==="rcpt"?"cust":"sup")),{kind:kindOf.get(v.ledger)||""})).sort((a,b)=>(b.date||"").localeCompare(a.date||"")||String(b.no).localeCompare(String(a.no),undefined,{numeric:true}));
+  const V=V0.map(v=>{const k=kindOf.get(v.ledger)||(v.type==="rcpt"?"cust":"sup"),o=Object.assign({},v,link(v.ledger,k),{kind:kindOf.get(v.ledger)||""});o.plant=m.co[v.co]||PW.vch(k,o.narr,o.party,o.ledger);return o}).sort((a,b)=>(b.date||"").localeCompare(a.date||"")||String(b.no).localeCompare(String(a.no),undefined,{numeric:true}));
   // one row per Tally ledger name (all companies together); its balance is the sum of its bills, so it matches Tally
   const led=new Map(),lk=(k,n)=>k+"\u0001"+n;
   L.forEach(l=>{const k=lk(l.kind,l.name);const o=led.get(k)||led.set(k,{name:l.name,kind:l.kind,gstin:"",due:0}).get(k);if(l.gstin)o.gstin=l.gstin});
@@ -5124,15 +5143,18 @@ function tlData(){const S=tlStatus(),m=tlMap(),A=tlAll();const sig=(S&&S.at)+"|"
   tlData.sig=sig;tlData.c={S,B,V,LED,need,cos:(S&&S.companies)||[]};return tlData.c}
 /* totals for To collect / To pay: plant picked in the header (both when none); before = only bills dated before that day */
 const tlDue=(kind,before)=>tlData().B.filter(b=>b.kind===kind&&inPlant(b)&&(!before||(b.date&&b.date<before))).reduce((a,b)=>a+(+b.due||0),0);
-/* Tally receipts ("rcpt") or payments ("pay") for the plant picked in the header; a Tally company not set to a plant counts as Plant 1 */
-const tlVch=type=>{const m=tlMap();return tlData().V.filter(v=>v.type===type&&inPlant({plant:m.co[v.co]||""}))};
+/* Tally receipts ("rcpt") or payments ("pay") for the plant picked in the header (plant from tlPlantWho when the Tally company is not set to a plant) */
+const tlVch=type=>tlData().V.filter(v=>v.type===type&&inPlant(v));
 /* first day Tally sent purchase totals for ("" when Tally is off, or the sync program is older than 1.1 and does not send them) */
 const tlPurFrom=()=>{const s=tlOn()&&tlStatus();return(s&&s.purFrom)||""};
 /* purchases by month for the plant picked in the header; g = with GST, n = before GST.
    With Tally sending purchase totals: Tally purchase vouchers less debit notes, so the figure matches Tally.
-   Otherwise (and for months before Tally's data starts): booked GRNs in the ERP. */
-function purMonths(MS){const pf=tlPurFrom(),pm=pf.slice(0,7),m=tlMap(),GR=grns.filter(g=>inPlant(g)&&g.status!=="With accounts"),P=pf?tlAll().filter(x=>x&&x.t==="p"&&inPlant({plant:m.co[x.co]||""})):[];
-  return MS.map(k=>{let g=0,n=0;const wk=isWkKey(k);if(pf&&!wk&&k>=pm){P.forEach(x=>{if(x.m===k){const sg=x.type==="dn"?-1:1;g+=sg*(+x.amt||0);n+=sg*(+x.net||0)}});return{g,n,tl:true}}
+   Otherwise (and for months before Tally's data starts): booked GRNs in the ERP.
+   A Tally company not set to a plant keeps both plants' books, and Tally sends only its month totals, so with a plant picked its month
+   is split by that plant's share of the month's booked GRN value (all to Plant 1 in a month with no booked GRNs). */
+function purMonths(MS){const pf=tlPurFrom(),pm=pf.slice(0,7),m=tlMap(),GR=grns.filter(g=>inPlant(g)&&g.status!=="With accounts"),P=pf?tlAll().filter(x=>x&&x.t==="p"&&(!m.co[x.co]||inPlant({plant:m.co[x.co]}))):[];
+  const shr=new Map(),share=k=>{if(!curPlant)return 1;if(!shr.has(k)){let a=0,t=0;grns.forEach(r=>{if(r&&r.status!=="With accounts"&&m7(r.bookedAt||r.date)===k){const v=grnCalc(r).total;t+=v;if((r.plant||"P1")===curPlant)a+=v}});shr.set(k,t>0?a/t:curPlant==="P1"?1:0)}return shr.get(k)};
+  return MS.map(k=>{let g=0,n=0;const wk=isWkKey(k);if(pf&&!wk&&k>=pm){P.forEach(x=>{if(x.m===k){const f=(x.type==="dn"?-1:1)*(m.co[x.co]?1:share(k));g+=f*(+x.amt||0);n+=f*(+x.net||0)}});return{g,n,tl:true}}
     const b=wk?wkKey:m7;GR.forEach(r=>{if(b(r.bookedAt||r.date)===k){const c=grnCalc(r);g+=c.total;n+=c.sub}});return{g,n,tl:false}})}
 /* purchase total for a period. Tally sends purchases as month totals only, so for week buckets ("Last 1 month")
    the total is Tally's figure for this month, while the week bars (purMonths) fall back to booked GRNs. */
@@ -5194,13 +5216,13 @@ function tlCmpHTML(q){const R=tlCompare(tlCmpK),bad=R.filter(r=>r.st!=="ok"),sho
     :`<div class="empty">${q?"Nothing matches.":bad.length?"":"Every "+(tlCmpK==="cust"?"customer":"supplier")+" balance in the ERP matches Tally."}</div>`;
   return h}
 function renderTally(){const P=$("#tallyPanel");if(!P)return;const D=tlData(),S=D.S,m=tlMap(),ed=tlEdit(),adm=tlAdmin();
-  const pl=plants(),plOpt=v=>[["","By bill number (Z = "+(plantName("P1")||"Plant 1")+", J = "+(plantName("P2")||"Plant 2")+"); suppliers "+(plantName("P1")||"Plant 1")],...pl.map(p=>[p.id,p.name||p.id])].map(([id,l])=>`<option value="${id}"${(v||"")===id?" selected":""}>${esc(l)}</option>`).join("");
+  const pl=plants(),plOpt=v=>[["","Both plants: split bill by bill (Z / J numbers, supplier bills by GRN, the rest by party)"],...pl.map(p=>[p.id,p.name||p.id])].map(([id,l])=>`<option value="${id}"${(v||"")===id?" selected":""}>${esc(l)}</option>`).join("");
   const head=`<div class="row"><h2 class="sec">Tally sync</h2>${S?(tlStale()?`<span class="chip st-Back">Last update ${esc(tlAgo(S.at))}</span>`:`<span class="chip calc">Live · ${esc(tlAgo(S.at))}</span>`):`<span class="chip st-Draft">Not connected yet</span>`}<span style="flex:1"></span></div>
   <div class="note">A small program on the accounts PC reads Tally every 5 minutes and sends the unpaid bills, party balances, receipts and payments here. It <b>only reads</b>: nothing is ever written into Tally, and Tally stays the books of accounts. Each Tally ledger is linked once to its ERP customer or supplier; ledgers that cannot be linked for sure wait under <b>Needs linking</b>. Nothing is guessed.</div>`;
   let st="";if(S){const cs=D.cos;
     st=`<div class="note">Last update ${esc(ltDT(S.at))} (${esc(tlAgo(S.at))}) from <b>${esc(S.pc||"accounts PC")}</b>${S.v?" · program "+esc(S.v):""}.${tlStale()?` <b style="color:var(--danger)">No update for a while: check that the accounts PC is on, someone is logged in, Tally is open and the company is loaded.</b>`:""}${S.error?` <b style="color:var(--danger)">${esc(S.error)}</b>`:""}</div>
     ${S.purFrom?`<div class="note">Purchase vouchers less debit notes from ${esc(dmy(S.purFrom))} come from Tally, so the dashboard Purchases figures match Tally.</div>`:`<div class="note" style="color:var(--danger)"><b>Dashboard Purchases still use booked GRNs.</b> Put the new ZT-Tally-Sync.exe (version 1.1) on the accounts PC and open it once (choose Sync now) so Tally's purchase totals come in and the dashboard matches Tally.</div>`}
-    ${cs.length?`<div class="tablebox"><table class="mt" style="min-width:640px"><thead><tr><th>Tally company</th><th>Read</th><th class="num">Bills</th><th class="num">Ledgers</th><th class="num">Receipts &amp; payments</th><th>Purchases</th><th>Plant for its bills</th></tr></thead><tbody>${cs.map(c=>`<tr><td><b>${esc(c.name)}</b></td><td>${c.ok?`<span class="chip calc">OK</span>`:`<span class="chip st-Back" title="${esc(c.error)}">${esc(c.error||"Not read")}</span>`}</td><td class="num">${fmt0(c.bills||0)}</td><td class="num">${fmt0(c.ledgers||0)}</td><td class="num">${fmt0(c.vch||0)}</td><td>${c.purOk?`<span class="chip calc">OK</span>`:c.ok&&c.purErr?`<span class="chip st-Back" title="${esc(c.purErr)}">Not read</span>`:`<span class="note">-</span>`}</td><td>${ed?`<select data-tlco="${esc(c.name)}" style="width:auto;max-width:360px">${plOpt(m.co[c.name])}</select>`:esc(m.co[c.name]?plantName(m.co[c.name]):"By bill number")}</td></tr>`).join("")}</tbody></table></div>`:""}
+    ${cs.length?`<div class="tablebox"><table class="mt" style="min-width:640px"><thead><tr><th>Tally company</th><th>Read</th><th class="num">Bills</th><th class="num">Ledgers</th><th class="num">Receipts &amp; payments</th><th>Purchases</th><th>Plant for its bills</th></tr></thead><tbody>${cs.map(c=>`<tr><td><b>${esc(c.name)}</b></td><td>${c.ok?`<span class="chip calc">OK</span>`:`<span class="chip st-Back" title="${esc(c.error)}">${esc(c.error||"Not read")}</span>`}</td><td class="num">${fmt0(c.bills||0)}</td><td class="num">${fmt0(c.ledgers||0)}</td><td class="num">${fmt0(c.vch||0)}</td><td>${c.purOk?`<span class="chip calc">OK</span>`:c.ok&&c.purErr?`<span class="chip st-Back" title="${esc(c.purErr)}">Not read</span>`:`<span class="note">-</span>`}</td><td>${ed?`<select data-tlco="${esc(c.name)}" style="width:auto;max-width:360px">${plOpt(m.co[c.name])}</select>`:esc(m.co[c.name]?plantName(m.co[c.name]):"Both plants, split bill by bill")}</td></tr>`).join("")}</tbody></table></div>`:""}
     <label class="row" style="gap:8px;align-items:center;cursor:${ed?"pointer":"default"}"><input type="checkbox" id="tl-use" style="width:18px;height:18px"${m.use!==false?" checked":""}${ed?"":" disabled"}> Use Tally for the <b>To collect</b> and <b>To pay</b> figures on Home and Dashboard (instead of ERP invoices, GRNs and old ERP bills)</label>`}
   const tc=tlDue("cust"),tp=tlDue("sup"),cm=today().slice(0,7),inP=x=>inPlant(x);
   const rc=D.V.filter(v=>v.type==="rcpt"&&(v.date||"").slice(0,7)===cm).reduce((a,v)=>a+(+v.amt||0),0),py=D.V.filter(v=>v.type==="pay"&&(v.date||"").slice(0,7)===cm).reduce((a,v)=>a+(+v.amt||0),0);
@@ -5217,7 +5239,7 @@ function renderTally(){const P=$("#tallyPanel");if(!P)return;const D=tlData(),S=
     if(sel){const t=today();body+=`<div class="panel stack" style="border:2px solid var(--accent,#0e6e8c)"><div class="row"><h3 class="rg" style="margin:0">Bills of ${esc(sel.party||[...sel.ledgers][0])}</h3><span style="flex:1"></span><button class="btn" type="button" data-tlp="${esc(tlParty)}">Close</button></div>
       <div class="tablebox"><table class="mt" style="min-width:640px"><thead><tr><th>Bill No</th><th>Bill date</th><th>Due on</th><th class="num">Days</th><th>Tally company</th><th class="num">Amount</th></tr></thead><tbody>${sel.bills.slice().sort((a,b)=>(a.date||"9").localeCompare(b.date||"9")).map(b=>{const days=b.date?Math.round((new Date(t)-new Date(b.date))/864e5):"";return`<tr><td>${b.oa?`<span class="note">On account / not bill-wise</span>`:esc(b.bill||"(no number)")}</td><td>${b.date?dmy(b.date):""}</td><td style="${b.dueOn&&b.dueOn<t?"color:var(--danger);font-weight:600":""}">${b.dueOn?dmy(b.dueOn):""}</td><td class="num">${days}</td><td>${esc(b.co)}</td><td class="num"><b>${fmt(b.due)}</b></td></tr>`}).join("")}</tbody></table></div></div>`}}
   else if(tlTab==="cmp"){body=tlCmpHTML(q)}
-  else if(tlTab==="vch"){const R=D.V.filter(v=>inPlant({plant:m.co[v.co]||""})||!m.co[v.co]).filter(v=>hit(v.party,v.ledger,v.no,v.narr,v.vtype));
+  else if(tlTab==="vch"){const R=D.V.filter(inPlant).filter(v=>hit(v.party,v.ledger,v.no,v.narr,v.vtype));
     body=R.length?ltT([["Date","dt"],["Type"],["Voucher No."],["Party"],["Tally ledger"],["Amount","num"],["Narration"]],R.slice(0,1000).map(v=>({c:[ltD(v.date),v.type==="rcpt"?`<span class="chip calc">${esc(v.vtype||"Receipt")}</span>`:`<span class="chip sugg">${esc(v.vtype||"Payment")}</span>`,esc(v.no),v.party?`<b>${esc(v.party)}</b>`:(v.kind?`<span class="chip st-Draft">Not linked</span>`:`<span class="note">not a party ledger</span>`),esc(v.ledger),fmt0(v.amt),esc(v.narr)]})))+(R.length>1000?`<div class="note">Showing the latest 1,000.</div>`:"")
       :`<div class="empty">${tlQ?"Nothing matches.":"No receipts or payments in the last 90 days."}</div>`;
     body=`<div class="note">Receipts and payments entered in Tally in the last 90 days${S&&S.from?" (from "+dmy(S.from)+")":""}.</div>`+body}
