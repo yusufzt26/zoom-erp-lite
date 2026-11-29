@@ -18,7 +18,12 @@ import (
 	"time"
 )
 
-const version = "1.1.0"
+const version = "1.2.0"
+const accEvery = 55 * time.Minute // final-accounts figures are read about once an hour
+
+// "Sync now" in the window reads the final-accounts figures every time
+var forceAcc bool
+
 const taskName = "ZT Tally Sync"
 const defaultERP = "https://zoom-erp-lite.netlify.app"
 const voucherDays = 90
@@ -28,6 +33,7 @@ type Config struct {
 	Key       string   `json:"key"` // protected with Windows DPAPI (only this Windows user on this PC can read it)
 	Tally     string   `json:"tally"`
 	Companies []string `json:"companies,omitempty"` // companies seen before, so a closed company is reported, not forgotten
+	AccAt     string   `json:"accAt,omitempty"`     // last time the final-accounts figures were read
 }
 
 type Last struct {
@@ -182,6 +188,8 @@ func syncOnce(c *Config, say func(string, ...any)) (string, error) {
 	t := newTally(c.Tally)
 	pc, _ := os.Hostname()
 	p := Payload{V: version, At: now.Format(time.RFC3339), PC: pc, User: os.Getenv("USERNAME"), Tally: c.Tally, From: now.AddDate(0, 0, -voucherDays).Format("2006-01-02"), PurFrom: purFrom(now).Format("2006-01-02"), Companies: []Company{}}
+	last, _ := time.Parse(time.RFC3339, c.AccAt)
+	acc := now.Sub(last) >= accEvery || forceAcc
 	say("Reading Tally at %s ...", c.Tally)
 	cos, terr := t.Companies()
 	if terr != nil {
@@ -193,7 +201,7 @@ func syncOnce(c *Config, say func(string, ...any)) (string, error) {
 		p.Error = "Tally is open but no company is loaded"
 	}
 	if terr == nil && len(cos) == 0 { // some Tally versions do not list companies: read the company that is open now
-		if co := t.ReadCompany("", now, voucherDays); co.OK {
+		if co := t.ReadCompany("", now, voucherDays, acc); co.OK {
 			co.Name = "Current company in Tally"
 			say("  Company: (current company)")
 			say("    %d unpaid bills, %d party ledgers, %d receipts/payments, %s", len(co.Bills), len(co.Ledgers), len(co.Vch), purSay(co))
@@ -209,9 +217,12 @@ func syncOnce(c *Config, say func(string, ...any)) (string, error) {
 		}
 		open[name] = true
 		say("  Company: %s", name)
-		co := t.ReadCompany(name, now, voucherDays)
+		co := t.ReadCompany(name, now, voucherDays, acc)
 		if co.OK {
 			say("    %d unpaid bills, %d party ledgers, %d receipts/payments, %s", len(co.Bills), len(co.Ledgers), len(co.Vch), purSay(co))
+			if acc {
+				say("    %s", accSay(co))
+			}
 		} else {
 			say("    Could not read: %s", co.Error)
 		}
@@ -238,6 +249,10 @@ func syncOnce(c *Config, say func(string, ...any)) (string, error) {
 	j, err := erpPost(c.ERP, secret, "tally/push", p)
 	if err != nil {
 		return "", err
+	}
+	if acc && p.Error == "" {
+		c.AccAt = now.Format(time.RFC3339)
+		saveCfg(c)
 	}
 	msg := fmt.Sprintf("sent; %v changes", j["changed"])
 	if p.Error != "" {
@@ -408,6 +423,7 @@ func setup(c *Config) {
 }
 
 func syncNow(c *Config) {
+	forceAcc = true
 	unlock, ok := lock()
 	if !ok {
 		fmt.Println("  A sync is already running. Try again in a minute.")
@@ -516,4 +532,15 @@ func purSay(co Company) string {
 		n += p.N
 	}
 	return fmt.Sprintf("%d purchase vouchers and debit notes", n)
+}
+
+func accSay(co Company) string {
+	if co.Acc == nil {
+		return "final accounts not read (" + co.AccErr + ")"
+	}
+	s := fmt.Sprintf("final accounts: %d ledgers, %d groups", len(co.Acc.Ledgers), len(co.Acc.Groups))
+	if co.Acc.StockErr != "" {
+		return s + ", stock value not read (" + co.Acc.StockErr + ")"
+	}
+	return s + fmt.Sprintf(", closing stock %.2f", co.Acc.Stock.Cl)
 }
