@@ -70,6 +70,29 @@ func fakeTally(t *testing.T, reqs *[]string) *httptest.Server {
 			<ALLLEDGERENTRIES.LIST><LEDGERNAME>Purchase GST 18%</LEDGERNAME><AMOUNT>10000.00</AMOUNT></ALLLEDGERENTRIES.LIST>
 			<ALLLEDGERENTRIES.LIST><LEDGERNAME>Input CGST 9%</LEDGERNAME><AMOUNT>900.00</AMOUNT></ALLLEDGERENTRIES.LIST>
 			<ALLLEDGERENTRIES.LIST><LEDGERNAME>Input SGST 9%</LEDGERNAME><AMOUNT>900.00</AMOUNT></ALLLEDGERENTRIES.LIST></VOUCHER></COLLECTION></DATA></BODY></ENVELOPE>`)
+		case strings.Contains(q, "ZTAccGroups"):
+			io.WriteString(w, `<ENVELOPE><BODY><DATA><COLLECTION>
+			<GROUP NAME="Sundry Debtors" RESERVEDNAME="Sundry Debtors"><PARENT>Current Assets</PARENT><ISREVENUE>No</ISREVENUE><ISDEEMEDPOSITIVE>Yes</ISDEEMEDPOSITIVE></GROUP>
+			<GROUP NAME="Current Assets" RESERVEDNAME="Current Assets"><PARENT>&#4; Primary</PARENT><ISREVENUE>No</ISREVENUE><ISDEEMEDPOSITIVE>Yes</ISDEEMEDPOSITIVE></GROUP>
+			<GROUP NAME="Sales Accounts" RESERVEDNAME="Sales Accounts"><PARENT>&#4; Primary</PARENT><ISREVENUE>Yes</ISREVENUE><AFFECTSGROSSPROFIT>Yes</AFFECTSGROSSPROFIT><ISDEEMEDPOSITIVE>No</ISDEEMEDPOSITIVE></GROUP>
+			</COLLECTION></DATA></BODY></ENVELOPE>`)
+		case strings.Contains(q, "ZTAccLedgers") && strings.Contains(q, "<SVFROMDATE>"+tdate(fyStart(time.Now()).AddDate(-1, 0, 0))+"</SVFROMDATE>"):
+			io.WriteString(w, `<ENVELOPE><BODY><DATA><COLLECTION>
+			<LEDGER NAME="A One Industries"><PARENT>Sundry Debtors</PARENT><OPENINGBALANCE>-1000.00</OPENINGBALANCE><CLOSINGBALANCE>-2000.00</CLOSINGBALANCE></LEDGER>
+			<LEDGER NAME="Old Sales"><PARENT>Sales Accounts</PARENT><CLOSINGBALANCE>500.00</CLOSINGBALANCE></LEDGER>
+			</COLLECTION></DATA></BODY></ENVELOPE>`)
+		case strings.Contains(q, "ZTAccLedgers"):
+			io.WriteString(w, `<ENVELOPE><BODY><DATA><COLLECTION>
+			<LEDGER NAME="A One Industries"><PARENT>Sundry Debtors</PARENT><OPENINGBALANCE>-2000.00</OPENINGBALANCE><CLOSINGBALANCE>-387040.00</CLOSINGBALANCE></LEDGER>
+			<LEDGER NAME="Sales GST 18%"><PARENT>Sales Accounts</PARENT><OPENINGBALANCE></OPENINGBALANCE><CLOSINGBALANCE>385040.00</CLOSINGBALANCE></LEDGER>
+			<LEDGER NAME="Unused"><PARENT>Sales Accounts</PARENT></LEDGER>
+			</COLLECTION></DATA></BODY></ENVELOPE>`)
+		case strings.Contains(q, "ZTAccStock") && strings.Contains(q, "<SVTODATE>"+tdate(fyStart(time.Now()).AddDate(0, 0, -1))+"</SVTODATE>"):
+			io.WriteString(w, `<ENVELOPE><BODY><DATA><COLLECTION><STOCKITEM NAME="Steel"><CLOSINGVALUE>-4000.00</CLOSINGVALUE></STOCKITEM></COLLECTION></DATA></BODY></ENVELOPE>`)
+		case strings.Contains(q, "ZTAccStock") && strings.Contains(q, "<SVTODATE>"+tdate(fyStart(time.Now()).AddDate(-1, 0, -1))+"</SVTODATE>"):
+			io.WriteString(w, `<ENVELOPE><BODY><DATA><COLLECTION><STOCKITEM NAME="Steel"><CLOSINGVALUE>-3000.00</CLOSINGVALUE></STOCKITEM></COLLECTION></DATA></BODY></ENVELOPE>`)
+		case strings.Contains(q, "ZTAccStock"):
+			io.WriteString(w, `<ENVELOPE><BODY><DATA><COLLECTION><STOCKITEM NAME="Steel"><CLOSINGVALUE>-12000.50</CLOSINGVALUE></STOCKITEM><STOCKITEM NAME="Inserts"><CLOSINGVALUE>-1000.00</CLOSINGVALUE></STOCKITEM></COLLECTION></DATA></BODY></ENVELOPE>`)
 		default:
 			io.WriteString(w, `<RESPONSE><LINEERROR>Unknown request</LINEERROR></RESPONSE>`)
 		}
@@ -128,6 +151,22 @@ func TestSync(t *testing.T) {
 	if !co.PurOK || len(co.Pur) != 3 || co.Pur[0] != want[0] || co.Pur[1] != want[1] || co.Pur[2] != want[2] {
 		t.Fatalf("purchases %+v", co.Pur)
 	}
+	a := co.Acc
+	if a == nil {
+		t.Fatalf("accounts not read: %s", co.AccErr)
+	}
+	if len(a.Groups) != 3 || a.Groups[1].P != "" || a.Groups[0].P != "Current Assets" || !a.Groups[2].Rev || !a.Groups[2].Gp || !a.Groups[0].Dr {
+		t.Fatalf("groups %+v", a.Groups)
+	}
+	if len(a.Ledgers) != 3 || a.Ledgers[0] != (AccLedger{N: "A One Industries", G: "Sundry Debtors", Op: 2000, Cl: 387040, Pop: 1000, Pcl: 2000}) || a.Ledgers[1].Cl != -385040 || a.Ledgers[2].N != "Old Sales" || a.Ledgers[2].Pcl != -500 {
+		t.Fatalf("ledgers %+v", a.Ledgers)
+	}
+	if a.Stock.Cl != 13000.5 || a.Stock.Items != 2 || a.Stock.Pcl != 4000 || a.Stock.Ppcl != 3000 || a.StockErr != "" {
+		t.Fatalf("stock %+v %s", a.Stock, a.StockErr)
+	}
+	if c.AccAt == "" {
+		t.Fatal("accounts time not saved")
+	}
 	if got.PurFrom == "" || got.PurFrom > "2026-04-01" {
 		t.Fatalf("purFrom %q", got.PurFrom)
 	}
@@ -173,6 +212,15 @@ func TestPurFrom(t *testing.T) {
 		d, _ := time.Parse("2006-01-02", in)
 		if s := purFrom(d).Format("2006-01-02"); s != want {
 			t.Errorf("purFrom(%s)=%s", in, s)
+		}
+	}
+}
+
+func TestFyStart(t *testing.T) {
+	for in, want := range map[string]string{"2026-11-28": "2026-04-01", "2027-03-31": "2026-04-01", "2027-04-01": "2027-04-01"} {
+		d, _ := time.Parse("2006-01-02", in)
+		if s := fyStart(d).Format("2006-01-02"); s != want {
+			t.Errorf("fyStart(%s)=%s", in, s)
 		}
 	}
 }

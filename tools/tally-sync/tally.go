@@ -605,10 +605,12 @@ type Company struct {
 	Pur     []PurMonth `json:"pur"`
 	PurOK   bool       `json:"purOk"`
 	PurErr  string     `json:"purErr,omitempty"`
+	Acc     *Accounts  `json:"acc,omitempty"`
+	AccErr  string     `json:"accErr,omitempty"`
 }
 
 // Read one company: ledgers, bills, receipts and payments. Any part failing marks the company not read, so the ERP keeps its last data.
-func (t *tallyClient) ReadCompany(name string, now time.Time, days int) Company {
+func (t *tallyClient) ReadCompany(name string, now time.Time, days int, acc bool) Company {
 	c := Company{Name: name}
 	L, err := t.Ledgers(name, now)
 	if err != nil {
@@ -635,6 +637,14 @@ func (t *tallyClient) ReadCompany(name string, now time.Time, days int) Company 
 		c.PurErr = err.Error()
 	} else {
 		c.Pur, c.PurOK = P, true
+	}
+	// final accounts (all ledgers, groups, stock) are extra and read about once an hour: if Tally cannot give them, the ERP keeps the last ones
+	if acc {
+		if a, err := t.ReadAccounts(name, now); err != nil {
+			c.AccErr = err.Error()
+		} else {
+			c.Acc = a
+		}
 	}
 	c.Flip = fixLedgerSign(L, B)
 	sort.Slice(B, func(i, j int) bool { return B[i].L < B[j].L })
