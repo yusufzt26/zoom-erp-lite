@@ -14,8 +14,8 @@ before('id="jwGrnSlot"', 'id="jwList"');
 before('id="slipForm"', 'id="stkTable"');
 before('id="jobForm"', 'id="pj-board"');
 before('id="jwbForm"', 'id="jwdList"');
-// new invoice: Save opens the preview; the preview saves first, then prints or downloads the PDF
-assert.ok(app.includes('if(id==="sd-save"){if(sdCur.isNew&&t==="inv")sdPreview();else sdSaveCur()}'));
+// invoice (new, or edited before its IRN): Save opens the preview; the preview's Save button saves
+assert.ok(app.includes('if(id==="sd-save"){if(t==="inv")sdPreview(true);else sdSaveCur()}'));
 const pv = app.slice(app.indexOf("function sdPreview("), app.indexOf("function sdSaveCur("));
 assert.ok(pv.includes('run:how=>sdSaveCur(how)'));
 assert.ok(app.includes('if(how)docOut(how,sdDoc(t,saved),sdFile(t,saved))'));
