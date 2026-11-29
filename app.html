@@ -290,6 +290,15 @@ table.mt input:hover,table.mt select:hover{border-color:var(--line)}
   .paper input,.paper textarea{border:none}
   @page{size:A4;margin:10mm}
 }
+/* Print from a preview: only the document prints (printDoc), each copy on its own page */
+#printHost{display:none}
+@media print{
+  body.printing>*:not(#printHost){display:none!important}
+  body.printing{padding:0!important;margin:0!important;background:#fff!important}
+  body.printing #printHost{display:block!important}
+  #printHost .paper{margin:0;max-width:none;box-shadow:none;padding:0}
+  #printHost .paper+.paper{break-before:page}
+}
 thead th{cursor:default}.tablebox thead th{user-select:none}.cellsel{outline:2px solid var(--accent)!important;outline-offset:-2px;background:var(--sugg-bg)!important}
 #gate{position:fixed;inset:0;z-index:30;background:var(--bg);display:flex;align-items:center;justify-content:center;padding:16px;overflow:auto}
 .gatebox{max-width:380px;width:100%}
@@ -644,6 +653,7 @@ setTimeout(function(){var b=document.body;if(b&&!b.classList.contains("ready")&&
       <input id="q-comment" placeholder="Comment (needed to send back)" style="flex:1 1 220px;max-width:340px" hidden>
       <button class="btn" id="btn-q-back" hidden>Send back to maker</button>
       <button class="btn primary" id="btn-q-approve" hidden>Approve</button>
+      <button class="btn" id="btn-q-prev" title="See the request, then print it or download the PDF">Preview</button>
       <button class="btn" id="btn-q-pdf">Download PDF</button>
       <button class="btn primary" id="btn-q-estimate" hidden>Open in Pre-estimate</button>
       <button class="btn" id="btn-q-del" style="color:var(--danger);border-color:var(--danger)" hidden>Delete request</button></div>
@@ -692,7 +702,7 @@ setTimeout(function(){var b=document.body;if(b&&!b.classList.contains("ready")&&
     <div class="note xlhint">Paste rows or columns straight from Excel (Item, Specification, Cost parts, Rate, Qty, Unit). Shift+arrows or a column heading selects cells, Ctrl+C copies, Ctrl+V pastes. Double-click or F2 to edit inside a cell.</div>
     <div class="totalbar">
       <div class="total"><span>Estimate total</span><b id="estTotal">0</b></div>
-      <span class="row"><button class="btn" id="btn-e-delpick" hidden>Remove ticked lines</button><button class="btn" id="btn-e-pdf">Download PDF</button><button class="btn primary" id="btn-convert">Convert to PO</button></span>
+      <span class="row"><button class="btn" id="btn-e-delpick" hidden>Remove ticked lines</button><button class="btn" id="btn-e-prev" title="See the pre-estimate, then print it or download the PDF">Preview</button><button class="btn" id="btn-e-pdf">Download PDF</button><button class="btn primary" id="btn-convert">Convert to PO</button></span>
     </div>
   </div>
 </section>
@@ -1664,7 +1674,7 @@ function poControls(){
   $("#btn-send").textContent=st==="Sent back"?"Resend for approval":"Send for approval";
   $("#p-gstmode").disabled=!editable;$("#p-sup").disabled=!editable;$("#poReview").hidden=!review;
   if(review){$("#sigNote").textContent=me.sig?`Your signature will be printed on the PO.`:`No signature uploaded for ${me.name}. Ask the admin to add it in Masters.`}
-  $("#btn-print").hidden=inFrame||st!=="Approved";
+  $("#btn-print").hidden=inFrame||!po;
   const B=$("#poBanner");const last=(po&&po.history||[]).slice(-1)[0];
   if(!po){B.hidden=true}
   else if(st==="Sent back"){B.hidden=false;B.className="banner back noprint";B.textContent=`Sent back by ${last?last.by:"approver"}: ${po.backNote||""}`}
@@ -1766,7 +1776,7 @@ function learnFromPO(){
   if(po.sup&&!suppliers.some(s=>key(s.name)===key(po.sup))){suppliers.push({name:po.sup,addr:po.supAddr,state:po.gstmode==="inter"?"":"27"});saveSups()}
   bindHeader();
 }
-$("#btn-print").hidden=true;$("#btn-print").onclick=()=>window.print();
+$("#btn-print").hidden=true;$("#btn-print").onclick=()=>{if(po)printDoc(docPO(po),poFile(po))};
 
 /* ---------- pre-machining: milling and surface grinding of raw plates, priced from the vendor rate card ----------
    Same sum as the purchaser's sheet (ZT-2373): on the FINISHED size L × B × H (mm), milling = thickness L×B + length sides L×H×2
@@ -2835,6 +2845,55 @@ async function savePDF(html,filename){
     else toast("Download is not available in this view");
   }catch(err){toast("Could not make the PDF. Try again.")}finally{if(host)host.remove()}
 }
+/* ---------- Print and preview: every document can be printed or saved as a PDF straight from its preview ----------
+   printDoc prints the same document HTML the PDF is made from (each copy of a tax invoice on its own page) in the browser's
+   print window, so "Save as PDF" there works too. While printing, the page title is the PDF file name (the print window uses it). */
+let prState=null;
+function prDone(){if(!prState)return;prState.host.remove();prState.page.remove();document.body.classList.remove("printing");document.title=prState.title;prState=null}
+window.addEventListener("afterprint",prDone);
+async function printDoc(html,filename){
+  if(inFrame){toast("Printing is not available in this view. Use Download PDF.");return}
+  prDone();const parts=Array.isArray(html)?html:[html];
+  /* a document wider than A4 portrait (many columns) prints landscape, scaled to the page, as in the PDF */
+  const m=document.createElement("div");m.style.cssText="position:fixed;left:-10000px;top:0;width:794px";document.body.appendChild(m);let need=794;
+  for(const part of parts){m.innerHTML=`<div class="paper" style="box-shadow:none;width:794px">${part}</div>`;const el=m.firstChild;need=Math.max(need,el.scrollWidth,...[...el.querySelectorAll("table")].map(t=>t.scrollWidth+(el.scrollWidth-el.clientWidth)+60))}
+  m.remove();const land=need>820,W=land?Math.max(1047,need):0;
+  const host=document.createElement("div");host.id="printHost";
+  host.innerHTML=parts.map(p=>`<div class="paper"${W?` style="width:${W}px;zoom:${(1047/W).toFixed(4)}"`:""}>${p}</div>`).join("");
+  const page=document.createElement("style");page.textContent=`@media print{@page{size:A4 ${land?"landscape":"portrait"};margin:10mm}}`;
+  document.head.appendChild(page);document.body.appendChild(host);
+  prState={host,page,title:document.title};if(filename)document.title=String(filename).replace(/\.pdf$/i,"");
+  await Promise.all([...host.querySelectorAll("img")].map(i=>i.complete&&i.naturalWidth?0:(i.decode?i.decode().catch(()=>0):0)));
+  await new Promise(r=>requestAnimationFrame(()=>r()));
+  document.body.classList.add("printing");
+  try{window.print()}catch(e){prDone();toast("Could not open the print window. Use Download PDF.")}}
+/* print it, or download the PDF */
+const docOut=(how,html,filename)=>how==="print"?printDoc(html,filename):how==="none"?null:savePDF(html,filename);
+/* the document as it will print, with Print and Download PDF.
+   o = {title, doc (html, or the list of copies), file (PDF name), note, extra (html above the page), label (for the aria-label),
+        save: {label:"Save"|"Save changes"|..., run(how)} : a document not saved yet (or with unsaved changes) gets
+        "Back to correct", "<label> and print" and "<label> and download PDF" instead, so a number is never printed for a document that is not saved} */
+function docPv(o){const parts=Array.isArray(o.doc)?o.doc:[o.doc],S=o.save,sv=S&&(S.label||"Save");
+  const d=document.createElement("div");d.className="modal";d.id=o.id||"docPv";d.setAttribute("role","dialog");d.setAttribute("aria-label",o.label||o.title||"Preview");
+  const btns=S?`<button class="btn" type="button" data-pv="back">Back to correct</button>${inFrame?"":`<button class="btn" type="button" data-pv="sprint">${esc(sv)} and print</button>`}<button class="btn primary" type="button" data-pv="spdf">${esc(sv)} and download PDF</button>`
+    :`<button class="btn" type="button" data-pv="back">Close</button>${inFrame?"":`<button class="btn" type="button" data-pv="print">Print</button>`}<button class="btn primary" type="button" data-pv="pdf">Download PDF</button>`;
+  const tip=S?` If anything is wrong, click <b>Back to correct</b>. Nothing is saved until you click ${inFrame?"":`<b>${esc(sv)} and print</b> or `}<b>${esc(sv)} and download PDF</b>.`:"";
+  d.innerHTML=`<div class="panel stack" style="max-width:880px;width:100%;max-height:94vh;overflow:auto">
+    <div class="row"><h2 class="sec">Preview: ${esc(o.title||"")}</h2><span style="flex:1"></span>${btns}</div>
+    ${o.note||tip||parts.length>1?`<div class="note">${o.note||""}${tip}${parts.length>1?` It prints in ${parts.length} copies; the first copy is shown.`:""}</div>`:""}
+    ${o.extra||""}
+    <div class="paperbox" data-pvbox><div class="paper" style="width:794px;max-width:none;box-sizing:border-box">${parts[0]}</div></div>
+    <div class="row"><span style="flex:1"></span>${btns}</div></div>`;
+  const close=()=>{d.remove();document.removeEventListener("keydown",esc_)},esc_=e=>{if(e.key==="Escape"&&document.body.contains(d))close()};
+  d.addEventListener("click",e=>{if(e.target===d){close();return}const b=e.target.closest("button[data-pv]");if(!b)return;const a=b.dataset.pv;
+    if(a==="back"){close();if(o.back)o.back();return}
+    if(a==="print"){printDoc(o.doc,o.file);return}
+    if(a==="pdf"){savePDF(o.doc,o.file);return}
+    if(a==="sprint"||a==="spdf"){close();S.run(a==="sprint"?"print":"pdf")}});
+  document.addEventListener("keydown",esc_);document.body.appendChild(d);
+  /* on a phone the whole A4 page is shrunk to the screen width, so it reads like the printed copy */
+  const bx=d.querySelector("[data-pvbox]"),pp=bx.firstChild,z=Math.min(1,(bx.clientWidth-4)/794);if(z<1)pp.style.zoom=z;
+  (d.querySelector('[data-pv="spdf"]')||d.querySelector('[data-pv="pdf"]')).focus();return d}
 /* delete purchase requests: the requester or their department head may delete while no PO has been made from the request; Admin may delete at any time (the POs stay as they are) */
 const reqPO=r=>saved.find(p=>p.reqNo!=null&&String(p.reqNo)===String(r.no))||(r.poNo?{no:r.poNo}:null);
 const reqDelPOs=r=>{const o=reqPOs(r).map(p=>String(p.no));if(r.poNo&&!o.includes(String(r.poNo)))o.push(String(r.poNo));return o};
@@ -2867,6 +2926,8 @@ $("#btn-req-delsel").onclick=()=>{if(reqSel.size)reqDelAsk($("#reqDelSel"),[...r
   if(b.dataset.qd==="cancel"){P.hidden=true;if(id==="#reqDelete")reqDelFor=null;return}reqDelDo(P._list||[])}));
 $("#btn-q-pdf").onclick=()=>{if(cur)savePDF(docRequest(cur),rqFile(cur))};
 $("#btn-e-pdf").onclick=()=>{if(!est.lines.length){toast("Add some lines first");return}savePDF(docEstimate(est),pdfName("Pre-estimate",est.reqNo?"PR-"+est.reqNo:"direct",pdfRef(est.job,pdfLine(est.lines))))};
+$("#btn-q-prev").onclick=()=>{if(cur)docPv({title:`purchase request ${cur.no||""}`,doc:docRequest(cur),file:rqFile(cur)})};
+$("#btn-e-prev").onclick=()=>{if(!est.lines.length){toast("Add some lines first");return}docPv({title:"pre-estimate"+(est.reqNo?" for PR-"+est.reqNo:""),doc:docEstimate(est),file:pdfName("Pre-estimate",est.reqNo?"PR-"+est.reqNo:"direct",pdfRef(est.job,pdfLine(est.lines)))})};
 $("#btn-po-pdf").onclick=()=>{if(po)savePDF(docPO(po),poFile(po))};
 
 /* ---------- returnable challans ---------- */
@@ -2894,7 +2955,7 @@ function renderJwin(){const B=$("#btn-jw-new");if(!B)return;B.hidden=!has("rgp.m
   const q=key(($("#jw-q")||{}).value||""),fv=($("#jw-f")||{}).value||"";
   {const n=jwins.filter(inPlant).filter(c=>jwOutPend(c).some(x=>x>0.0001)).length,t=$("#gt-jw");if(t)t.textContent=n?`(${n} with us)`:""}
   const all=jwins.filter(inPlant),L=byNew(all.filter(c=>(!q||key([c.no,c.cust,c.custDC,c.custPO,docJob(c),...c.lines.map(l=>l.desc+" "+(l.process||""))].join(" ")).includes(q))&&(fv!=="with"||jwOutPend(c).some(x=>x>0.0001))&&(fv!=="bill"||jwStatus(c)!=="Billed")));
-  $("#jwList").innerHTML=L.length?L.slice(0,300).map(c=>{const st=jwStatus(c),p=jwPend(c).reduce((a,b)=>a+b,0);return`<div class="listrow jwrow"><b style="font-family:var(--mono)">${esc(jwLbl(c))}</b><span class="wide">${esc(c.cust)} · their challan ${esc(c.custDC||"-")}${c.custDCDate?" dt "+dmy(c.custDCDate):""} · <span class="note">received ${dmy(c.date)} · ${c.lines.map(l=>esc(l.desc)+(l.process?" ("+esc(l.process)+")":"")).join(", ")}${st!=="Billed"?" · "+fmt0(p)+" to bill":""}${(()=>{const r=jwOutPend(c).reduce((a,b)=>a+b,0);return r>0.0001?" · "+fmt0(r)+" still with us":" · all sent back"})()}${docJob(c)?" · Job "+esc(docJob(c)):""}${c.old?" · from old ERP":""}</span></span><span class="chip ${["Billed","Returned","Closed"].includes(st)?"st-Approved":st==="Open"?"st-Submitted":"st-Draft"}">${st}</span><span class="jwacts">${st!=="Billed"&&!jwInternal(c)&&has("inv.create")?`<button class="btn primary" data-jwinv="${esc(c.no)}">Make invoice</button>`:""}${has("rgp.manage")&&jwOutPend(c).some(q=>q>0)?`<button class="btn" data-jwout="${esc(c.no)}">Send back</button>`:""}${(c.outs||[]).some(o=>!o.old&&!o.inv&&!o.closed)?`<button class="btn" data-jwpdf="${esc(c.no)}">Challan PDF</button>`:""}${sendBtns("jw",c.no,true)}${has("prod.create")||jobs.some(j=>c.job&&key(j.no)===key(c.job))?`<button class="btn" data-jwjob="${esc(c.no)}">Job card</button>`:""}${st==="Open"&&!(c.outs||[]).length&&!c.old&&has("rgp.manage")?`<button class="btn" data-jwdel="${esc(c.no)}">Delete</button>`:""}</span></div>`}).join("")+(L.length>300?`<div class="note">Showing the newest 300 of ${L.length}. Search to find older ones.</div>`:""):all.length?`<div class="empty">Nothing matches.</div>`:`<div class="empty">No customer material received for job work yet.</div>`;
+  $("#jwList").innerHTML=L.length?L.slice(0,300).map(c=>{const st=jwStatus(c),p=jwPend(c).reduce((a,b)=>a+b,0);return`<div class="listrow jwrow"><b style="font-family:var(--mono)">${esc(jwLbl(c))}</b><span class="wide">${esc(c.cust)} · their challan ${esc(c.custDC||"-")}${c.custDCDate?" dt "+dmy(c.custDCDate):""} · <span class="note">received ${dmy(c.date)} · ${c.lines.map(l=>esc(l.desc)+(l.process?" ("+esc(l.process)+")":"")).join(", ")}${st!=="Billed"?" · "+fmt0(p)+" to bill":""}${(()=>{const r=jwOutPend(c).reduce((a,b)=>a+b,0);return r>0.0001?" · "+fmt0(r)+" still with us":" · all sent back"})()}${docJob(c)?" · Job "+esc(docJob(c)):""}${c.old?" · from old ERP":""}</span></span><span class="chip ${["Billed","Returned","Closed"].includes(st)?"st-Approved":st==="Open"?"st-Submitted":"st-Draft"}">${st}</span><span class="jwacts">${st!=="Billed"&&!jwInternal(c)&&has("inv.create")?`<button class="btn primary" data-jwinv="${esc(c.no)}">Make invoice</button>`:""}${has("rgp.manage")&&jwOutPend(c).some(q=>q>0)?`<button class="btn" data-jwout="${esc(c.no)}">Send back</button>`:""}${(c.outs||[]).some(o=>!o.old&&!o.inv&&!o.closed)?`<button class="btn" data-jwpdf="${esc(c.no)}" title="See the challan, then print it or download the PDF">Challan</button>`:""}${sendBtns("jw",c.no,true)}${has("prod.create")||jobs.some(j=>c.job&&key(j.no)===key(c.job))?`<button class="btn" data-jwjob="${esc(c.no)}">Job card</button>`:""}${st==="Open"&&!(c.outs||[]).length&&!c.old&&has("rgp.manage")?`<button class="btn" data-jwdel="${esc(c.no)}">Delete</button>`:""}</span></div>`}).join("")+(L.length>300?`<div class="note">Showing the newest 300 of ${L.length}. Search to find older ones.</div>`:""):all.length?`<div class="empty">Nothing matches.</div>`:`<div class="empty">No customer material received for job work yet.</div>`;
   renderJwForm();renderJwDesk()}
 let jwSend=null;
 function renderJwForm(){const F=$("#jwForm");if(jwSend){const c=jwSend,P=jwOutPend(c);F.hidden=false;
@@ -2929,7 +2990,7 @@ $("#jwForm").addEventListener("click",e=>{const id=e.target.id;
 ["jw-q","jw-f"].forEach(id=>{const el=$("#"+id);if(el)el.addEventListener(id==="jw-q"?"input":"change",()=>renderJwin())});
 $("#jwList").addEventListener("click",e=>{const a=e.target.dataset.jwinv,d=e.target.dataset.jwdel,O=e.target.dataset.jwout,pd=e.target.dataset.jwpdf,jb=e.target.dataset.jwjob;const F=n=>jwins.find(x=>String(x.no)===n);
   if(O!=null){const c=F(O);if(c){jwin=null;jwSend=c;renderJwForm();$("#jwForm").scrollIntoView({block:"start"})}return}
-  if(pd!=null){const c=F(pd),o=c&&(c.outs||[]).filter(x=>!x.old&&!x.inv&&!x.closed).pop();if(o)savePDF(docJwOut(c,o),jwFile(c,o));return}
+  if(pd!=null){const c=F(pd),o=c&&(c.outs||[]).filter(x=>!x.old&&!x.inv&&!x.closed).pop();if(o)docPv({title:`job work return challan ${jwoLbl(c,o)}`,doc:docJwOut(c,o),file:jwFile(c,o)});return}
   if(jb!=null){const c=F(jb);if(!c)return;if(!c.job){const n=prompt(`Job No. for job work ${jwLbl(c)} (${c.cust})`,"");if(!n||!n.trim())return;c.job=n.trim().toUpperCase();saveJw();renderJwin()}
     jobFor(c.job,{cust:c.cust,desc:"Job work: "+c.lines.map(l=>(l.process?l.process+" on ":"")+l.desc).join(", "),jw:c.no,start:c.date});return}
   if(a!=null){const c=jwins.find(x=>String(x.no)===a);if(c)invFromJW(c)}
@@ -3070,37 +3131,24 @@ function rgpCheck(){rgp.lines=rgp.lines.filter(l=>String(l.desc||"").trim()&&+l.
   if(!rgp.expected)return bad("Enter the expected return date");
   if(rgp.expected<rgp.date)return bad("Return date cannot be before the challan date");
   renderRgpForm();return true}
-/* show the challan exactly as it will print; "Back to correct" keeps the form open, Save stores it and downloads the PDF */
+/* show the challan exactly as it will print; "Back to correct" keeps the form open, "Save and print" / "Save and download PDF" store it first */
 function rgpPreview(){
   const c=rgp,ed=rgpMode==="edit",orig=ed?rgps.find(x=>x.no===rgpEditNo):null,ch=orig?rgpDiff(orig,c):[];
   if(ed&&!ch.length){toast("Nothing has changed on this challan");return}
-  const d=document.createElement("div");d.className="modal";d.id="rgpPrev";d.setAttribute("role","dialog");d.setAttribute("aria-label","Returnable challan preview");
-  const save=ed?"Save changes and download PDF":"Save and download PDF",btns=`<button class="btn" type="button" data-pv="back">Back to correct</button><button class="btn primary" type="button" data-pv="save">${save}</button>`;
-  d.innerHTML=`<div class="panel stack" style="max-width:880px;width:100%;max-height:94vh;overflow:auto">
-    <div class="row"><h2 class="sec">Preview: returnable challan RC-${c.no}${ed?" (edited)":""}</h2><span style="flex:1"></span>${btns}</div>
-    <div class="note">This is how the challan will print for ${esc(c.party)}. If anything is wrong (party, items, qty, dates), click <b>Back to correct</b>. Nothing is saved until you click <b>${save}</b>.${ed?"":" The challan number can move up by one if someone else saves a challan before you."}</div>
-    ${ch.length?`<div class="banner stack"><b>Changes that will go in the edit log</b><span class="note">${ch.map(esc).join("<br>")}</span></div>`:""}
-    <div class="paperbox"><div class="paper">${docChallan(c)}</div></div>
-    <div class="row"><span style="flex:1"></span>${btns}</div></div>`;
-  const close=()=>{d.remove();document.removeEventListener("keydown",esc_)},esc_=e=>{if(e.key==="Escape")close()};
-  d.addEventListener("click",e=>{if(e.target===d){close();return}const b=e.target.closest("button");if(!b)return;
-    if(b.dataset.pv==="back"){close();const n=$("#rg-party");if(n)n.focus();return}
-    if(b.dataset.pv==="save"){close();rgpCommit()}});
-  document.addEventListener("keydown",esc_);document.body.appendChild(d);d.querySelector('[data-pv="save"]').focus()}
-function rgpCommit(){const c=rgp;if(!c)return;
+  docPv({id:"rgpPrev",label:"Returnable challan preview",title:`returnable challan RC-${c.no}${ed?" (edited)":""}`,doc:docChallan(c),file:rcFile(c),
+    save:{label:ed?"Save changes":"Save",run:how=>rgpCommit(how)},back:()=>{const n=$("#rg-party");if(n)n.focus()},
+    note:`This is how the challan will print for ${esc(c.party)}. Check the party, items, qty and dates.${ed?"":" The challan number can move up by one if someone else saves a challan before you."}`,
+    extra:ch.length?`<div class="banner stack"><b>Changes that will go in the edit log</b><span class="note">${ch.map(esc).join("<br>")}</span></div>`:""})}
+function rgpCommit(how){const c=rgp;if(!c)return;
   if(rgpMode==="edit"){const i=rgps.findIndex(x=>x.no===rgpEditNo),o=rgps[i];
     if(i<0){toast("This challan is no longer in the list");return}
     if(!rgpEditable(o)){toast(`RC-${o.no} was received back meanwhile, so it cannot be changed`);rgp=null;renderRgp();return}
     const ch=rgpDiff(o,c);if(!ch.length){rgp=null;renderRgp();return}
     c.returns=o.returns||[];c.status=o.status;c.edits=(o.edits||[]).concat([{at:new Date().toISOString(),by:me.name,ch}]);rgps[i]=c;saveRgps();rgp=null;rgpEditNo=null;renderRgp();
-    toast(`Challan RC-${c.no} updated`);savePDF(docChallan(c),rcFile(c));return}
+    toast(`Challan RC-${c.no} updated`);docOut(how,docChallan(c),rcFile(c));return}
   if(rgps.some(x=>x.no===c.no))c.no=rgpNextNo();
-  c.createdAt=new Date().toISOString();rgps.unshift(c);saveRgps();rgp=null;renderRgp();toast(`Challan RC-${c.no} saved`);savePDF(docChallan(c),rcFile(c))}
-function rgpView(c){const d=document.createElement("div");d.className="modal";d.setAttribute("role","dialog");d.setAttribute("aria-label","Returnable challan RC-"+c.no);
-  d.innerHTML=`<div class="panel stack" style="max-width:880px;width:100%;max-height:94vh;overflow:auto"><div class="row"><h2 class="sec">RC-${c.no} · ${esc(c.party)}</h2><span style="flex:1"></span><button class="btn" type="button" data-v="pdf">Download PDF</button><button class="btn primary" type="button" data-v="close">Close</button></div>${rgpLogHtml(c)}<div class="paperbox"><div class="paper">${docChallan(c)}</div></div></div>`;
-  const close=()=>{d.remove();document.removeEventListener("keydown",esc_)},esc_=e=>{if(e.key==="Escape")close()};
-  d.addEventListener("click",e=>{if(e.target===d){close();return}const b=e.target.closest("button");if(!b)return;if(b.dataset.v==="close")close();if(b.dataset.v==="pdf")savePDF(docChallan(c),rcFile(c))});
-  document.addEventListener("keydown",esc_);document.body.appendChild(d)}
+  c.createdAt=new Date().toISOString();rgps.unshift(c);saveRgps();rgp=null;renderRgp();toast(`Challan RC-${c.no} saved`);docOut(how,docChallan(c),rcFile(c))}
+function rgpView(c){docPv({label:"Returnable challan RC-"+c.no,title:`RC-${c.no} · ${c.party}`,doc:docChallan(c),file:rcFile(c),extra:rgpLogHtml(c)})}
 $("#btn-rgp-new").onclick=rgpOpenNew;$("#btn-jwd-rgp").onclick=rgpOpenNew;
 $("#rgpList").addEventListener("click",e=>{const t=e.target.closest("button");if(!t)return;const i=t.dataset.rpdf,j=t.dataset.rret,k=t.dataset.redit,v=t.dataset.rview;
   if(v!=null){rgpView(rgps[+v]);return}
@@ -3167,7 +3215,7 @@ function renderStock(){
   const tv=I.reduce((a,i)=>a+i.value,0),todayIss=slips.filter(s=>s.type==="Issue"&&s.date===today()).length;
   $("#stkCards").innerHTML=[[I.filter(i=>i.bal>0.0001).length,"Items in stock",`${I.length} items on the register`],["₹"+fmt0(Math.round(tv)),"Stock value","At average purchase rate, before GST"],[todayIss,"Issue slips today",dmy(today())],[rgps.filter(c=>c.status!=="Closed").length,"Returnable items outside","Open returnable challans"]].map(([n,t,d])=>`<div class="card" style="cursor:default"><span class="n">${n}</span><span class="t">${t}</span><span class="d">${d}</span></div>`).join("");
   $("#stkTable").innerHTML=L.length?`<table class="est" style="min-width:900px"><thead><tr><th>Item</th><th>Unit</th><th>Location</th><th class="num">Received</th><th class="num">Issued</th><th class="num">Returned</th><th class="num">In stock</th><th class="num">At vendor</th><th class="num">Avg rate</th><th class="num">Value</th><th></th></tr></thead><tbody>${L.map(i=>`<tr><td>${esc(i.desc)}</td><td>${esc(i.unit)}</td><td><input data-bin="${esc(i.k)}" value="${esc(i.loc)}" placeholder="Rack / bin" style="width:100px"${ok?"":" disabled"}></td><td class="num">${fmt0(i.recv)}</td><td class="num">${fmt0(i.iss)}</td><td class="num">${fmt0(i.ret)}</td><td class="num"><b>${fmt0(i.bal)}</b></td><td class="num">${AV[i.k]?`<span title="${esc(AVw[i.k].join(", "))}">${fmt0(AV[i.k])}</span>`:""}</td><td class="num">${fmt(i.avg)}</td><td class="num">${fmt(i.value)}</td><td><button class="btn" data-ledger="${esc(i.k)}">Ledger</button></td></tr>`).join("")}</tbody></table>`:`<div class="empty">${I.length?"No item matches the search.":"Nothing in stock yet. Stock is added when a GRN is created, or use Opening stock for material already in the store."}</div>`;
-  $("#slipList").innerHTML=slips.length?byNew(slips).map((s,_j,_a,i=slips.indexOf(s))=>`<div class="listrow"><b style="font-family:var(--mono)">${SLIP[s.type].pre}${s.no}</b><span class="wide">${esc(s.type==="Opening"?"Opening stock":s.type==="Issue"?"Issued to "+(s.to||"-"):"Returned by "+(s.to||"-"))}${s.job?" · Job "+esc(s.job):""} · <span class="note">${s.lines.length} item${s.lines.length>1?"s":""} · by ${esc(s.by)}</span></span><span>${stChip(s.type==="Issue"?"Issued":s.type==="Return"?"Returned":"Opening")}</span><span style="font-family:var(--mono);text-align:right">₹ ${fmt(s.lines.reduce((a,l)=>a+(+l.qty||0)*(+l.rate||0),0))}</span><span class="row" style="gap:6px;flex-wrap:nowrap"><span class="note">${dmy(s.date)}</span><button class="btn" data-spdf="${i}">PDF</button></span></div>`).join(""):`<div class="empty">No issue or return slips yet.</div>`;
+  $("#slipList").innerHTML=slips.length?byNew(slips).map((s,_j,_a,i=slips.indexOf(s))=>`<div class="listrow"><b style="font-family:var(--mono)">${SLIP[s.type].pre}${s.no}</b><span class="wide">${esc(s.type==="Opening"?"Opening stock":s.type==="Issue"?"Issued to "+(s.to||"-"):"Returned by "+(s.to||"-"))}${s.job?" · Job "+esc(s.job):""} · <span class="note">${s.lines.length} item${s.lines.length>1?"s":""} · by ${esc(s.by)}</span></span><span>${stChip(s.type==="Issue"?"Issued":s.type==="Return"?"Returned":"Opening")}</span><span style="font-family:var(--mono);text-align:right">₹ ${fmt(s.lines.reduce((a,l)=>a+(+l.qty||0)*(+l.rate||0),0))}</span><span class="row" style="gap:6px;flex-wrap:nowrap"><span class="note">${dmy(s.date)}</span><button class="btn" data-spdf="${i}" title="See the slip, then print it or download the PDF">View</button></span></div>`).join(""):`<div class="empty">No issue or return slips yet.</div>`;
   $("#stkProj").innerHTML=projCostHTML();
   renderSlipForm();renderLedger();
 }
@@ -3201,7 +3249,7 @@ $("#stk-q").oninput=()=>renderStock();
 $("#stkTable").addEventListener("change",e=>{const k=e.target.dataset.bin;if(k==null)return;bins[k]=e.target.value.trim();saveBins();toast("Location saved")});
 $("#stkTable").addEventListener("click",e=>{const k=e.target.dataset.ledger;if(k==null)return;ledgerK=k;renderLedger();$("#stkLedger").scrollIntoView({block:"start"})});
 $("#stkLedger").addEventListener("click",e=>{if(e.target.id==="btn-led-close"){ledgerK=null;renderLedger()}});
-$("#slipList").addEventListener("click",e=>{const i=e.target.dataset.spdf;if(i==null)return;const s=slips[+i];savePDF(docSlip(s),pdfDoc(s.type==="Issue"?"Issue-slip":s.type==="Return"?"Return-slip":"Opening-stock",SLIP[s.type].pre+s.no,s.to||s.by,pdfRef(s.job,s.remark,pdfLine(s.lines))))});
+$("#slipList").addEventListener("click",e=>{const i=e.target.dataset.spdf;if(i==null)return;const s=slips[+i];docPv({title:`${s.type==="Opening"?"opening stock":s.type.toLowerCase()+" slip"} ${SLIP[s.type].pre}${s.no}`,doc:docSlip(s),file:pdfDoc(s.type==="Issue"?"Issue-slip":s.type==="Return"?"Return-slip":"Opening-stock",SLIP[s.type].pre+s.no,s.to||s.by,pdfRef(s.job,s.remark,pdfLine(s.lines)))})});
 $("#slipForm").addEventListener("input",e=>{if(!slip)return;const t=e.target;
   if(t.id&&t.id.startsWith("sl-")){const k=t.id.slice(3);slip[k]=t.value;if(k==="job"&&slip.type==="Return"){slip.lines=[blankSlipLine()];renderSlipForm();const j=$("#sl-job");j.focus();j.setSelectionRange(j.value.length,j.value.length)}return}
   const f=t.dataset.sl;if(!f||f==="k")return;const tr=t.closest("tr"),l=slip.lines[+tr.dataset.i];l[f]=["qty","rate"].includes(f)?t.value:t.value;
@@ -3716,7 +3764,7 @@ function renderCustSt(){const P=$("#custStPanel");if(!P)return;P.hidden=!(has("a
   let det="";if(csSel){const L=custLedger(csSel,csFrom,csTo),U=custUnpaid(csSel),c=custByName(csSel)||{};
     det=`<div class="panel stack" style="border:2px solid var(--accent,#0e6e8c)"><div class="row" style="gap:8px;flex-wrap:wrap"><h3 class="rg" style="margin:0">${esc(csSel)}</h3><span class="note">${esc([c.phone,c.email].filter(Boolean).join(" · ")||"No mobile or email in the customer master")}</span><span style="flex:1"></span>
       <label class="f" style="flex-direction:row;align-items:center;gap:6px">From<input type="date" id="cs-from" value="${esc(csFrom)}" style="width:auto"></label><label class="f" style="flex-direction:row;align-items:center;gap:6px">To<input type="date" id="cs-to" value="${esc(csTo)}" style="width:auto"></label>
-      <button class="btn primary" type="button" id="cs-pdf">Statement PDF</button>${sendBtns("st",csSel)}<button class="btn" type="button" data-cs="${esc(csSel)}">Close</button></div>
+      <button class="btn" type="button" id="cs-prev" title="See the statement, then print it or download the PDF">Preview</button><button class="btn primary" type="button" id="cs-pdf">Statement PDF</button>${sendBtns("st",csSel)}<button class="btn" type="button" data-cs="${esc(csSel)}">Close</button></div>
       <div class="tablebox"><table class="mt" style="min-width:680px"><thead><tr><th>Date</th><th>Particulars</th><th class="num">Debit</th><th class="num">Credit</th><th class="num">Balance</th></tr></thead><tbody>
       <tr><td>${dmy(csFrom)}</td><td><b>Opening balance</b></td><td class="num">${L.open>0?fmt(L.open):""}</td><td class="num">${L.open<0?fmt(-L.open):""}</td><td class="num"><b>${fmt(L.open)}</b></td></tr>
       ${L.rows.map(r=>`<tr><td>${dmy(r.d)}</td><td>${esc(r.t)}</td><td class="num">${r.dr?fmt(r.dr):""}</td><td class="num">${r.cr?fmt(r.cr):""}</td><td class="num">${fmt(r.bal)}</td></tr>`).join("")}
@@ -3730,7 +3778,7 @@ function renderCustSt(){const P=$("#custStPanel");if(!P)return;P.hidden=!(has("a
 $("#custStPanel").addEventListener("click",e=>{const t=e.target.closest("button,a");if(!t)return;
   if(t.dataset.cs!=null){csSel=csSel===t.dataset.cs?null:t.dataset.cs;renderCustSt();if(csSel)$("#custStPanel").scrollIntoView({block:"start"});return}
   if(t.dataset.csrem){csLog(t.dataset.csn,t.dataset.csrem==="wa"?"WhatsApp":"Email");setTimeout(renderCustSt,300);return}
-  if(t.id==="cs-pdf"&&csSel){const fr=$("#cs-from").value||csFrom,to=$("#cs-to").value||csTo;savePDF(docCustStatement(csSel,fr,to),pdfName("Statement",pdfShort(csSel,40),dmy(fr),"to",dmy(to)))}});
+  if((t.id==="cs-pdf"||t.id==="cs-prev")&&csSel){const fr=$("#cs-from").value||csFrom,to=$("#cs-to").value||csTo,doc=docCustStatement(csSel,fr,to),file=pdfName("Statement",pdfShort(csSel,40),dmy(fr),"to",dmy(to));if(t.id==="cs-prev")docPv({title:`statement · ${csSel}`,doc,file});else savePDF(doc,file)}});
 $("#custStPanel").addEventListener("input",e=>{if(e.target.id==="cs-q"){csQ=e.target.value;const pos=e.target.selectionStart;renderCustSt();const i=$("#cs-q");if(i){i.focus();try{i.setSelectionRange(pos,pos)}catch(x){}}}});
 $("#custStPanel").addEventListener("change",e=>{if(e.target.id==="cs-from"){csFrom=e.target.value||fyStartOf(today());renderCustSt()}if(e.target.id==="cs-to"){csTo=e.target.value||today();renderCustSt()}});
 
@@ -4322,7 +4370,7 @@ function renderDealForm(){const F=$("#dealForm");if(!dealCur){F.hidden=true;F.in
   const owners=[...new Set([...salesOwners(),d.owner].filter(Boolean))];const tot=(d.lines||[]).reduce((a,l)=>a+(+l.qty||0)*(+l.rate||0),0);
   const my=d._new?[]:fups.filter(f=>String(f.deal)===dealKey(d)).sort((a,b)=>(a.date+a.time).localeCompare(b.date+b.time));
   F.innerHTML=`<div class="row"><h2 class="sec">${d._new?"New RFQ / enquiry":"RFQ / quotation"} ${esc(qtNo(d))}${+d.rev?" R"+d.rev:""}</h2>${d._new?"":`<span class="chip ${d.stage==="Won"?"st-PO":d.stage==="Lost"?"st-Back":"sugg"}">${esc(d.stage)}</span>`}${jw?`<span class="chip calc" title="Plant 1 quotes job work, with material if needed. Mould Estimator is not used.">Job work</span>`:""}${dealEsts(d).length?`<span class="chip" title="Filled from Mould Estimator">Estimate ${dealEsts(d).map(x=>esc(x.no||"")).join(", ")}</span>`:""}<span style="flex:1"></span>
-    ${d._new?"":`<button class="btn" id="dl-pdf" type="button">Quotation PDF</button>${sendBtns("qt","cur")}`}${!d._new&&(d.so?has("so.view"):has("so.create"))?`<button class="btn" id="dl-so" type="button">${d.so?"Open sales order":"Make sales order"}</button>`:""}${!d._new&&has("sales.delete")?`<button class="btn" id="dl-del" type="button">Delete</button>`:""}${ro||jw?"":`<button class="btn" id="dl-est" type="button" title="Pick an estimate from Mould Estimator for this customer">Fetch estimate</button>`}<button class="btn" id="dl-close" type="button">Close</button>${ro?"":`<button class="btn primary" id="dl-save" type="button">Save</button>`}</div>
+    ${d._new?"":`<button class="btn" id="dl-prev" type="button" title="See the quotation, then print it or download the PDF">Preview</button><button class="btn" id="dl-pdf" type="button">Quotation PDF</button>${sendBtns("qt","cur")}`}${!d._new&&(d.so?has("so.view"):has("so.create"))?`<button class="btn" id="dl-so" type="button">${d.so?"Open sales order":"Make sales order"}</button>`:""}${!d._new&&has("sales.delete")?`<button class="btn" id="dl-del" type="button">Delete</button>`:""}${ro||jw?"":`<button class="btn" id="dl-est" type="button" title="Pick an estimate from Mould Estimator for this customer">Fetch estimate</button>`}<button class="btn" id="dl-close" type="button">Close</button>${ro?"":`<button class="btn primary" id="dl-save" type="button">Save</button>`}</div>
   <div class="grid-fields">
     <label class="f">Customer<input id="dl-cust" list="custnames" value="${esc(d.cust)}" placeholder="Type or pick a customer"></label>
     <label class="f">Enquiry for<input id="dl-title" value="${esc(d.title)}" placeholder="${jw?"e.g. Wire cut and gun drilling of core inserts":"e.g. Door trim mould, 2 cavity"}"></label>
@@ -4372,7 +4420,7 @@ $("#dealForm").addEventListener("click",e=>{if(!dealCur)return;const id=e.target
   if(id==="dlf-add"){const w=$("#dlf-what").value.trim();if(!w){toast("Write what the follow-up is");return}
     fups.push({id:itId(),date:$("#dlf-date").value||today(),time:$("#dlf-time").value,deal:dealKey(d),cust:d.cust,what:w,by:d.owner||me.name,done:false});saveFups();renderSales();toast("Follow-up added");return}
   if(id==="dl-so"){const o=dealBy(dealKey(d));if(o)sdFromDeal(o);return}
-  if(id==="dl-pdf"){const o=dealBy(dealKey(d));savePDF(docQuote({...o,...d}),pdfDoc("Quotation",qtNo(d)+(+d.rev?"-R"+d.rev:""),d.cust,pdfRef(d.job,d.title,pdfLine(d.lines))));return}
+  if(id==="dl-pdf"||id==="dl-prev"){const o=dealBy(dealKey(d)),doc=docQuote({...o,...d}),file=pdfDoc("Quotation",qtNo(d)+(+d.rev?"-R"+d.rev:""),d.cust,pdfRef(d.job,d.title,pdfLine(d.lines)));if(id==="dl-prev")docPv({title:`quotation ${qtNo(d)}${+d.rev?"-R"+d.rev:""}`,doc,file});else savePDF(doc,file);return}
   if(id==="dl-del"){const dk=dealKey(d),qn=qtNo(d);if(!confirm(`Delete enquiry ${qn} for ${d.cust}? This cannot be undone.`))return;deals=deals.filter(x=>dealKey(x)!==dk);fups=fups.filter(f=>String(f.deal)!==dk);saveDeals();saveFups();dealCur=null;renderSales();toast(`${qn} deleted`);return}
   if(id==="dl-save")saveDeal()});
 function saveDeal(){const d=dealCur;d.cust=String(d.cust||"").trim();d.title=String(d.title||"").trim();
@@ -4608,7 +4656,7 @@ function renderSDForm(){["so","dc","inv"].forEach(t=>{const F=$(`#${t}-form`);if
   const so=t==="so"&&!isNew?x:null,st=so?soStatus(so):"";
   F.innerHTML=`<div class="row"><h2 class="sec">${SD[t].name} · ${esc(sdNo(t,x))}</h2>${st?`<span class="chip sugg">${st}</span>`:""}<span style="flex:1"></span>
     ${!isNew&&t==="so"&&x.job&&can("prod")?`<button class="btn" type="button" id="sd-job">Job card</button>`:""}${!isNew&&t==="so"&&!ro?`${has("dc.create")?`<button class="btn" type="button" id="sd-mkdc">Make challan</button>`:""}${has("inv.create")?`<button class="btn" type="button" id="sd-mkinv">Make invoice</button>`:""}`:""}${!isNew&&t==="dc"&&!ro?`<button class="btn" type="button" id="sd-mkinv">${x.inv?"Open invoice":"Make invoice"}</button>`:""}
-    ${!isNew&&t==="inv"&&!x.irn&&!x.old?`<button class="btn" type="button" id="sd-json">E-invoice JSON</button>`:""}${!isNew&&t==="inv"&&has("cn.create")?`<button class="btn" type="button" id="sd-mkcn">Credit note</button>`:""}${!isNew&&t==="inv"&&!x.eway&&!x.cancelled&&ewbGoods(x)&&!(GST&&GST.ready&&x.irn)?`<button class="btn" type="button" id="sd-ewb">E-way bill JSON</button>`:""}${isNew?"":`<button class="btn" type="button" id="sd-pdf">PDF</button>${sendBtns("sd",t+":cur")}`}${!isNew&&has(t+".delete")?`<button class="btn" type="button" id="sd-del">Delete</button>`:""}<button class="btn" type="button" id="sd-close">Close</button>${isNew&&t==="inv"&&!ro?"":`<button class="btn" type="button" id="sd-prev" title="See how it will print before saving">Preview</button>`}${ro?"":`<button class="btn primary" type="button" id="sd-save">${isNew?(t==="inv"?"Preview and save":"Save"):"Save changes"}</button>`}</div>
+    ${!isNew&&t==="inv"&&!x.irn&&!x.old?`<button class="btn" type="button" id="sd-json">E-invoice JSON</button>`:""}${!isNew&&t==="inv"&&has("cn.create")?`<button class="btn" type="button" id="sd-mkcn">Credit note</button>`:""}${!isNew&&t==="inv"&&!x.eway&&!x.cancelled&&ewbGoods(x)&&!(GST&&GST.ready&&x.irn)?`<button class="btn" type="button" id="sd-ewb">E-way bill JSON</button>`:""}${isNew?"":`<button class="btn" type="button" id="sd-pdf">PDF</button>${sendBtns("sd",t+":cur")}`}${!isNew&&has(t+".delete")?`<button class="btn" type="button" id="sd-del">Delete</button>`:""}<button class="btn" type="button" id="sd-close">Close</button>${isNew&&t==="inv"&&!ro?"":`<button class="btn" type="button" id="sd-prev" title="See how it will print, then print it or download the PDF">Preview</button>`}${ro?"":`<button class="btn primary" type="button" id="sd-save">${isNew?(t==="inv"?"Preview and save":"Save"):"Save changes"}</button>`}</div>
   ${t==="so"&&!ro?scanBar("so","Read customer PO"):""}
   <div class="grid-fields">${head}</div>${lines}
   <div class="row">${ro||link?"":`<button class="btn" type="button" id="sd-addline">+ Add line</button>`}${t!=="dc"?`<label class="f" style="flex-direction:row;align-items:center;gap:6px">GST %<select id="sd-gst" data-sf="gst" style="width:auto">${[18,12,5,28,0].map(g=>`<option${+x.gst===g?" selected":""}>${g}</option>`).join("")}</select></label>`:""}<span style="flex:1"></span>
@@ -4658,30 +4706,20 @@ document.addEventListener("paste",e=>{const id=e.target&&e.target.id||"";if(/^sd
     if(id==="sd-ewb"){const v=invoices.find(r=>sdId("inv",r)===sdId("inv",x));if(v)ewbOpen(v);return}if(id==="sd-mkinv"){if(t==="so")sdFromSO("inv",x);else sdFromDC(x);return}
     if(id==="sd-del"){if(!confirm(`Delete ${sdNo(t,x)}? This cannot be undone.`))return;const A=SD[t].arr(),i=A.findIndex(r=>sdId(t,r)===sdId(t,x));if(i>=0)A.splice(i,1);
       if(t==="inv")dchallans.forEach(d=>{if(d.inv===sdId("inv",x)){delete d.inv}});sdSave(t);sdSave("dc");sdCur=null;renderSD(t);toast("Deleted");return}
-    if(id==="sd-prev"){sdPreview(false);return}
-    if(id==="sd-save"){if(sdCur.isNew&&t==="inv")sdPreview(true);else sdSaveCur()}})});
-/* on-screen preview of the printed document (tax invoice: the Original copy). A new invoice always comes here first:
-   "Back to correct" closes it and keeps the form; "Save invoice" saves it. Nothing is saved from the preview of a SO/DC or an edit. */
-function sdPreview(withSave){if(!sdCur)return;const {t,rec:x}=sdCur;if(!String(x.cust||"").trim()){toast("Fill in the customer");const c=$("#sd-cust");if(c)c.focus();return}
+    if(id==="sd-prev"){sdPreview();return}
+    if(id==="sd-save"){if(sdCur.isNew&&t==="inv")sdPreview();else sdSaveCur()}})});
+/* on-screen preview of the printed document (tax invoice: the Original copy), with Print and Download PDF. A new invoice always comes here first.
+   A new document, or one with changes not saved yet, gets "Back to correct", "Save and print" and "Save and download PDF" instead,
+   so the number is printed only on a saved document. */
+const sdVol=r=>{const c=JSON.parse(JSON.stringify(r||{}));["rcpts","recd","updatedAt"].forEach(k=>delete c[k]);return JSON.stringify(c)};
+function sdPreview(){if(!sdCur)return;const {t,rec:x,isNew}=sdCur;if(!String(x.cust||"").trim()){toast("Fill in the customer");const c=$("#sd-cust");if(c)c.focus();return}
   if(!x.lines.some(l=>String(l.desc||"").trim()&&+l.qty>0)){toast("Add at least one line with a quantity");return}
   let doc;try{doc=sdDoc(t,x)}catch(e){toast("Could not make the preview: "+(e&&e.message||e));return}
-  const parts=Array.isArray(doc)?doc:[doc],nm=SD[t].name.toLowerCase(),save=t==="inv"?"Save invoice":"Save";
-  const d=document.createElement("div");d.className="modal";d.id="sdPrev";d.setAttribute("role","dialog");d.setAttribute("aria-label","Preview");
-  const btns=`<button class="btn" type="button" data-pv="back">${withSave?"Back to correct":"Close preview"}</button>${withSave?`<button class="btn primary" type="button" data-pv="save">${save}</button>`:""}`;
-  d.innerHTML=`<div class="panel stack" style="max-width:880px;width:100%;max-height:94vh;overflow:auto">
-    <div class="row"><h2 class="sec">Preview: ${esc(SD[t].name)} ${esc(sdNo(t,x))}</h2><span style="flex:1"></span>${btns}</div>
-    <div class="note">This is how the ${esc(nm)} will print for ${esc(x.cust)}. Check the customer, items, qty, rate, GST and total.${withSave?` If anything is wrong, click <b>Back to correct</b>. Nothing is saved until you click <b>${save}</b>.`:""}${parts.length>1?` It prints in ${parts.length} copies; the first copy is shown.`:""}</div>
-    <div class="paperbox" data-pvbox><div class="paper" style="width:794px;max-width:none;box-sizing:border-box">${parts[0]}</div></div>
-    <div class="row"><span style="flex:1"></span>${btns}</div></div>`;
-  const close=()=>{d.remove();document.removeEventListener("keydown",esc_)},esc_=e=>{if(e.key==="Escape")close()};
-  d.addEventListener("click",e=>{if(e.target===d){close();return}const b=e.target.closest("button");if(!b)return;
-    if(b.dataset.pv==="back"){close();return}
-    if(b.dataset.pv==="save"){close();sdSaveCur()}});
-  document.addEventListener("keydown",esc_);document.body.appendChild(d);
-  /* on a phone the whole A4 page is shrunk to the screen width, so it reads like the printed copy */
-  const bx=d.querySelector("[data-pvbox]"),pp=bx.firstChild,z=Math.min(1,(bx.clientWidth-4)/794);if(z<1)pp.style.zoom=z;
-  const f=d.querySelector('[data-pv="save"]')||d.querySelector('[data-pv="back"]');f.focus()}
-function sdSaveCur(){const {t,rec:x,isNew}=sdCur;x.cust=String(x.cust||"").trim();if(!x.cust){toast("Fill in the customer");$("#sd-cust").focus();return}
+  const ro=isNew?!has(t+".create"):!has(t+".edit"),old=isNew?null:SD[t].arr().find(r=>sdId(t,r)===sdId(t,x)),dirty=isNew||!old||sdVol(old)!==sdVol(x);
+  const S=!ro&&dirty?{label:isNew?"Save":"Save changes",run:how=>sdSaveCur(how)}:null;
+  docPv({id:"sdPrev",title:`${SD[t].name} ${sdNo(t,x)}`,doc,file:sdFile(t,x),save:S,back:()=>{const c=$("#sd-cust");if(c&&!c.disabled)c.focus()},
+    note:`This is how the ${esc(SD[t].name.toLowerCase())} will print for ${esc(x.cust)}. Check the customer, items, qty, rate, GST and total.${!S&&dirty?" Changes you have not saved are shown.":""}`})}
+function sdSaveCur(how){const {t,rec:x,isNew}=sdCur;x.cust=String(x.cust||"").trim();if(!x.cust){toast("Fill in the customer");$("#sd-cust").focus();return}
   x.lines=x.lines.filter(l=>String(l.desc||"").trim()&&+l.qty>0);if(!x.lines.length){toast("Add at least one line with a quantity");renderSDForm();return}
   if(t!=="so"&&x.so){const s=sorders.find(r=>String(r.no)===String(x.so));if(s){const over=x.lines.find(l=>{if(l.i==null||!s.lines[l.i])return false;const prev=(t==="dc"?sentQ:billQ)(s.no,l.i)-(isNew?0:(SD[t].arr().find(r=>sdId(t,r)===sdId(t,x))||{lines:[]}).lines.filter(y=>y.i===l.i).reduce((a,y)=>a+(+y.qty||0),0));return prev+(+l.qty)>(+s.lines[l.i].qty)+1e-9});
     if(over&&!confirm(`${over.desc}: this is more than the quantity left on SO-${s.no}. Save anyway?`))return}}
@@ -4696,7 +4734,7 @@ function sdSaveCur(){const {t,rec:x,isNew}=sdCur;x.cust=String(x.cust||"").trim(
   if(t==="inv"&&isNew&&x.dc)x.dc.forEach(n=>{const d=dchallans.find(r=>String(r.no)===String(n));if(d)d.inv=sdId("inv",x)});
   if(t==="so"&&isNew&&x.deal){const d=dealBy(x.deal);if(d){d.so=x.no;d.log=d.log||[];d.log.push({at:x.updatedAt,by:me.name,text:"Sales order "+sdNo("so",x)+" made"});if(d.stage!=="Won"){d.stage="Won";d.closedAt=today()}saveDeals()}}
   sdSave(t);if(t==="inv")sdSave("dc");const saved=A.find(r=>sdId(t,r)===sdId(t,x));sdCur={t,rec:JSON.parse(JSON.stringify(saved)),isNew:false};renderSD(t);
-  toast(`${sdNo(t,saved)} saved`);if(isNew&&t!=="so")savePDF(sdDoc(t,saved),sdFile(t,saved))}
+  toast(`${sdNo(t,saved)} saved`);if(how)docOut(how,sdDoc(t,saved),sdFile(t,saved));else if(isNew&&t!=="so")savePDF(sdDoc(t,saved),sdFile(t,saved))}
 function sdDoc(t,x){if(t==="inv")return docTaxInvoice(x);const dD=t==="dc"?dmon:dmy;const c=custByName(x.cust)||{name:x.cust},cfg=salesCfg(),intra=isIntra(x.cust),mj=lnMulti(x);
   const to=`<div><b>${t==="inv"?"Bill to":"To"},</b><br><b>${esc(c.name)}</b><br>${esc(c.addr||c.city||"").replace(/\n/g,"<br>")}${c.gstin?`<br>GSTIN: ${esc(c.gstin)}`:""}${t==="inv"?`<br>Place of supply: ${c.gstin&&/^\d\d/.test(c.gstin)?c.gstin.slice(0,2):"27"}${intra?" Maharashtra":""}`:""}</div>`;
   const kv={so:[["Order No.",sdNo(t,x)],["Date",dD(x.date)],["Your PO No.",x.custPO||"-"],["PO date",x.custPODate?dD(x.custPODate):"-"],["Job No.",(mj?docJob(x):x.job)||"-"],["Delivery",x.due?dD(x.due):"-"]],
@@ -4955,7 +4993,7 @@ function renderNoteForm(){["dn","cn"].forEach(t=>{const F=$(t==="dn"?"#dnForm":"
   const {t,rec:x,isNew}=ntCur,F=$(t==="dn"?"#dnForm":"#cnForm"),k=ntCalc(t,x),ro=isNew?!has(t+".create"):!has(t+".edit");F.hidden=false;
   const refs=t==="dn"?grns.filter(g=>key(g.sup)===key(x.party)).map(g=>[String(g.no),`GRN ${g.no} · PO ${g.poNo} · ${dmy(g.date)}`]):byNew(invoices.filter(v=>key(v.cust)===key(x.party))).map(v=>[ntInvId(v),`${invNo(v)} · ${dmy(v.date)} · ₹ ${fmt0(invTot(v))}`]);
   const rk=t==="dn"?"grn":"inv";
-  F.innerHTML=`<div class="row"><h2 class="sec">${NT[t].name} · ${esc(ntNo(t,x))}</h2><span style="flex:1"></span>${!isNew&&t==="cn"&&!x.irn?`<button class="btn" type="button" id="nt-json">E-invoice JSON</button>`:""}${isNew?"":`<button class="btn" type="button" id="nt-pdf">PDF</button>${sendBtns("nt",t+":cur")}`}${!isNew&&has(t+".delete")?`<button class="btn" type="button" id="nt-del">Delete</button>`:""}<button class="btn" type="button" id="nt-close">Close</button>${ro?"":`<button class="btn primary" type="button" id="nt-save">Save</button>`}</div>
+  F.innerHTML=`<div class="row"><h2 class="sec">${NT[t].name} · ${esc(ntNo(t,x))}</h2><span style="flex:1"></span>${!isNew&&t==="cn"&&!x.irn?`<button class="btn" type="button" id="nt-json">E-invoice JSON</button>`:""}${isNew?"":`<button class="btn" type="button" id="nt-pdf">PDF</button>${sendBtns("nt",t+":cur")}`}${!isNew&&has(t+".delete")?`<button class="btn" type="button" id="nt-del">Delete</button>`:""}<button class="btn" type="button" id="nt-close">Close</button><button class="btn" type="button" id="nt-prev" title="See how it will print, then print it or download the PDF">Preview</button>${ro?"":`<button class="btn primary" type="button" id="nt-save">Save</button>`}</div>
   <div class="grid-fields"><label class="f">${t==="dn"?"Supplier":"Customer"}<input id="nt-party" data-nf="party" value="${esc(x.party)}" list="${t==="dn"?"suppliers":"custnames"}"></label><label class="f">Date<input id="nt-date" data-nf="date" type="date" value="${esc(x.date)}"></label><label class="f">Plant<select id="nt-plant" data-nf="plant">${plantOpts(x.plant)}</select></label>
   <label class="f">Against ${t==="dn"?"GRN":"invoice"}<select id="nt-ref" data-nf="${rk}"><option value="">Not linked</option>${refs.map(([v,l])=>`<option value="${esc(v)}"${String(x[rk])===v?" selected":""}>${esc(l)}</option>`).join("")}</select></label>
   <label class="f">Reason<select id="nt-reason" data-nf="reason">${(t==="dn"?DN_WHY:CN_WHY).map(r=>`<option${r===x.reason?" selected":""}>${r}</option>`).join("")}</select></label><label class="f">Remark<input id="nt-remark" data-nf="remark" value="${esc(x.remark)}"></label></div>
@@ -4979,11 +5017,21 @@ function renderNoteForm(){["dn","cn"].forEach(t=>{const F=$(t==="dn"?"#dnForm":"
     if(id==="nt-irn-gen"){gstGenIRN("cn",e.target);return}if(id==="nt-irn-cnl"){gstCancelIRN("cn",e.target);return}if(id==="nt-irn-clr"){gstClear("cn");return}
     if(id==="nt-json"){einvExportMixed([],[x],`einvoice-${ntNo(t,x).replace(/\//g,"-")}.json`);return}
     if(id==="nt-del"){if(!confirm(`Delete ${ntNo(t,x)}?`))return;const A=NT[t].arr(),i=A.findIndex(r=>ntId(t,r)===ntId(t,x));if(i>=0)A.splice(i,1);store.set(NT[t].coll,A);ntCur=null;renderNotes(t);if(t==="dn")renderAcct();return}
-    if(id==="nt-save"){x.party=String(x.party||"").trim();if(!x.party){toast(t==="dn"?"Fill in the supplier":"Fill in the customer");return}
+    if(id==="nt-prev"){ntPreview();return}
+    if(id==="nt-save")ntSave()})});
+const ntOk=x=>{if(!String(x.party||"").trim()){toast(ntCur.t==="dn"?"Fill in the supplier":"Fill in the customer");return false}
+  if(!x.lines.some(l=>String(l.desc||"").trim()&&+l.qty>0&&+l.rate>0)){toast("Add at least one line with quantity and rate");return false}return true};
+/* debit / credit note as it will print, with Print and Download PDF; a new note, or one with changes, is saved first */
+function ntPreview(){if(!ntCur)return;const {t,rec:x,isNew}=ntCur;if(!ntOk(x))return;
+  const ro=isNew?!has(t+".create"):!has(t+".edit"),old=isNew?null:NT[t].arr().find(r=>ntId(t,r)===ntId(t,x)),dirty=isNew||!old||JSON.stringify({...old,updatedAt:0})!==JSON.stringify({...x,updatedAt:0});
+  let doc;try{doc=docNote(t,x)}catch(e){toast("Could not make the preview: "+(e&&e.message||e));return}
+  docPv({title:`${NT[t].name} ${ntNo(t,x)}`,doc,file:ntFile(t,x),save:!ro&&dirty&&!(t==="cn"&&!isNew&&x.irnMode)?{label:isNew?"Save":"Save changes",run:how=>ntSave(how)}:null,
+    note:`This is how the ${esc(NT[t].name.toLowerCase())} will print for ${esc(x.party)}.${isNew?" The number is given when you save.":""}`})}
+function ntSave(how){if(!ntCur)return;const {t,rec:x}=ntCur;x.party=String(x.party||"").trim();if(!x.party){toast(t==="dn"?"Fill in the supplier":"Fill in the customer");return}
       x.lines=x.lines.filter(l=>String(l.desc||"").trim()&&+l.qty>0&&+l.rate>0);if(!x.lines.length){toast("Add at least one line with quantity and rate");renderNoteForm();return}
       delete x._rs;const A=NT[t].arr();x.updatedAt=new Date().toISOString();if(ntCur.isNew){if(t==="cn"){x.fy=fyOf(x.date);x.no=nextCN(x.fy)}else x.no=nextDN();x.createdAt=x.updatedAt;A.unshift(x)}else Object.assign(A.find(r=>ntId(t,r)===ntId(t,x)),x);
       store.set(NT[t].coll,A);const sv=A.find(r=>ntId(t,r)===ntId(t,x));ntCur={t,isNew:false,rec:JSON.parse(JSON.stringify(sv))};renderNotes(t);if(t==="dn"){renderAcct();renderStock&&0}
-      toast(`${ntNo(t,sv)} saved`);savePDF(docNote(t,sv),ntFile(t,sv))}})});
+      toast(`${ntNo(t,sv)} saved`);docOut(how,docNote(t,sv),ntFile(t,sv))}
 function docNote(t,x){const k=ntCalc(t,x),p=t==="dn"?(suppliers.find(s=>key(s.name)===key(x.party))||{name:x.party}):(custByName(x.party)||{name:x.party});
   const ref=t==="dn"?(x.grn?(()=>{const g=grns.find(r=>String(r.no)===String(x.grn));return g?[["Our GRN",`${g.no} · ${dmy(g.date)}`],["Your invoice",`${g.inv||"-"}${g.invDate?" · "+dmy(g.invDate):""}`],["Our PO",String(g.poNo)]]:[]})():[]):(x.inv?(()=>{const v=invoices.find(r=>ntInvId(r)===x.inv);return v?[["Against invoice",`${invNo(v)} · ${dmy(v.date)}`]]:[]})():[]);
 
@@ -6448,7 +6496,7 @@ function jobFor(no,extra){const j=jobs.find(x=>key(x.no)===key(no));if(j){openJo
 $("#btn-job-new").onclick=()=>{if(!has("prod.create")){toast("You can view production but not create job cards");return}jobCur={rec:{no:"",cust:"",desc:"",so:"",start:today(),due:"",status:"Planned",ops:[],qc:[],log:[]},isNew:true};renderJobForm();$("#jobForm").scrollIntoView({block:"start"});$("#jb-no").focus()};
 function renderJobForm(){const F=$("#jobForm");if(!jobCur){F.hidden=true;F.innerHTML="";return}F.hidden=false;const j=jobCur.rec,isNew=jobCur.isNew,ro=jobCur.isNew?!has("prod.create"):!has("prod.edit"),MS=machines();
   const lab=jobLabour(j),pc=projCost().find(r=>key(r.job)===key(j.no))||{po:0,iss:0,ret:0};
-  F.innerHTML=`<div class="row"><h2 class="sec">Job card · ${esc(j.no||"new")}</h2><span class="chip sugg">${esc(j.status)}</span><span class="note">${jobPct(j)}% done</span><span style="flex:1"></span>${isNew?"":`<button class="btn" type="button" id="jb-pdf">Job card PDF</button>`}<button class="btn" type="button" id="jb-close">Close</button>${ro?"":`<button class="btn primary" type="button" id="jb-save">Save</button>`}</div>
+  F.innerHTML=`<div class="row"><h2 class="sec">Job card · ${esc(j.no||"new")}</h2><span class="chip sugg">${esc(j.status)}</span><span class="note">${jobPct(j)}% done</span><span style="flex:1"></span>${isNew?"":`<button class="btn" type="button" id="jb-prev" title="See the job card, then print it or download the PDF">Preview</button><button class="btn" type="button" id="jb-pdf">Job card PDF</button>`}<button class="btn" type="button" id="jb-close">Close</button>${ro?"":`<button class="btn primary" type="button" id="jb-save">Save</button>`}</div>
   <div class="grid-fields"><label class="f">Job No.<input id="jb-no" data-jf="no" value="${esc(j.no)}" list="projects" ${isNew?"":"disabled"} placeholder="e.g. ZT2350"></label><label class="f">Customer<input id="jb-cust" data-jf="cust" value="${esc(j.cust)}" list="custnames"></label><label class="f">Mould / part<input id="jb-desc" data-jf="desc" value="${esc(j.desc)}"></label><label class="f">Sales order<input value="${j.so?esc(soLbl(j.so)):"-"}" disabled></label><label class="f">Start date<input id="jb-start" data-jf="start" type="date" value="${esc(j.start)}"></label><label class="f">Due date<input id="jb-due" data-jf="due" type="date" value="${esc(j.due)}"></label><label class="f">Status<select id="jb-status" data-jf="status">${JOB_ST.map(s=>`<option${s===j.status?" selected":""}>${s}</option>`).join("")}</select></label></div>
   <div class="row"><h3 class="rg" style="margin:0">Operations</h3><span style="flex:1"></span>${ro?"":`<button class="btn" type="button" id="jb-route">Add standard mould route</button><button class="btn" type="button" id="jb-addop">+ Add operation</button>`}</div>
   <div class="tablebox"><table class="est" style="min-width:1300px"><thead><tr><th>Sr</th><th>Operation</th><th>Machine</th><th>Operator</th><th class="num">Plan hrs</th><th class="num">Actual hrs</th><th>Status</th><th>Start</th><th>Done</th><th>Remark</th><th></th></tr></thead><tbody>${(j.ops||[]).map((o,i)=>`<tr data-i="${i}"><td>${i+1}</td><td><input id="jo${i}o" data-jo="op" value="${esc(o.op)}" list="opnames" style="min-width:190px"></td><td><select id="jo${i}m" data-jo="machine" style="min-width:165px"><option value="">-</option>${MS.filter(m=>isAct(m)||m.name===o.machine).map(m=>`<option${m.name===o.machine?" selected":""}>${esc(m.name)}</option>`).join("")}</select></td><td><input id="jo${i}w" data-jo="who" value="${esc(o.who)}" list="allusers" style="width:110px"></td><td class="num"><input id="jo${i}p" class="qty" data-jo="plan" type="number" step="any" value="${o.plan??""}"></td><td class="num"><input id="jo${i}a" class="qty" data-jo="act" type="number" step="any" value="${o.act??""}"></td><td><select id="jo${i}s" data-jo="status" style="min-width:110px">${OP_ST.map(s=>`<option${s===o.status?" selected":""}>${s}</option>`).join("")}</select></td><td><input id="jo${i}b" data-jo="start" type="date" value="${esc(o.start)}" style="width:135px"></td><td><input id="jo${i}e" data-jo="end" type="date" value="${esc(o.end)}" style="width:135px"></td><td><input id="jo${i}r" data-jo="remark" value="${esc(o.remark)}"></td><td>${ro?"":`<button class="x" type="button" data-jodel="${i}" aria-label="Remove operation ${i+1}">×</button>`}</td></tr>`).join("")||`<tr><td colspan="11" class="empty">No operations yet. Add the standard mould route and edit it, or add operations one by one.</td></tr>`}</tbody></table></div>
@@ -6456,7 +6504,7 @@ function renderJobForm(){const F=$("#jobForm");if(!jobCur){F.hidden=true;F.inner
   <div class="stack" style="gap:8px"><h3 class="rg">Inspection and trial reports</h3>
   ${isNew?`<div class="note">Save the job card first.</div>`:`${ro?"":`<div class="row"><select id="qc-type" style="width:auto">${QC_TYPES.filter(x=>x!=="Incoming inspection").map(x=>`<option>${x}</option>`).join("")}</select><input id="qc-date" type="date" value="${today()}" style="max-width:150px"><select id="qc-res" style="width:auto"><option>OK</option><option>Conditionally OK</option><option>Not OK</option></select><button class="btn" type="button" id="qc-add">Add report</button></div>
   <label class="f">Points checked / observations (one per line: what, specified, actual, remark)<textarea id="qc-pts" rows="3" placeholder="Part weight, 245 g, 247 g, OK&#10;Flash on parting line, Nil, Minor at gate, Polish gate area"></textarea></label>`}
-  ${(j.qc||[]).map((r,i)=>`<div class="listrow"><b>${dmy(r.date)}</b><span class="wide">${esc(r.type)} · ${esc((r.pts||"").split("\n").length)} points · by ${esc(r.by)}</span><span><span class="chip ${r.res==="OK"?"calc":r.res==="Not OK"?"st-Back":"sugg"}">${esc(r.res)}</span></span><span></span><span><button class="btn" type="button" data-qcpdf="${i}">PDF</button></span></div>`).join("")||`<div class="note">No reports yet.</div>`}`}</div>`;
+  ${(j.qc||[]).map((r,i)=>`<div class="listrow"><b>${dmy(r.date)}</b><span class="wide">${esc(r.type)} · ${esc((r.pts||"").split("\n").length)} points · by ${esc(r.by)}</span><span><span class="chip ${r.res==="OK"?"calc":r.res==="Not OK"?"st-Back":"sugg"}">${esc(r.res)}</span></span><span></span><span><button class="btn" type="button" data-qcpdf="${i}" title="See the report, then print it or download the PDF">View</button></span></div>`).join("")||`<div class="note">No reports yet.</div>`}`}</div>`;
   if(ro)F.querySelectorAll("input,select,textarea").forEach(el=>el.disabled=true);const gb=gsBlock([j.no]);if(gb)F.insertAdjacentHTML("beforeend",gb)}
 $("#jobForm").addEventListener("input",e=>{if(!jobCur)return;const el=e.target,j=jobCur.rec;
   if(el.dataset.jf){j[el.dataset.jf]=el.value;return}const f=el.dataset.jo;if(!f)return;const o=j.ops[+el.closest("tr").dataset.i];o[f]=["plan","act"].includes(f)?(el.value===""?"":+el.value):el.value;
@@ -6470,7 +6518,8 @@ $("#jobForm").addEventListener("click",e=>{if(!jobCur)return;const id=e.target.i
   if(id==="jb-route"){DEF_ROUTE.forEach(([op,m])=>{if(!j.ops.some(o=>key(o.op)===key(op)))j.ops.push({op,machine:machines().some(x=>x.name===m&&isAct(x))?m:"",who:"",plan:"",act:"",status:"Pending",start:"",end:"",remark:""})});renderJobForm();toast("Standard route added. Remove what this job does not need and fill in plan hours.");return}
   if(e.target.dataset.jodel!=null){j.ops.splice(+e.target.dataset.jodel,1);renderJobForm();return}
   if(id==="jb-pdf"){savePDF(docJobCard(j),pdfDoc("Job-card",j.no,j.cust,pdfShort(j.desc,30)));return}
-  if(e.target.dataset.qcpdf!=null){const r=j.qc[+e.target.dataset.qcpdf];savePDF(docQC(j,r),pdfDoc(r.type.replace(/ /g,"-"),j.no,j.cust,r.date));return}
+  if(id==="jb-prev"){docPv({title:`job card ${j.no}`,doc:docJobCard(j),file:pdfDoc("Job-card",j.no,j.cust,pdfShort(j.desc,30))});return}
+  if(e.target.dataset.qcpdf!=null){const r=j.qc[+e.target.dataset.qcpdf];docPv({title:`${r.type} · ${j.no}`,doc:docQC(j,r),file:pdfDoc(r.type.replace(/ /g,"-"),j.no,j.cust,r.date)});return}
   if(id==="qc-add"){const pts=$("#qc-pts").value.trim();if(!pts){toast("Write the points checked");return}j.qc=j.qc||[];j.qc.push({type:$("#qc-type").value,date:$("#qc-date").value||today(),res:$("#qc-res").value,pts,by:me.name});saveJob(true);return}
   if(id==="jb-save")saveJob(false)});
 function saveJob(quiet){const j=jobCur.rec;j.no=String(j.no||"").trim().toUpperCase();if(!j.no){toast("Fill in the Job No.");return}
