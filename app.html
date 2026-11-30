@@ -322,6 +322,12 @@ body.ready #boot,body.gated #boot{display:none}
 .pushmock img{width:36px;height:36px;border-radius:8px}
 .pushmock b{display:block}
 .alt-grid{width:100%;border-collapse:collapse}.alt-grid td,.alt-grid th{padding:6px 4px;vertical-align:middle;border-bottom:1px solid var(--line)}.alt-grid th{font-size:12px;font-weight:600;text-align:center}.alt-grid td:not(:first-child){text-align:center;width:72px}.alt-grid input{width:19px;height:19px}
+.updbox{position:fixed;inset:0;z-index:95;background:rgba(10,20,28,.55);display:flex;align-items:center;justify-content:center;padding:16px}
+.updcard{background:var(--panel);color:var(--ink);border-radius:14px;max-width:420px;width:100%;padding:22px 22px 18px;box-shadow:0 18px 50px rgba(0,0,0,.35);text-align:center}
+.updcard h2{margin:6px 0 8px;font-size:19px}.updcard p{margin:0 0 12px;font-size:14.5px;line-height:1.45;color:var(--muted)}.updcard p b{color:var(--ink)}
+.updico{width:52px;height:52px;margin:0 auto;border-radius:50%;background:var(--accent);color:var(--accent-ink);font-size:28px;line-height:52px;font-weight:700}
+.updwarn{background:var(--sugg-bg);color:var(--sugg)!important;border-radius:8px;padding:8px 10px;text-align:left}
+.updacts{display:flex;gap:10px;justify-content:center;margin-top:6px}.updacts button{flex:1 1 0;border-color:var(--line);min-height:44px;font-size:15px}
 .modal{position:fixed;inset:0;z-index:40;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;padding:16px}
 .sdpick{display:flex;gap:8px;align-items:flex-start;cursor:pointer;justify-content:flex-start;font-weight:400;text-transform:none;letter-spacing:0;font-size:14px}.sdpick input{width:auto;flex:none;margin:3px 0 0}.sdpick .note{word-break:break-all}.sdacts{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end;align-items:center}
 @media (max-width:640px){table.est input:not(.qty):not(.rate):not([type=number]){min-width:150px}table.est input,table.est select{border:1px solid var(--line)!important;border-radius:4px;background:var(--panel)}}
@@ -1126,6 +1132,8 @@ function cloudStart(){if(!CLOUD)return;cloudLoad(BOOT.data);
   document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")cloudPull();else if(cloud.pending.size)cloudFlush()});
   window.addEventListener("focus",()=>cloudPull());
   window.addEventListener("beforeunload",e=>{if(cloud.pending.size||cloud.busy){cloudFlush();e.preventDefault();e.returnValue=""}})}
+/* for the "new version ready" box (separate script below): is anything still going to the server, which screen is open, is a request draft open */
+window.ztUpd={saving:()=>!!(cloud.pending.size||cloud.busy),flush:()=>cloudFlush(),view:()=>views.find(x=>!$("#view-"+x).hidden)||"",draft:()=>!!(typeof cur!=="undefined"&&cur&&["Draft","Sent back"].includes(cur.status))};
 
 const store0=CLOUD?{get(k,d){if(k==="me")return BOOT.me;return SYNC[k]?cloud.get(k,d):local.get(k,d)},set(k,v){if(k==="me")return;if(SYNC[k])cloud.set(k,v);else local.set(k,v)}}:local;
 const store={get:(k,d)=>store0.get(k,d),set(k,v){dropIdx(k);return store0.set(k,v)}};
@@ -7795,6 +7803,40 @@ bindHeader();renderEst();setMe(store.get("me","Admin"));renderMasters();
     let t=null;try{t=localStorage.getItem("zpo:token")}catch(e){}
     if(t){try{const d=await getSync(t);if(d){start(t,d);return}}catch(e){gate(false,"No connection to the server. Check the internet and try again.");return}}
     gate(st.needsSetup)})();
+})();
+</script>
+<script>
+/* New version ready: build.sh stamps each build (meta zt-build + /version.json). While the app is open, or when a phone
+   brings the installed app back to the front, it asks the server which build is live; if it is newer, a box in the
+   middle of the screen offers "Update now", which saves anything still going to the server and reloads the new version. */
+(()=>{const mine=(document.querySelector('meta[name="zt-build"]')||{}).content;if(!mine)return;
+  const B=document.body;let box=null,live="",later=0,last=0,typed=null;
+  try{if(/[?&]zu=/.test(location.search))history.replaceState(null,"",location.pathname+location.hash)}catch(e){}
+  const U=()=>window.ztUpd||null,view=()=>{const u=U();return u?u.view():""};
+  document.addEventListener("input",e=>{const t=e.target;if(!t||!t.closest||!t.closest("main")||t.type==="search"||/search|filter|find/i.test((t.placeholder||"")+" "+(t.id||"")))return;typed=view()},true);
+  /* a form is open with something typed on this screen (same test as the background refresh uses) */
+  const unsaved=()=>{try{const v=view();if(!typed||typed!==v)return false;
+    const forms=["#grnForm","#rgpForm","#slipForm","#acctDetail","#vendDetail","#dealForm","#jobForm","#dnForm","#cnForm","#so-form","#dc-form","#inv-form","#jwbForm"].some(s=>{const el=document.querySelector(s);return el&&!el.hidden&&el.offsetParent!==null});
+    return forms||["est","po","buy"].includes(v)||(v==="req"&&U().draft())}catch(e){return false}};
+  const close=()=>{if(box){box.remove();box=null}};
+  const go=async()=>{const b=box&&box.querySelector("[data-upd=now]");if(b){b.disabled=true;b.textContent="Updating…"}
+    try{const u=U();if(u&&u.saving()){u.flush();for(let i=0;i<40&&u.saving();i++)await new Promise(r=>setTimeout(r,250))}}catch(e){}
+    try{const r=await navigator.serviceWorker?.getRegistration("/");if(r)await Promise.race([r.update(),new Promise(z=>setTimeout(z,3000))])}catch(e){}
+    location.replace(location.pathname+"?zu="+encodeURIComponent(live)+location.hash)};
+  const ask=()=>{if(box)return;const u=unsaved();box=document.createElement("div");box.className="updbox";box.setAttribute("role","dialog");box.setAttribute("aria-modal","true");box.setAttribute("aria-labelledby","upd-t");
+    box.innerHTML=`<div class="updcard"><div class="updico" aria-hidden="true">⟳</div><h2 id="upd-t">A new version of ZT-ERP is ready</h2>
+      <p>The app has been updated. Press <b>Update now</b> to start using the latest version. It takes a few seconds and you stay logged in.</p>
+      ${u?`<p class="updwarn">You have typed something on this screen that is not saved yet. Save it first, then update, or it will be lost.</p>`:""}
+      <div class="updacts"><button type="button" data-upd="later" class="btn${u?" primary":""}">${u?"Let me save first":"Later"}</button><button type="button" data-upd="now" class="btn${u?"":" primary"}">${u?"Update anyway":"Update now"}</button></div></div>`;
+    box.addEventListener("click",e=>{const a=e.target.closest("[data-upd]");if(!a)return;if(a.dataset.upd==="now")go();else{later=Date.now();close()}});
+    B.appendChild(box);setTimeout(()=>{const b=box&&box.querySelector(".primary");if(b)b.focus()},0)};
+  const check=async(force)=>{const n=Date.now();if(!force&&n-last<60000)return;last=n;if(document.visibilityState==="hidden")return;
+    try{const r=await fetch("/version.json?t="+n,{cache:"no-store"});if(!r.ok)return;const j=await r.json();
+      if(j&&j.v&&j.v!==mine){live=j.v;if(Date.now()-later>30*60000)ask()}else close()}catch(e){}};
+  window.ztCheckUpdate=()=>check(true);
+  setTimeout(()=>check(true),4000);setInterval(()=>check(true),5*60000);
+  document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")check()});
+  addEventListener("focus",()=>check());addEventListener("pageshow",e=>{if(e.persisted)check(true)});
 })();
 </script>
 <script>
