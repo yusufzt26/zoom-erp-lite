@@ -7422,7 +7422,13 @@ bindHeader();renderEst();setMe(store.get("me","Admin"));renderMasters();
   const $=s=>document.querySelector(s);
   const DEF_MASTERS={users:[],depts:[{name:"Design",hod:""},{name:"Tool Room",hod:""},{name:"Purchase",hod:""},{name:"Store",hod:""},{name:"Accounts",hod:""}],
     projects:["ZT2329","ZT2335","ZT2347","ZT2348","ZT2349"].map(no=>({no,desc:"",cust:"",status:"Active"}))};
-  async function getSync(t){const r=await fetch("/api/sync?since=0",{headers:{authorization:"Bearer "+t},cache:"no-store"});if(!r.ok)return null;return r.json()}
+  /* all shared data at login, in pages of 3,000 records, so no single answer is too big for the server or the browser */
+  async function getSync(t){let since=0,d=null,top=0;const all=new Map();
+    for(let n=0;n<10000;n++){const r=await fetch("/api/sync?since="+since+"&limit=3000",{headers:{authorization:"Bearer "+t},cache:"no-store"});if(!r.ok)return null;const j=await r.json();
+      if(!d)d=j;else{d.logins=j.logins;d.me=j.me}
+      (j.records||[]).forEach(x=>{all.set(x.coll+"\u0001"+x.id,x);if(x.rev>top)top=x.rev});
+      if(!j.more){if(j.last==null)return j;break}since=j.last}
+    d.records=[...all.values()];d.rev=Math.max(top,since);delete d.more;delete d.last;return d}
   function runMain(b){try{zpoMain(b)}finally{document.body.classList.add("ready")}}
   function start(t,d){$("#gate").hidden=true;document.body.classList.remove("gated");runMain({token:t,me:d.me,data:d})}
   function gate(setup,msg){const G=$("#gate");G.hidden=false;document.body.classList.add("gated");
