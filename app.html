@@ -987,11 +987,11 @@ setTimeout(function(){var b=document.body;if(b&&!b.classList.contains("ready")&&
       <form class="addrow" id="m-dept-form"><input id="md-name" placeholder="Department"><select id="md-hod"></select><button class="btn primary" type="submit">Add</button></form>
       <div class="tablebox"><table class="mt"><thead><tr><th>Department</th><th>Department head</th><th>Status</th><th></th></tr></thead><tbody id="m-depts"></tbody></table></div></div>
     <div class="panel stack" data-mp="ptypes"><h2 class="sec">Purchase types</h2>
-      <div class="note">The list for "What are you purchasing?" on purchase requests. "Works like" decides the extra columns (finished size, grade, length) and the Pre-estimate tab the lines go to. An inactive type is hidden from new requests; old requests keep it.</div>
+      <div class="note">The list for "What are you purchasing?" on purchase requests. "Works like" decides the extra columns (finished size, grade, length; Job work adds Process and Cost) and the Pre-estimate tab the lines go to. An inactive type is hidden from new requests; old requests keep it.</div>
       <form class="addrow" id="m-pt-form"><input id="mpt-name" placeholder="New type, e.g. Hardware"><select id="mpt-like" aria-label="Works like" title="Works like"></select><button class="btn primary" type="submit">Add</button></form>
       <div class="tablebox"><table class="mt"><thead><tr><th>Purchase type</th><th>Works like</th><th class="num">Requests</th><th>Status</th><th></th></tr></thead><tbody id="m-pts"></tbody></table></div></div>
     <div class="panel stack" data-mp="jwprocs"><h2 class="sec">Outside job work processes</h2>
-      <div class="note">Job work we send out to suppliers. Picked in the Process column of "Job work" purchase requests, and in Purpose on returnable challans. Unit, rate and usual supplier fill in the line cost and the Pre-estimate; they can be changed on any line. An inactive process is hidden from new requests; old requests keep it.</div>
+      <div class="note">Job work we send out to suppliers. Picked in the Process column of purchase requests whose type works like Job work (set in Masters &gt; Purchase types), and in Purpose on returnable challans. Unit, rate and usual supplier fill in the line cost and the Pre-estimate; they can be changed on any line. An inactive process is hidden from new requests; old requests keep it.</div>
       <form class="addrow" id="m-jp-form"><input id="mjp-name" placeholder="New process, e.g. Nitriding"><input id="mjp-unit" placeholder="Unit, e.g. KG" style="max-width:110px" aria-label="Unit"><input id="mjp-rate" type="number" step="0.01" min="0" placeholder="Rate ₹" style="max-width:110px" aria-label="Rate"><button class="btn primary" type="submit">Add</button></form>
       <div class="tablebox"><table class="mt" style="min-width:760px"><thead><tr><th>Process</th><th>Unit</th><th class="num">Rate ₹ / unit</th><th>Usual supplier</th><th>SAC</th><th class="num">Request lines</th><th>Status</th><th></th></tr></thead><tbody id="m-jps"></tbody></table></div></div>
     <div class="panel stack" data-mp="sups" style="grid-column:1/-1"><div class="row"><h2 class="sec">Suppliers</h2><span class="note" id="ms-n"></span><input id="ms-q" placeholder="Search supplier, code, GSTIN" style="max-width:220px"><select id="ms-st" style="width:auto" aria-label="Show"><option value="">Active and inactive</option><option value="on">Active only</option><option value="off">Inactive only</option></select><span style="flex:1"></span><button class="btn" id="btn-sup-import" type="button">Import customers &amp; suppliers</button><input type="file" id="sup-file" accept=".xlsx,.xls,.csv,.pdf" hidden></div>
@@ -2467,8 +2467,8 @@ const bRem=b=>{const r=String(b.x.l.remark||"").trim();return r?`<br><span class
 const autoSt=on=>on?"background:color-mix(in srgb,#ffe600 28%,transparent)":"";
 function renderBuy(){
   if(!$("#view-buy"))return;const A=document.activeElement,fk=A&&A.closest&&A.closest("#buyBody [data-bk]")?[A.closest("[data-bk]").dataset.bk,A.dataset.bf]:null,gk=A&&A.closest&&A.closest("#buyBody tr.bgrp")?[A.closest("tr.bgrp").dataset.bg,A.dataset.bgon!=null]:null;$("#buy-q").value=buyQ;fillGradeList();
-  const all=buyRows(),q=key(buyQ);if(!BUY_TABS.includes(buyTab))buyTab=(BUY_TABS.find(t=>all.some(b=>b.cat===t))||BUY_TABS[0]);
-  $("#buyTabs").innerHTML=BUY_TABS.map((t,i)=>{const n=all.filter(b=>b.cat===t).length;return`<button type="button" data-btab="${esc(t)}" aria-pressed="${t===buyTab}">${i+1}. ${esc(t)}${n?` (${n})`:""}</button>`}).join("");
+  const all=buyRows(),q=key(buyQ),TABS=BUY_TABS.filter(t=>t!=="Job work"||all.some(b=>b.cat===t)||ptList().some(x=>x.like==="Job work"));if(!TABS.includes(buyTab))buyTab=(TABS.find(t=>all.some(b=>b.cat===t))||TABS[0]);
+  $("#buyTabs").innerHTML=TABS.map((t,i)=>{const n=all.filter(b=>b.cat===t).length;return`<button type="button" data-btab="${esc(t)}" aria-pressed="${t===buyTab}">${i+1}. ${esc(t)}${n?` (${n})`:""}</button>`}).join("");
   const L=all.filter(b=>b.cat===buyTab&&bMatch(b,q)),reqN=new Set(all.map(b=>b.x.r.no)).size;
   $("#buy-n").textContent=all.length?`${all.length} line${all.length>1?"s":""} from ${reqN} request${reqN>1?"s":""}`:"";
   const t=today(),ck=b=>`<td><input type="checkbox" data-bf="on"${b.on?" checked":""} aria-label="Buy ${esc(b.x.name)} now"></td>`,
@@ -4242,10 +4242,10 @@ $("#m-user-form").onsubmit=e=>{e.preventDefault();const n=$("#mu-name").value.tr
 const ptUse=n=>reqs.filter(r=>r&&r.cat===n).length;
 const ptEdit=()=>(M.ptypes=ptList());
 function renderPtypes(){const L=ptList(),last=L.length-1;
-  $("#mpt-like").innerHTML=PT_BASE.map(c=>`<option value="${esc(c)}"${c==="Others"?" selected":""}>Works like: ${esc(c)}</option>`).join("");
+  $("#mpt-like").innerHTML=PT_LIKE.map(c=>`<option value="${esc(c)}"${c==="Others"?" selected":""}>Works like: ${esc(c)}</option>`).join("");
   $("#m-pts").innerHTML=L.map((t,i)=>{const base=PT_BASE.includes(t.name),n=ptUse(t.name);return`<tr data-pi="${i}"${isAct(t)?"":' class="inact"'}>
     <td>${base?`<b>${esc(t.name)}</b><div class="note">Built in</div>`:`<input id="mpt${i}-n" data-pf="name" value="${esc(t.name)}" aria-label="Purchase type">`}</td>
-    <td>${base?`<span class="note">${esc(t.name)}</span>`:`<select id="mpt${i}-l" data-pf="like" aria-label="Works like">${PT_BASE.map(c=>`<option${ptLike(t.name)===c?" selected":""}>${esc(c)}</option>`).join("")}</select>`}</td>
+    <td>${base?`<span class="note">${esc(t.name)}</span>`:`<select id="mpt${i}-l" data-pf="like" aria-label="Works like">${PT_LIKE.map(c=>`<option${ptLike(t.name)===c?" selected":""}>${esc(c)}</option>`).join("")}</select>`}</td>
     <td class="num">${n||'<span class="note">0</span>'}</td><td>${actBtn(t,true,`data-pact="${i}"`)}</td>
     <td style="white-space:nowrap"><button class="x" type="button" data-pup="${i}" aria-label="Move ${esc(t.name)} up"${i?"":" disabled"} title="Move up in the list">↑</button><button class="x" type="button" data-pdn="${i}" aria-label="Move ${esc(t.name)} down"${i<last?"":" disabled"} title="Move down in the list">↓</button>${base||n?"":`<button class="x" type="button" data-pdel="${i}" aria-label="Remove ${esc(t.name)}">×</button>`}</td></tr>`}).join("")}
 $("#m-pts").addEventListener("change",e=>{const tr=e.target.closest("tr"),f=e.target.dataset.pf;if(!tr||!f)return;const L=ptEdit(),t=L[+tr.dataset.pi];if(!t)return;
@@ -4262,7 +4262,7 @@ $("#m-pts").addEventListener("click",e=>{const d=e.target.dataset;let i;
   if(d.pdel!=null){const L=ptEdit();i=+d.pdel;const t=L[i];if(!t||PT_BASE.includes(t.name)||ptUse(t.name))return;L.splice(i,1);saveM();renderPtypes();toast(`Removed ${t.name}`)}});
 $("#m-pt-form").onsubmit=e=>{e.preventDefault();const n=$("#mpt-name").value.trim();if(!n){toast("Fill in the purchase type first");return}
   const L=ptEdit();if(L.some(x=>key(x.name)===key(n))){toast(`${n} is already in the list`);return}
-  const like=$("#mpt-like").value||"Others";L.push({name:n,like});saveM();renderPtypes();$("#mpt-name").value="";toast(`Added ${n}. It shows on new purchase requests and works like ${like}.`)};
+  const like=$("#mpt-like").value||"Others";L.push({name:n,like,...(n==="Job work"?{own:true}:{})});saveM();renderPtypes();$("#mpt-name").value="";toast(`Added ${n}. It shows on new purchase requests and works like ${like}.`)};
 /* ---------- outside job work processes (sent to suppliers) ---------- */
 const jpUse=n=>{const k=key(n);let c=0;reqs.forEach(r=>{if(r&&r.lines)r.lines.forEach(l=>{if(key(jpLine(l))===k)c++})});return c};
 function renderJprocs(){const T=$("#m-jps");if(!T)return;const L=jpList(),last=L.length-1;{const d=$("#suppliers");if(d&&!d.options.length)d.innerHTML=partyOpts(suppliers)}
@@ -4390,9 +4390,13 @@ const rqSpec=(l,r)=>[...rqCols(r).map(c=>{const v=String((l.x||{})[c]||"").trim(
 const REQ_SHOW=/size|dimen|materi|grade|weight|\bwt\b|volume|kg|make|brand|^std$/i;
 /* purchase types ("What are you purchasing?") live in Masters (M.ptypes: {name, like, active}). The six built-in types always exist and work as before;
    a type added in Masters works like the built-in type chosen in "Works like" (Others if not set): same extra columns and Pre-estimate tab. */
-const PT_BASE=["Raw material","Child parts","BOP","Consumables","Tools & cutters","Job work","Others"];
-function ptList(){const L=(Array.isArray(M.ptypes)?M.ptypes:[]).filter(t=>t&&String(t.name||"").trim());PT_BASE.forEach(n=>{if(!L.some(t=>t.name===n))L.push({name:n,like:n})});return L}
-function ptLike(cat){if(PT_BASE.includes(cat))return cat;const t=cat?ptList().find(x=>x.name===cat):null;return t&&PT_BASE.includes(t.like)?t.like:"Others"}
+const PT_BASE=["Raw material","Child parts","BOP","Consumables","Tools & cutters","Others"];
+/* "Job work" is not a built-in row (owner asked to remove it, 2026-11-30): it is only a "Works like" choice, so the person's own type (e.g. Job work / service)
+   gets the Process and Cost columns. PT_LIKE = every "Works like" choice. A built-in "Job work" row saved earlier is dropped (unless used on a request) */
+const PT_LIKE=["Raw material","Child parts","BOP","Consumables","Tools & cutters","Job work","Others"];
+const ptOldJw=t=>t.name==="Job work"&&t.like==="Job work"&&!t.own&&!(typeof reqs!=="undefined"&&Array.isArray(reqs)&&reqs.some(r=>r&&r.cat==="Job work"));
+function ptList(){const L=(Array.isArray(M.ptypes)?M.ptypes:[]).filter(t=>t&&String(t.name||"").trim()&&!ptOldJw(t));PT_BASE.forEach(n=>{if(!L.some(t=>t.name===n))L.push({name:n,like:n})});return L}
+function ptLike(cat){if(PT_BASE.includes(cat))return cat;const t=cat?ptList().find(x=>x.name===cat):null;return t&&PT_LIKE.includes(t.like)?t.like:cat==="Job work"?"Job work":"Others"}
 /* active types for a request's picker; a request already on an inactive (or removed) type keeps it */
 function ptPick(cat){const L=ptList().filter(isAct).map(t=>t.name);if(cat&&!L.includes(cat))L.push(cat);return L}
 const CATCOLS={"Raw material":["Size"],"Child parts":["Grade","Size"],"BOP":["Size","L"],"Tools & cutters":["Size","L"],"Consumables":[],"Job work":["Process"],"Others":[]};

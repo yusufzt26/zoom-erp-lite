@@ -9,8 +9,8 @@ assert.ok(!app.includes("REQ_CATS"), "request types are no longer a fixed list")
 const fns = app.slice(app.indexOf("const PT_BASE="), app.indexOf("const CATCOLS="));
 const ctx = { M: {}, isAct: (x) => !!x && x.active !== "No" };
 const { ptList, ptLike, ptPick } = new Function("ctx", `with(ctx){${fns};return{ptList,ptLike,ptPick}}`)(ctx);
-// no master yet: the seven built-in types (Job work added 2026-11-30)
-assert.deepEqual(ptPick(""), ["Raw material", "Child parts", "BOP", "Consumables", "Tools & cutters", "Job work", "Others"]);
+// no master yet: the six built-in types ("Job work" is only a Works like choice, owner 2026-11-30)
+assert.deepEqual(ptPick(""), ["Raw material", "Child parts", "BOP", "Consumables", "Tools & cutters", "Others"]);
 ctx.M.ptypes = [{ name: "Raw material", like: "Raw material" }, { name: "Hardware" }, { name: "Inserts", like: "Child parts" }, { name: "Tools & cutters", like: "Tools & cutters", active: "No" }];
 assert.equal(ptLike("Hardware"), "Others");
 assert.equal(ptLike("Inserts"), "Child parts");
@@ -18,7 +18,7 @@ assert.equal(ptLike("BOP"), "BOP");
 assert.equal(ptLike("Gone"), "Others");
 assert.equal(ptLike(undefined), "Others");
 // built-ins missing from the saved list are added back; inactive ones are hidden from new requests but kept on old ones
-assert.equal(ptList().length, 9);
+assert.equal(ptList().length, 8);
 assert.ok(!ptPick("").includes("Tools & cutters"));
 assert.ok(ptPick("Tools & cutters").includes("Tools & cutters"));
 // extra columns, placeholders and the Pre-estimate tab follow "works like"

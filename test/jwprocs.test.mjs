@@ -16,6 +16,14 @@ assert.equal(f.ptLike("Job work"), "Job work");
 assert.ok(f.isJwReq({ cat: "Job work" }));
 ctx.M.ptypes = [{ name: "Heat treatment", like: "Job work" }];
 assert.ok(f.isJwReq({ cat: "Heat treatment" }), "a type that works like Job work gets the same columns");
+// "Job work" is not a built-in row any more; a built-in row saved earlier is dropped, a type the person added keeps its name
+const { ptList } = new Function("ctx", `with(ctx){${fns};return{ptList}}`)(ctx);
+assert.ok(!ptList().some((t) => t.name === "Job work"));
+ctx.M.ptypes = [{ name: "Job work", like: "Job work" }, { name: "Job work service", like: "Job work" }];
+assert.deepEqual(ptList().filter((t) => t.like === "Job work").map((t) => t.name), ["Job work service"]);
+ctx.M.ptypes = [{ name: "Job work", like: "Job work", own: true }];
+assert.ok(ptList().some((t) => t.name === "Job work"));
+ctx.M.ptypes = [{ name: "Heat treatment", like: "Job work" }];
 assert.ok(!f.isJwReq({ cat: "Others" }));
 // defaults until the master is edited, then the saved list
 assert.ok(f.jpList().some((x) => x.name === "Hardening" && x.sac === "998898"));
