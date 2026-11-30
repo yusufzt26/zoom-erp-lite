@@ -34,7 +34,7 @@ async function canDelReq(me, id) {
   const r = await q("SELECT data FROM records WHERE coll='reqs' AND id=$1 AND NOT deleted", [id]); const d = r[0] && r[0].data;
   if (!d) return true;
   const m = await mastersDoc(); const dept = ((m && m.depts) || []).find((x) => x && x.name === d.dept); const u = ((m && m.users) || []).find((x) => x && x.name === me);
-  const head = d.checker === me || (dept && dept.hod === me) || (!(dept && dept.hod) && u && ["Department head", "Checker", "HOD"].includes(u.role) && u.dept === d.dept);
+  const head = d.checker === me || (!!d.checker2 && d.checker2 === me) || (dept && dept.hod === me) || (!(dept && dept.hod) && u && ["Department head", "Checker", "HOD"].includes(u.role) && u.dept === d.dept);
   if (d.by !== me && !head) return false;
   if (d.poNo) return false;
   const no = String(d.no ?? id);
@@ -616,10 +616,14 @@ export default async (req, context) => {
     if (path === "sync" && m === "GET") {
       await repairAdmin(me);
       const since = Math.max(0, parseInt(url.searchParams.get("since") || "0", 10) || 0);
-      const rows = await q("SELECT coll,id,data,deleted,rev,created_rev FROM records WHERE rev>$1 ORDER BY rev", [since]);
+      // limit: the browser loads everything in pages (a few MB each), so the answer never grows past the size and time limits of a function
+      const limit = Math.min(20000, Math.max(0, parseInt(url.searchParams.get("limit") || "0", 10) || 0));
+      const rows = await q("SELECT coll,id,data,deleted,rev,created_rev FROM records WHERE rev>$1 ORDER BY rev" + (limit ? " LIMIT " + limit : ""), [since]);
       const top = await q("SELECT COALESCE(MAX(rev),0)::bigint AS r FROM records");
       const logins = await q("SELECT name,active FROM logins");
-      return json({ me, rev: Number(top[0].r), records: rows.map((r) => ({ ...r, rev: Number(r.rev), created_rev: Number(r.created_rev) })), logins });
+      const out = { me, rev: Number(top[0].r), records: rows.map((r) => ({ ...r, rev: Number(r.rev), created_rev: Number(r.created_rev) })), logins };
+      if (limit) { out.more = rows.length === limit; out.last = rows.length ? Number(rows[rows.length - 1].rev) : since; }
+      return json(out);
     }
 
     if (path === "sync" && m === "POST") {
