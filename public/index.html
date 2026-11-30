@@ -1086,9 +1086,9 @@ async function cloudFlush(){if(cloud.busy){cloudSoon(500);return}if(!cloud.pendi
     await cloudPull();cloudBadge(cloud.pending.size?"saving":errs.length?"error":"ok");if(cloud.pending.size)cloudSoon(200);
   }catch(e){cloud.busy=false;if(e.auth)return;batch.forEach(c=>{const kk=c.coll+"\u0001"+c.id;if(!cloud.pending.has(kk))cloud.pending.set(kk,c)});cloudBadge("offline");cloudSoon(15000)}}
 async function cloudRenumber(list){
-  const nexts={saved:()=>nextPONo(),reqs:()=>nextReqNo(),grns:()=>nextGRN(),rgps:()=>Math.max(300,...rgps.map(c=>+c.no||0))+1,jwins:()=>nextJW(),pays:()=>Math.max(500,...pays.map(p=>+p.no||0))+1,deals:()=>0,sorders:()=>nextSO(),dchallans:()=>nextDC(),dnotes:()=>nextDN()};
+  const nexts={saved:()=>nextPONo(),reqs:()=>nextReqNo(),grns:()=>nextGRN(),rgps:()=>Math.max(300,...rgps.map(c=>+c.no||0))+1,jwins:()=>0,pays:()=>Math.max(500,...pays.map(p=>+p.no||0))+1,deals:()=>0,sorders:()=>nextSO(),dchallans:()=>nextDC(),dnotes:()=>nextDN()};
   for(const c of list){const k=c.coll,arr=cloud.cache[k];const obj=arr.find(r=>SYNC[k].id(r)===c.id);if(!obj)continue;const old=obj.no;
-    delete cloud.shadow[k][c.id];obj.no=k==="saved"?nextPONo(obj.plant,fyOf(obj.date||today())):k==="grns"?nextGRN(obj.plant,fyOf(obj.date||today())):k==="sorders"?nextSO(obj.plant,fyOf(obj.date||today())):k==="dchallans"?nextDC(obj.plant,fyOf(obj.date||today())):k==="slips"?nextSlip(obj.type):k==="invoices"?nextInvNo(obj.fy,obj.plant):k==="cnotes"?nextCN(obj.fy):k==="deals"?nextDealNo(obj.plant):nexts[k]();
+    delete cloud.shadow[k][c.id];obj.no=k==="saved"?nextPONo(obj.plant,fyOf(obj.date||today())):k==="grns"?nextGRN(obj.plant,fyOf(obj.date||today())):k==="sorders"?nextSO(obj.plant,fyOf(obj.date||today())):k==="dchallans"?nextDC(obj.plant,fyOf(obj.date||today())):k==="slips"?nextSlip(obj.type):k==="invoices"?nextInvNo(obj.fy,obj.plant):k==="cnotes"?nextCN(obj.fy):k==="deals"?nextDealNo(obj.plant):k==="jwins"?(/\//.test(String(old))?nextJW(obj.plant,fyOf(obj.date||today())):Math.max(400,...jwins.map(c=>+c.no||0))+1):nexts[k]();
     if(k==="saved"&&po&&String(po.no)===String(old)){po.no=obj.no;store.set("po",po)}
     if(k==="reqs"&&est&&est.reqNo===old){est.reqNo=obj.no;saveEst()}
     if(k==="sorders"){[dchallans,invoices].forEach(A=>A.forEach(r=>{if(String(r.so)===String(old))r.so=obj.no}));deals.forEach(d=>{if(String(d.so)===String(old))d.so=obj.no});store.set("dchallans",dchallans);store.set("invoices",invoices);saveDeals()}
@@ -1617,13 +1617,14 @@ function okNo(v){return /^\d{1,7}$/.test(String(v??"").trim())&&+v>0}
 /* plant series: new POs, GRNs, sales orders and delivery challans are numbered per plant and financial year like the old ERP,
    L/0001/26-27 (L = the plant letter, its invoice prefix: Z for Plant 1, J for Plant 2). Imported old numbers in that form count,
    so each series continues after the highest one. Numbers made before this keep their old form. The first number of an empty series can be typed. */
-const SER={po:{w:4,tag:"",n:"PO"},grn:{w:5,tag:"",n:"GRN"},so:{w:4,tag:"SO/",n:"Sales order"},dc:{w:4,tag:"DC/",n:"Delivery challan"}};
+/* job work inward (jwi) continues the old ERP's own inward numbers (Z/0012/26-27); job work return challans (jwo) get their own Z/JWO/0001/26-27 (owner, 2026-11-30) */
+const SER={po:{w:4,tag:"",n:"PO"},grn:{w:5,tag:"",n:"GRN"},so:{w:4,tag:"SO/",n:"Sales order"},dc:{w:4,tag:"DC/",n:"Delivery challan"},jwi:{w:4,tag:"",n:"Job work inward"},jwo:{w:4,tag:"JWO/",n:"Job work challan"}};
 function serL(pl){const P=plantBy(pl||"P1")||{};return String(P.pre||"").replace(/[^A-Za-z0-9]/g,"")||(pl==="P2"?"J":"Z")}
 function serRe(k,pl,fy){const e=x=>String(x).replace(/[.*+?^${}()|[\]\\]/g,"\\$&");return new RegExp("^"+e(serL(pl))+"\\s*/\\s*"+e(SER[k].tag)+"(\\d+)\\s*/\\s*"+e(fy)+"$","i")}
 /* a deleted PO frees its number when it was the last one: the next PO takes it again, so the series has no hole at the end.
    A number deleted from the middle (later POs still exist) is not filled, so a number never moves back in the series; the Deleted-PO log shows it.
    When every PO of a series has been deleted, the series restarts from the lowest deleted number, so a typed first number is kept. */
-function serList(k){return k==="po"?saved.map(x=>x.no):k==="grn"?grns.map(g=>g.no):k==="so"?sorders.map(x=>x.no):dchallans.map(x=>x.no)}
+function serList(k){return k==="jwi"?jwins.map(c=>c.no):k==="jwo"?jwins.flatMap(c=>(c.outs||[]).map(o=>o.no||o.dc)):k==="po"?saved.map(x=>x.no):k==="grn"?grns.map(g=>g.no):k==="so"?sorders.map(x=>x.no):dchallans.map(x=>x.no)}
 function serHi(list,re){let m=null;list.forEach(n=>{const r=String(n??"").trim().match(re);if(r)m=Math.max(m||0,+r[1])});return m}
 function serMax(k,pl,fy){const re=serRe(k,pl,fy);let m=serHi(serList(k),re);
   if(m==null&&k==="po"){let lo=null;store.get("deletedPOs",[]).forEach(d=>{const r=String(d.no??"").trim().match(re);if(r)lo=lo==null?+r[1]:Math.min(lo,+r[1])});if(lo!=null)m=lo-1}
@@ -2980,9 +2981,11 @@ $("#btn-po-pdf").onclick=()=>{if(po)savePDF(docPO(po),poFile(po))};
 
 /* ---------- returnable challans ---------- */
 let jwins=store.get("jwins",[]);const saveJw=()=>store.set("jwins",jwins);let jwin=null;
-const nextJW=()=>Math.max(400,...jwins.map(c=>+c.no||0))+1;
-/* inwards from the old ERP keep their own number (Z/0012/26-27); new ones are JW-401 */
-const jwLbl=c=>c.old?String(c.no):"JW-"+c.no;const jwoLbl=(c,o)=>"JWO-"+String(c.no).replace(/\//g,"-")+"-"+o.n;
+/* job work inward and return challan numbers run per plant and financial year: Z/0013/26-27 (Plant 1), J/0001/26-27 (Plant 2), continuing after
+   the old ERP's inwards. Inwards saved before this keep JW-401 and their challans keep JWO-401-1. */
+const nextJW=(pl,fy)=>serNext("jwi",pl||defPlant(),fy);
+const nextJWO=(c,date)=>serNext("jwo",c&&c.plant||defPlant(),fyOf(date||today()));
+const jwLbl=c=>c.old||/\//.test(String(c.no))?String(c.no):"JW-"+c.no;const jwoLbl=(c,o)=>o.no?String(o.no):"JWO-"+String(c.no).replace(/\//g,"-")+"-"+o.n;
 const jwBilled=(no,i)=>invoices.filter(v=>String(v.jw)===String(no)&&!invVoid(v)).reduce((a,v)=>a+v.lines.filter(l=>l.jwi===i).reduce((b,l)=>b+(+l.qty||0),0),0);
 const jwBill=(c,i)=>jwBilled(c.no,i)+(+(c.lines[i]||{}).oldBilled||0);
 const jwPend=c=>jwInternal(c)?c.lines.map(()=>0):c.lines.map((l,i)=>Math.max(0,+((+l.qty||0)-jwBill(c,i)-jwRejQ(c,i)).toFixed(3)));
@@ -3012,21 +3015,21 @@ function renderJwForm(){const F=$("#jwForm");if(jwSend){const c=jwSend,P=jwOutPe
     <div class="tablebox"><table class="est" style="min-width:560px"><thead><tr><th>Material</th><th>Job work</th><th class="num">Received</th><th class="num">Already sent</th><th class="num">Send now (done)</th><th class="num">Rejected</th></tr></thead><tbody>${c.lines.map((l,i)=>`<tr><td>${esc(l.desc)}</td><td>${esc(l.process||"")}</td><td class="num">${fmt0(l.qty)}</td><td class="num">${fmt0(jwOut(c,i))}</td><td class="num"><input id="jwo${i}" class="qty" type="number" step="any" min="0" value="${P[i]}"></td><td class="num"><input id="jwr${i}" class="qty" type="number" step="any" min="0" value="0"></td></tr>`).join("")}</tbody></table></div>
     <div class="row"><span style="flex:1"></span><button class="btn primary" id="btn-jwo-save">Save and download challan</button></div>`;return}
   if(!jwin){F.hidden=true;return}F.hidden=false;const c=jwin;jwCustList();
-  F.innerHTML=`<div class="row"><h2 class="sec">New job work inward · JW-${c.no}</h2><span style="flex:1"></span><button class="btn" id="btn-jw-cancel">Cancel</button></div>${scanBar("jw","Fill from customer's challan")}
+  F.innerHTML=`<div class="row"><h2 class="sec" id="jw-title">New job work inward · ${esc(nextJW(c.plant,fyOf(c.date||today())))}</h2><span style="flex:1"></span><button class="btn" id="btn-jw-cancel">Cancel</button></div>${scanBar("jw","Fill from customer's challan")}
   <div class="grid-fields"><label class="f">Plant<select id="jw-plant">${plantOpts(c.plant)}</select></label><label class="f">Customer<input id="jw-cust" list="custnames" value="${esc(c.cust)}"></label><label class="f">Their challan No.<input id="jw-custDC" value="${esc(c.custDC)}"></label><label class="f">Their challan date<input id="jw-custDCDate" type="date" value="${c.custDCDate}"></label><label class="f">Received date<input id="jw-date" type="date" value="${c.date}"></label><label class="f">Customer PO No.<input id="jw-custPO" value="${esc(c.custPO)}"></label><label class="f">Job No.<input id="jw-job" list="projects" value="${esc(c.job)}"></label><label class="f">Vehicle No.<input id="jw-vehicle" value="${esc(c.vehicle)}"></label></div>
   <div class="tablebox"><table class="est" style="min-width:820px"><thead><tr><th>Sr</th><th>Material / part received</th><th class="num">Qty</th><th>Unit</th><th>Job work to do</th><th>SAC</th><th class="num">Rate ₹ / unit</th><th title="Project / Job No. of the line, when one inward has parts of several projects. Blank = Job No. at the top">Project</th><th></th></tr></thead><tbody>${c.lines.map((l,i)=>`<tr data-i="${i}"><td>${i+1}</td><td><input data-jl="desc" value="${esc(l.desc)}"></td><td class="num"><input class="qty" data-jl="qty" type="number" step="any" value="${l.qty}"></td><td><input data-jl="unit" value="${esc(l.unit)}" style="width:60px"></td><td><input data-jl="process" value="${esc(l.process)}" placeholder="Wire cut, EDM, grinding..."></td><td><input data-jl="hsn" value="${esc(l.hsn)}" style="width:80px"></td><td class="num"><input class="rate" data-jl="rate" type="number" step="0.01" value="${l.rate||""}"></td><td>${ljCell(l,c,'data-jl="job"')}</td><td><button class="x" data-jldel="${i}" aria-label="Remove line">×</button></td></tr>`).join("")}</tbody></table></div>
   <div class="row"><button class="btn" id="btn-jw-line">Add line</button><span style="flex:1"></span><button class="btn primary" id="btn-jw-save">Save inward</button></div>`}
 const jwLine=()=>({desc:"",qty:1,unit:"NOS",process:"",hsn:"998898",rate:""});
-$("#btn-jw-new").onclick=()=>{jwin={no:nextJW(),plant:defPlant(),date:today(),cust:"",custDC:"",custDCDate:today(),custPO:"",job:"",vehicle:"",by:me.name,lines:[jwLine()]};renderJwForm();$("#jw-cust").focus()};
+$("#btn-jw-new").onclick=()=>{jwin={no:"",plant:defPlant(),date:today(),cust:"",custDC:"",custDCDate:today(),custPO:"",job:"",vehicle:"",by:me.name,lines:[jwLine()]};renderJwForm();$("#jw-cust").focus()};
 $("#jwForm").addEventListener("input",e=>{if(!jwin)return;const t=e.target;
-  if(t.id&&t.id.startsWith("jw-")){jwin[t.id.slice(3)]=t.value;if(t.id==="jw-job")ljHint($("#jwForm"),t.value)}
+  if(t.id&&t.id.startsWith("jw-")){jwin[t.id.slice(3)]=t.value;if(t.id==="jw-job")ljHint($("#jwForm"),t.value);if(t.id==="jw-plant"||t.id==="jw-date"){const h=$("#jw-title");if(h)h.textContent="New job work inward · "+nextJW(jwin.plant,fyOf(jwin.date||today()))}}
   else if(t.dataset.jl){const l=jwin.lines[+t.closest("tr").dataset.i];l[t.dataset.jl]=["qty","rate"].includes(t.dataset.jl)?+t.value:t.value;
     if(t.dataset.jl==="process"&&!(+l.rate>0)){const r=jwRateFor(jwin.cust,t.value);if(r){l.rate=r;const ri=t.closest("tr").querySelector('[data-jl="rate"]');if(ri)ri.value=r}}}});
 $("#jwForm").addEventListener("click",e=>{const id=e.target.id;
   if(id==="btn-jw-cancel"){jwin=null;jwSend=null;renderJwForm();return}
   if(id==="btn-jwo-save"){const c=jwSend,P=jwOutPend(c),qs=c.lines.map((l,i)=>Math.max(0,+($("#jwo"+i).value)||0)),rj=c.lines.map((l,i)=>Math.max(0,+(($("#jwr"+i)||{}).value)||0));
     if(qs.some((q,i)=>q+rj[i]>P[i]+0.0001)){toast("More than what is still with us");return}if(!qs.some(q=>q>0)&&!rj.some(q=>q>0)){toast("Enter the qty being sent back");return}
-    c.outs=c.outs||[];const o={n:c.outs.length+1,date:$("#jwo-date").value||today(),vehicle:$("#jwo-vehicle").value.trim(),by:me.name,qty:qs,rej:rj};c.outs.push(o);saveJw();jwSend=null;renderJwin();
+    c.outs=c.outs||[];const od=$("#jwo-date").value||today(),o={n:c.outs.length+1,no:nextJWO(c,od),date:od,vehicle:$("#jwo-vehicle").value.trim(),by:me.name,qty:qs,rej:rj};c.outs.push(o);saveJw();jwSend=null;renderJwin();
     toast(`Challan ${jwoLbl(c,o)} saved`);savePDF(docJwOut(c,o),jwFile(c,o));return}
   if(e.target.dataset.jldel!=null){jwin.lines.splice(+e.target.dataset.jldel,1);renderJwForm();return}
   if(id==="btn-jw-line"){jwin.lines.push(jwLine());renderJwForm();return}
@@ -3034,7 +3037,7 @@ $("#jwForm").addEventListener("click",e=>{const id=e.target.id;
     if(!c.cust.trim()){toast("Enter the customer");renderJwForm();return}
     if(!c.custDC.trim()){toast("Enter the customer's challan No.");renderJwForm();return}
     if(!c.lines.length){toast("Add at least one item with qty");c.lines.push(jwLine());renderJwForm();return}
-    jwins.unshift(c);saveJw();jwin=null;renderJwin();toast(`Job work inward JW-${c.no} saved`)}});
+    c.no=nextJW(c.plant,fyOf(c.date||today()));jwins.unshift(c);saveJw();jwin=null;renderJwin();toast(`Job work inward ${jwLbl(c)} saved`)}});
 ["jw-q","jw-f"].forEach(id=>{const el=$("#"+id);if(el)el.addEventListener(id==="jw-q"?"input":"change",()=>renderJwin())});
 $("#jwList").addEventListener("click",e=>{const a=e.target.dataset.jwinv,d=e.target.dataset.jwdel,O=e.target.dataset.jwout,pd=e.target.dataset.jwpdf,jb=e.target.dataset.jwjob;const F=n=>jwins.find(x=>String(x.no)===n);
   if(O!=null){const c=F(O);if(c){jwin=null;jwSend=c;renderJwForm();$("#jwForm").scrollIntoView({block:"start"})}return}
@@ -3119,7 +3122,7 @@ $("#jwbForm").addEventListener("click",e=>{const id=e.target.id;if(id==="btn-jwb
   if(!qs.some(q=>q>0)&&!rj.some(q=>q>0)){toast("Enter the qty going back");return}
   const date=$("#jwb-date").value||today(),veh=$("#jwb-veh").value.trim();let ch=false;
   c.lines.forEach((l,i)=>{if(!(+l.rate>0)&&rt[i]>0){l.rate=rt[i];ch=true}});
-  if(!qs.some(q=>q>0)){c.outs=c.outs||[];const o={n:c.outs.length+1,date,vehicle:veh,by:me.name,qty:qs,rej:rj};c.outs.push(o);saveJw();jwSB=null;renderJwin();
+  if(!qs.some(q=>q>0)){c.outs=c.outs||[];const o={n:c.outs.length+1,no:nextJWO(c,date),date,vehicle:veh,by:me.name,qty:qs,rej:rj};c.outs.push(o);saveJw();jwSB=null;renderJwin();
     toast(`Challan ${jwoLbl(c,o)} saved. Nothing to bill: all of it was rejected.`);savePDF(docJwOut(c,o),jwFile(c,o));return}
   if(!has("inv.create")){toast("You can't make invoices. Use Send back only, and Accounts will bill it.");return}
   if(ch)saveJw();jwSB=null;renderJwSB();
@@ -5593,8 +5596,16 @@ function renderOwner(){const P=$("#ownerPanel");if(!P)return;P.hidden=true;retur
 $("#ownerPanel").addEventListener("click",e=>{const b=e.target.closest("[data-go]");if(b&&can(b.dataset.go))show(b.dataset.go)});
 
 /* plant on printed documents, header selector, plant settings */
-[["docRequest",a=>a[0]],["docEstimate",a=>a[0]],["docPO",a=>a[0]],["docQuote",a=>a[0]],["sdDoc",a=>a[1]],["docNote",a=>a[1]],["docJobCard",a=>a[0]],["docQC",a=>a[0]],["docSlip",a=>a[0]],["docChallan",a=>a[0]]].forEach(([n,pick])=>{const f=window[n];if(typeof f!=="function")return;
-  window[n]=function(...a){const o=pick(a);DOCPLANT=o&&o.plant||null;try{return f.apply(this,a)}finally{DOCPLANT=null}}});
+/* every printed document shows the address of its own plant; a document with no plant (statements, old records)
+   takes the printing user's plant, then the plant picked at the top. These functions live inside zpoMain, so they are
+   rebound here (wrapping window[name] did nothing: they were never on window) */
+const docPlantOf=o=>{const p=o&&o.plant;return p&&plantBy(p)?p:userPlant()||(curPlant&&plantBy(curPlant)?curPlant:"")||null};
+const withDocPlant=(f,pick)=>function(...a){const k=DOCPLANT;DOCPLANT=docPlantOf(pick(a));try{return f.apply(this,a)}finally{DOCPLANT=k}};
+docRequest=withDocPlant(docRequest,a=>a[0]);docEstimate=withDocPlant(docEstimate,a=>a[0]);docPO=withDocPlant(docPO,a=>a[0]);
+docQuote=withDocPlant(docQuote,a=>a[0]);sdDoc=withDocPlant(sdDoc,a=>a[1]);docNote=withDocPlant(docNote,a=>a[1]);
+docJobCard=withDocPlant(docJobCard,a=>a[0]);docQC=withDocPlant(docQC,a=>a[0]);docSlip=withDocPlant(docSlip,a=>a[0]);
+docChallan=withDocPlant(docChallan,a=>a[0]);docJwOut=withDocPlant(docJwOut,a=>a[0]);
+docCustOutTl=withDocPlant(docCustOutTl,()=>null);docCustStatement=withDocPlant(docCustStatement,()=>null);
 function fillPlantSels(){const lp=lockedPlant();if(lp)curPlant=lp;const ps=$("#plantSel");if(ps&&lp){ps.innerHTML=`<option value="${lp}" selected>${esc(plantName(lp))}</option>`;ps.disabled=true;ps.title="Admin has set you to see your own plant only"}else if(ps){ps.disabled=false;ps.title="";ps.innerHTML=`<option value="">All plants</option>`+plants().map(p=>`<option value="${p.id}"${p.id===curPlant?" selected":""}>${esc(p.name)}</option>`).join("")}
   document.querySelectorAll("select.plantsel").forEach(el=>{const v=el.value;el.innerHTML=plantOpts(v||defPlant());if(v)el.value=v})}
 $("#plantSel").onchange=e=>{if(lockedPlant()){fillPlantSels();return}curPlant=e.target.value;try{localStorage.setItem("zpo:curPlant",curPlant)}catch(err){}const v=views.find(x=>!$("#view-"+x).hidden);if(v)show(v);toast(curPlant?`Showing ${plantName(curPlant)} only. New documents start in this plant.`:"Showing both plants")};
