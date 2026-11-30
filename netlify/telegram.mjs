@@ -65,7 +65,7 @@ export function alertsFor(coll, before, after, masters, me) {
   if (coll === "reqs") {
     const head = `<b>Purchase request ${esc(after.no)}</b>${plant}\n${esc(after.by || "")}${after.dept ? " (" + esc(after.dept) + ")" : ""}${after.job ? " · Job " + esc(after.job) : ""}${what ? "\n" + esc(what) : ""}`;
     if (st === "Submitted") {
-      const to = after.checker ? [after.checker] : users.filter((u) => u.dept === after.dept && userHas(u, "req.check") && u.role !== "Admin").map((u) => u.name);
+      const to = after.checker ? [after.checker, after.checker2].filter(Boolean) : users.filter((u) => u.dept === after.dept && userHas(u, "req.check") && u.role !== "Admin").map((u) => u.name);
       out.push({ k: "req_check", to: to.filter((n) => n !== after.by), text: `🟡 ${head}\nWaiting for your approval.` });
     }
     if (st === "Checked") out.push({ k: "req_approve", to: withRight("req.approve"), text: `🟡 ${head}\nChecked by ${esc(after.chkBy || "department head")}. Waiting for director approval.` });

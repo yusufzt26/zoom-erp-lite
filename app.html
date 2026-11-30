@@ -881,11 +881,16 @@ setTimeout(function(){var b=document.body;if(b&&!b.classList.contains("ready")&&
 <section id="view-users" class="stack" hidden>
   <div class="masters">
     <div class="panel stack" style="grid-column:1/-1"><h2 class="sec">Users</h2><div class="note">Add each person with their <b>department</b> and <b>job</b>. That is all: the job gives them the right screens. Pick a <b>plant</b> to have it filled in on every new request, PO, challan, invoice and other document they make; they can still change it on the document. <b>Can see</b> decides whether they see only their own plant or both plants. Admin and Director always see both; Accounts, Purchase and HR see both unless you change it; everyone else sees their own plant.</div>
-      <div class="note" style="line-height:1.6"><b>Staff</b>: only asks for material (their request goes to their department head). · <b>Department head</b>: approves requests from their department. · <b>Purchase</b>: the buyer. Gets approved requests, makes pre-estimates and POs, sends POs to vendors. · <b>Store</b>: receives material, issues stock. · <b>Accounts</b>: books bills and payments. · <b>Sales</b>: enquiries, quotations, orders, invoices. · <b>Production</b>: job cards. · <b>Director</b>: approves and signs POs, sees everything. · <b>Admin</b>: sets up the app.</div>
+      <div class="note" style="line-height:1.6"><b>Staff</b>: only asks for material (their request goes to their department head). · <b>Department head</b>: approves the requests of the people listed under them in <b>HOD approvers</b> below. · <b>Purchase</b>: the buyer. Gets approved requests, makes pre-estimates and POs, sends POs to vendors. · <b>Store</b>: receives material, issues stock. · <b>Accounts</b>: books bills and payments. · <b>Sales</b>: enquiries, quotations, orders, invoices. · <b>Production</b>: job cards. · <b>Director</b>: approves and signs POs, sees everything. · <b>Admin</b>: sets up the app.</div>
       <form class="addrow" id="m-user-form"><input id="mu-name" placeholder="Name"><input id="mu-email" type="email" placeholder="Email (optional)" style="max-width:200px"><select id="mu-dept"></select><select id="mu-plant" aria-label="Plant" title="Plant filled in on this person's new documents"></select><select id="mu-plants" aria-label="Plants they can see" title="Admin and Director always see both plants"><option value="">Plants: usual for the job</option><option value="own">Own plant only</option><option value="both">Both plants</option></select><select id="mu-role" aria-label="Job"><option>Staff</option><option>Department head</option><option>Purchase</option><option>Store</option><option>Accounts</option><option>Sales</option><option>Production</option><option>Director</option><option>Admin</option></select><button class="btn primary" type="submit">Add</button></form>
-      <div class="tablebox"><table class="mt"><thead><tr><th>Name</th><th>Email (for password reset)</th><th>Department</th><th>Plant</th><th>Can see</th><th>Job</th><th>Signature</th><th></th></tr></thead><tbody id="m-users"></tbody></table></div>
+      <div class="tablebox"><table class="mt"><thead><tr><th>Name</th><th>Email (for password reset)</th><th>Department</th><th>Plant</th><th>Can see</th><th>Job</th><th>Requests go to</th><th>Signature</th><th></th></tr></thead><tbody id="m-users"></tbody></table></div>
       <input type="file" id="mu-sigfile" accept="image/*" hidden>
       <div class="note">Upload a signature (photo of a signature on white paper) for approvers. It is printed on every PO they approve.</div></div>
+    <div class="panel stack" id="hodPanel" style="grid-column:1/-1"><h2 class="sec">HOD approvers</h2>
+      <div class="note" style="white-space:normal">One HOD can approve the purchase requests of many people. Add the HOD, then add the people under them. The <b>backup approver</b> gets the same requests and can approve them any time, so work does not stop when the HOD is away. A person can be under only one HOD. People not listed here go to their department head (Masters &gt; Departments).</div>
+      <form class="addrow" id="m-hod-form"><select id="mh-hod" aria-label="HOD"></select><select id="mh-backup" aria-label="Backup approver"></select><button class="btn primary" type="submit">Add HOD</button></form>
+      <div class="tablebox"><table class="mt"><thead><tr><th>HOD (approver)</th><th>Backup approver</th><th>Approves requests from</th><th></th></tr></thead><tbody id="m-hods"></tbody></table></div>
+      <div class="note" id="mh-none" style="white-space:normal"></div></div>
     <div class="panel stack" id="loginPanel" hidden style="grid-column:1/-1"></div>
     <div class="panel stack" id="pushPanel" hidden style="grid-column:1/-1"></div>
     <div class="panel stack" id="tgPanel" hidden style="grid-column:1/-1"></div>
@@ -1331,7 +1336,14 @@ if(!CLOUD&&!M.users.some(u=>u.role==="Director"||u.role==="Approver"))M.users.pu
 if(!CLOUD&&!M.users.some(u=>u.role==="Admin"))M.users.push({name:"Admin",dept:"",role:"Admin"});
 /* roles: Requester -> Maker, HOD -> Checker, Purchaser -> Purchase. A former HOD's own "approve requests" right becomes "check requests". */
 function migRoles(m){if(!m||!Array.isArray(m.users))return m;const RN={Requester:"Staff",Maker:"Staff",HOD:"Department head",Checker:"Department head",Approver:"Director",Purchaser:"Purchase"};
-  m.users.forEach(u=>{if(!u||!RN[u.role])return;if(u.role==="HOD"&&Array.isArray(u.rights)&&u.rights.includes("req.approve"))u.rights=u.rights.map(k=>k==="req.approve"?"req.check":k);u.role=RN[u.role]});return m}
+  m.users.forEach(u=>{if(!u||!RN[u.role])return;if(u.role==="HOD"&&Array.isArray(u.rights)&&u.rights.includes("req.approve"))u.rights=u.rights.map(k=>k==="req.approve"?"req.check":k);u.role=RN[u.role]});migHods(m);return m}
+/* HOD list (Users & rights): first time, build it from the department heads in Masters (and any old per-user checker), so nobody's approver changes */
+function migHods(m){if(!m||!Array.isArray(m.users)||Array.isArray(m.hods))return m;const names=new Set(m.users.filter(Boolean).map(u=>u.name)),rows=[];
+  const row=h=>{let r=rows.find(x=>x.hod===h);if(!r){r={hod:h,backup:"",users:[]};rows.push(r)}return r};
+  const put=(n,h)=>{if(!n||!h||n===h||!names.has(h)||rows.some(x=>x.users.includes(n)))return;row(h).users.push(n)};
+  m.users.forEach(u=>{if(u&&u.checker)put(u.name,u.checker)});
+  (m.depts||[]).forEach(d=>{if(d&&d.hod&&names.has(d.hod)){row(d.hod);m.users.forEach(u=>{if(u&&u.dept===d.name)put(u.name,d.hod)})}});
+  m.hods=rows;return m}
 migRoles(M);
 const saveM=()=>store.set("masters",M);
 let me=null;
@@ -1738,7 +1750,7 @@ function poStage(p){const st=p.status||"Draft";
 function reqStage(r){const st=r.status;
   if(st==="Draft")return[0,"With "+(r.by||"the maker")];
   if(st==="Sent back")return[0,"Back with "+(r.by||"the maker")+" for correction"];
-  if(st==="Submitted"){const c=r.checker||checkersOf(r.dept).join(", ");return[1,"With department head"+(c?": "+c:"")]}
+  if(st==="Submitted"){const c=r.checker?reqHodTxt(r):checkersOf(r.dept).join(", ");return[1,"With department head"+(c?": "+c:"")]}
   if(r.poNo){const p=saved.find(x=>String(x.no)===String(r.poNo));if(p)return poStage(p)}
   return[2,"With Purchase"]}
 function flowHTML(stage,who,from){return FLOW.map((t,i)=>i<from?"":`<div class="fs${i<stage?" done":i===stage?" now":""}"><b>${i<stage?"✓ ":""}${esc(t)}</b>${i===stage?`<span>${esc(who)}</span>`:""}</div>`).join("")}
@@ -1993,16 +2005,24 @@ const approversAll=()=>M.users.filter(u=>u.role!=="Admin"&&uHas(u,"req.approve")
 /* every maker has an allotted checker (Users & rights); the checker's approval sends the request to Purchase */
 /* the checker is simply the department head: set on the department in Masters, or the user whose job is "Department head" in that department */
 const deptHead=d=>{if(!d)return"";const h=hodOf(d);if(h&&M.users.some(x=>x.name===h))return h;const u=M.users.find(x=>(x.role==="Department head"||x.role==="Checker"||x.role==="HOD")&&x.dept===d);return u?u.name:""};
-const canCheckReq=r=>!!me&&r.status==="Submitted"&&((r.checker?r.checker===me.name:(has("req.check")&&(me.dept===r.dept||hodOf(r.dept)===me.name)))||(has("req.all")&&has("req.check")));
+const hodRows=()=>Array.isArray(M.hods)?M.hods.filter(h=>h&&h.hod):[];
+const isUser=n=>!!n&&M.users.some(x=>x.name===n);
+const hodRowOf=n=>n?hodRows().find(h=>(h.users||[]).includes(n)):null;
+/* who approves this person's requests: their HOD from the HOD list (backup if the HOD is no longer a user), else their department head */
+function approverFor(name,dept){const row=hodRowOf(name);if(row){const h=isUser(row.hod)?row.hod:"",b=isUser(row.backup)&&row.backup!==h?row.backup:"";if(h||b)return{hod:h||b,backup:h?b:"",row}}return{hod:deptHead(dept),backup:"",row:null}}
+/* backup approvers of a waiting request: the one saved on it, and the one now on the HOD list for the same HOD (so a backup added later can also approve) */
+const reqBackups=r=>{const row=hodRowOf(r.by),live=row&&row.hod===r.checker?row.backup:"";return[...new Set([r.checker2,live].filter(x=>x&&x!==r.by&&x!==r.checker))]};
+const isReqChecker=r=>!!me&&!!r.checker&&(r.checker===me.name||reqBackups(r).includes(me.name));
+const canCheckReq=r=>!!me&&r.status==="Submitted"&&((r.checker?isReqChecker(r):(has("req.check")&&(me.dept===r.dept||hodOf(r.dept)===me.name)))||(has("req.all")&&has("req.check")));
 const canApproveReq=r=>!!me&&r.status==="Checked"&&has("req.approve");
 const POST_APPR=["Approved","Estimated","PO raised","PO approved"];
 const REQ_DIRECT=false;
 const PUR_READY=["Approved","Checked"]; /* "Checked" = older requests checked under the approver flow */
 function reqAdvance(r){
-  if(r.status==="Submitted"){const c=deptHead(r.dept);
-    if(c&&c!==r.by){r.checker=c;return}
-    r.checker="";r.status="Approved";r.apprBy=c?r.by+" (department head, own request)":"No department head set for "+(r.dept||"this department");r.apprAt=today();return}
-  if(r.status==="Checked"&&r.chkBy&&!/^Auto/.test(r.chkBy)){r.status="Approved";r.apprBy=r.chkBy+" (department head)";r.apprAt=r.chkAt||today();return}
+  if(r.status==="Submitted"){const a=approverFor(r.by,r.dept),c=a.hod;
+    if(c&&c!==r.by){r.checker=c;r.checker2=a.backup&&a.backup!==r.by?a.backup:"";return}
+    r.checker="";r.checker2="";r.status="Approved";r.apprBy=c?r.by+" (department head, own request)":"No department head set for "+(r.dept||"this department");r.apprAt=today();return}
+  if(r.status==="Checked"&&r.chkBy&&!/^Auto/.test(r.chkBy)){r.status="Approved";r.apprBy=/\(backup for /.test(r.chkBy)?r.chkBy:r.chkBy+" (department head)";r.apprAt=r.chkAt||today();return}
   if(r.status==="Submitted"){const c=checkersOf(r.dept);
     if(!c.length){r.status="Checked";r.chkBy="Auto: no checker set for "+(r.dept||"this department");r.chkAt=today()}
     else if(c.includes(r.by)){r.status="Checked";r.chkBy=r.by+" (checker, own request)";r.chkAt=today()}}
@@ -2012,11 +2032,12 @@ function reqAdvance(r){
     if(!a.length){r.status="Approved";r.apprBy="Auto: no approver set";r.apprAt=today()}
     else if(a.includes(r.by)){r.status="Approved";r.apprBy=r.by+" (approver, own request)";r.apprAt=today()}}
 }
-function reqWith(r){if(r.status==="Submitted"&&r.checker)return"department head ("+r.checker+")";if(r.status==="Submitted"){const c=checkersOf(r.dept);return"department head"+(c.length?" ("+c.join(", ")+")":"")}if(r.status==="Checked"){const a=approversAll();return"approver"+(a.length?" ("+a.join(", ")+")":"")}return"Purchase"}
+const reqHodTxt=r=>r.checker+(reqBackups(r).length?", or backup "+reqBackups(r).join(", "):"");
+function reqWith(r){if(r.status==="Submitted"&&r.checker)return"department head ("+reqHodTxt(r)+")";if(r.status==="Submitted"){const c=checkersOf(r.dept);return"department head"+(c.length?" ("+c.join(", ")+")":"")}if(r.status==="Checked"){const a=approversAll();return"approver"+(a.length?" ("+a.join(", ")+")":"")}return"Purchase"}
 function visibleReqs(){
   if(!me)return[];
   if(has("req.all"))return reqs;
-  return reqs.filter(r=>r.by===me.name||r.checker===me.name||(has("req.check")&&(r.dept===me.dept||hodOf(r.dept)===me.name))||(has("req.approve")&&(r.status==="Checked"||POST_APPR.includes(r.status)))||(has("po.create")&&(POST_APPR.includes(r.status)||r.status==="Checked")));
+  return reqs.filter(r=>r.by===me.name||isReqChecker(r)||(has("req.check")&&(r.dept===me.dept||hodOf(r.dept)===me.name))||(has("req.approve")&&(r.status==="Checked"||POST_APPR.includes(r.status)))||(has("po.create")&&(POST_APPR.includes(r.status)||r.status==="Checked")));
 }
 function renderReq(){
   const vis=visibleReqs();
@@ -2063,7 +2084,7 @@ function fillReqSelects(){
   $("#q-by").innerHTML=opts(M.users.map(u=>u.name),cur.by,"Choose user");
   $("#q-dept").innerHTML=opts(M.depts.filter(isAct).map(d=>d.name),cur.dept,"Choose department");
   $("#q-job").innerHTML=opts(M.projects.filter(p=>p.status==="Active"&&isJobNo(p.no)).map(p=>p.no),cur.job,"Choose project");
-  $("#btn-q-approve").textContent=cur.status==="Checked"?"Approve (director)":"Approve (department head)";
+  $("#btn-q-approve").textContent=cur.status==="Checked"?"Approve (director)":me&&cur.checker&&cur.checker!==me.name&&reqBackups(cur).includes(me.name)?"Approve (backup for "+cur.checker+")":"Approve (department head)";
 }
 const attList=a=>Array.isArray(a)?a:(a?[a]:[]);
 function fileData(f){return new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(r.result);r.onerror=rej;r.readAsDataURL(f)})}
@@ -2121,7 +2142,7 @@ $("#btn-q-submit").onclick=()=>{
   saveReqs();renderReq();toast(cur.status==="Approved"?`Request ${cur.no} sent straight to Purchase (${cur.apprBy})`:`Request ${cur.no} submitted to the ${reqWith(cur)}`);
 };
 $("#btn-q-approve").onclick=()=>{const c=$("#q-comment").value.trim();
-  if(cur.status==="Submitted"){if(!canCheckReq(cur))return;cur.status="Checked";cur.chkBy=me.name;cur.chkAt=today();cur.chkNote=c;cur.comment=c;reqAdvance(cur);saveReqs();renderReq();toast(cur.status==="Approved"?`Request ${cur.no} approved and sent to Purchase`:`Request ${cur.no} checked. It now goes to the ${reqWith(cur)}.`);return}
+  if(cur.status==="Submitted"){if(!canCheckReq(cur))return;cur.status="Checked";cur.chkBy=me.name+(cur.checker&&cur.checker!==me.name&&reqBackups(cur).includes(me.name)?" (backup for "+cur.checker+")":"");cur.chkAt=today();cur.chkNote=c;cur.comment=c;reqAdvance(cur);saveReqs();renderReq();toast(cur.status==="Approved"?`Request ${cur.no} approved and sent to Purchase`:`Request ${cur.no} checked. It now goes to the ${reqWith(cur)}.`);return}
   if(!canApproveReq(cur))return;cur.status="Approved";cur.apprBy=me.name;cur.apprAt=today();cur.comment=c||cur.comment||"";saveReqs();renderReq();toast(`Request ${cur.no} approved. It now shows for Purchase.`)};
 $("#btn-q-back").onclick=()=>{const c=$("#q-comment").value.trim();if(!c){toast("Write what needs correcting first");$("#q-comment").focus();return}cur.status="Sent back";cur.comment=c;cur.backBy=me.name;saveReqs();renderReq();toast(`Request ${cur.no} sent back to ${cur.by}`)};
 /* pre-estimate from a request; onlyPending = just the lines (and qty) not yet on any PO */
@@ -2905,7 +2926,7 @@ function docPv(o){const parts=Array.isArray(o.doc)?o.doc:[o.doc],S=o.save,sv=S&&
 /* delete purchase requests: the requester or their department head may delete while no PO has been made from the request; Admin may delete at any time (the POs stay as they are) */
 const reqPO=r=>saved.find(p=>p.reqNo!=null&&String(p.reqNo)===String(r.no))||(r.poNo?{no:r.poNo}:null);
 const reqDelPOs=r=>{const o=reqPOs(r).map(p=>String(p.no));if(r.poNo&&!o.includes(String(r.poNo)))o.push(String(r.poNo));return o};
-const isReqHead=r=>!!me&&(r.checker===me.name||hodOf(r.dept)===me.name||deptHead(r.dept)===me.name);
+const isReqHead=r=>!!me&&(isReqChecker(r)||hodOf(r.dept)===me.name||deptHead(r.dept)===me.name);
 const reqDelShow=r=>!!me&&!!r&&reqs.includes(r)&&(isRole("Admin")||r.by===me.name||isReqHead(r));
 const canDelReq=r=>reqDelShow(r)&&(isRole("Admin")||!reqDelPOs(r).length);
 function reqSelBtn(){const b=$("#btn-req-delsel"),n=reqSel.size;b.hidden=!n;b.textContent=`Delete selected (${n})`;if(!n)$("#reqDelSel").hidden=true}
@@ -3962,26 +3983,55 @@ function renderMasters(){
   $("#md-hod").innerHTML=opts(hods,"","Department head (optional)");
   const uSeeTxt=u=>["Admin","Director"].includes(u.role)?`Both plants (${esc(u.role)})`:!(u.plant&&plantBy(u.plant))?"Both plants (no plant set)":plantsOf(u)==="both"?"Both plants":`${esc(plantName(u.plant))} only`;
   const uEd=has("users.edit");
-  $("#m-users").innerHTML=M.users.map((u,i)=>`<tr data-t="users" data-i="${i}"><td><b>${esc(u.name)}</b></td><td>${u.email?esc(u.email):`<span class="note">Not set</span>`}</td><td>${u.dept?esc(u.dept):`<span class="note">None</span>`}</td><td>${u.plant&&plantBy(u.plant)?esc(plantBy(u.plant).name):`<span class="note">Not set (${esc(plantName("P1"))})</span>`}</td><td><span class="note">${uSeeTxt(u)}</span></td><td>${esc(u.role)}${jobWarn(u)}</td><td>${(rightsOf(u).includes("po.approve")||u.role==="Department head")?`<span class="row" style="gap:6px;flex-wrap:nowrap">${u.sig?`<img src="${u.sig}" alt="Signature of ${esc(u.name)}" style="height:26px;background:#fff;border-radius:3px">`:""}<button class="btn" type="button" data-sig="${i}" style="font-size:12px;padding:3px 8px">${u.sig?"Change":"Upload"}</button></span>`:`<span class="note">Not needed</span>`}</td><td style="white-space:nowrap">${uEd?`<button class="btn" type="button" data-uedit="${i}" style="font-size:12px;padding:3px 10px" aria-label="Edit ${esc(u.name)}">Edit</button> <button class="x" data-mdel aria-label="Remove ${esc(u.name)}">×</button>`:""}</td></tr>`).join("")||`<tr><td colspan="8" class="empty">No users yet.</td></tr>`;
+  $("#m-users").innerHTML=M.users.map((u,i)=>`<tr data-t="users" data-i="${i}"><td><b>${esc(u.name)}</b></td><td>${u.email?esc(u.email):`<span class="note">Not set</span>`}</td><td>${u.dept?esc(u.dept):`<span class="note">None</span>`}</td><td>${u.plant&&plantBy(u.plant)?esc(plantBy(u.plant).name):`<span class="note">Not set (${esc(plantName("P1"))})</span>`}</td><td><span class="note">${uSeeTxt(u)}</span></td><td>${esc(u.role)}${jobWarn(u)}</td><td>${uGoTxt(u)}</td><td>${(rightsOf(u).includes("po.approve")||u.role==="Department head")?`<span class="row" style="gap:6px;flex-wrap:nowrap">${u.sig?`<img src="${u.sig}" alt="Signature of ${esc(u.name)}" style="height:26px;background:#fff;border-radius:3px">`:""}<button class="btn" type="button" data-sig="${i}" style="font-size:12px;padding:3px 8px">${u.sig?"Change":"Upload"}</button></span>`:`<span class="note">Not needed</span>`}</td><td style="white-space:nowrap">${uEd?`<button class="btn" type="button" data-uedit="${i}" style="font-size:12px;padding:3px 10px" aria-label="Edit ${esc(u.name)}">Edit</button> <button class="x" data-mdel aria-label="Remove ${esc(u.name)}">×</button>`:""}</td></tr>`).join("")||`<tr><td colspan="9" class="empty">No users yet.</td></tr>`;
   $("#m-depts").innerHTML=M.depts.map((d,i)=>`<tr data-t="depts" data-i="${i}"${isAct(d)?"":' class="inact"'}><td><input id="md${i}-n" data-f="name" value="${esc(d.name)}"></td><td><select id="md${i}-h" data-f="hod">${opts(hods,d.hod,"None")}</select></td><td>${actBtn(d,true,"data-mact")}</td><td><button class="x" data-mdel aria-label="Remove ${esc(d.name)}">×</button></td></tr>`).join("")||`<tr><td colspan="4" class="empty">No departments yet.</td></tr>`;
   const pjE=projCan("edit"),pjD=projCan("delete"),pjRO=pjE?"":" disabled";$("#m-proj-form").hidden=!projCan("create");
   $("#m-projs").innerHTML=M.projects.map((p,i)=>`<tr data-t="projects" data-i="${i}"><td><input${pjRO} id="mp${i}-n" data-f="no" value="${esc(p.no)}" style="font-family:var(--mono)"></td><td><input${pjRO} id="mp${i}-d" data-f="desc" value="${esc(p.desc)}"></td><td><input${pjRO} id="mp${i}-c" data-f="cust" value="${esc(p.cust)}"></td><td><select${pjRO} id="mp${i}-s" data-f="status">${["Active","Closed"].map(x=>`<option${x===p.status?" selected":""}>${x}</option>`).join("")}</select></td><td>${pjD?`<button class="x" data-mdel aria-label="Remove ${esc(p.no)}">×</button>`:""}</td></tr>`).join("")||`<tr><td colspan="5" class="empty">No projects yet.</td></tr>`;
-  refreshWho();if(!$("#view-users").hidden)renderRights();
+  renderHods();refreshWho();if(!$("#view-users").hidden)renderRights();
   $("#projects").innerHTML=M.projects.filter(p=>p.status==="Active"&&isJobNo(p.no)).map(p=>`<option value="${esc(p.no)}">${esc(p.desc)}</option>`).join("");
 }
 ["#m-users","#m-depts","#m-projs"].forEach(id=>{
   $(id).addEventListener("change",e=>{const tr=e.target.closest("tr");const f=e.target.dataset.f;if(!tr||!f)return;const rec=M[tr.dataset.t][+tr.dataset.i];
     const old=rec[f];rec[f]=e.target.value.trim();
     if(tr.dataset.t==="depts"&&f==="name")M.users.forEach(u=>{if(u.dept===old)u.dept=rec.name});
-    if(tr.dataset.t==="users"&&f==="name"){M.depts.forEach(d=>{if(d.hod===old)d.hod=rec.name});M.users.forEach(u=>{if(u.checker===old)u.checker=rec.name})}
+    if(tr.dataset.t==="users"&&f==="name"){M.depts.forEach(d=>{if(d.hod===old)d.hod=rec.name});M.users.forEach(u=>{if(u.checker===old)u.checker=rec.name});hodRename(old,rec.name)}
     if(tr.dataset.t==="users"&&f==="checker"&&rec.checker)toast(`${rec.checker} now checks and approves ${rec.name}'s purchase requests`);
     if(tr.dataset.t==="users"&&f==="dept"&&rec.role==="Staff"&&deptJob(rec.dept)){rec.role=deptJob(rec.dept);if(rec.rights)delete rec.rights;toast(`${rec.name}'s job set to ${rec.role}, to match the ${rec.dept} department`)}
     if(tr.dataset.t==="users"&&f==="plant")toast(rec.plant?`New documents by ${rec.name} will start with ${plantName(rec.plant)}`:`${rec.name} has no plant set: new documents start with ${plantName("P1")}`);
     if(tr.dataset.t==="users"&&f==="plants")toast(rec.plants==="both"?`${rec.name} can now see both plants`:`${rec.name} now sees ${plantName(rec.plant)} only`);
     if(tr.dataset.t==="users"&&f==="role"&&rec.rights){delete rec.rights;toast(`${rec.name} now has the standard ${rec.role} rights`)}
     saveM();renderMasters()});
-  $(id).addEventListener("click",e=>{if(e.target.dataset.mact!==undefined){const tr=e.target.closest("tr");actToggle(M[tr.dataset.t][+tr.dataset.i]);saveM();renderMasters();return}if(e.target.dataset.mdel===undefined)return;const tr=e.target.closest("tr");M[tr.dataset.t].splice(+tr.dataset.i,1);saveM();renderMasters()});
+  $(id).addEventListener("click",e=>{if(e.target.dataset.mact!==undefined){const tr=e.target.closest("tr");actToggle(M[tr.dataset.t][+tr.dataset.i]);saveM();renderMasters();return}if(e.target.dataset.mdel===undefined)return;const tr=e.target.closest("tr");const gone=M[tr.dataset.t].splice(+tr.dataset.i,1)[0];if(tr.dataset.t==="users"&&gone)hodDrop(gone.name);saveM();renderMasters()});
 });
+/* ---------- HOD approvers (Users & rights) ---------- */
+function hodRename(o,n){hodRows().forEach(h=>{if(h.hod===o)h.hod=n;if(h.backup===o)h.backup=n;h.users=(h.users||[]).map(x=>x===o?n:x)})}
+function hodDrop(n){if(!Array.isArray(M.hods))return;M.hods.forEach(h=>{if(h.backup===n)h.backup="";h.users=(h.users||[]).filter(x=>x!==n)});M.hods=M.hods.filter(h=>h.hod!==n)}
+function uGoTxt(u){if(["Admin","Director"].includes(u.role))return`<span class="note">Not needed</span>`;const a=approverFor(u.name,u.dept);
+  if(!a.hod||a.hod===u.name)return`<span class="note">Approved automatically${a.hod?" (own head)":""}</span>`;
+  return`${esc(a.hod)}${a.backup?`<div class="note">Backup: ${esc(a.backup)}</div>`:""}${a.row?"":`<div class="note">Department head</div>`}`}
+function renderHods(){if(!$("#m-hods"))return;const ed=has("users.edit"),dis=ed?"":" disabled",names=M.users.map(u=>u.name),rows=hodRows();
+  $("#m-hod-form").hidden=!ed;
+  $("#mh-hod").innerHTML=opts(names.filter(n=>!rows.some(h=>h.hod===n)),"","HOD");$("#mh-backup").innerHTML=opts(names,"","Backup approver (optional)");
+  $("#m-hods").innerHTML=rows.map((h,i)=>{const us=h.users||[],free=names.filter(n=>n!==h.hod&&!us.includes(n));
+    return`<tr data-h="${i}"><td><select id="mh${i}-h" data-hf="hod"${dis} aria-label="HOD">${opts(names,h.hod,"None")}</select>${isUser(h.hod)?"":`<div class="note" style="color:var(--danger)">Not a user any more</div>`}</td>
+      <td><select id="mh${i}-b" data-hf="backup"${dis} aria-label="Backup approver for ${esc(h.hod)}">${opts(names.filter(n=>n!==h.hod),h.backup||"","None")}</select></td>
+      <td><div class="row" style="gap:6px;flex-wrap:wrap">${us.map(n=>`<span class="chip calc" style="display:inline-flex;align-items:center;gap:4px">${esc(n)}${ed?`<button class="x" type="button" data-hrm="${esc(n)}" aria-label="Take ${esc(n)} off ${esc(h.hod)}" style="font-size:13px;line-height:1;padding:0 2px">×</button>`:""}</span>`).join("")||`<span class="note">Nobody yet</span>`}
+        ${ed?`<select data-hadd style="width:auto;font-size:12px;padding:3px 6px" aria-label="Add a person under ${esc(h.hod)}">${opts(free.map(n=>n),"","+ Add person")}</select>`:""}</div></td>
+      <td>${ed?`<button class="x" type="button" data-hdel aria-label="Remove HOD ${esc(h.hod)}">×</button>`:""}</td></tr>`}).join("")||`<tr><td colspan="4" class="empty">No HODs yet. Requests go to the department head set in Masters &gt; Departments.</td></tr>`;
+  const left=M.users.filter(u=>!["Admin","Director"].includes(u.role)&&!hodRowOf(u.name)&&!rows.some(h=>h.hod===u.name)).map(u=>u.name);
+  $("#mh-none").textContent=left.length?`Not under any HOD (their requests go to their department head, or straight to Purchase if there is none): ${left.join(", ")}`:"";}
+$("#m-hod-form").onsubmit=e=>{e.preventDefault();const h=$("#mh-hod").value,b=$("#mh-backup").value;if(!h){toast("Pick the HOD");return}
+  if(b===h){toast("The backup approver must be someone else");return}
+  if(!Array.isArray(M.hods))M.hods=[];M.hods.push({hod:h,backup:b,users:[]});saveM();renderMasters();toast(`${h} added. Now add the people whose requests ${h} approves.`)};
+$("#m-hods").addEventListener("change",e=>{const tr=e.target.closest("tr[data-h]");if(!tr||!has("users.edit"))return;const h=hodRows()[+tr.dataset.h];if(!h)return;const v=e.target.value,f=e.target.dataset.hf;
+  if(e.target.dataset.hadd!==undefined){if(!v)return;const was=hodRowOf(v);if(was)was.users=was.users.filter(x=>x!==v);h.users=[...(h.users||[]),v];
+    saveM();renderMasters();toast(was?`${v} moved from ${was.hod} to ${h.hod}`:`${h.hod} now approves ${v}'s purchase requests`);return}
+  if(f==="hod"){if(!v){toast("Pick a HOD, or remove the row with ×");renderHods();return}if(hodRows().some(x=>x!==h&&x.hod===v)){toast(`${v} is already a HOD. Add the people to that row.`);renderHods();return}
+    h.hod=v;h.users=(h.users||[]).filter(x=>x!==v);if(h.backup===v)h.backup="";saveM();renderMasters();toast(`${v} now approves these requests`);return}
+  if(f==="backup"){h.backup=v;saveM();renderMasters();toast(v?`${v} can now approve when ${h.hod} is away`:`No backup approver for ${h.hod}`)}});
+$("#m-hods").addEventListener("click",e=>{const tr=e.target.closest("tr[data-h]");if(!tr||!has("users.edit"))return;const h=hodRows()[+tr.dataset.h];if(!h)return;
+  const rm=e.target.dataset.hrm;if(rm!=null){h.users=(h.users||[]).filter(x=>x!==rm);saveM();renderMasters();toast(`${rm} is no longer under ${h.hod}`);return}
+  if(e.target.dataset.hdel!==undefined){if((h.users||[]).length&&!confirm(`Remove ${h.hod} as HOD? ${(h.users||[]).length} people will go back to their department head.`))return;M.hods=M.hods.filter(x=>x!==h);saveM();renderMasters();toast(`${h.hod} removed from HOD approvers`)}});
 let rUser=null;
 function renderRights(){
   if(!rUser||!M.users.includes(rUser))rUser=M.users[0];if(!rUser)return;
@@ -4059,7 +4109,7 @@ function userEdit(i){const u=M.users[i];if(!u||!has("users.edit"))return;
     if(u===me&&t.role!==u.role&&!(ROLE_RIGHTS[t.role]||[]).includes("users.edit")){toast("You cannot change your own job to one without Users and rights. Ask another Admin.");return}
     const old=u.name,ch=[];
     if(nn!==old){if(CLOUD&&cloud.logins.some(l=>l.name===old))loginAction({action:"rename",name:old,newName:nn});
-      M.depts.forEach(x=>{if(x.hod===old)x.hod=nn});M.users.forEach(x=>{if(x.checker===old)x.checker=nn});u.name=nn;ch.push("name")}
+      M.depts.forEach(x=>{if(x.hod===old)x.hod=nn});M.users.forEach(x=>{if(x.checker===old)x.checker=nn});hodRename(old,nn);u.name=nn;ch.push("name")}
     if(em!==(u.email||"")){u.email=em;ch.push("email")}
     if(t.dept!==(u.dept||"")){u.dept=t.dept;ch.push("department")}
     if(t.role!==u.role){u.role=t.role;if(u.rights)delete u.rights;ch.push("job")}

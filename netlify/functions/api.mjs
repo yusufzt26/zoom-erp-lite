@@ -34,7 +34,7 @@ async function canDelReq(me, id) {
   const r = await q("SELECT data FROM records WHERE coll='reqs' AND id=$1 AND NOT deleted", [id]); const d = r[0] && r[0].data;
   if (!d) return true;
   const m = await mastersDoc(); const dept = ((m && m.depts) || []).find((x) => x && x.name === d.dept); const u = ((m && m.users) || []).find((x) => x && x.name === me);
-  const head = d.checker === me || (dept && dept.hod === me) || (!(dept && dept.hod) && u && ["Department head", "Checker", "HOD"].includes(u.role) && u.dept === d.dept);
+  const head = d.checker === me || (!!d.checker2 && d.checker2 === me) || (dept && dept.hod === me) || (!(dept && dept.hod) && u && ["Department head", "Checker", "HOD"].includes(u.role) && u.dept === d.dept);
   if (d.by !== me && !head) return false;
   if (d.poNo) return false;
   const no = String(d.no ?? id);
