@@ -425,6 +425,12 @@ body.ready #boot,body.gated #boot{display:none}
 .htabs button:hover{color:var(--ink);background:color-mix(in srgb,var(--ink) 5%,transparent)}
 .htabs button[aria-selected="true"]{color:var(--ink);background:var(--panel);border-bottom-color:var(--link)}
 .htabs button:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+/* Today's brief (Home > Today, director and admin) */
+.bhead{display:flex;flex-wrap:wrap;align-items:center;gap:10px}.bhead h2{margin:0}.bhead input[type=date]{width:auto;flex:0 0 auto;padding:6px 8px}
+.kpis.brief{grid-template-columns:repeat(5,minmax(0,1fr))}.kpis.brief .kpi .n{font-size:24px}
+@media (max-width:1100px){.kpis.brief{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media (max-width:760px){.kpis.brief{grid-template-columns:repeat(2,minmax(0,1fr))}.kpis.brief .kpi .n{font-size:20px}.bhead .grow{display:none}}
+table.hlist tr[data-go]{cursor:pointer}table.hlist tr[data-go]:hover td{background:color-mix(in srgb,var(--link) 6%,transparent)}
 /* Store / GRN page split into 4 tabs (owner asked 2026-11-28): one section at a time instead of one long page */
 .gtabs{border-bottom:1px solid var(--line)}
 /* final accounts: two sides like Tally (side by side on a PC, one under the other on a phone); a group row opens its ledgers */
@@ -7478,6 +7484,7 @@ function renderDash(){const P=$("#dashBody");if(!P||!me)return;const boss=isBoss
 
 /* ---------- home: welcome, tabs, quick actions, KPI tiles, 12-month chart ---------- */
 let homeTab=(()=>{try{return localStorage.getItem("zpo:homeTab")||"ov"}catch(e){return"ov"}})();
+let homeInit=false;/* director and admin land on Today the first time Home opens after logging in */
 const kpiL=v=>amtH(v);
 const fyStart=()=>{const t=today(),y=+t.slice(0,4),m=+t.slice(5,7);return`${m>=4?y:y-1}-04-01`};
 const last12=()=>{const t=today(),y=+t.slice(0,4),m=+t.slice(5,7),o=[];for(let i=11;i>=0;i--)o.push(new Date(Date.UTC(y,m-1-i,1)).toISOString().slice(0,7));return o};
@@ -7505,12 +7512,13 @@ function homeData(){const t=today(),cm=t.slice(0,7),pm=prevMon(),fs=fyStart(),MS
     salesM:salesIn(d=>m7(d)===cm),salesPM:salesIn(d=>m7(d)===pm),salesFY:salesIn(d=>d>=fs&&d<=t),purFY:sum(fyM.map(k=>pAt(k).n)),purM:pAt(cm).n,
     salesMG:salesInG(d=>m7(d)===cm),salesFYG:salesInG(d=>d>=fs&&d<=t),purFYG:sum(fyM.map(k=>pAt(k).g)),purMG:pAt(cm).g,
     recv,recvP:recv,old,payb,paybP:TL?payb:plantDue()+obSupDue(),TL,obC:TL||obills.some(o=>o.kind==="cust"),obS:TL||obills.some(o=>o.kind==="sup"),alerts:zero.size,stv:SI.reduce((a,i)=>a+i.value,0),J,late:J.filter(j=>j.due&&j.due<t),ops:OPS,hrs:sum(OPS.map(o=>o.act))}}
-function homeTabs(){return[["ov","🏢","Overview",true],["sal","📈","Sales",["sales","so","dc","inv","cn"].some(can)],["pur","🛒","Purchase",["req","buy","po","saved","appr"].some(can)],["store","📦","Store",["grn","stock"].some(can)],["prod","🏭","Production",can("prod")]].filter(x=>x[3])}
+function homeTabs(){return[["day","📅","Today",isBoss()],["ov","🏢","Overview",true],["sal","📈","Sales",["sales","so","dc","inv","cn"].some(can)],["pur","🛒","Purchase",["req","buy","po","saved","appr"].some(can)],["store","📦","Store",["grn","stock"].some(can)],["prod","🏭","Production",can("prod")]].filter(x=>x[3])}
 const HQA=[["inv","🧾","New sales invoice","From a customer order","inv"],["prod","🏭","Production","Job cards, log what's made"],["stock","📊","Stock entry","Opening, issue, return"],["inv","💰","Payment received","From a customer"],["so","📥","New sales order","From a customer PO","so"],
   ["grn","📦","Receive material","GRN against a PO"],["grn","📤","Returnable challan","Send material out for job work","rgp"],["req","📝","New request","Ask for material or a service"],["appr","✅","Approve POs","Review and sign"],["po","🛒","Purchase order","From a pre-estimate"],["acct","💳","Bills & payments","Book bills, pay vendors"],["sales","💬","Quotation","RFQ and quote a customer"],["mast","➕","New product","Item code is automatic"]];
 function renderHome(){
   renderBackup();renderPend();
   $("#homeHello").textContent=`Welcome, ${me.name}`;$("#homeDate").textContent=`${me.role}${me.dept?" · "+me.dept:""} · ${dmy(today())}`;
+  if(!homeInit){homeInit=true;if(isBoss())homeTab="day"}
   const TB=homeTabs();if(!TB.some(x=>x[0]===homeTab))homeTab="ov";
   $("#homeTabs").hidden=TB.length<2;$("#homeTabs").innerHTML=TB.map(([k,ic,l])=>`<button type="button" role="tab" data-htab="${k}" aria-selected="${k===homeTab}"><span aria-hidden="true">${ic}</span>${esc(l)}</button>`).join("");
   $("#homeOv").hidden=homeTab!=="ov";$("#homeTabBody").hidden=homeTab==="ov";
@@ -7551,7 +7559,66 @@ const PLC=["var(--s1)","var(--s7)","var(--s3)"],PLC2=["var(--s4)","var(--s2)","v
 const hBars12=(k,name,c,D)=>HP?vBars(D.MS,HP.map((x,i)=>({name:x.p.short||x.p.name,c:(k==="sales12"?PLC:PLC2)[i%3],vals:x.D[k]})),{money:true}):vBars(D.MS,[{name,c,vals:D[k]}],{money:true});
 $("#homePlant").addEventListener("click",e=>{const b=e.target.closest("[data-hpl]");if(!b)return;const sel=$("#plantSel");if(sel){sel.value=b.dataset.hpl;sel.onchange({target:sel})}});
 const homeList=(title,cols,rows,empty,go)=>`<div class="panel stack"><div class="row"><h2 class="sec">${esc(title)}</h2><span style="flex:1"></span>${go&&can(go)?`<button type="button" class="linkbtn" data-go="${go}">Open all</button>`:""}</div>${rows.length?`<div class="tablebox"><table class="est hlist"><thead><tr>${cols.map(c=>`<th${c[1]?` class="${c[1]}"`:""}>${esc(c[0])}</th>`).join("")}</tr></thead><tbody>${rows.map(r=>`<tr>${r.map((c,i)=>`<td${cols[i][1]?` class="${cols[i][1]}"`:""}>${c}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`:`<div class="empty">${esc(empty)}</div>`}</div>`;
+/* ---------- Today's brief: what happened on one day (today, yesterday or a picked date), for director and admin ---------- */
+let briefDay="";
+const bDay=()=>briefDay||today();
+/* the day of a date or a timestamp, in local time (log times are saved in UTC) */
+const dayOf=v=>{const t=String(v||"");if(/^\d{4}-\d{2}-\d{2}T/.test(t)){const d=new Date(t);if(!isNaN(d)){const p=n=>String(n).padStart(2,"0");return`${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}`}}return d10(t)};
+/* the day a quotation was sent: when its stage moved to Quotation sent, else its date if it is past Enquiry */
+const qtSentDay=d=>{const L=(d.log||[]).find(l=>/(to Quotation sent|\(Quotation sent\))$/.test(l.text||""));return L?dayOf(L.at):d.stage&&d.stage!=="Enquiry"?d10(d.date):""};
+/* the part of a vendor payment that belongs to the plant picked: by the plant of the GRNs / old bills / PO it pays (Plant 1 when none) */
+const payIn=p=>{if(!curPlant)return+p.amount||0;const A=p.alloc||[];if(!A.length){const po=p.po&&saved.find(x=>String(x.no)===String(p.po));return inPlant(po||{})?+p.amount||0:0}
+  const tot=sum(A.map(a=>+a.amt||0))||1;return sum(A.filter(a=>inPlant((a.grn!=null?grns.find(g=>String(g.no)===String(a.grn)):obills.find(o=>String(o.id??o.no)===String(a.ob)))||{})).map(a=>+a.amt||0))/tot*(+p.amount||0)};
+function briefData(day){const R=[],row=(ty,no,party,amt,by,go,txt)=>R.push({ty,no,party,amt,by,go,txt});
+  const INV=invoices.filter(x=>inPlant(x)&&!x.cancelled&&d10(x.date)===day),CN=cnotes.filter(n=>inPlant(n)&&d10(n.date)===day);
+  INV.forEach(x=>row("Sales invoice",invNo(x),x.cust,invTot(x),x.by,"inv"));CN.forEach(n=>row("Credit note",ntNo("cn",n),n.party,-ntCalc("cn",n).grand,n.by,"inv"));
+  const sales=sum(INV.map(x=>invCalc(x).ass))-sum(CN.map(n=>ntCalc("cn",n).ass)),salesG=sum(INV.map(invTot))-sum(CN.map(n=>ntCalc("cn",n).grand));
+  const PB=grns.filter(g=>inPlant(g)&&g.status!=="With accounts"&&d10(g.bookedAt)===day);PB.forEach(g=>row("Bill booked","GRN "+g.no,g.sup,grnCalc(g).total,g.bookedBy,"acct"));
+  const TL=tlOn(),RC=[];
+  if(TL)tlVch("rcpt").filter(v=>d10(v.date)===day).forEach(v=>RC.push({amt:+v.amt||0,party:v.party||v.ledger,no:v.no}));
+  else{invoices.filter(inPlant).forEach(x=>rcptsOf(x).forEach(r=>{if(d10(r.date)===day)RC.push({amt:+r.amt||0,party:x.cust,no:r.ref||invNo(x)})}));
+    obills.filter(o=>o.kind==="cust"&&inPlant(o)).forEach(o=>rcptsOf(o).forEach(r=>{if(d10(r.date)===day)RC.push({amt:+r.amt||0,party:o.party,no:r.ref||o.bill||""})}));
+    sorders.filter(inPlant).forEach(x=>(x.adv||[]).forEach(a=>{if(d10(a.date)===day)RC.push({amt:+a.amt||0,party:x.cust,no:"Advance on "+soLbl(x.no)})}))}
+  RC.forEach(r=>row("Payment received",r.no||"",r.party,r.amt,"",TL&&can("tally")?"tally":"inv"));
+  const PY=[];if(TL)tlVch("pay").filter(v=>d10(v.date)===day).forEach(v=>PY.push({amt:+v.amt||0,party:v.party||v.ledger,no:v.no}));
+  else pays.filter(p=>d10(p.date)===day).forEach(p=>{const a=payIn(p);if(a>0.004)PY.push({amt:a,party:p.sup,no:(p.mode||"")+(p.ref?" "+p.ref:""),by:p.by})});
+  PY.forEach(r=>row("Payment made",r.no||"",r.party,r.amt,r.by||"",TL&&can("tally")?"tally":"acct"));
+  const PO=saved.filter(p=>inPlant(p)&&p.status==="Approved"&&!p.old&&d10(p.approvedAt)===day);PO.forEach(p=>row("PO released","PO "+p.no,p.sup,+p.total||0,p.approvedBy,"saved"));
+  const GR=grns.filter(g=>inPlant(g)&&d10(g.date)===day);GR.forEach(g=>row("GRN","GRN "+g.no,g.sup,grnCalc(g).total,g.by,"grn"));
+  const QT=deals.filter(d=>inPlant(d)&&qtSentDay(d)===day);QT.forEach(d=>row("Quotation sent",qtNo(d),d.cust,dealVal(d),d.owner||d.by,"sales"));
+  const SO=sorders.filter(x=>inPlant(x)&&!x.cancelled&&d10(x.date)===day);SO.forEach(x=>row("Sales order",soLbl(x.no),x.cust,sdSub(x),x.by,"so"));
+  const qn=a=>sum((a||[]).map(q=>+q||0)),JI=jwins.filter(c=>inPlant(c)&&!c.old&&d10(c.date)===day),JO=[];
+  JI.forEach(c=>row("Job work inward",jwLbl(c),c.cust,null,c.by,"jw",fmt0(qn(c.lines.map(l=>l.qty)))+" qty"));
+  jwins.filter(inPlant).forEach(c=>(c.outs||[]).forEach(o=>{if(!o.closed&&d10(o.date)===day){JO.push(qn(o.qty)+qn(o.rej));row("Job work outward",jwoLbl(c,o),c.cust,null,o.by,"jw",fmt0(qn(o.qty)+qn(o.rej))+" qty")}}));
+  const RG=rgps.filter(c=>inPlant(c)&&d10(c.date)===day);RG.forEach(c=>row("Returnable challan","RC-"+c.no,c.party,null,c.by,"grn",c.purpose||""));
+  return{day,R,sales,salesG,nInv:INV.length,nCN:CN.length,pur:sum(PB.map(g=>grnCalc(g).sub)),purG:sum(PB.map(g=>grnCalc(g).total)),nPB:PB.length,
+    rcpt:sum(RC.map(r=>r.amt)),nRC:RC.length,paid:sum(PY.map(r=>r.amt)),nPY:PY.length,TL,
+    nPO:PO.length,poV:sum(PO.map(p=>+p.total||0)),nGR:GR.length,grV:sum(GR.map(g=>grnCalc(g).total)),nQT:QT.length,qtV:sum(QT.map(dealVal)),nSO:SO.length,soV:sum(SO.map(sdSub)),
+    nJI:JI.length,jiQ:sum(JI.map(c=>qn(c.lines.map(l=>l.qty)))),nJO:JO.length,joQ:sum(JO),nRG:RG.length}}
+const BRIEF_ORDER=["Sales invoice","Credit note","Bill booked","Payment received","Payment made","PO released","GRN","Quotation sent","Sales order","Job work inward","Job work outward","Returnable challan"];
+function briefHtml(){const day=bDay(),t=today(),y=addDays(t,-1),B=briefData(day),PL=HP?HP.map(x=>x.p):null,BP=PL?PL.map(p=>withPlant(p.id,()=>briefData(day))):null;
+  const pl=n=>n===1?"":"s",cnt=(n,w)=>`${fmt0(n)} ${w}${pl(n)}`;
+  const sp=(f,money)=>BP?PL.map((p,i)=>[p.short||p.name,money?kpiL(f(BP[i])):fmt0(f(BP[i]))]):null;
+  const T=[["Sales",kpiL(B.sales),`${cnt(B.nInv,"invoice")}${B.nCN?` less ${cnt(B.nCN,"credit note")}`:""} · before GST<br>With GST <b>${kpiL(B.salesG)}</b>`,"inv",sp(x=>x.sales,1)],
+    ["Purchases",kpiL(B.pur),`${cnt(B.nPB,"bill")} booked · before GST<br>With GST <b>${kpiL(B.purG)}</b>`,"acct",sp(x=>x.pur,1)],
+    ["Payment received",kpiL(B.rcpt),`${cnt(B.nRC,"receipt")}${B.TL?" · from Tally":""}`,B.TL?"tally":"inv",sp(x=>x.rcpt,1)],
+    ["Payment made",kpiL(B.paid),`${cnt(B.nPY,"payment")}${B.TL?" · from Tally":""}`,B.TL?"tally":"acct",sp(x=>x.paid,1)],
+    ["POs released",fmt0(B.nPO),`${kpiL(B.poV)} value, with GST`,"saved",sp(x=>x.nPO)],
+    ["Material received",cnt(B.nGR,"GRN"),`${kpiL(B.grV)} value, with GST`,"grn",sp(x=>x.nGR)],
+    ["Quotations sent",fmt0(B.nQT),`${kpiL(B.qtV)} value, before GST`,"sales",sp(x=>x.nQT)],
+    ["Sales orders",fmt0(B.nSO),`${kpiL(B.soV)} value, before GST`,"so",sp(x=>x.nSO)],
+    ["Job work inward",fmt0(B.nJI),`${cnt(B.nJI,"challan")} · ${fmt0(B.jiQ)} qty`,"jw",sp(x=>x.nJI)],
+    ["Job work outward",fmt0(B.nJO),`${cnt(B.nJO,"return challan")} · ${fmt0(B.joQ)} qty${B.nRG?`<br>+ ${cnt(B.nRG,"returnable challan")} sent`:""}`,"jw",sp(x=>x.nJO)]];
+  const lbl=day===t?"Today":day===y?"Yesterday":"",wd=new Date(day+"T00:00:00").toLocaleDateString("en-IN",{weekday:"short"});
+  const R=B.R.slice().sort((a,b)=>BRIEF_ORDER.indexOf(a.ty)-BRIEF_ORDER.indexOf(b.ty)),MX=80;
+  return`<div class="bhead"><h2 class="sec">${lbl?lbl+"'s brief":"Brief"}</h2><span class="note">${wd} ${dmy(day)}${curPlant?" · "+esc(plantName(curPlant))+" only":""}</span><span class="grow" style="flex:1"></span>
+    <span class="dseg" role="group" aria-label="Day"><button type="button" data-bday="${t}" aria-pressed="${day===t}">Today</button><button type="button" data-bday="${y}" aria-pressed="${day===y}">Yesterday</button></span>
+    <input type="date" id="briefDate" value="${day}" max="${t}" aria-label="Pick a day"></div>
+  <div class="kpis brief">${T.map(([ti,n,d,go,s])=>kpi(ti,n,d,{go,split:s})).join("")}</div>
+  <div class="panel stack"><div class="row"><h2 class="sec">Everything entered ${lbl?lbl.toLowerCase():"on "+dmy(day)}</h2><span style="flex:1"></span><span class="note">${R.length?cnt(R.length,"entry").replace("entrys","entries")+" · click a row to open its page":""}</span></div>
+  ${R.length?`<div class="tablebox"><table class="est hlist"><thead><tr><th>Type</th><th>No.</th><th>Party</th><th class="num">Amount / qty</th><th>By</th></tr></thead><tbody>${R.slice(0,MX).map(r=>`<tr${can(r.go)?` data-go="${r.go}"`:""}><td>${esc(r.ty)}</td><td>${esc(String(r.no??""))}</td><td>${esc(r.party||"")}</td><td class="num">${r.amt!=null?amtH(r.amt):esc(r.txt||"")}</td><td class="note">${esc(r.by||"")}</td></tr>`).join("")}${R.length>MX?`<tr><td colspan="5" class="note">+ ${R.length-MX} more</td></tr>`:""}</tbody></table></div>`:`<div class="empty">Nothing was entered on this day.</div>`}</div>`}
 function homeTabHtml(k,D){const t=today(),K=[];let h="";
+  if(k==="day")return briefHtml();
   if(k==="sal"){const openSO=sorders.filter(s=>inPlant(s)&&["Open","Part dispatched"].includes(soStatus(s))),D2=deals.filter(d=>inPlant(d)&&!["Won","Lost"].includes(d.stage));
     if(can("inv")){K.push(kpi("Sales this month",kpiL(D.salesM),trendTxt(D.salesM,D.salesPM),{go:"inv",gst:gstTxt(D.salesM,D.salesMG),split:hSplit("salesM")}),kpi("Sales this year (FY)",kpiL(D.salesFY),"before GST",{go:"inv",gst:gstTxt(D.salesFY,D.salesFYG),split:hSplit("salesFY")}),kpi("To collect",kpiL(D.recv),D.TL?tlHint():"all open invoices",{go:D.TL&&can("tally")?"tally":"inv",tone:D.recv>0.5?"warn":"",split:hSplit("recvP",D.recv)}),kpi("Over 60 days",kpiL(D.old),"follow up for payment",{go:"inv",tone:D.old>0.5?"warn":"",split:hSplit("old")}))}
     if(can("so"))K.push(kpi("Orders to dispatch",fmt0(openSO.length),kpiL(sum(openSO.map(sdSub)))+" order value",{go:"so"}));
@@ -7581,6 +7648,8 @@ function homeTabHtml(k,D){const t=today(),K=[];let h="";
   if(k==="prod"){h+=`<div class="kpis">${prodTiles().map(w=>kpi(w.t,esc(String(w.n)),esc(w.d),{go:"prod",tone:w.warn?"warn":""})).join("")}${kpi("Logged this week",D.ops.length?fmt0(Math.round(D.hrs*10)/10)+" h":"—",D.ops.length+" operations done",{go:"prod"})}</div>`;
     h+=homeList("Open jobs by due date",[["Job"],["Customer"],["Status"],["Due","dt"],["Done","num"]],D.J.slice().sort((a,b)=>(a.due||"9").localeCompare(b.due||"9")).slice(0,10).map(j=>[esc(j.no),esc(j.cust||""),stChip(j.status),j.due?`<span${j.due<t?' style="color:var(--danger);font-weight:600"':""}>${dmy(j.due)}</span>`:"-",jobPct(j)+"%"]),"No open job cards.","prod")}
   return h}
+$("#homeTabBody").addEventListener("click",e=>{const b=e.target.closest("[data-bday]");if(!b)return;briefDay=b.dataset.bday===today()?"":b.dataset.bday;renderHome()});
+$("#homeTabBody").addEventListener("change",e=>{if(e.target.id!=="briefDate")return;const v=e.target.value;if(!v)return;briefDay=v>=today()?"":v;renderHome()});
 $("#homeTabs").addEventListener("click",e=>{const b=e.target.closest("[data-htab]");if(!b)return;homeTab=b.dataset.htab;try{localStorage.setItem("zpo:homeTab",homeTab)}catch(err){}renderHome()});
 $("#homeTabs").addEventListener("keydown",e=>{if(!["ArrowLeft","ArrowRight"].includes(e.key))return;const B=[...$("#homeTabs").querySelectorAll("[data-htab]")],i=B.findIndex(b=>b.dataset.htab===homeTab),n=B[(i+(e.key==="ArrowRight"?1:B.length-1))%B.length];if(n){n.click();$(`#homeTabs [data-htab="${n.dataset.htab}"]`).focus()}});
 $("#view-home").addEventListener("click",e=>{const b=e.target.closest("[data-go]");if(!b||!can(b.dataset.go))return;show(b.dataset.go);
