@@ -430,6 +430,7 @@ body.ready #boot,body.gated #boot{display:none}
 .kpis.brief{grid-template-columns:repeat(5,minmax(0,1fr))}.kpis.brief .kpi .n{font-size:24px}
 @media (max-width:1100px){.kpis.brief{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media (max-width:760px){.kpis.brief{grid-template-columns:repeat(2,minmax(0,1fr))}.kpis.brief .kpi .n{font-size:20px}.bhead .grow{display:none}}
+.htabs button.bshow{font-size:13px;font-weight:500;opacity:.75}.htabs button.bshow:hover{opacity:1}
 table.hlist tr[data-go]{cursor:pointer}table.hlist tr[data-go]:hover td{background:color-mix(in srgb,var(--link) 6%,transparent)}
 /* Store / GRN page split into 4 tabs (owner asked 2026-11-28): one section at a time instead of one long page */
 .gtabs{border-bottom:1px solid var(--line)}
@@ -7512,15 +7513,19 @@ function homeData(){const t=today(),cm=t.slice(0,7),pm=prevMon(),fs=fyStart(),MS
     salesM:salesIn(d=>m7(d)===cm),salesPM:salesIn(d=>m7(d)===pm),salesFY:salesIn(d=>d>=fs&&d<=t),purFY:sum(fyM.map(k=>pAt(k).n)),purM:pAt(cm).n,
     salesMG:salesInG(d=>m7(d)===cm),salesFYG:salesInG(d=>d>=fs&&d<=t),purFYG:sum(fyM.map(k=>pAt(k).g)),purMG:pAt(cm).g,
     recv,recvP:recv,old,payb,paybP:TL?payb:plantDue()+obSupDue(),TL,obC:TL||obills.some(o=>o.kind==="cust"),obS:TL||obills.some(o=>o.kind==="sup"),alerts:zero.size,stv:SI.reduce((a,i)=>a+i.value,0),J,late:J.filter(j=>j.due&&j.due<t),ops:OPS,hrs:sum(OPS.map(o=>o.act))}}
-function homeTabs(){return[["day","📅","Today",isBoss()],["ov","🏢","Overview",true],["sal","📈","Sales",["sales","so","dc","inv","cn"].some(can)],["pur","🛒","Purchase",["req","buy","po","saved","appr"].some(can)],["store","📦","Store",["grn","stock"].some(can)],["prod","🏭","Production",can("prod")]].filter(x=>x[3])}
+/* a director or admin can hide the Today tab; remembered per person on this device */
+const briefKey=()=>"zpo:briefOff:"+(me&&me.name||"");
+const briefOff=()=>{try{return localStorage.getItem(briefKey())==="1"}catch(e){return false}};
+const briefSet=off=>{try{off?localStorage.setItem(briefKey(),"1"):localStorage.removeItem(briefKey())}catch(e){}};
+function homeTabs(){return[["day","📅","Today",isBoss()&&!briefOff()],["ov","🏢","Overview",true],["sal","📈","Sales",["sales","so","dc","inv","cn"].some(can)],["pur","🛒","Purchase",["req","buy","po","saved","appr"].some(can)],["store","📦","Store",["grn","stock"].some(can)],["prod","🏭","Production",can("prod")]].filter(x=>x[3])}
 const HQA=[["inv","🧾","New sales invoice","From a customer order","inv"],["prod","🏭","Production","Job cards, log what's made"],["stock","📊","Stock entry","Opening, issue, return"],["inv","💰","Payment received","From a customer"],["so","📥","New sales order","From a customer PO","so"],
   ["grn","📦","Receive material","GRN against a PO"],["grn","📤","Returnable challan","Send material out for job work","rgp"],["req","📝","New request","Ask for material or a service"],["appr","✅","Approve POs","Review and sign"],["po","🛒","Purchase order","From a pre-estimate"],["acct","💳","Bills & payments","Book bills, pay vendors"],["sales","💬","Quotation","RFQ and quote a customer"],["mast","➕","New product","Item code is automatic"]];
 function renderHome(){
   renderBackup();renderPend();
   $("#homeHello").textContent=`Welcome, ${me.name}`;$("#homeDate").textContent=`${me.role}${me.dept?" · "+me.dept:""} · ${dmy(today())}`;
-  if(!homeInit){homeInit=true;if(isBoss())homeTab="day"}
+  if(!homeInit){homeInit=true;if(isBoss()&&!briefOff())homeTab="day"}
   const TB=homeTabs();if(!TB.some(x=>x[0]===homeTab))homeTab="ov";
-  $("#homeTabs").hidden=TB.length<2;$("#homeTabs").innerHTML=TB.map(([k,ic,l])=>`<button type="button" role="tab" data-htab="${k}" aria-selected="${k===homeTab}"><span aria-hidden="true">${ic}</span>${esc(l)}</button>`).join("");
+  $("#homeTabs").hidden=TB.length<2;$("#homeTabs").innerHTML=TB.map(([k,ic,l])=>`<button type="button" role="tab" data-htab="${k}" aria-selected="${k===homeTab}"><span aria-hidden="true">${ic}</span>${esc(l)}</button>`).join("")+(isBoss()&&briefOff()?`<button type="button" class="bshow" data-bshow title="Show the Today's brief tab again"><span aria-hidden="true">📅</span>Show Today</button>`:"");
   $("#homeOv").hidden=homeTab!=="ov";$("#homeTabBody").hidden=homeTab==="ov";
   const D=homeData();
   const pr=!!me&&pRightsOn(me),PL=plants().filter(p=>!pr||okPlants(me).includes(p.id));$("#homePlant").hidden=PL.length<2||!!lockedPlant();$("#homePlant").innerHTML=(pr?[]:[["","Both plants"]]).concat(PL.map(p=>[p.id,p.short||p.name])).map(([id,l])=>`<button type="button" data-hpl="${id}" aria-pressed="${id===curPlant}">${esc(l)}</button>`).join("");
@@ -7613,7 +7618,7 @@ function briefHtml(){const day=bDay(),t=today(),y=addDays(t,-1),B=briefData(day)
   const R=B.R.slice().sort((a,b)=>BRIEF_ORDER.indexOf(a.ty)-BRIEF_ORDER.indexOf(b.ty)),MX=80;
   return`<div class="bhead"><h2 class="sec">${lbl?lbl+"'s brief":"Brief"}</h2><span class="note">${wd} ${dmy(day)}${curPlant?" · "+esc(plantName(curPlant))+" only":""}</span><span class="grow" style="flex:1"></span>
     <span class="dseg" role="group" aria-label="Day"><button type="button" data-bday="${t}" aria-pressed="${day===t}">Today</button><button type="button" data-bday="${y}" aria-pressed="${day===y}">Yesterday</button></span>
-    <input type="date" id="briefDate" value="${day}" max="${t}" aria-label="Pick a day"></div>
+    <input type="date" id="briefDate" value="${day}" max="${t}" aria-label="Pick a day"><button type="button" class="btn" data-bhide title="Hide this tab. Bring it back with Show Today next to the Home tabs.">Hide</button></div>
   <div class="kpis brief">${T.map(([ti,n,d,go,s])=>kpi(ti,n,d,{go,split:s})).join("")}</div>
   <div class="panel stack"><div class="row"><h2 class="sec">Everything entered ${lbl?lbl.toLowerCase():"on "+dmy(day)}</h2><span style="flex:1"></span><span class="note">${R.length?cnt(R.length,"entry").replace("entrys","entries")+" · click a row to open its page":""}</span></div>
   ${R.length?`<div class="tablebox"><table class="est hlist"><thead><tr><th>Type</th><th>No.</th><th>Party</th><th class="num">Amount / qty</th><th>By</th></tr></thead><tbody>${R.slice(0,MX).map(r=>`<tr${can(r.go)?` data-go="${r.go}"`:""}><td>${esc(r.ty)}</td><td>${esc(String(r.no??""))}</td><td>${esc(r.party||"")}</td><td class="num">${r.amt!=null?amtH(r.amt):esc(r.txt||"")}</td><td class="note">${esc(r.by||"")}</td></tr>`).join("")}${R.length>MX?`<tr><td colspan="5" class="note">+ ${R.length-MX} more</td></tr>`:""}</tbody></table></div>`:`<div class="empty">Nothing was entered on this day.</div>`}</div>`}
@@ -7648,9 +7653,9 @@ function homeTabHtml(k,D){const t=today(),K=[];let h="";
   if(k==="prod"){h+=`<div class="kpis">${prodTiles().map(w=>kpi(w.t,esc(String(w.n)),esc(w.d),{go:"prod",tone:w.warn?"warn":""})).join("")}${kpi("Logged this week",D.ops.length?fmt0(Math.round(D.hrs*10)/10)+" h":"—",D.ops.length+" operations done",{go:"prod"})}</div>`;
     h+=homeList("Open jobs by due date",[["Job"],["Customer"],["Status"],["Due","dt"],["Done","num"]],D.J.slice().sort((a,b)=>(a.due||"9").localeCompare(b.due||"9")).slice(0,10).map(j=>[esc(j.no),esc(j.cust||""),stChip(j.status),j.due?`<span${j.due<t?' style="color:var(--danger);font-weight:600"':""}>${dmy(j.due)}</span>`:"-",jobPct(j)+"%"]),"No open job cards.","prod")}
   return h}
-$("#homeTabBody").addEventListener("click",e=>{const b=e.target.closest("[data-bday]");if(!b)return;briefDay=b.dataset.bday===today()?"":b.dataset.bday;renderHome()});
+$("#homeTabBody").addEventListener("click",e=>{if(e.target.closest("[data-bhide]")){briefSet(true);homeTab="ov";try{localStorage.setItem("zpo:homeTab","ov")}catch(err){}renderHome();toast("Today tab hidden. Click Show Today next to the Home tabs to bring it back.");return}const b=e.target.closest("[data-bday]");if(!b)return;briefDay=b.dataset.bday===today()?"":b.dataset.bday;renderHome()});
 $("#homeTabBody").addEventListener("change",e=>{if(e.target.id!=="briefDate")return;const v=e.target.value;if(!v)return;briefDay=v>=today()?"":v;renderHome()});
-$("#homeTabs").addEventListener("click",e=>{const b=e.target.closest("[data-htab]");if(!b)return;homeTab=b.dataset.htab;try{localStorage.setItem("zpo:homeTab",homeTab)}catch(err){}renderHome()});
+$("#homeTabs").addEventListener("click",e=>{if(e.target.closest("[data-bshow]")){briefSet(false);homeTab="day";renderHome();return}const b=e.target.closest("[data-htab]");if(!b)return;homeTab=b.dataset.htab;try{localStorage.setItem("zpo:homeTab",homeTab)}catch(err){}renderHome()});
 $("#homeTabs").addEventListener("keydown",e=>{if(!["ArrowLeft","ArrowRight"].includes(e.key))return;const B=[...$("#homeTabs").querySelectorAll("[data-htab]")],i=B.findIndex(b=>b.dataset.htab===homeTab),n=B[(i+(e.key==="ArrowRight"?1:B.length-1))%B.length];if(n){n.click();$(`#homeTabs [data-htab="${n.dataset.htab}"]`).focus()}});
 $("#view-home").addEventListener("click",e=>{const b=e.target.closest("[data-go]");if(!b||!can(b.dataset.go))return;show(b.dataset.go);
   const nw=b.dataset.new;if(b.dataset.go==="grn"&&!nw&&b.closest(".qact"))grnTab("po");if(nw==="rgp"){rgpOpenNew();return}if(nw&&has(nw+".create")){const nb=document.querySelector(`[data-sdnew="${nw}"]`);if(nb&&!nb.hidden)nb.click()}});
