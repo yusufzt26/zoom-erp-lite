@@ -961,11 +961,15 @@ setTimeout(function(){var b=document.body;if(b&&!b.classList.contains("ready")&&
 </section>
 <section id="view-mast" class="stack" hidden>
   <div class="row"><label class="f" style="flex-direction:row;align-items:center;gap:10px;font-size:15px"><b>Show list</b><select id="mast-pick" style="width:auto;min-width:240px;font-size:15px">
-    <option value="items">Items and services</option><option value="sups">Suppliers</option><option value="custs">Customers</option><option value="projs">Projects (Job Nos.)</option><option value="depts">Departments</option><option value="plants">Plants</option><option value="mach">Machines and hourly rates</option><option value="salescfg">Invoice settings (bank, terms)</option><option value="all">All lists</option></select></label><span class="note">Edit any cell directly. Users are managed on the Users &amp; rights page.</span></div>
+    <option value="items">Items and services</option><option value="sups">Suppliers</option><option value="custs">Customers</option><option value="projs">Projects (Job Nos.)</option><option value="depts">Departments</option><option value="ptypes">Purchase types</option><option value="plants">Plants</option><option value="mach">Machines and hourly rates</option><option value="salescfg">Invoice settings (bank, terms)</option><option value="all">All lists</option></select></label><span class="note">Edit any cell directly. Users are managed on the Users &amp; rights page.</span></div>
   <div class="masters">
     <div class="panel stack" data-mp="depts"><h2 class="sec">Departments</h2>
       <form class="addrow" id="m-dept-form"><input id="md-name" placeholder="Department"><select id="md-hod"></select><button class="btn primary" type="submit">Add</button></form>
       <div class="tablebox"><table class="mt"><thead><tr><th>Department</th><th>Department head</th><th>Status</th><th></th></tr></thead><tbody id="m-depts"></tbody></table></div></div>
+    <div class="panel stack" data-mp="ptypes"><h2 class="sec">Purchase types</h2>
+      <div class="note">The list for "What are you purchasing?" on purchase requests. "Works like" decides the extra columns (finished size, grade, length) and the Pre-estimate tab the lines go to. An inactive type is hidden from new requests; old requests keep it.</div>
+      <form class="addrow" id="m-pt-form"><input id="mpt-name" placeholder="New type, e.g. Hardware"><select id="mpt-like" aria-label="Works like" title="Works like"></select><button class="btn primary" type="submit">Add</button></form>
+      <div class="tablebox"><table class="mt"><thead><tr><th>Purchase type</th><th>Works like</th><th class="num">Requests</th><th>Status</th><th></th></tr></thead><tbody id="m-pts"></tbody></table></div></div>
     <div class="panel stack" data-mp="sups" style="grid-column:1/-1"><div class="row"><h2 class="sec">Suppliers</h2><span class="note" id="ms-n"></span><input id="ms-q" placeholder="Search supplier, code, GSTIN" style="max-width:220px"><select id="ms-st" style="width:auto" aria-label="Show"><option value="">Active and inactive</option><option value="on">Active only</option><option value="off">Inactive only</option></select><span style="flex:1"></span><button class="btn" id="btn-sup-import" type="button">Import customers &amp; suppliers</button><input type="file" id="sup-file" accept=".xlsx,.xls,.csv,.pdf" hidden></div>
       <form class="addrow" id="m-sup-form"><input id="ms-name" placeholder="Supplier name"><input id="ms-gst" placeholder="GSTIN"><input id="ms-terms" placeholder="Pay terms e.g. 60 Days"><button class="btn primary" type="submit">Add</button></form>
       <div class="note">The state is read from the first two digits of the GSTIN (27 is Maharashtra, so CGST + SGST; any other state gets IGST). Each supplier gets a code (S0001, S0002 …) when it is added; a code that came with imported data is kept. A code is never given to a second party, even after a supplier is removed.</div>
@@ -2036,13 +2040,13 @@ function renderReq(){
   $("#reqExample").hidden=!r.example;
   fillReqSelects();$("#q-dept-req").hidden=!!r.job;
   [["no","no"],["date","date"],["by","by"],["dept","dept"],["job","job"],["need","need"],["plant","plant"]].forEach(([id,k])=>{const el=$("#q-"+id);el.value=r[k]||(k==="plant"?"P1":"");el.disabled=locked});
-  $("#q-cat").innerHTML=`<option value="">Choose type</option>`+REQ_CATS.map(c=>`<option${r.cat===c?" selected":""}>${esc(c)}</option>`).join("");$("#q-cat").disabled=locked;
+  $("#q-cat").innerHTML=`<option value="">Choose type</option>`+ptPick(r.cat).map(c=>`<option${r.cat===c?" selected":""}>${esc(c)}</option>`).join("");$("#q-cat").disabled=locked;
   {const n=locked&&!r.cat?"Type not set: this request goes to Others on the Pre-estimate.":"";$("#q-cat-note").textContent=n;$("#q-cat-note").hidden=!n}
   fillGradeList();const xc=rqShow(r),cc=catCols(r);
   $("#reqHead").innerHTML=`<tr><th style="width:34px">Sr</th><th>Description</th>${xc.map((c,k)=>`<th style="min-width:90px;white-space:nowrap">${esc(rqColLabel(r,c))}${locked||cc.includes(c)?"":` <button class="x" data-xdel="${k}" title="Remove the ${esc(c)} column" aria-label="Remove column ${esc(c)}" style="font-size:11px;padding:0 3px">×</button>`}</th>`).join("")}<th>${rqSpecHead(r)}</th><th class="num" style="width:80px">Qty</th><th style="width:70px">Unit</th><th>Remark</th><th style="width:32px"></th></tr>`;
   $("#reqBody").innerHTML=r.lines.map((l,i)=>`<tr data-i="${i}"><td>${i+1}</td>
-    <td><input id="q${i}-desc" data-k="desc" value="${esc(rqText(l))}" data-ac="desc" autocomplete="off" placeholder="${esc(CATPH[r.cat]||"Description, any text")}"${xc.length?' style="min-width:200px"':""}></td>
-    ${xc.map((c,k)=>`<td><input id="q${i}-x${k}" data-x="${esc(c)}" value="${esc((l.x||{})[c]||"")}" aria-label="${esc(rqColLabel(r,c))}" placeholder="${c==="Size"&&["Raw material","Child parts"].includes(r.cat)?"L x W x T or Ø D x L":c==="Grade"?"P20, EN8...":""}"${c==="Grade"?' list="gradeList"':""} style="min-width:${c==="Size"?130:80}px"></td>`).join("")}
+    <td><input id="q${i}-desc" data-k="desc" value="${esc(rqText(l))}" data-ac="desc" autocomplete="off" placeholder="${esc(CATPH[ptLike(r.cat)]||"Description, any text")}"${xc.length?' style="min-width:200px"':""}></td>
+    ${xc.map((c,k)=>`<td><input id="q${i}-x${k}" data-x="${esc(c)}" value="${esc((l.x||{})[c]||"")}" aria-label="${esc(rqColLabel(r,c))}" placeholder="${c==="Size"&&["Raw material","Child parts"].includes(ptLike(r.cat))?"L x W x T or Ø D x L":c==="Grade"?"P20, EN8...":""}"${c==="Grade"?' list="gradeList"':""} style="min-width:${c==="Size"?130:80}px"></td>`).join("")}
     <td><input id="q${i}-spec" data-k="spec" value="${esc(l.spec)}"></td>
     <td class="num"><input id="q${i}-qty" class="qty" data-k="qty" type="number" step="any" value="${l.qty??""}"></td>
     <td><input id="q${i}-unit" data-k="unit" value="${esc(l.unit)}" style="width:60px"></td>
@@ -2347,7 +2351,7 @@ const buyGOpen=(k,n)=>!!key(buyQ)||(k in buyFold?buyFold[k]:n<=4);
 const saveBuy=()=>store.set("buy",buyDraft);
 let buyNotes=store.get("buyNotes","");$("#buy-notes").value=buyNotes;$("#buy-notes").oninput=e=>{buyNotes=e.target.value;store.set("buyNotes",buyNotes)};
 const BUY_TABS=["Raw material","Child parts","BOP","Consumables","Tools & cutters","Others"];
-const buyCat=r=>BUY_TABS.includes(r.cat)?r.cat:"Others";
+const buyCat=r=>ptLike(r.cat);
 /* last supplier and rate for an item, from the newest PO that has it (by master item, typed name or description) */
 function lastBuyIndex(){const ix={};
   saved.filter(p=>p.status!=="Rejected"&&p.sup).slice().sort((a,b)=>String(a.date||"").localeCompare(String(b.date||""))).forEach(p=>p.lines.forEach(l=>{if(!(+l.rate>0))return;
@@ -2527,7 +2531,7 @@ function acScore(K,c){const C=c.k;if(C===K)return 1000;
   /* word by word: each typed word close to some word of the entry (ejecter ~ ejector) */
   let tw=0;qT.forEach(t=>{let best=0;const tg=acGrams(t);W.forEach(w=>{const wg=acGrams(w);let m=0;tg.forEach(x=>{if(wg.has(x))m++});best=Math.max(best,2*m/(tg.size+wg.size))});tw+=best});tw/=qT.length||1;
   const s=Math.max(d,tw*0.9);return s>=0.38?Math.round(s*600):-1}
-function acDescList(){const c=cur&&cur.cat,pri=c==="BOP"?costing.bop.map(x=>x.type):c==="Tools & cutters"?costing.tool.map(x=>x.type):c==="Consumables"?costing.cons.map(x=>x.name):[];
+function acDescList(){const c=cur&&ptLike(cur.cat),pri=c==="BOP"?costing.bop.map(x=>x.type):c==="Tools & cutters"?costing.tool.map(x=>x.type):c==="Consumables"?costing.cons.map(x=>x.name):[];
   acDescList.pri=new Set(pri.map(key));return [...pri,...items.filter(isAct).map(i=>i.name),...costing.cons.map(x=>x.name),...costing.bop.map(x=>x.type),...costing.tool.map(x=>x.type),
     ...reqs.slice(0,400).flatMap(r=>(r.lines||[]).map(rqText)),...saved.slice(0,400).flatMap(p=>(p.lines||[]).map(l=>l.item||String(l.desc||"").split(" - ")[0]))]}
 function acSource(el){const a=el.dataset.ac||"";let L=[];
@@ -3963,6 +3967,7 @@ function renderMasters(){
   const uSeeTxt=u=>["Admin","Director"].includes(u.role)?`Both plants (${esc(u.role)})`:!(u.plant&&plantBy(u.plant))?"Both plants (no plant set)":plantsOf(u)==="both"?"Both plants":`${esc(plantName(u.plant))} only`;
   const uEd=has("users.edit");
   $("#m-users").innerHTML=M.users.map((u,i)=>`<tr data-t="users" data-i="${i}"><td><b>${esc(u.name)}</b></td><td>${u.email?esc(u.email):`<span class="note">Not set</span>`}</td><td>${u.dept?esc(u.dept):`<span class="note">None</span>`}</td><td>${u.plant&&plantBy(u.plant)?esc(plantBy(u.plant).name):`<span class="note">Not set (${esc(plantName("P1"))})</span>`}</td><td><span class="note">${uSeeTxt(u)}</span></td><td>${esc(u.role)}${jobWarn(u)}</td><td>${(rightsOf(u).includes("po.approve")||u.role==="Department head")?`<span class="row" style="gap:6px;flex-wrap:nowrap">${u.sig?`<img src="${u.sig}" alt="Signature of ${esc(u.name)}" style="height:26px;background:#fff;border-radius:3px">`:""}<button class="btn" type="button" data-sig="${i}" style="font-size:12px;padding:3px 8px">${u.sig?"Change":"Upload"}</button></span>`:`<span class="note">Not needed</span>`}</td><td style="white-space:nowrap">${uEd?`<button class="btn" type="button" data-uedit="${i}" style="font-size:12px;padding:3px 10px" aria-label="Edit ${esc(u.name)}">Edit</button> <button class="x" data-mdel aria-label="Remove ${esc(u.name)}">×</button>`:""}</td></tr>`).join("")||`<tr><td colspan="8" class="empty">No users yet.</td></tr>`;
+  renderPtypes();
   $("#m-depts").innerHTML=M.depts.map((d,i)=>`<tr data-t="depts" data-i="${i}"${isAct(d)?"":' class="inact"'}><td><input id="md${i}-n" data-f="name" value="${esc(d.name)}"></td><td><select id="md${i}-h" data-f="hod">${opts(hods,d.hod,"None")}</select></td><td>${actBtn(d,true,"data-mact")}</td><td><button class="x" data-mdel aria-label="Remove ${esc(d.name)}">×</button></td></tr>`).join("")||`<tr><td colspan="4" class="empty">No departments yet.</td></tr>`;
   const pjE=projCan("edit"),pjD=projCan("delete"),pjRO=pjE?"":" disabled";$("#m-proj-form").hidden=!projCan("create");
   $("#m-projs").innerHTML=M.projects.map((p,i)=>`<tr data-t="projects" data-i="${i}"><td><input${pjRO} id="mp${i}-n" data-f="no" value="${esc(p.no)}" style="font-family:var(--mono)"></td><td><input${pjRO} id="mp${i}-d" data-f="desc" value="${esc(p.desc)}"></td><td><input${pjRO} id="mp${i}-c" data-f="cust" value="${esc(p.cust)}"></td><td><select${pjRO} id="mp${i}-s" data-f="status">${["Active","Closed"].map(x=>`<option${x===p.status?" selected":""}>${x}</option>`).join("")}</select></td><td>${pjD?`<button class="x" data-mdel aria-label="Remove ${esc(p.no)}">×</button>`:""}</td></tr>`).join("")||`<tr><td colspan="5" class="empty">No projects yet.</td></tr>`;
@@ -4079,6 +4084,31 @@ const deptJob=d=>JOBDEPT[String(d||"").trim().toLowerCase()]||"";
 function jobWarn(u){const j=deptJob(u.dept);return u.role==="Staff"&&j?`<div class="note" style="color:var(--danger);white-space:normal;max-width:240px;margin-top:3px">Staff can only ask for material. To do ${esc(u.dept)} work, set the job to ${j}.</div>`:""}
 $("#mu-dept").addEventListener("change",()=>{const j=deptJob($("#mu-dept").value);if(j&&$("#mu-role").value==="Staff")$("#mu-role").value=j});
 $("#m-user-form").onsubmit=e=>{e.preventDefault();const n=$("#mu-name").value.trim();if(addM("users",{name:n,email:$("#mu-email").value.trim(),dept:$("#mu-dept").value,plant:$("#mu-plant").value,plants:$("#mu-plants").value,role:$("#mu-role").value},n)){$("#mu-name").value="";$("#mu-email").value="";$("#mu-plant").value="";$("#mu-plants").value=""}};
+/* ---------- purchase types ---------- */
+const ptUse=n=>reqs.filter(r=>r&&r.cat===n).length;
+const ptEdit=()=>(M.ptypes=ptList());
+function renderPtypes(){const L=ptList(),last=L.length-1;
+  $("#mpt-like").innerHTML=PT_BASE.map(c=>`<option value="${esc(c)}"${c==="Others"?" selected":""}>Works like: ${esc(c)}</option>`).join("");
+  $("#m-pts").innerHTML=L.map((t,i)=>{const base=PT_BASE.includes(t.name),n=ptUse(t.name);return`<tr data-pi="${i}"${isAct(t)?"":' class="inact"'}>
+    <td>${base?`<b>${esc(t.name)}</b><div class="note">Built in</div>`:`<input id="mpt${i}-n" data-pf="name" value="${esc(t.name)}" aria-label="Purchase type">`}</td>
+    <td>${base?`<span class="note">${esc(t.name)}</span>`:`<select id="mpt${i}-l" data-pf="like" aria-label="Works like">${PT_BASE.map(c=>`<option${ptLike(t.name)===c?" selected":""}>${esc(c)}</option>`).join("")}</select>`}</td>
+    <td class="num">${n||'<span class="note">0</span>'}</td><td>${actBtn(t,true,`data-pact="${i}"`)}</td>
+    <td style="white-space:nowrap"><button class="x" type="button" data-pup="${i}" aria-label="Move ${esc(t.name)} up"${i?"":" disabled"} title="Move up in the list">↑</button><button class="x" type="button" data-pdn="${i}" aria-label="Move ${esc(t.name)} down"${i<last?"":" disabled"} title="Move down in the list">↓</button>${base||n?"":`<button class="x" type="button" data-pdel="${i}" aria-label="Remove ${esc(t.name)}">×</button>`}</td></tr>`}).join("")}
+$("#m-pts").addEventListener("change",e=>{const tr=e.target.closest("tr"),f=e.target.dataset.pf;if(!tr||!f)return;const L=ptEdit(),t=L[+tr.dataset.pi];if(!t)return;
+  if(f==="name"){const n=e.target.value.trim(),old=t.name;
+    if(!n){toast("A purchase type needs a name");renderPtypes();return}
+    if(L.some(x=>x!==t&&key(x.name)===key(n))){toast(`${n} is already in the list`);renderPtypes();return}
+    const u=ptUse(old);if(u){toast(`${old} is used on ${u} request${u>1?"s":""}, so its name stays. Make it inactive and add the new name instead.`);renderPtypes();return}
+    t.name=n}
+  if(f==="like"){t.like=e.target.value;toast(`${t.name} now works like ${t.like}`)}
+  saveM();renderPtypes()});
+$("#m-pts").addEventListener("click",e=>{const d=e.target.dataset;let i;
+  if(d.pact!=null){const L=ptEdit();actToggle(L[+d.pact]);saveM();renderPtypes();return}
+  if(d.pup!=null||d.pdn!=null){const L=ptEdit();i=+(d.pup??d.pdn);const j=d.pup!=null?i-1:i+1;if(j<0||j>=L.length)return;[L[i],L[j]]=[L[j],L[i]];saveM();renderPtypes();return}
+  if(d.pdel!=null){const L=ptEdit();i=+d.pdel;const t=L[i];if(!t||PT_BASE.includes(t.name)||ptUse(t.name))return;L.splice(i,1);saveM();renderPtypes();toast(`Removed ${t.name}`)}});
+$("#m-pt-form").onsubmit=e=>{e.preventDefault();const n=$("#mpt-name").value.trim();if(!n){toast("Fill in the purchase type first");return}
+  const L=ptEdit();if(L.some(x=>key(x.name)===key(n))){toast(`${n} is already in the list`);return}
+  const like=$("#mpt-like").value||"Others";L.push({name:n,like});saveM();renderPtypes();$("#mpt-name").value="";toast(`Added ${n}. It shows on new purchase requests and works like ${like}.`)};
 $("#m-dept-form").onsubmit=e=>{e.preventDefault();const n=$("#md-name").value.trim();if(addM("depts",{name:n,hod:$("#md-hod").value},n))$("#md-name").value=""};
 $("#m-proj-form").onsubmit=e=>{e.preventDefault();const n=$("#mp-no").value.trim().toUpperCase().replace(/^ZT[\s_\-]+/,"ZT");if(!isJobNo(n)){toast("A project number is ZT followed by digits, for example ZT2036");return}if(addM("projects",{no:n,desc:$("#mp-desc").value.trim(),cust:$("#mp-cust").value.trim(),status:"Active"},n)){$("#mp-no").value="";$("#mp-desc").value="";$("#mp-cust").value=""}};
 
@@ -4177,13 +4207,19 @@ const rqSpec=(l,r)=>[...rqCols(r).map(c=>{const v=String((l.x||{})[c]||"").trim(
 /* the request form and its PDF show only size, material and weight-type columns; the other BOM columns
    (Type, HRC, Plate group, Priority, Source, Shape...) are kept with the request and appear in the pre-estimate, where they can be removed */
 const REQ_SHOW=/size|dimen|materi|grade|weight|\bwt\b|volume|kg|make|brand|^std$/i;
-const REQ_CATS=["Raw material","Child parts","BOP","Consumables","Tools & cutters","Others"];
+/* purchase types ("What are you purchasing?") live in Masters (M.ptypes: {name, like, active}). The six built-in types always exist and work as before;
+   a type added in Masters works like the built-in type chosen in "Works like" (Others if not set): same extra columns and Pre-estimate tab. */
+const PT_BASE=["Raw material","Child parts","BOP","Consumables","Tools & cutters","Others"];
+function ptList(){const L=(Array.isArray(M.ptypes)?M.ptypes:[]).filter(t=>t&&String(t.name||"").trim());PT_BASE.forEach(n=>{if(!L.some(t=>t.name===n))L.push({name:n,like:n})});return L}
+function ptLike(cat){if(PT_BASE.includes(cat))return cat;const t=cat?ptList().find(x=>x.name===cat):null;return t&&PT_BASE.includes(t.like)?t.like:"Others"}
+/* active types for a request's picker; a request already on an inactive (or removed) type keeps it */
+function ptPick(cat){const L=ptList().filter(isAct).map(t=>t.name);if(cat&&!L.includes(cat))L.push(cat);return L}
 const CATCOLS={"Raw material":["Size"],"Child parts":["Grade","Size"],"BOP":["Size","L"],"Tools & cutters":["Size","L"],"Consumables":[],"Others":[]};
 const CATPH={"Raw material":"Part name, e.g. Core insert","Child parts":"Part name or drawing No.","BOP":"Type, e.g. Ejector pin","Consumables":"Item, e.g. Coolant 20 L","Tools & cutters":"Tool type, e.g. Flat end mill","Others":"Description, any text"};
-const catCols=r=>CATCOLS[r&&r.cat]||[];
+const catCols=r=>CATCOLS[ptLike(r&&r.cat)]||[];
 const rqShow=r=>rqCols(r).filter(c=>REQ_SHOW.test(c)||catCols(r).includes(c));
-const rqColLabel=(r,c)=>c==="L"?"Length":c==="Size"?(r.cat==="Tools & cutters"?"Dia / size":["Raw material","Child parts"].includes(r.cat)?"Finished size":"Size"):c;
-function reqSetCat(r,cat){const old=catCols(r);r.cat=cat;const nw=CATCOLS[cat]||[];
+const rqColLabel=(r,c)=>c==="L"?"Length":c==="Size"?(ptLike(r.cat)==="Tools & cutters"?"Dia / size":["Raw material","Child parts"].includes(ptLike(r.cat))?"Finished size":"Size"):c;
+function reqSetCat(r,cat){const old=catCols(r);r.cat=cat;const nw=CATCOLS[ptLike(cat)]||[];
   r.xcols=[...nw,...rqCols(r).filter(c=>!nw.includes(c)&&!(old.includes(c)&&!r.lines.some(l=>l.x&&String(l.x[c]||"").trim())))]}
 const rqSpecHead=r=>!rqCols(r).length?"Specification":rqCols(r).some(c=>/materi|grade/i.test(c))?"Other spec":"Material spec";
 const rqText=l=>[l.item,l.desc].map(x=>String(x||"").trim()).filter(Boolean).filter((x,k,a)=>a.indexOf(x)===k).join(" - ");
