@@ -1109,6 +1109,8 @@ const key=s=>{const t=String(s||"");if(t.length>160)return t.toUpperCase().repla
 const IDX={};
 function idx(name,arr,build){let c=IDX[name];if(c&&c.arr===arr&&c.n===arr.length)return c.v;c=IDX[name]={arr,n:arr.length,v:build(arr)};
   if(!idx.q){idx.q=1;queueMicrotask(()=>{idx.q=0;for(const k in IDX)delete IDX[k]})}return c.v}
+/* grpBy: the items of a list grouped by one field (sales orders of a number, invoices of an order ...) */
+function grpBy(name,arr,f){return idx(name,arr,a=>{const m=new Map();a.forEach(x=>{const k=String(f(x));let L=m.get(k);if(!L)m.set(k,L=[]);L.push(x)});return m})}
 const dropIdx=coll=>{for(const k in IDX)if(k.split(":")[0]===coll)delete IDX[k]};
 /* period filter on document lists */
 const PERIODS=[["all","All"],["d1","Today"],["wk","This week"],["tm","This month"],["lm","Last month"],["fy","This year (Apr-Mar)"],["ly","Last year (Apr-Mar)"],["cus","From – To dates"]];
@@ -1216,9 +1218,11 @@ const xlCell=el=>{const f=[...el.querySelectorAll("input:not([type=checkbox]):no
   const v=String(t).replace(/\s*\n+\s*/g," · ").trim(),n=v.replace(/[₹,\s]/g,"");if(/^₹?\s?-?[\d,]+(\.\d+)?$/.test(v)&&!isNaN(+n)&&n.length<15&&!/^0\d/.test(n))return+n;
   const m=v.match(/^(\d\d)\/(\d\d)\/(\d{4})$/);if(m)return new Date(Date.UTC(+m[3],+m[2]-1,+m[1]));return v==="-"?"":v};
 const onlyBtn=el=>{if(el.querySelector("input:not([type=checkbox]):not([type=button]):not([type=file]):not(.cbx),select,textarea"))return false;const w=x=>String(x||"").replace(/\s+/g,"");return w(el.textContent)===w([...el.querySelectorAll("button,a.btn,.x")].map(b=>b.textContent).join(""))};
-document.addEventListener("click",async e=>{const b=e.target.closest("[data-xlx]");if(!b)return;const t=b.parentElement.nextElementSibling;if(!t)return;
+document.addEventListener("click",async e=>{const b=e.target.closest("[data-xlx]");if(!b)return;let t=b.parentElement.nextElementSibling;if(!t)return;
   if(!window.XLSX){toast("Excel tools did not load. Check the connection and reload.");return}
-  let aoa;const tb=t.querySelector("table");
+  /* a long list showing only its newest rows: show every row first, so the file has them all */
+  {const host=t.id?t:t.parentElement,lm=host&&host.querySelector("[data-limall]"),id=lm&&lm.dataset.limall;if(id&&LIMR[id]){LIM[id]=1e9;LIMR[id]();if(!t.isConnected)t=host.querySelector(".tablebox")||host.querySelector("table");if(!t)return}}
+  let aoa;const tb=t.matches("table")?t:t.querySelector("table");
   if(tb){const H=[...(tb.tHead?.rows[0]?.cells||[])].map(c=>c.innerText.trim());const R=[...tb.tBodies].flatMap(x=>[...x.rows]).filter(r=>!r.hidden&&!(r.cells.length===1&&r.cells[0].colSpan>1));
     const n=Math.max(H.length,...R.map(r=>r.cells.length)),keep=[...Array(n).keys()].filter(i=>H[i]||R.some(r=>r.cells[i]&&!onlyBtn(r.cells[i])));
     aoa=[keep.map(i=>H[i]||""),...R.map(r=>keep.map(i=>r.cells[i]?xlCell(r.cells[i]):""))]}
@@ -2163,6 +2167,7 @@ function renderEstReq(){
 const saveGRNs=()=>store.set("grns",grns);
 const lineNet=l=>(+l.rate||0)*(1-(+l.dis||0)/100);
 const poByNo=n=>idx("saved:no",saved,a=>{const m=new Map();a.forEach(x=>{const k=String(x.no);if(!m.has(k))m.set(k,x)});return m}).get(String(n));
+const poIdxOf=n=>{const v=idx("saved:at",saved,a=>{const m=new Map();a.forEach((x,i)=>{const k=String(x.no);if(!m.has(k))m.set(k,i)});return m}).get(String(n));return v==null?-1:v};
 const grnsOfPO=n=>idx("grns:po",grns,a=>{const m=new Map();a.forEach(g=>{const k=String(g.poNo);let L=m.get(k);if(!L)m.set(k,L=[]);L.push(g)});return m}).get(String(n))||[];
 function acceptedSoFar(poNo,i){const P=poByNo(poNo),o0=P&&P.lines[i]?+P.lines[i].oldRecv||0:0,G=grnsOfPO(poNo);
   const og=P&&P.old?G.filter(g=>g.old).reduce((a,g)=>a+g.lines.filter(l=>l.i===i).reduce((b,l)=>b+(+l.recv||0)-(+l.rej||0),0),0):0,o=Math.max(o0,og);return o+G.filter(g=>!g.old).reduce((a,g)=>a+g.lines.filter(l=>l.i===i).reduce((b,l)=>b+(+l.recv||0)-(+l.rej||0),0),0)}
@@ -2586,7 +2591,7 @@ function renderGRN(){
   const gc=canClosePO();gpoShown=open.map(p=>String(p.no));$("#gpoBulk").hidden=!(gc&&open.length);if(!gc||!open.length)$("#gpoCloseAsk").hidden=true;
   $("#grnPOs").innerHTML=open.length?ltT([["PO number","no"],["Project"],["Vendor"],["Approved on","dt"],["Need by","dt"],["Lines pending","num"],["Amount","num"],["Status"],["Actions","act"]],open.map(p=>({c:[(gc?`<input type="checkbox" data-gsel="${esc(p.no)}" aria-label="Select PO ${esc(p.no)}" style="width:18px;height:18px;margin:0 8px 0 0;vertical-align:middle"${gpoSel.has(String(p.no))?" checked":""}>`:"")+esc(p.no),ltPrj(docJob(p))+oldRefNote(p),esc(p.sup),ltD(p.approvedAt),p.needBy?`<span style="${p.needBy<today()?"color:var(--danger);font-weight:600":""}">${ltD(p.needBy)}${p.needBy<today()?" (late)":""}</span>`:"-",`${pendingLines(p).length} of ${p.lines.length}`,ltAmt(p.total),p.recv?stChip(p.recv):stChip("Approved"),ltActs(has("grn.create")?`<button class="btn primary" type="button" data-grnpo="${esc(p.no)}">Receive</button>`:"",`<button class="btn pdf" type="button" data-pdf="${saved.indexOf(p)}">Signed PDF</button>`,gc?`<button class="btn" type="button" data-gclose="${esc(p.no)}" title="Close this PO as fully received">Close</button>`:"")]}))):open0.length?lfNone:`<div class="empty">No approved POs are waiting for material.</div>`;
   if(gc)gpoSync();
-  fillPrj("grn",grns.map(docJob));const GL=byNew(grns.filter(g=>inPer(g.date,"grn")&&inPlant(g)&&lfOk("grn",docJob(g),["GRN "+g.no,g.no,"PO "+g.poNo,g.sup,g.dc,g.inv,docJob(g),g.status,lineTxt(g.lines)],g)));$("#grnList").innerHTML=GL.length?ltT([["GRN No.","no"],["Project"],["Vendor"],["GRN date","dt"],["PO No."],["Supplier DC / Invoice"],["Amount","num"],["Received by"],["Status"],["Actions","act"]],GL.map(g=>{const pi=saved.findIndex(x=>String(x.no)===String(g.poNo));return{c:[esc(g.no),ltPrj(docJob(g)),esc(g.sup),ltD(g.date),esc(g.poNo),`DC ${esc(g.dc||"-")}<br><span class="note">Inv ${esc(g.inv||"-")}${g.invDate?" · "+ltD(g.invDate):""}</span>`,ltAmt(grnCalc(g).total),esc(g.by||"-"),stChip(g.status),pi>=0?ltActs(`<button class="btn" type="button" data-pdf="${pi}">PO PDF</button>`):""]}})):grns.length?lfNone:`<div class="empty">No GRNs yet.</div>`;
+  fillPrj("grn",grns.map(docJob));const GL=byNew(grns.filter(g=>inPer(g.date,"grn")&&inPlant(g)&&lfOk("grn",docJob(g),["GRN "+g.no,g.no,"PO "+g.poNo,g.sup,g.dc,g.inv,docJob(g),g.status,lineTxt(g.lines)],g)));$("#grnList").innerHTML=GL.length?ltT([["GRN No.","no"],["Project"],["Vendor"],["GRN date","dt"],["PO No."],["Supplier DC / Invoice"],["Amount","num"],["Received by"],["Status"],["Actions","act"]],GL.map(g=>{const pi=poIdxOf(g.poNo);return{c:[esc(g.no),ltPrj(docJob(g)),esc(g.sup),ltD(g.date),esc(g.poNo),`DC ${esc(g.dc||"-")}<br><span class="note">Inv ${esc(g.inv||"-")}${g.invDate?" · "+ltD(g.invDate):""}</span>`,ltAmt(grnCalc(g).total),esc(g.by||"-"),stChip(g.status),pi>=0?ltActs(`<button class="btn" type="button" data-pdf="${pi}">PO PDF</button>`):""]}})):grns.length?lfNone:`<div class="empty">No GRNs yet.</div>`;
   renderGRNForm();
 }
 function renderGRNForm(){
@@ -3646,7 +3651,7 @@ function vendSummary(){const m={};grns.filter(g=>g.status!=="With accounts"&&!g.
   [...new Set(pays.filter(p=>p.adv).map(p=>String(p.po)))].forEach(po=>{const p=pays.find(x=>x.adv&&String(x.po)===po),left=poAdvLeft(po);if(left<=0.004)return;const v=m[p.sup]||(m[p.sup]={sup:p.sup,booked:0,paid:0,overdue:0,due7:0});v.paid+=left});
   obills.filter(o=>o.kind==="sup").forEach(o=>{const v=m[o.party]||(m[o.party]={sup:o.party,booked:0,paid:0,overdue:0,due7:0});const b=obBal(o);v.booked+=+o.amt||0;v.paid+=obPaid(o);const d=obDue(o);if(b>0&&d){if(d<today())v.overdue+=b;else if(d<=addDays(today(),7))v.due7+=b}});return Object.values(m)}
 function addDays(iso,n){const t=new Date(String(iso).slice(0,10)+"T00:00:00Z");if(isNaN(t))return"";t.setUTCDate(t.getUTCDate()+n);return t.toISOString().slice(0,10)}
-function payChip(p){const gs=grns.filter(g=>String(g.poNo)===String(p.no)&&g.status!=="With accounts");if(!gs.length)return"";const bal=gs.reduce((a,g)=>a+grnBal(g),0),tot=gs.reduce((a,g)=>a+grnBill(g),0);
+function payChip(p){const gs=grnsOfPO(p.no).filter(g=>g.status!=="With accounts");if(!gs.length)return"";const bal=gs.reduce((a,g)=>a+grnBal(g),0),tot=gs.reduce((a,g)=>a+grnBill(g),0);
   return" "+(bal<=0.004?`<span class="chip st-PO">Paid</span>`:bal<tot-0.004?`<span class="chip st-Submitted">Part paid</span>`:`<span class="chip st-Draft">Unpaid</span>`)}
 function closePOs(){saved.forEach(p=>{if(p.status==="Approved"&&p.recv==="Fully received"){const gs=grns.filter(g=>String(g.poNo)===String(p.no));if(gs.length&&gs.every(g=>g.status==="Paid")){p.closed=true;p.recv="Closed";poReqs(p).forEach(r=>{if(reqDone(r)){r.status="Closed";saveReqs()}})}}});store.set("saved",saved)}
 function dueDate(g){const d=parseInt(g.terms,10);const base=g.invDate||g.date;if(!base||isNaN(d))return"";const t=new Date(base);t.setDate(t.getDate()+d);return t.toISOString().slice(0,10)}
@@ -3658,7 +3663,7 @@ function renderAcct(){
   $("#vendList").innerHTML=vs.length?`<div class="tablebox"><table class="est" style="min-width:640px"><thead><tr><th>Supplier</th><th class="num">Booked</th><th class="num">Paid</th><th class="num">Outstanding</th><th class="num">Overdue</th><th class="num">Due in 7 days</th><th></th></tr></thead><tbody>${vs.map(v=>`<tr><td><b>${esc(v.sup)}</b></td><td class="num">${fmt(v.booked)}</td><td class="num">${fmt(v.paid)}</td><td class="num"><b>${fmt(v.booked-v.paid)}</b>${v.booked-v.paid<-0.004?` <span class="note">advance</span>`:""}</td><td class="num" style="${v.overdue>0?"color:var(--danger);font-weight:600":""}">${fmt(v.overdue)}</td><td class="num">${fmt(v.due7)}</td><td><button class="btn${v.booked-v.paid>0.004?" primary":""}" data-vend="${esc(v.sup)}">${v.booked-v.paid>0.004&&has("acct.book")?"Pay / ledger":"Ledger"}</button></td></tr>`).join("")}</tbody></table></div>`:`<div class="empty">No booked GRNs yet. Book a GRN above and the supplier appears here.</div>`;
   renderVend();
   $("#acctPending").innerHTML=pend.length?pend.map(acctRow).join(""):`<div class="empty">No GRNs waiting. New GRNs from the store appear here automatically.</div>`;
-  $("#acctDone").innerHTML=done.length?done.map(acctRow).join(""):`<div class="empty">Nothing booked yet.</div>`;
+  $("#acctDone").innerHTML=done.length?done.slice(0,limN("acctDone",200)).map(acctRow).join("")+limMore("acctDone",done.length,200,renderAcct):`<div class="empty">Nothing booked yet.</div>`;
   const D=$("#acctDetail");const g=grns.find(x=>x.no===acctSel);if(!g){D.hidden=true;return}D.hidden=false;
   const c=grnCalc(g);const p=saved.find(x=>String(x.no)===String(g.poNo));
   D.innerHTML=`<div class="row"><h2 class="sec">GRN ${g.no}</h2>${stChip(g.status)}<span class="note">${esc(g.sup)} · PO ${esc(g.poNo)}${docJob(g)?" · "+esc(docJob(g)):""} · received by ${esc(g.by)} on ${dmy(g.date)}</span></div>
@@ -3817,7 +3822,7 @@ $("#custStPanel").addEventListener("change",e=>{if(e.target.id==="cs-from"){csFr
 const dd=(a,b)=>a&&b?Math.round((new Date(b)-new Date(a))/864e5):null;
 const hAt=(p,act)=>{const h=(p.history||[]).find(x=>x.action===act);return h?h.at.slice(0,10):""};
 function trackRows(){
-  return byNew(saved.filter(p=>p.status!=="Draft"||p.reqNo)).map(p=>{const r=p.reqNo?reqs.find(x=>x.no===p.reqNo):null;const need=(r&&r.need)||p.needBy||"";
+  return byNew(saved.filter(p=>p.status!=="Draft"||p.reqNo)).map(p=>{const r=p.reqNo?(idx("reqs:no",reqs,A=>{const m=new Map();A.forEach(x=>{if(!m.has(x.no))m.set(x.no,x)});return m}).get(p.reqNo)||null):null;const need=(r&&r.need)||p.needBy||"";
     const sent=hAt(p,"Sent for approval"),appr=p.approvedAt||hAt(p,"Approved");const end=p.closedAt||"";
     const delay=need?(end?dd(need,end):(today()>need?dd(need,today()):null)):null;
     return{p,r,need,reqDate:r?r.date:"",hod:r?r.apprAt||"":"",sent,appr,first:p.firstGrnAt||"",end,buyer:(p.history||[]).find(h=>h.action==="Sent for approval")?.by||"",
@@ -3837,7 +3842,7 @@ function renderRep(){
     [dfmt(avg(T.map(t=>t.supDays))),"Supplier delivery","PO approved to final GRN"]];
   $("#repCards").innerHTML=cards.map(([n,t,d,w])=>`<div class="card${w?" warn":""}" style="cursor:default"><span class="n">${n}</span><span class="t">${t}</span><span class="d">${d}</span></div>`).join("");
   const dc=t=>t.delay==null?"-":t.delay>0?`<b style="color:var(--danger)">${t.delay} d late${t.open?" (open)":""}</b>`:`<span style="color:var(--accent)">${t.delay===0?"On time":(-t.delay)+" d early"}</span>`;
-  $("#repTrack").innerHTML=T.length?`<table class="est" style="min-width:1000px"><thead><tr><th>Request</th><th>PO</th><th>Supplier</th><th>Required by</th><th>Request approved</th><th>PO sent</th><th>PO approved</th><th>First GRN</th><th>Closed</th><th>Delay</th></tr></thead><tbody>${T.map(t=>`<tr><td>${t.r?esc(t.r.no)+" · "+esc(t.r.by):"<span class='note'>Direct</span>"}</td><td>${esc(t.p.no)}</td><td>${esc(t.p.sup)}</td><td>${dmy(t.need)||"-"}</td><td>${dmy(t.hod)||"-"}</td><td>${dmy(t.sent)||"-"}</td><td>${dmy(t.appr)||"-"}</td><td>${dmy(t.first)||"-"}</td><td>${t.end?dmy(t.end):stChip(t.p.recv||t.p.status)}</td><td>${dc(t)}</td></tr>`).join("")}</tbody></table>`:`<div class="empty">No POs yet. Rows appear once a PO is sent for approval.</div>`;
+  $("#repTrack").innerHTML=T.length?`<table class="est" style="min-width:1000px"><thead><tr><th>Request</th><th>PO</th><th>Supplier</th><th>Required by</th><th>Request approved</th><th>PO sent</th><th>PO approved</th><th>First GRN</th><th>Closed</th><th>Delay</th></tr></thead><tbody>${T.slice(0,limN("repTrack",200)).map(t=>`<tr><td>${t.r?esc(t.r.no)+" · "+esc(t.r.by):"<span class='note'>Direct</span>"}</td><td>${esc(t.p.no)}</td><td>${esc(t.p.sup)}</td><td>${dmy(t.need)||"-"}</td><td>${dmy(t.hod)||"-"}</td><td>${dmy(t.sent)||"-"}</td><td>${dmy(t.appr)||"-"}</td><td>${dmy(t.first)||"-"}</td><td>${t.end?dmy(t.end):stChip(t.p.recv||t.p.status)}</td><td>${dc(t)}</td></tr>`).join("")}</tbody></table>${limMore("repTrack",T.length,200,renderRep)}`:`<div class="empty">No POs yet. Rows appear once a PO is sent for approval.</div>`;
   const grp=(k)=>{const m={};T.forEach(t=>{const g=t[k]||"-";(m[g]=m[g]||[]).push(t)});return m};
   const B=grp("buyer");$("#repBuyer").innerHTML=Object.keys(B).length?`<table class="est" style="min-width:420px"><thead><tr><th>Purchaser</th><th class="num">POs</th><th class="num">Avg processing</th><th class="num">On time</th><th class="num">Late now</th></tr></thead><tbody>${Object.entries(B).map(([n,a])=>{const c=a.filter(t=>!t.open&&t.need);return`<tr><td>${esc(n)}</td><td class="num">${a.length}</td><td class="num">${dfmt(avg(a.map(t=>t.proc)))}</td><td class="num">${c.length?Math.round(c.filter(t=>t.delay<=0).length/c.length*100)+"%":"-"}</td><td class="num">${a.filter(t=>t.open&&t.delay>0).length}</td></tr>`}).join("")}</tbody></table>`:`<div class="empty">No data yet.</div>`;
   const S={};T.forEach(t=>{(S[t.p.sup]=S[t.p.sup]||[]).push(t)});$("#repSup").innerHTML=Object.keys(S).length?`<table class="est" style="min-width:420px"><thead><tr><th>Supplier</th><th class="num">POs</th><th class="num">Avg delivery</th><th class="num">On time</th><th class="num">Avg delay</th></tr></thead><tbody>${Object.entries(S).map(([n,a])=>{const c=a.filter(t=>!t.open&&t.need);return`<tr><td>${esc(n)}</td><td class="num">${a.length}</td><td class="num">${dfmt(avg(a.map(t=>t.supDays)))}</td><td class="num">${c.length?Math.round(c.filter(t=>t.delay<=0).length/c.length*100)+"%":"-"}</td><td class="num">${dfmt(avg(c.map(t=>t.delay)))}</td></tr>`}).join("")}</tbody></table>`:`<div class="empty">No data yet.</div>`;
@@ -4488,8 +4493,9 @@ function renderSalesCharts(){const d90=addDays(today(),-90),m={};
   $("#sb-won").innerHTML=W.length?`<table class="mt"><thead><tr><th>Job</th><th class="num">Order</th><th class="num">Material POs</th><th class="num">Store issued</th><th class="num">Margin</th></tr></thead><tbody>${W.map(d=>{const r=PC[key(d.job)]||{po:0,iss:0,ret:0},v=dealVal(d),mat=Math.max(r.po,r.iss-r.ret),mg=v?Math.round((v-mat)*100/v):0;
     return`<tr><td><b>${esc(d.job)}</b> <span class="note">${esc(d.cust)}</span></td><td class="num">${fmtL(v)}</td><td class="num">${fmtL(r.po)}</td><td class="num">${fmtL(r.iss-r.ret)}</td><td class="num"><span class="chip ${mg>=40?"calc":mg>=20?"sugg":"st-Back"}">${v?mg+"%":"-"}</span></td></tr>`}).join("")}</tbody></table>`:`<div class="empty">No won orders with a Job No. yet.</div>`}
 function renderCusts(){const q=key($("#cu-q").value),y=today().slice(0,4);const L=customers.map((c,i)=>[c,i]).filter(([c])=>(!q||key(c.name+" "+(c.code||"")+" "+c.city+" "+c.contact).includes(q))&&actShow("#cu-st",c));
-  const last=n=>{let a="";deals.filter(d=>key(d.cust)===key(n)).forEach(d=>(d.log||[]).forEach(l=>{if(l.at>a)a=l.at}));fups.filter(f=>f.done&&key(f.cust)===key(n)).forEach(f=>{if(f.doneAt>a)a=f.doneAt});return a};
-  $("#cu-body").innerHTML=(L.length>limN("cu",200)?`<tr><td colspan="14">${limMore("cu",L.length,200,renderCusts)}</td></tr>`:"")+L.slice(0,limN("cu",200)).map(([c,i])=>{const D=deals.filter(d=>key(d.cust)===key(c.name)),lc=last(c.name);
+  const dOf=n=>grpBy("deals:cust",deals,d=>key(d.cust)).get(key(n))||[];
+  const last=n=>{let a="";dOf(n).forEach(d=>(d.log||[]).forEach(l=>{if(l.at>a)a=l.at}));(grpBy("fups:cust",fups,f=>key(f.cust)).get(key(n))||[]).filter(f=>f.done).forEach(f=>{if(f.doneAt>a)a=f.doneAt});return a};
+  $("#cu-body").innerHTML=(L.length>limN("cu",200)?`<tr><td colspan="14">${limMore("cu",L.length,200,renderCusts)}</td></tr>`:"")+L.slice(0,limN("cu",200)).map(([c,i])=>{const D=dOf(c.name),lc=last(c.name);
     return`<tr data-ci="${i}"${isAct(c)?"":' class="inact"'}><td style="font-family:var(--mono);white-space:nowrap" title="Code, given automatically and never reused">${esc(c.code||"…")}</td><td><input id="cu${i}-n" data-cf="name" value="${esc(c.name)}" style="font-weight:600;min-width:180px"></td><td><input id="cu${i}-c" data-cf="contact" value="${esc(c.contact)}" style="min-width:130px"></td><td><input id="cu${i}-p" data-cf="phone" value="${esc(c.phone)}" style="width:120px"></td><td><input id="cu${i}-e" data-cf="email" value="${esc(c.email)}" style="min-width:170px"></td><td><input id="cu${i}-t" data-cf="city" value="${esc(c.city)}" style="width:110px"></td><td><input id="cu${i}-z" data-cf="pin" value="${esc(c.pin)}" style="width:80px"></td><td><input id="cu${i}-g" data-cf="gstin" value="${esc(c.gstin)}" style="font-family:var(--mono);width:150px"></td><td><input id="cu${i}-a" data-cf="addr" value="${esc((c.addr||"").replace(/\n/g,", "))}" style="min-width:200px"></td>
       <td class="num">${D.filter(d=>!["Won","Lost"].includes(d.stage)).length}</td><td class="num" style="white-space:nowrap">${fmtL(D.filter(d=>d.stage==="Won"&&(d.closedAt||"").startsWith(y)).reduce((a,d)=>a+dealVal(d),0))}</td><td>${lc?dmy(lc.slice(0,10)):"-"}</td><td>${actBtn(c,has("sales.edit"),`data-cact="${i}"`)}</td><td style="white-space:nowrap">${pcBtn("cust",i,c)}${has("sales.delete")?`<button class="x" type="button" data-cdel="${i}" aria-label="Remove ${esc(c.name)}">×</button>`:""}</td></tr>`}).join("")||`<tr><td colspan="14" class="empty">${customers.length?"No customer matches.":"No customers yet. Add them above or import your customer list from Excel."}</td></tr>`;
   if(!has("sales.edit"))$("#cu-body").querySelectorAll("input").forEach(x=>x.disabled=true)}
@@ -4599,12 +4605,12 @@ const isIntra=c=>stOf(custByName(c)||{})==="27";
 const sdSub=x=>(x.lines||[]).reduce((a,l)=>a+(+l.qty||0)*(+l.rate||0)*(1-(+l.dis||0)/100),0);
 const invTot=x=>invCalc(x).grand;
 /* a sales order imported from the old ERP carries what was already sent and billed there, line by line */
-const soOldQ=(so,i,k)=>{const s=sorders.find(y=>String(y.no)===String(so)),l=s&&s.old&&s.lines[i];return l?(+l[k]||0):0};
+const soOldQ=(so,i,k)=>{const s=(grpBy("sorders:no",sorders,y=>y.no).get(String(so))||[])[0],l=s&&s.old&&s.lines[i];return l?(+l[k]||0):0};
 /* the sales order made from a quotation (an old-ERP order can come from several quotations) */
 const soOfDeal=d=>{const k=dealKey(d);return sorders.find(s=>String(s.deal)===k||(s.qts||[]).includes(k))||(d.so?sorders.find(s=>String(s.no)===String(d.so)):null)||null};
 const soQts=s=>[...new Set([s.deal,...(s.qts||[])].filter(Boolean).map(String))].map(k=>{const d=dealBy(k);return d?qtNo(d)+(+d.rev?" R"+d.rev:""):k});
-const sentQ=(so,i)=>soOldQ(so,i,"oldSent")+dchallans.filter(d=>String(d.so)===String(so)).reduce((a,d)=>a+d.lines.filter(l=>l.i===i).reduce((b,l)=>b+(+l.qty||0),0),0);
-const billQ=(so,i)=>soOldQ(so,i,"oldBilled")+invoices.filter(v=>String(v.so)===String(so)&&!invVoid(v)).reduce((a,v)=>a+v.lines.filter(l=>l.i===i).reduce((b,l)=>b+(+l.qty||0),0),0);
+const sentQ=(so,i)=>soOldQ(so,i,"oldSent")+(grpBy("dchallans:so",dchallans,d=>d.so).get(String(so))||[]).reduce((a,d)=>a+d.lines.filter(l=>l.i===i).reduce((b,l)=>b+(+l.qty||0),0),0);
+const billQ=(so,i)=>soOldQ(so,i,"oldBilled")+(grpBy("invoices:so",invoices,v=>v.so).get(String(so))||[]).filter(v=>!invVoid(v)).reduce((a,v)=>a+v.lines.filter(l=>l.i===i).reduce((b,l)=>b+(+l.qty||0),0),0);
 function soStatus(s){if(s.closed)return"Closed";const L=s.lines.map((l,i)=>({q:+l.qty||0,s:sentQ(s.no,i),b:billQ(s.no,i)}));
   if(L.every(x=>x.b>=x.q-1e-9))return"Billed";if(L.every(x=>x.s>=x.q-1e-9))return"Dispatched";if(L.some(x=>x.s>0||x.b>0))return"Part dispatched";return"Open"}
 const invDue0=x=>x.old||x.cancelled?0:Math.max(0,invTot(x)-settledOf(x)-cnAdj(x));
@@ -5058,7 +5064,7 @@ const dnAdj=g=>dnotes.filter(d=>String(d.grn)===String(g.no)&&d.reason!=="Reject
 const cnAdj=v=>cnotes.filter(c=>c.inv===ntInvId(v)).reduce((a,c)=>a+ntCalc("cn",c).grand,0);
 const ntInvId=v=>invKey(v);
 /* invoice that no longer bills anything: cancelled, or reversed by a full-value credit note (its order / challan qty can be billed again) */
-const invVoid=v=>!!v.cancelled||cnotes.some(c=>c.inv===ntInvId(v)&&c.reason===CN_VOID);
+const invVoid=v=>!!v.cancelled||(cnotes.length>0&&idx("cnotes:void",cnotes,A=>new Set(A.filter(c=>c.reason===CN_VOID).map(c=>c.inv))).has(ntInvId(v)));
 const invCNs=v=>cnotes.filter(c=>c.inv===ntInvId(v));
 const nextDN=()=>Math.max(0,...dnotes.map(x=>+x.no||0))+1,nextCN=fy=>Math.max(0,...cnotes.filter(x=>x.fy===fy).map(x=>+x.no||0))+1;
 let ntCur=null;
