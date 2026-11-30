@@ -266,6 +266,7 @@ nav .badge{display:inline-block;min-width:18px;padding:0 5px;margin-left:6px;bor
 .cattype{display:inline-block;padding:0 6px;border-radius:4px;border:1px solid var(--line);font-size:11.5px;font-weight:600;color:var(--muted);margin-right:2px}
 .masters{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,440px),1fr));gap:16px;align-items:start}
 .masters .panel{min-width:0}
+.rcmp td.rdiff{background:color-mix(in srgb,var(--accent) 12%,transparent);font-weight:600}
 .rgroup{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:6px 14px}
 .rgroup label{display:flex;gap:8px;align-items:flex-start;font-size:13.5px;padding:5px 6px;border-radius:5px;cursor:pointer}
 .rgroup label:hover{background:var(--bg)}
@@ -890,7 +891,7 @@ setTimeout(function(){var b=document.body;if(b&&!b.classList.contains("ready")&&
     <div class="panel stack" id="pushPanel" hidden style="grid-column:1/-1"></div>
     <div class="panel stack" id="tgPanel" hidden style="grid-column:1/-1"></div>
     <div class="panel stack" id="rightsPanel" style="grid-column:1/-1">
-      <div class="row"><h2 class="sec">Rights for</h2><select id="r-user" style="width:auto"></select><span id="r-badge"></span><span style="flex:1"></span><button class="btn" id="btn-r-reset" type="button">Reset to role defaults</button></div>
+      <div class="row"><h2 class="sec">Rights for</h2><select id="r-user" style="width:auto"></select><label class="row" style="gap:6px;margin:0">in<select id="r-plant" style="width:auto" aria-label="Plant these rights are for"></select></label><span id="r-badge"></span><span style="flex:1"></span><button class="btn" id="btn-r-reset" type="button">Reset to role defaults</button></div>
       <div id="rightsBox" class="stack"></div>
     </div>
   </div>
@@ -1017,13 +1018,15 @@ const plantsDef=u=>["Accounts","Purchase"].includes(u.role)||/^(hr|human resourc
 const plantsOf=u=>u.plants||plantsDef(u);
 const seesBoth=u=>!u||["Admin","Director"].includes(u.role)||plantsOf(u)==="both"||!(u.plant&&plantBy(u.plant));
 const lockedPlant=()=>{try{return me&&!seesBoth(me)?me.plant:""}catch(e){return""}};
+/* someone with rights per plant always works in one plant (no "All plants"): their own plant if it is open to them, else the first one that is */
+const plantFix=()=>{try{if(!me||!pRightsOn(me))return;const ok=okPlants(me);if(!ok.includes(curPlant))curPlant=ok.includes(userPlant())?userPlant():(ok[0]||userPlant()||"P1")}catch(e){}};
 const defPlant=()=>curPlant||userPlant()||"P1";
 const inPlant=x=>!curPlant||(x.plant||"P1")===curPlant;
 /* run fn as if one plant were picked in the header (for side-by-side plant figures) */
 const withPlant=(id,fn)=>{const k=curPlant;curPlant=id;try{return fn()}finally{curPlant=k}};
 const splitPlants=()=>!curPlant&&plants().length>1;
 const plantDue=()=>grns.filter(g=>inPlant(g)&&g.status!=="With accounts"&&!g.old).reduce((a,g)=>a+Math.max(0,grnBal(g)),0);
-const plantOpts=v=>plants().map(p=>`<option value="${p.id}"${p.id===(v||"P1")?" selected":""}>${esc(p.name)}</option>`).join("");
+const plantOpts=v=>plants().filter(p=>!(me&&pRightsOn(me)&&curPlant)||p.id===curPlant||p.id===v).map(p=>`<option value="${p.id}"${p.id===(v||"P1")?" selected":""}>${esc(p.name)}</option>`).join("");
 const plantChip=x=>`<span class="chip" style="margin-left:6px">${esc(plantName(x.plant))}</span>`;
 let DOCPLANT=null;
 const hdA=()=>{const p=DOCPLANT&&plantBy(DOCPLANT);return p?plantLines(p):[COMPANY.addr1,COMPANY.addr2]};
@@ -1091,7 +1094,7 @@ function cloudApply(r){const k=r.coll,S=SYNC[k];if(!S)return false;dropIdx(k);co
 async function cloudPull(){try{const d=await api("sync?since="+cloud.rev);cloud.logins=d.logins||cloud.logins;let ch=false,gs=false;(d.records||[]).forEach(r=>{if(cloudApply(r)){ch=true;if(r.coll==="gsheet"||r.coll==="sorders"||r.coll==="masters")gs=true}});if(gs&&typeof gsAuto==="function")gsAuto();cloud.rev=Math.max(cloud.rev,d.rev);
     if(ch)cloudRefresh();if(cloud.status==="offline")cloudBadge(cloud.pending.size?"saving":"ok")}catch(e){if(!e.auth)cloudBadge("offline")}}
 function cloudRefresh(){PCX=null;
-  if(me){const nm=me.name;const u=M.users.find(x=>x.name===nm);if(u&&u!==me){me=u;views.forEach(v=>$("#tab-"+v).hidden=!can(v))}}
+  if(me){const nm=me.name;const u=M.users.find(x=>x.name===nm);if(u&&u!==me){me=u;plantFix();views.forEach(v=>$("#tab-"+v).hidden=!can(v))}}
   renderBadges();const v=views.find(x=>!$("#view-"+x).hidden);const a=document.activeElement;
   const busy=a&&a!==document.body&&a.matches&&a.matches("input,select,textarea")&&a.closest("main");
   const forms=["#grnForm","#rgpForm","#slipForm","#acctDetail","#vendDetail","#dealForm","#jobForm","#dnForm","#cnForm","#so-form","#dc-form","#inv-form"].some(s=>$(s)&&!$(s).hidden);
@@ -1366,7 +1369,15 @@ const legToNew=arr=>[...new Set(arr.flatMap(k=>LEG2NEW[k]||[k]))].filter(k=>ALL_
 const ROLE_RIGHTS_OLD={Staff:["page.req","req.create"],"Department head":["page.req","req.create","req.check"],Purchase:["page.req","req.create","page.est","page.po","page.saved","page.rates","po.create"],
  Director:["page.req","req.create","req.approve","proj.view","page.po","page.saved","page.appr","page.rep","page.stock","page.sales","sales.all","page.prod","po.approve","po.delete","fin.view","gst.view"],Store:["page.req","req.create","page.grn","page.stock","grn.create","rgp.manage","stock.issue"],Accounts:["page.req","req.create","page.acct","acct.book","fin.view","fin.edit","gst.view"],Sales:["page.req","req.create","page.sales","sales.edit","proj.view","proj.create","proj.edit","proj.delete"],Production:["page.req","req.create","page.prod","prod.edit","page.stock","proj.view"]};
 const ROLE_RIGHTS=Object.fromEntries(Object.entries(ROLE_RIGHTS_OLD).map(([r,a])=>[r,legToNew(a)]));ROLE_RIGHTS.Admin=ALL_KEYS.slice();ROLE_RIGHTS.Maker=ROLE_RIGHTS.Requester=ROLE_RIGHTS.Staff;ROLE_RIGHTS.Checker=ROLE_RIGHTS.HOD=ROLE_RIGHTS["Department head"];ROLE_RIGHTS.Approver=ROLE_RIGHTS.Director;ROLE_RIGHTS.Purchaser=ROLE_RIGHTS.Purchase;
-const rightsOf=u=>{if(!u)return[];if(Array.isArray(u.rights))return u.rights.includes("v2")?u.rights.filter(k=>ALL_KEYS.includes(k)):legToNew(u.rights);return ROLE_RIGHTS[u.role]||[]};
+const baseRights=u=>{if(!u)return[];if(Array.isArray(u.rights))return u.rights.includes("v2")?u.rights.filter(k=>ALL_KEYS.includes(k)):legToNew(u.rights);return ROLE_RIGHTS[u.role]||[]};
+/* rights per plant (Users & rights > Rights for > Plant): u.prights={P1:[...],P2:[...]} when the Admin gives someone different rights in each plant.
+   Without it the same rights apply in both plants, as before. A plant with no rights ticked is closed to them. Admin always has every right in both plants.
+   Someone with rights per plant works in one plant at a time (Plant at the top), and their rights are that plant's. */
+const pRightsOn=u=>!!u&&u.role!=="Admin"&&!!u.prights&&typeof u.prights==="object"&&plants().some(p=>Array.isArray(u.prights[p.id]));
+const rightsIn=(u,pl)=>{if(!pRightsOn(u))return baseRights(u);const a=u.prights[pl||"P1"];return Array.isArray(a)?a.filter(k=>ALL_KEYS.includes(k)):baseRights(u)};
+const rightsOf=(u,pl)=>{if(!pRightsOn(u))return baseRights(u);if(pl)return rightsIn(u,pl);if(me&&u===me&&curPlant)return rightsIn(u,curPlant);return[...new Set(plants().flatMap(p=>rightsIn(u,p.id)))]};
+/* plants this person may work in: those they can see, less any plant where they have no rights at all */
+const okPlants=u=>{const all=plants().map(p=>p.id);if(!u)return all;const see=seesBoth(u)?all:[u.plant];return pRightsOn(u)?see.filter(id=>rightsIn(u,id).length>0):see};
 const ALIAS={"page.req":["req.view"],"page.est":["est.view"],"page.po":["po.view"],"page.saved":["po.view"],"page.appr":["po.approve"],"page.rates":["rates.view"],"page.grn":["grn.view","rgp.view"],"page.stock":["stock.view"],"page.acct":["acct.view","dn.view"],
   "page.sales":["sales.view","so.view","dc.view","inv.view","cn.view"],"page.prod":["prod.view"],"page.rep":["rep.view"],"page.mast":["mast.view","proj.view"],"page.users":["users.view"],
   "req.create":["req.create"],"po.create":["po.create","po.edit","est.create"],"grn.create":["grn.create"],"rgp.manage":["rgp.create","rgp.edit"],"stock.issue":["stock.create","stock.edit"],"acct.book":["acct.create","acct.edit"],
@@ -1729,10 +1740,10 @@ $("#p-gstmode").onchange=e=>{if(!po)return;po.gstmode=e.target.value;store.set("
 $("#btn-back").onclick=()=>show("est");
 /* ---------- document flow: which step a request / PO is at and who has it ---------- */
 const FLOW=["Request","Department head","Pre-estimate & PO","PO approval","Send to vendor","Material received"];
-const poApprovers=()=>M.users.filter(u=>u.role!=="Admin"&&rightsOf(u).includes("po.approve")).map(u=>u.name);
+const poApprovers=pl=>M.users.filter(u=>u.role!=="Admin"&&rightsOf(u,pl).includes("po.approve")&&(!pl||okPlants(u).includes(pl))).map(u=>u.name);
 function poStage(p){const st=p.status||"Draft";
   if(p.closed||p.recv==="Closed")return[6,"Completed"];
-  if(st==="Pending approval"){const a=poApprovers();return[3,"With director"+(a.length?": "+a.join(", "):"")]}
+  if(st==="Pending approval"){const a=poApprovers(p.plant||"P1");return[3,"With director"+(a.length?": "+a.join(", "):"")]}
   if(st==="Approved"){if(p.sentAt||p.recv)return[5,"With Store, waiting for material"+(p.recv?" ("+String(p.recv).toLowerCase()+")":"")];return[4,"With Purchase, to send to "+(p.sup||"the vendor")]}
   return[2,st==="Sent back"?"Back with Purchase for correction":"With Purchase"]}
 function reqStage(r){const st=r.status;
@@ -3986,30 +3997,64 @@ let rUser=null;
 function renderRights(){
   if(!rUser||!M.users.includes(rUser))rUser=M.users[0];if(!rUser)return;
   $("#r-user").innerHTML=M.users.map((u,i)=>`<option value="${i}"${u===rUser?" selected":""}>${esc(u.name)} (${esc(u.role)})</option>`).join("");
-  $("#r-badge").innerHTML=rUser.rights?`<span class="chip sugg">Custom rights</span>`:`<span class="chip calc">${esc(rUser.role)} defaults</span>`;
-  $("#btn-r-reset").disabled=!rUser.rights;
-  const mine=new Set(rightsOf(rUser));let g0="";
-  $("#rightsBox").innerHTML=`<div class="tablebox"><table class="mt rmx" style="min-width:560px;max-width:820px"><thead><tr><th>Module</th>${ACTS.map(([,,l])=>`<th class="num">${l}</th>`).join("")}<th class="num">All</th></tr></thead><tbody>${MODS.map(([g,m,lab,a])=>{const head=g!==g0?`<tr><td colspan="6" class="rg" style="padding-top:12px"><b>${g}</b></td></tr>`:"";g0=g;
+  const PL=plants(),adm=rUser.role==="Admin",per=pRightsOn(rUser),pn=id=>esc(plantName(id));
+  if(adm||PL.length<2||(rPlant&&!PL.some(p=>p.id===rPlant)))rPlant="";
+  $("#r-plant").innerHTML=`<option value="">${per?"Compare plants":"Both plants (same rights)"}</option>`+PL.map(p=>`<option value="${p.id}">${esc(p.name)}</option>`).join("");$("#r-plant").value=rPlant;$("#r-plant").disabled=adm||PL.length<2;
+  $("#r-plant").title=adm?"Admin has every right in both plants":"Pick a plant to give different rights in each plant";
+  $("#r-badge").innerHTML=per?`<span class="chip sugg">Different in each plant</span>`:rUser.rights?`<span class="chip sugg">Custom rights</span>`:`<span class="chip calc">${esc(rUser.role)} defaults</span>`;
+  $("#btn-r-reset").disabled=rPlant&&per?rightsIn(rUser,rPlant).join()===(ROLE_RIGHTS[rUser.role]||[]).join():!rUser.rights&&!per;
+  $("#btn-r-reset").textContent=rPlant&&per?`Reset ${plantName(rPlant)} to role defaults`:"Reset to role defaults";
+  const nm=esc(rUser.name),own=!seesBoth(rUser)&&rUser.plant;
+  if(per&&!rPlant){const L=PL.map(p=>new Set(rightsIn(rUser,p.id))),cell=(ks,i)=>{const t=ks.filter(k=>L[i].has(k[0])).map(k=>k[1]);return t.length?esc(t.join(", ")):`<span class="note">No</span>`};let g0="";
+    $("#rightsBox").innerHTML=`<div class="note" style="white-space:normal">${nm} has <b>different rights in each plant</b>. They work in one plant at a time (Plant at the top of the screen) and get that plant's rights there. Pick a plant above to change its rights.${own?` ${nm} can see only ${pn(rUser.plant)} (Can see, in the Users table), so only those rights are used.`:""}</div>
+    <div class="tablebox"><table class="mt rcmp" style="min-width:520px;max-width:820px"><thead><tr><th>Module</th>${PL.map(p=>`<th>${esc(p.short||p.name)}</th>`).join("")}</tr></thead><tbody>${MODS.map(([g,m,lab,a])=>{const head=g!==g0?`<tr><td colspan="${PL.length+1}" class="rg" style="padding-top:12px"><b>${g}</b></td></tr>`:"";g0=g;const ks=ACTS.filter(([c])=>a.includes(c)).map(([,x,l])=>[m+"."+x,l]);
+      return head+`<tr><td>${esc(lab)}</td>${PL.map((p,i)=>`<td${L.every(s=>ks.every(k=>s.has(k[0])===L[0].has(k[0])))?"":' class="rdiff"'}>${cell(ks,i)}</td>`).join("")}</tr>`}).join("")}
+      <tr><td colspan="${PL.length+1}" class="rg" style="padding-top:12px"><b>Approvals</b></td></tr>${APPROVALS.map(([k,lab])=>`<tr><td>${esc(lab)}</td>${PL.map((p,i)=>`<td${L.every(s=>s.has(k)===L[0].has(k))?"":' class="rdiff"'}>${L[i].has(k)?"Yes":`<span class="note">No</span>`}</td>`).join("")}</tr>`).join("")}</tbody></table></div>
+    <div class="row" style="gap:8px;flex-wrap:wrap">${PL.map(p=>`<button class="btn" type="button" data-rsame="${p.id}">Use the ${pn(p.id)} rights in both plants</button>`).join("")}</div>`;return}
+  const mine=new Set(rPlant?rightsIn(rUser,rPlant):baseRights(rUser));let g0="";
+  const other=PL.filter(p=>p.id!==rPlant).map(p=>pn(p.id)).join(" and ");
+  const top=adm?`Admin has every right in both plants.`:!rPlant?`These rights apply in both plants.${PL.length>1?` To give ${nm} different rights in each plant (for example create POs in one plant and only view them in the other), pick a plant above.`:""}`
+    :`${per?`Rights in <b>${pn(rPlant)}</b>.`:`Rights in <b>${pn(rPlant)}</b>. Changing a tick here gives ${nm} different rights in each plant; ${other} keeps the rights shown under Both plants.`} With rights per plant, ${nm} works in one plant at a time and picks it with Plant at the top of the screen. Untick everything to keep them out of ${pn(rPlant)}.`
+    +(own&&rPlant!==rUser.plant?` <b>${nm} can see only ${pn(rUser.plant)}</b> (Can see, in the Users table), so these rights are not used until they can see both plants.`:"")
+    +(per&&!mine.size?` <b>No rights here: ${nm} cannot open ${pn(rPlant)}.</b>`:"");
+  $("#rightsBox").innerHTML=`<div class="note" style="white-space:normal">${top}</div><div class="tablebox"><table class="mt rmx" style="min-width:560px;max-width:820px"><thead><tr><th>Module</th>${ACTS.map(([,,l])=>`<th class="num">${l}</th>`).join("")}<th class="num">All</th></tr></thead><tbody>${MODS.map(([g,m,lab,a])=>{const head=g!==g0?`<tr><td colspan="6" class="rg" style="padding-top:12px"><b>${g}</b></td></tr>`:"";g0=g;
     return head+`<tr><td>${esc(lab)}</td>${ACTS.map(([c,x])=>a.includes(c)?`<td class="num"><input type="checkbox" id="rt-${m}-${x}" data-right="${m}.${x}" aria-label="${esc(lab)} ${x}"${mine.has(m+"."+x)?" checked":""}></td>`:`<td class="num note">–</td>`).join("")}<td class="num"><input type="checkbox" data-rowall="${m}" aria-label="All rights for ${esc(lab)}"${ACTS.filter(([c])=>a.includes(c)).every(([,x])=>mine.has(m+"."+x))?" checked":""}></td></tr>`}).join("")}</tbody></table></div>
   <div class="note">Create also lets them save the new document. Edit is for changing documents already saved. Ticking Create, Edit or Delete also ticks View.</div>
   <h3 class="rg">Approvals</h3><div class="rgroup">${APPROVALS.map(([k,lab,hint])=>`<label><input type="checkbox" id="rt-${k.replace(".","-")}" data-right="${k}"${mine.has(k)?" checked":""}><span>${esc(lab)}<small>${esc(hint)}</small></span></label>`).join("")}</div>`;
 }
+let rPlant="";
+/* store rights: one list for both plants (u.rights, or none = job defaults), or one per plant (u.prights). With rights per plant, u.rights holds
+   everything they have in any plant (the server only knows that list); when every plant ends up the same, it goes back to one list. */
+const rSetBase=(u,arr)=>{const def=ROLE_RIGHTS[u.role]||[],set=new Set(arr);if(arr.length===def.length&&def.every(x=>set.has(x)))delete u.rights;else u.rights=[...arr,"v2",...(set.has("users.edit")?["page.users"]:[])]};
+function rSave(u,arr,pl){const PL=plants();
+  if(!pl){delete u.prights;rSetBase(u,arr);return}
+  if(!pRightsOn(u))u.prights=Object.fromEntries(PL.map(p=>[p.id,baseRights(u).slice()]));
+  u.prights[pl]=arr.slice();PL.forEach(p=>{if(!Array.isArray(u.prights[p.id]))u.prights[p.id]=baseRights(u).slice()});
+  const L=PL.map(p=>u.prights[p.id]),uni=ALL_KEYS.filter(k=>L.some(a=>a.includes(k)));
+  if(L.every(a=>a.length===L[0].length&&a.every(k=>L[0].includes(k))))delete u.prights;rSetBase(u,uni)}
+const rDone=msg=>{saveM();renderRights();if(rUser===me){plantFix();fillPlantSels();views.forEach(v=>$("#tab-"+v).hidden=!can(v))}toast(msg)};
 $("#r-user").onchange=e=>{rUser=M.users[+e.target.value];renderRights()};
+$("#r-plant").onchange=e=>{rPlant=e.target.value;renderRights()};
+$("#rightsBox").addEventListener("click",e=>{const b=e.target.closest("[data-rsame]");if(!b||!rUser)return;const arr=rightsIn(rUser,b.dataset.rsame);
+  if(rUser===me&&!arr.includes("users.edit")){toast("You cannot remove your own access to Users and rights");return}
+  rSave(rUser,arr,"");rPlant="";rDone(`${rUser.name} now has the ${plantName(b.dataset.rsame)} rights in both plants`)});
 $("#rightsBox").addEventListener("change",e=>{const k=e.target.dataset.right,row=e.target.dataset.rowall;if(!k&&!row)return;
-  const set=new Set(rightsOf(rUser));
+  const set=new Set(rPlant?rightsIn(rUser,rPlant):baseRights(rUser));
   if(row){const md=MODS.find(x=>x[1]===row);ACTS.filter(([c])=>md[3].includes(c)).forEach(([,x])=>e.target.checked?set.add(row+"."+x):set.delete(row+"."+x))}
   else{const [m,x]=k.split(".");if(e.target.checked){set.add(k);if(x!=="view"&&ALL_KEYS.includes(m+".view"))set.add(m+".view")}else{set.delete(k);if(x==="view")ACTS.forEach(([,y])=>set.delete(m+"."+y))}}
   if(rUser===me&&!set.has("users.edit")){toast("You cannot remove your own access to Users and rights");renderRights();return}
-  const arr=ALL_KEYS.filter(x=>set.has(x));const def=ROLE_RIGHTS[rUser.role]||[];
-  if(arr.length===def.length&&def.every(x=>set.has(x)))delete rUser.rights;else rUser.rights=[...arr,"v2",...(set.has("users.edit")?["page.users"]:[])];
-  saveM();renderRights();if(rUser===me)views.forEach(v=>$("#tab-"+v).hidden=!can(v));toast(`Rights updated for ${rUser.name}`)});
-$("#btn-r-reset").onclick=()=>{if(!rUser)return;if(rUser===me&&!(ROLE_RIGHTS[me.role]||[]).includes("users.edit")){toast("Resetting would remove your own access to this page");return}delete rUser.rights;saveM();renderRights();if(rUser===me)views.forEach(v=>$("#tab-"+v).hidden=!can(v));toast(`${rUser.name} is back on ${rUser.role} defaults`)};
+  rSave(rUser,ALL_KEYS.filter(x=>set.has(x)),rPlant);
+  rDone(rPlant&&pRightsOn(rUser)?`Rights in ${plantName(rPlant)} updated for ${rUser.name}`:`Rights updated for ${rUser.name}`)});
+$("#btn-r-reset").onclick=()=>{if(!rUser)return;const def=(ROLE_RIGHTS[rUser.role]||[]).slice(),pl=rPlant&&pRightsOn(rUser)?rPlant:"";
+  if(rUser===me&&!def.includes("users.edit")){toast("Resetting would remove your own access to this page");return}
+  if(pl){rSave(rUser,def,pl);rDone(`${rUser.name}'s rights in ${plantName(pl)} are back on ${rUser.role} defaults`);return}
+  delete rUser.rights;delete rUser.prights;rDone(`${rUser.name} is back on ${rUser.role} defaults`)};
 function refreshWho(){
   $("#who").innerHTML=M.users.map(u=>`<option value="${esc(u.name)}"${me&&u.name===me.name?" selected":""}>${esc(u.name)} (${esc(u.role)})</option>`).join("");
 }
 function setMe(name){
   me=CLOUD?(M.users.find(u=>u.name===BOOT.me)||{name:BOOT.me,dept:"",role:"Staff",rights:[]}):(M.users.find(u=>u.name===name)||M.users.find(u=>u.role==="Admin")||M.users[0]);store.set("me",me&&me.name);if(CLOUD&&$("#cuName"))$("#cuName").textContent=`${me.name} · ${me.role}`;
-  views.forEach(v=>$("#tab-"+v).hidden=!can(v));refreshWho();
+  plantFix();views.forEach(v=>$("#tab-"+v).hidden=!can(v));refreshWho();
   cur=null;const open=views.find(v=>!$("#view-"+v).hidden);show(jwHome()?"jw":"home");codesSoon("sup");codesSoon("cust");
 }
 $("#who").onchange=e=>setMe(e.target.value);
@@ -5494,8 +5539,11 @@ $("#ownerPanel").addEventListener("click",e=>{const b=e.target.closest("[data-go
 [["docRequest",a=>a[0]],["docEstimate",a=>a[0]],["docPO",a=>a[0]],["docQuote",a=>a[0]],["sdDoc",a=>a[1]],["docNote",a=>a[1]],["docJobCard",a=>a[0]],["docQC",a=>a[0]],["docSlip",a=>a[0]],["docChallan",a=>a[0]]].forEach(([n,pick])=>{const f=window[n];if(typeof f!=="function")return;
   window[n]=function(...a){const o=pick(a);DOCPLANT=o&&o.plant||null;try{return f.apply(this,a)}finally{DOCPLANT=null}}});
 function fillPlantSels(){const lp=lockedPlant();if(lp)curPlant=lp;const ps=$("#plantSel");if(ps&&lp){ps.innerHTML=`<option value="${lp}" selected>${esc(plantName(lp))}</option>`;ps.disabled=true;ps.title="Admin has set you to see your own plant only"}else if(ps){ps.disabled=false;ps.title="";ps.innerHTML=`<option value="">All plants</option>`+plants().map(p=>`<option value="${p.id}"${p.id===curPlant?" selected":""}>${esc(p.name)}</option>`).join("")}
-  document.querySelectorAll("select.plantsel").forEach(el=>{const v=el.value;el.innerHTML=plantOpts(v||defPlant());if(v)el.value=v})}
-$("#plantSel").onchange=e=>{if(lockedPlant()){fillPlantSels();return}curPlant=e.target.value;try{localStorage.setItem("zpo:curPlant",curPlant)}catch(err){}const v=views.find(x=>!$("#view-"+x).hidden);if(v)show(v);toast(curPlant?`Showing ${plantName(curPlant)} only. New documents start in this plant.`:"Showing both plants")};
+  plantFix();plantHdrFix();document.querySelectorAll("select.plantsel").forEach(el=>{const v=el.value;el.innerHTML=plantOpts(v||defPlant());if(v)el.value=v})}
+/* header Plant for someone with rights per plant: only the plants open to them, no "All plants" */
+function plantHdrFix(){const ps=$("#plantSel");if(!ps||!me||!pRightsOn(me)||lockedPlant())return;const ok=okPlants(me);
+  ps.innerHTML=plants().filter(p=>ok.includes(p.id)).map(p=>`<option value="${p.id}"${p.id===curPlant?" selected":""}>${esc(p.name)}</option>`).join("");ps.disabled=ok.length<2;ps.title=ok.length<2?"Admin has given you rights in this plant only":"Your rights are set per plant: pick the plant to work in"}
+$("#plantSel").onchange=e=>{if(lockedPlant()){fillPlantSels();return}curPlant=e.target.value;plantFix();if(me&&pRightsOn(me))views.forEach(x=>$("#tab-"+x).hidden=!can(x));try{localStorage.setItem("zpo:curPlant",curPlant)}catch(err){}const v=views.find(x=>!$("#view-"+x).hidden);if(v)show(v);toast(curPlant?`Showing ${plantName(curPlant)} only. New documents start in this plant.${me&&pRightsOn(me)?" Your rights for this plant apply.":""}`:"Showing both plants")};
 function renderPlants(){const P=$("#plantPanel");if(!P)return;const L=plants(),ad=isRole("Admin");
   P.innerHTML=`<h2 class="sec">Plants</h2><div class="note">Each purchase and sales document belongs to one plant. The plant's address prints on the document, and tax invoices and quotations are numbered separately per plant, each with its own prefix (both plants share one GSTIN). Invoice numbers start again each financial year and continue after the highest old-ERP invoice imported for that plant (or the last number typed here, if higher). A new user starts in their own plant (Users and rights); the plant can still be changed on the form until the document is saved. Changing a prefix here applies to new documents only; saved ones keep the number they were given.</div>
   ${(()=>{const dup=(f,n)=>{const v=L.map(p=>String(p[f]||"").trim().toUpperCase());return v.length>1&&new Set(v).size<v.length?n:""};const w=[dup("pre","invoice"),dup("qpre","quotation")].filter(Boolean);return w.length?`<div class="note" style="color:var(--danger)">Both plants have the same ${w.join(" and ")} prefix, so their numbers would look alike. Give each plant its own prefix.</div>`:""})()}
@@ -7357,10 +7405,10 @@ function renderHome(){
   $("#homeTabs").hidden=TB.length<2;$("#homeTabs").innerHTML=TB.map(([k,ic,l])=>`<button type="button" role="tab" data-htab="${k}" aria-selected="${k===homeTab}"><span aria-hidden="true">${ic}</span>${esc(l)}</button>`).join("");
   $("#homeOv").hidden=homeTab!=="ov";$("#homeTabBody").hidden=homeTab==="ov";
   const D=homeData();
-  const PL=plants();$("#homePlant").hidden=PL.length<2||!!lockedPlant();$("#homePlant").innerHTML=[["","Both plants"]].concat(PL.map(p=>[p.id,p.short||p.name])).map(([id,l])=>`<button type="button" data-hpl="${id}" aria-pressed="${id===curPlant}">${esc(l)}</button>`).join("");
+  const pr=!!me&&pRightsOn(me),PL=plants().filter(p=>!pr||okPlants(me).includes(p.id));$("#homePlant").hidden=PL.length<2||!!lockedPlant();$("#homePlant").innerHTML=(pr?[]:[["","Both plants"]]).concat(PL.map(p=>[p.id,p.short||p.name])).map(([id,l])=>`<button type="button" data-hpl="${id}" aria-pressed="${id===curPlant}">${esc(l)}</button>`).join("");
   HP=splitPlants()?PL.map(p=>({p,D:withPlant(p.id,homeData)})):null;
   if(homeTab!=="ov"){$("#homeTabBody").innerHTML=homeTabHtml(homeTab,D);return}
-  const seen=new Set(),QA=HQA.filter(([v,,t,,nw])=>{if(!can(v)||seen.has(t)||(nw==="rgp"&&!has("rgp.manage")))return false;seen.add(t);return true}).slice(0,8);
+  const seen=new Set(),QA=HQA.filter(([v,,t,,nw])=>{if(!can(v)||seen.has(t)||(nw==="rgp"&&!has("rgp.manage"))||(v==="po"&&!has("po.create")))return false;seen.add(t);return true}).slice(0,8);
   $("#homeQuick").innerHTML=QA.map(([v,ic,t,d,nw],i)=>`<button type="button" class="qact" data-qa="${i}" data-go="${v}"${nw?` data-new="${nw}"`:""}><b><i aria-hidden="true">${ic}</i>${esc(t)}</b><span>${esc(d)}</span></button>`).join("");
   const K=[];
   if(can("inv")){K.push(kpi("Sales this month",kpiL(D.salesM),trendTxt(D.salesM,D.salesPM),{go:"inv",gst:gstTxt(D.salesM,D.salesMG),split:hSplit("salesM")}));K.push(kpi("Sales this year (FY)",kpiL(D.salesFY),`${dmy(D.fs)} to today, before GST`,{go:"inv",gst:gstTxt(D.salesFY,D.salesFYG),split:hSplit("salesFY")}));
