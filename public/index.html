@@ -7527,7 +7527,7 @@ function homeData(){const t=today(),cm=t.slice(0,7),pm=prevMon(),fs=fyStart(),MS
 const briefKey=()=>"zpo:briefOff:"+(me&&me.name||"");
 const briefOff=()=>{try{return localStorage.getItem(briefKey())==="1"}catch(e){return false}};
 const briefSet=off=>{try{off?localStorage.setItem(briefKey(),"1"):localStorage.removeItem(briefKey())}catch(e){}};
-function homeTabs(){return[["day","📅","Today",isBoss()&&!briefOff()],["ov","🏢","Overview",true],["sal","📈","Sales",["sales","so","dc","inv","cn"].some(can)],["pur","🛒","Purchase",["req","buy","po","saved","appr"].some(can)],["store","📦","Store",["grn","stock"].some(can)],["prod","🏭","Production",can("prod")]].filter(x=>x[3])}
+function homeTabs(){return[["day","📅","Today",!briefOff()&&Object.keys(BRIEF_SEE).some(briefSees)],["ov","🏢","Overview",true],["sal","📈","Sales",["sales","so","dc","inv","cn"].some(can)],["pur","🛒","Purchase",["req","buy","po","saved","appr"].some(can)],["store","📦","Store",["grn","stock"].some(can)],["prod","🏭","Production",can("prod")]].filter(x=>x[3])}
 const HQA=[["inv","🧾","New sales invoice","From a customer order","inv"],["prod","🏭","Production","Job cards, log what's made"],["stock","📊","Stock entry","Opening, issue, return"],["inv","💰","Payment received","From a customer"],["so","📥","New sales order","From a customer PO","so"],
   ["grn","📦","Receive material","GRN against a PO"],["grn","📤","Returnable challan","Send material out for job work","rgp"],["req","📝","New request","Ask for material or a service"],["appr","✅","Approve POs","Review and sign"],["po","🛒","Purchase order","From a pre-estimate"],["acct","💳","Bills & payments","Book bills, pay vendors"],["sales","💬","Quotation","RFQ and quote a customer"],["mast","➕","New product","Item code is automatic"]];
 function renderHome(){
@@ -7600,7 +7600,7 @@ function briefData(day){const R=[],row=(ty,no,party,amt,by,go,txt)=>R.push({ty,n
   PY.forEach(r=>row("Payment made",r.no||"",r.party,r.amt,r.by||"",TL&&can("tally")?"tally":"acct"));
   const PO=saved.filter(p=>inPlant(p)&&p.status==="Approved"&&!p.old&&d10(p.approvedAt)===day);PO.forEach(p=>row("PO released","PO "+p.no,p.sup,+p.total||0,p.approvedBy,"saved"));
   const GR=grns.filter(g=>inPlant(g)&&d10(g.date)===day);GR.forEach(g=>row("GRN","GRN "+g.no,g.sup,grnCalc(g).total,g.by,"grn"));
-  const QT=deals.filter(d=>inPlant(d)&&qtSentDay(d)===day);QT.forEach(d=>row("Quotation sent",qtNo(d),d.cust,dealVal(d),d.owner||d.by,"sales"));
+  const QT=deals.filter(d=>inPlant(d)&&(isBoss()||myDeal(d))&&qtSentDay(d)===day);QT.forEach(d=>row("Quotation sent",qtNo(d),d.cust,dealVal(d),d.owner||d.by,"sales"));
   const SO=sorders.filter(x=>inPlant(x)&&!x.cancelled&&d10(x.date)===day);SO.forEach(x=>row("Sales order",soLbl(x.no),x.cust,sdSub(x),x.by,"so"));
   const qn=a=>sum((a||[]).map(q=>+q||0)),JI=jwins.filter(c=>inPlant(c)&&!c.old&&d10(c.date)===day),JO=[];
   JI.forEach(c=>row("Job work inward",jwLbl(c),c.cust,null,c.by,"jw",fmt0(qn(c.lines.map(l=>l.qty)))+" qty"));
@@ -7610,26 +7610,29 @@ function briefData(day){const R=[],row=(ty,no,party,amt,by,go,txt)=>R.push({ty,n
     rcpt:sum(RC.map(r=>r.amt)),nRC:RC.length,paid:sum(PY.map(r=>r.amt)),nPY:PY.length,TL,
     nPO:PO.length,poV:sum(PO.map(p=>+p.total||0)),nGR:GR.length,grV:sum(GR.map(g=>grnCalc(g).total)),nQT:QT.length,qtV:sum(QT.map(dealVal)),nSO:SO.length,soV:sum(SO.map(sdSub)),
     nJI:JI.length,jiQ:sum(JI.map(c=>qn(c.lines.map(l=>l.qty)))),nJO:JO.length,joQ:sum(JO),nRG:RG.length}}
+/* who sees what on the brief: director and admin see everything; others only the boxes and rows their page rights open */
+const BRIEF_SEE={"Sales invoice":["inv"],"Credit note":["inv","cn"],"Bill booked":["acct"],"Payment received":["inv","tally"],"Payment made":["acct","tally"],"PO released":["saved","po","appr"],"GRN":["grn"],"Quotation sent":["sales"],"Sales order":["so"],"Job work inward":["jw"],"Job work outward":["jw"],"Returnable challan":["grn"]};
+const briefSees=ty=>isBoss()||(BRIEF_SEE[ty]||[]).some(can);
 const BRIEF_ORDER=["Sales invoice","Credit note","Bill booked","Payment received","Payment made","PO released","GRN","Quotation sent","Sales order","Job work inward","Job work outward","Returnable challan"];
 function briefHtml(){const day=bDay(),t=today(),y=addDays(t,-1),B=briefData(day),PL=HP?HP.map(x=>x.p):null,BP=PL?PL.map(p=>withPlant(p.id,()=>briefData(day))):null;
   const pl=n=>n===1?"":"s",cnt=(n,w)=>`${fmt0(n)} ${w}${pl(n)}`;
   const sp=(f,money)=>BP?PL.map((p,i)=>[p.short||p.name,money?kpiL(f(BP[i])):fmt0(f(BP[i]))]):null;
-  const T=[["Sales",kpiL(B.sales),`${cnt(B.nInv,"invoice")}${B.nCN?` less ${cnt(B.nCN,"credit note")}`:""} · before GST<br>With GST <b>${kpiL(B.salesG)}</b>`,"inv",sp(x=>x.sales,1)],
-    ["Purchases",kpiL(B.pur),`${cnt(B.nPB,"bill")} booked · before GST<br>With GST <b>${kpiL(B.purG)}</b>`,"acct",sp(x=>x.pur,1)],
-    ["Payment received",kpiL(B.rcpt),`${cnt(B.nRC,"receipt")}${B.TL?" · from Tally":""}`,B.TL?"tally":"inv",sp(x=>x.rcpt,1)],
-    ["Payment made",kpiL(B.paid),`${cnt(B.nPY,"payment")}${B.TL?" · from Tally":""}`,B.TL?"tally":"acct",sp(x=>x.paid,1)],
-    ["POs released",fmt0(B.nPO),`${kpiL(B.poV)} value, with GST`,"saved",sp(x=>x.nPO)],
-    ["Material received",cnt(B.nGR,"GRN"),`${kpiL(B.grV)} value, with GST`,"grn",sp(x=>x.nGR)],
-    ["Quotations sent",fmt0(B.nQT),`${kpiL(B.qtV)} value, before GST`,"sales",sp(x=>x.nQT)],
-    ["Sales orders",fmt0(B.nSO),`${kpiL(B.soV)} value, before GST`,"so",sp(x=>x.nSO)],
-    ["Job work inward",fmt0(B.nJI),`${cnt(B.nJI,"challan")} · ${fmt0(B.jiQ)} qty`,"jw",sp(x=>x.nJI)],
-    ["Job work outward",fmt0(B.nJO),`${cnt(B.nJO,"return challan")} · ${fmt0(B.joQ)} qty${B.nRG?`<br>+ ${cnt(B.nRG,"returnable challan")} sent`:""}`,"jw",sp(x=>x.nJO)]];
+  const T=[["Sales invoice","Sales",kpiL(B.sales),`${cnt(B.nInv,"invoice")}${B.nCN?` less ${cnt(B.nCN,"credit note")}`:""} · before GST<br>With GST <b>${kpiL(B.salesG)}</b>`,"inv",sp(x=>x.sales,1)],
+    ["Bill booked","Purchases",kpiL(B.pur),`${cnt(B.nPB,"bill")} booked · before GST<br>With GST <b>${kpiL(B.purG)}</b>`,"acct",sp(x=>x.pur,1)],
+    ["Payment received","Payment received",kpiL(B.rcpt),`${cnt(B.nRC,"receipt")}${B.TL?" · from Tally":""}`,B.TL?"tally":"inv",sp(x=>x.rcpt,1)],
+    ["Payment made","Payment made",kpiL(B.paid),`${cnt(B.nPY,"payment")}${B.TL?" · from Tally":""}`,B.TL?"tally":"acct",sp(x=>x.paid,1)],
+    ["PO released","POs released",fmt0(B.nPO),`${kpiL(B.poV)} value, with GST`,"saved",sp(x=>x.nPO)],
+    ["GRN","Material received",cnt(B.nGR,"GRN"),`${kpiL(B.grV)} value, with GST`,"grn",sp(x=>x.nGR)],
+    ["Quotation sent","Quotations sent",fmt0(B.nQT),`${kpiL(B.qtV)} value, before GST`,"sales",sp(x=>x.nQT)],
+    ["Sales order","Sales orders",fmt0(B.nSO),`${kpiL(B.soV)} value, before GST`,"so",sp(x=>x.nSO)],
+    ["Job work inward","Job work inward",fmt0(B.nJI),`${cnt(B.nJI,"challan")} · ${fmt0(B.jiQ)} qty`,"jw",sp(x=>x.nJI)],
+    ["Job work outward","Job work outward",fmt0(B.nJO),`${cnt(B.nJO,"return challan")} · ${fmt0(B.joQ)} qty${B.nRG?`<br>+ ${cnt(B.nRG,"returnable challan")} sent`:""}`,"jw",sp(x=>x.nJO)]];
   const lbl=day===t?"Today":day===y?"Yesterday":"",wd=new Date(day+"T00:00:00").toLocaleDateString("en-IN",{weekday:"short"});
-  const R=B.R.slice().sort((a,b)=>BRIEF_ORDER.indexOf(a.ty)-BRIEF_ORDER.indexOf(b.ty)),MX=80;
+  const T2=T.filter(x=>briefSees(x[0])),R=B.R.filter(r=>briefSees(r.ty)).sort((a,b)=>BRIEF_ORDER.indexOf(a.ty)-BRIEF_ORDER.indexOf(b.ty)),MX=80;
   return`<div class="bhead"><h2 class="sec">${lbl?lbl+"'s brief":"Brief"}</h2><span class="note">${wd} ${dmy(day)}${curPlant?" · "+esc(plantName(curPlant))+" only":""}</span><span class="grow" style="flex:1"></span>
     <span class="dseg" role="group" aria-label="Day"><button type="button" data-bday="${t}" aria-pressed="${day===t}">Today</button><button type="button" data-bday="${y}" aria-pressed="${day===y}">Yesterday</button></span>
     <input type="date" id="briefDate" value="${day}" max="${t}" aria-label="Pick a day"><button type="button" class="btn" data-bhide title="Hide this tab. Bring it back with Show Today next to the Home tabs.">Hide</button></div>
-  <div class="kpis brief">${T.map(([ti,n,d,go,s])=>kpi(ti,n,d,{go,split:s})).join("")}</div>
+  <div class="kpis brief">${T2.map(([,ti,n,d,go,s])=>kpi(ti,n,d,{go,split:s})).join("")}</div>
   <div class="panel stack"><div class="row"><h2 class="sec">Everything entered ${lbl?lbl.toLowerCase():"on "+dmy(day)}</h2><span style="flex:1"></span><span class="note">${R.length?cnt(R.length,"entry").replace("entrys","entries")+" · click a row to open its page":""}</span></div>
   ${R.length?`<div class="tablebox"><table class="est hlist"><thead><tr><th>Type</th><th>No.</th><th>Party</th><th class="num">Amount / qty</th><th>By</th></tr></thead><tbody>${R.slice(0,MX).map(r=>`<tr${can(r.go)?` data-go="${r.go}"`:""}><td>${esc(r.ty)}</td><td>${esc(String(r.no??""))}</td><td>${esc(r.party||"")}</td><td class="num">${r.amt!=null?amtH(r.amt):esc(r.txt||"")}</td><td class="note">${esc(r.by||"")}</td></tr>`).join("")}${R.length>MX?`<tr><td colspan="5" class="note">+ ${R.length-MX} more</td></tr>`:""}</tbody></table></div>`:`<div class="empty">Nothing was entered on this day.</div>`}</div>`}
 function homeTabHtml(k,D){const t=today(),K=[];let h="";

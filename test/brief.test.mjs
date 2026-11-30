@@ -30,13 +30,20 @@ assert.equal(mk(d10, inP("P2"), "", [], G, [], sum).payIn(pay), 100);
 assert.equal(mk(d10, inP("P2"), "P2", [{ no: 9, plant: "P2" }], G, [], sum).payIn({ amount: 50, alloc: [], adv: true, po: 9 }), 50);
 assert.equal(mk(d10, inP("P1"), "P1", [{ no: 9, plant: "P2" }], G, [], sum).payIn({ amount: 50, alloc: [], adv: true, po: 9 }), 0);
 
-// only director and admin get the tab, and it opens first after login
+// every user gets the tab with the boxes their rights open; director and admin land on it after login
 assert.ok(app.includes('if(k==="day")return briefHtml();'));
 for (const t of ["Sales", "Purchases", "Payment received", "Payment made", "POs released", "Material received", "Quotations sent", "Sales orders", "Job work inward", "Job work outward"])
-  assert.ok(app.includes(`["${t}",`), "tile " + t);
+  assert.ok(app.includes(`,["${t}",`) || app.includes(`"${t}",`), "tile " + t);
 console.log("brief ok");
 // the Today tab can be hidden and shown again, per person
-assert.ok(app.includes('["day","📅","Today",isBoss()&&!briefOff()]'));
+assert.ok(app.includes('["day","📅","Today",!briefOff()&&Object.keys(BRIEF_SEE).some(briefSees)]'));
 assert.ok(app.includes('if(!homeInit){homeInit=true;if(isBoss()&&!briefOff())homeTab="day"}'));
 assert.ok(app.includes("data-bhide") && app.includes("data-bshow"));
+// boxes and rows follow page rights
+const see = cut("const BRIEF_SEE=", "const BRIEF_ORDER=");
+const S = new Function("isBoss", "can", see + "return briefSees");
+const store = S(() => false, v => ["grn", "stock", "jw"].includes(v));
+assert.ok(store("GRN") && store("Job work inward") && store("Returnable challan"));
+assert.ok(!store("Sales invoice") && !store("Payment made") && !store("Quotation sent"));
+assert.ok(S(() => true, () => false)("Sales invoice"));
 console.log("brief hide ok");
