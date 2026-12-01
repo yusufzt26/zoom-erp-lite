@@ -4039,15 +4039,41 @@ const hrLate=v=>{if(v===""||v==null)return 0;if(typeof v==="number")return v>0&&
 const hrTime=v=>{if(v instanceof Date&&!isNaN(v))return String(v.getHours()).padStart(2,"0")+":"+String(v.getMinutes()).padStart(2,"0");if(typeof v==="number"&&v>=0&&v<1){const t=Math.round(v*1440);return String(Math.floor(t/60)%24).padStart(2,"0")+":"+String(t%60).padStart(2,"0")}
   const m=/^(\d{1,2})[:.](\d{2})(?::\d{2})?\s*([AaPp][Mm])?$/.exec(String(v||"").trim());if(!m)return"";let h=+m[1];if(m[3]){const pm=/p/i.test(m[3]);if(pm&&h<12)h+=12;if(!pm&&h===12)h=0}return h<24&&+m[2]<60?String(h).padStart(2,"0")+":"+m[2]:""};
 /* find the heading row and the column of each field (names matched loosely) */
-function hrHead(rows,want){for(let i=0;i<Math.min(rows.length,20);i++){const H=rows[i].map(c=>key(c));const col={};Object.entries(want).forEach(([f,re])=>{const j=H.findIndex(h=>h&&re.test(h));if(j>=0&&!Object.values(col).includes(j))col[f]=j});if(col.code!=null&&(Object.keys(col).length>=2||H.filter(h=>/^\d{1,2}$/.test(h)).length>=7||rows[i].filter(c=>c instanceof Date||(typeof c==="number"&&c>20000&&c<80000)).length>=7))return{i,col,H}}return null}
+function hrHead(rows,want){for(let i=0;i<Math.min(rows.length,20);i++){const H=rows[i].map(c=>key(c));const col={};Object.entries(want).forEach(([f,re])=>{const j=H.findIndex(h=>h&&re.test(h));if(j>=0&&!Object.values(col).includes(j))col[f]=j});if(col.code!=null&&(Object.keys(col).length>=2||H.filter(h=>/^(DAY ?)?\d{1,2}$/.test(h)).length>=7||rows[i].filter(c=>c instanceof Date||(typeof c==="number"&&c>20000&&c<80000)).length>=7))return{i,col,H}}return null}
 const CODE_RE=/^(EMPL? ?(CODE|NO|ID|NUMBER)|EMP(LOYEE)? ?(CODE|NO|ID|NUMBER)?|E ?CODE|CODE|CARD ?(NO)?|TOKEN ?(NO)?|PAYROLL ?(NO|CODE)|ID|STAFF ?(CODE|NO))$/;
-async function hrRead(f){if(!window.XLSX)throw userErr("Excel tools did not load. Check the connection and reload.");if(!/\.(xlsx|xls|csv)$/i.test(f.name||""))throw userErr("Use an Excel (.xlsx, .xls) or CSV file");const wb=await readBook(f,null,/\.csv$/i.test(f.name||"")?"csv":undefined);const ws=wb.Sheets[wb.SheetNames[0]];return XLSX.utils.sheet_to_json(ws,{header:1,raw:true,defval:""})}
+async function hrRead(f){if(!window.XLSX)throw userErr("Excel tools did not load. Check the connection and reload.");if(!/\.(xlsx|xls|csv)$/i.test(f.name||""))throw userErr("Use an Excel (.xlsx, .xls) or CSV file");const wb=await readBook(f,null,/\.csv$/i.test(f.name||"")?"csv":undefined);const ws=wb.Sheets[wb.SheetNames[0]];
+  const rows=hrTwoRow(XLSX.utils.sheet_to_json(ws,{header:1,raw:true,defval:""}));rows.mon=hrNameMonth(wb.SheetNames[0])||hrNameMonth(f.name);return rows}
+/* a register with its headings on two rows (Muster Roll: "Empl No" above, day numbers 1..31 and "Basic Pay", "P.F." ... below): one heading row, the lower cell winning */
+function hrTwoRow(rows){for(let i=0;i<Math.min(rows.length-1,20);i++){const H=rows[i].map(c=>key(c)),j=H.findIndex(h=>h&&CODE_RE.test(h));if(j<0)continue;const S=rows[i+1]||[];if(String(S[j]??"").trim())return rows;
+    const days=S.filter(c=>/^\d{1,2}$/.test(String(c).trim())).length,words=S.filter(c=>typeof c==="string"&&/[A-Za-z]{4}/.test(c)).length;if(days<7&&words<3)return rows;
+    const M=rows[i].map((c,k)=>String(S[k]??"").trim()!==""?S[k]:c);for(let k=rows[i].length;k<S.length;k++)M[k]=S[k];return[...rows.slice(0,i),M,...rows.slice(i+2)]}return rows}
+/* biometric "Monthly Status Report": a Days row (1 S, 2 M ...), then per employee an "Emp. Code :" row and Status / InTime / OutTime rows.
+   ½P = half day; WOP, HP = worked on the weekly off / holiday; WO½P, H½P = half day worked on it. Pure, so it can be tested. */
+function attBio(rows,H,bad){const k0=r=>key((r||[])[0]),di=rows.findIndex(r=>k0(r)==="DAYS");if(di<0||!rows.some(r=>/^EMP CODE$/.test(k0(r))))return null;
+  let mon="";for(const r of rows.slice(0,8))for(const c of r){const m=/([A-Za-z]{3})[a-z]*\.? +(\d{1,2}),? +(\d{4})/.exec(String(c));if(m&&!mon){const i="janfebmaraprmayjunjulaugsepoctnovdec".indexOf(m[1].toLowerCase());if(i>=0&&i%3===0)mon=m[3]+"-"+String(i/3+1).padStart(2,"0")}}
+  if(!mon)throw userErr("Could not find the month in this attendance report (like \"Nov 01 2026 To Nov 30 2026\").");
+  const dc=[];rows[di].forEach((c,j)=>{const m=/^(\d{1,2})\b/.exec(String(c).trim());if(j&&m&&+m[1]>=1&&+m[1]<=H.dim(mon))dc.push([j,mon+"-"+m[1].padStart(2,"0")])});
+  const SP={"½P":"HD","WO½P":"HD","H½P":"HD","WOP":"P","HP":"P"},out=[];
+  rows.forEach((r,i)=>{if(!/^EMP CODE$/.test(k0(r)))return;const c=String(r.slice(1).find(v=>String(v).trim()!=="")??"").trim();if(!c)return;const e=empByCode(c);
+    const row=lab=>{for(let k=i+1;k<Math.min(rows.length,i+8);k++){if(/^EMP CODE$/.test(k0(rows[k])))break;if(k0(rows[k])===lab)return rows[k]}return[]};
+    if(!e){bad.push(`Code ${c} is not in the Employee master`);return}const S=row("STATUS"),I=row("INTIME"),O=row("OUTTIME");
+    dc.forEach(([j,d])=>{const v=String(S[j]??"").trim().toUpperCase().replace(/\s+/g,"");if(!v)return;const st=SP[v]||H.code(v);if(!st){bad.push(`${c} ${dmy(d)}: "${v}" not understood`);return}
+      out.push({e,date:d,st,in:hrTime(I[j]),out:hrTime(O[j])})})});
+  return{out,mon}}
+/* the month in a sheet or file name: "APR 26", "June 26", "Salary Sheet Oct 2026.xlsx" */
+const hrNameMonth=n=>{const m=/(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*[\s_\-.',]*(\d{4}|\d{2})(?!\d)/i.exec(String(n||""));if(!m)return"";const i="janfebmaraprmayjunjulaugsepoctnovdec".indexOf(m[1].toLowerCase());return(m[2].length===2?"20"+m[2]:m[2])+"-"+String(i/3+1).padStart(2,"0")};
+/* the month of a monthly sheet: its Month column when every row has the same one, else the sheet or file name */
+function hrMonHint(rows,h){const j=h.H.findIndex(c=>/^(MONTH|SALARY ?MONTH|PAY ?MONTH|FOR ?MONTH)$/.test(c));if(j>=0){const ms=new Set(rows.slice(h.i+1).filter(r=>String(r[h.col.code]??"").trim()&&String(r[j]??"").trim()).map(r=>hrMonth(r[j])));if(ms.size===1){const m=[...ms][0];if(/^\d{4}-\d{2}$/.test(m))return m}}return rows.mon||""}
+const hrDay=c=>{const m=/^(?:DAY ?)?(\d{1,2})$/.exec(c);return m&&+m[1]>=1&&+m[1]<=31?+m[1]:0};
 async function attImport(f){try{const rows=await hrRead(f);const H=HC();const bad=[];let grid=false,out=[];
+    const bio=attBio(rows,H,bad);if(bio){out=bio.out;attMon=bio.mon}else{
     const h=hrHead(rows,{code:CODE_RE,date:/^(ATT(ENDANCE)? ?)?DATE$|^DAY ?DATE$|^PUNCH ?DATE$/,tin:/^(IN|IN ?TIME|TIME ?IN|FIRST ?(IN|PUNCH)|CHECK ?IN|PUNCH ?IN|ARRIVAL)$/,tout:/^(OUT|OUT ?TIME|TIME ?OUT|LAST ?(OUT|PUNCH)|CHECK ?OUT|PUNCH ?OUT|DEPARTURE)$/,st:/^(STATUS|ATTENDANCE|ATT|REMARK|REMARKS|P ?A)$/,late:/^(LATE|LATE ?(MIN|MINS|MINUTES|BY|TIME|MARK)|LATE ?COMING|LATE ?PUNCH(ING)?|LATE ?IN)$/});
     if(!h)throw userErr("Could not find an employee code column (Emp code, Code, Card no.). Use the template.");
     if(h.col.date==null){/* monthly sheet: day columns 1..31 (or dates) for the month picked on the page */
-      {const ds=h.H.map((c,j)=>/^\d{1,2}$/.test(c)?"":hrDate(rows[h.i][j])).filter(Boolean),ms={};ds.forEach(d=>ms[d.slice(0,7)]=(ms[d.slice(0,7)]||0)+1);const top=Object.keys(ms).sort((a,b)=>ms[b]-ms[a])[0];if(top&&ms[top]>=7&&!ms[attMon])attMon=top}
-      const dc=[];h.H.forEach((c,j)=>{const raw=rows[h.i][j];let d="";if(/^\d{1,2}$/.test(c)&&+c>=1&&+c<=31)d=attMon+"-"+c.padStart(2,"0");else{const x=hrDate(raw);if(x&&!/^\d{1,2}$/.test(c))d=x}if(d&&d.slice(0,7)===attMon&&+d.slice(8)<=H.dim(attMon))dc.push([j,d])});
+      {const ds=h.H.map((c,j)=>hrDay(c)||/^\d{1,2}$/.test(c)?"":hrDate(rows[h.i][j])).filter(Boolean),ms={};ds.forEach(d=>ms[d.slice(0,7)]=(ms[d.slice(0,7)]||0)+1);const top=Object.keys(ms).sort((a,b)=>ms[b]-ms[a])[0];if(top&&ms[top]>=7&&!ms[attMon])attMon=top;
+        /* day columns 1..31 or "Day 01": the month comes from the sheet's Month column or its name when it has one */
+        if(!ds.length){const mh=hrMonHint(rows,h);if(mh)attMon=mh}}
+      const dc=[];h.H.forEach((c,j)=>{const raw=rows[h.i][j];let d="";if(hrDay(c))d=attMon+"-"+String(hrDay(c)).padStart(2,"0");else{const x=hrDate(raw);if(x&&!/^\d{1,2}$/.test(c))d=x}if(d&&d.slice(0,7)===attMon&&+d.slice(8)<=H.dim(attMon))dc.push([j,d])});
       if(dc.length<7)throw userErr("No Date column, and no day columns 1 to 31 either. Use one of the templates.");grid=true;
       rows.slice(h.i+1).forEach((r,k)=>{const c=String(r[h.col.code]??"").trim();if(!c)return;const e=empByCode(c);if(!e){bad.push(`Row ${h.i+k+2}: code ${c} is not in the Employee master`);return}
         dc.forEach(([j,d])=>{const v=r[j];if(v===""||v==null)return;const s=String(v).trim();const t2=/^(\d{1,2}[:.]\d{2})\s*(?:-|to|\s)\s*(\d{1,2}[:.]\d{2})$/i.exec(s);
@@ -4058,6 +4084,7 @@ async function attImport(f){try{const rows=await hrRead(f);const H=HC();const ba
       const tin=h.col.tin!=null?hrTime(r[h.col.tin]):"",tout=h.col.tout!=null?hrTime(r[h.col.tout]):"",sv=h.col.st!=null?String(r[h.col.st]??"").trim():"",late=tin?0:hrLate(h.col.late!=null?r[h.col.late]:"");
       if(!tin&&!sv&&!late&&H.isOff(d,H.settings(hrSet()),holDates(e.plant||"P1"),e.plant||"P1"))return;const st=H.code(sv)||(tin||late?"P":sv?"":"A");
       if(!st){bad.push(`Row ${h.i+k+2}: status "${sv}" not understood`);return}const o={e,date:d,st,in:tin,out:tout};if(late)o.late=late;out.push(o)});
+    }
     /* repeated in the file: the last one wins */
     const by=new Map();out.forEach(x=>by.set(x.e.id+"|"+x.date,x));const dup=out.length-by.size;out=[...by.values()];
     const count={add:0,upd:0,same:0};out.forEach(x=>{const r=attRec(x.e.code,x.date.slice(0,7)),o=r&&r.d&&r.d[x.date.slice(8)];
@@ -4090,10 +4117,11 @@ async function salImport(f){try{const rows=await hrRead(f);const h=hrHead(rows,{
 const hrMonth=v=>{if(v instanceof Date||typeof v==="number")return(hrDate(v)||"").slice(0,7);const s=String(v||"").trim();let m=/^(\d{4})[-/.](\d{1,2})$/.exec(s);if(m)return m[1]+"-"+m[2].padStart(2,"0");
   m=/^(\d{1,2})[-/.](\d{4})$/.exec(s);if(m&&+m[1]>=1&&+m[1]<=12)return m[2]+"-"+m[1].padStart(2,"0");m=/^([A-Za-z]{3,9})[-/. ,']*(\d{2,4})$/.exec(s);if(m){const i="janfebmaraprmayjunjulaugsepoctnovdec".indexOf(m[1].slice(0,3).toLowerCase());if(i>=0&&i%3===0)return(m[2].length===2?"20"+m[2]:m[2])+"-"+String(i/3+1).padStart(2,"0")}return(hrDate(s)||"").slice(0,7)};
 const PAID_F=["days","gross","pf","esic","pt","adv","other","ded","net"];
-async function salPaidImport(f){try{const rows=await hrRead(f);const h=hrHead(rows,{code:CODE_RE,mon:/^(MONTH|SALARY ?MONTH|PAY ?MONTH|FOR ?MONTH|PERIOD|MONTH ?YEAR)$/,days:/^(DAYS|DAYS ?PAID|PAID ?DAYS|PAYABLE ?DAYS|PRESENT ?DAYS|WORKED ?DAYS|TOTAL ?PAY ?DAYS)$/,gross:/^(GROSS|GROSS ?(SALARY|PAY|EARNINGS?)|EARNED|EARNINGS|TOTAL ?(GROSS ?)?EARNINGS?)$/,pf:/^(PF|EPF|PF ?(DED(UCTION)?|AMT|AMOUNT)?)$/,esic:/^(ESIC?|ESI ?(DED(UCTION)?)?)$/,pt:/^(PT|P ?TAX|PROF(ESSIONAL)? ?TAX)( ?DED(UCTION)?)?$/,adv:/^(ADV|ADVANCE|ADVANCE ?(RECOVERED|DED(UCTION)?|RECOVERY|LOAN)|LOAN)$/,other:/^(OTHER|OTHERS|OTHER ?DED(UCTIONS?)?|CANTEEN)$/,ded:/^(DED|DEDUCTIONS?|TOTAL ?DED(UCTIONS?)?)$/,net:/^(NET|NET ?(PAY|PAID|SALARY|AMOUNT)|PAID|AMOUNT ?PAID|TAKE ?HOME)$/});
-    if(!h||h.col.mon==null||(h.col.net==null&&h.col.gross==null))throw userErr("Need columns: Emp code, Month, Net paid (or Gross). Use the template.");const bad=[],L=new Map();const num=v=>{const n=+String(v??"").replace(/[^\d.-]/g,"");return isFinite(n)?Math.round(n*100)/100:0};
+async function salPaidImport(f){try{const rows=await hrRead(f);const h=hrHead(rows,{code:CODE_RE,mon:/^(MONTH|SALARY ?MONTH|PAY ?MONTH|FOR ?MONTH|PERIOD|MONTH ?YEAR)$/,days:/^(DAYS|DAYS ?PAID|PAID ?DAYS|PAYABLE ?DAYS|PRESENT ?DAYS|WORKED ?DAYS|TOTAL ?PAY ?DAYS|TOTAL ?DAYS)$/,gross:/^(GROSS|GROSS ?(SAL|SALARY|PAY|EARNINGS?)|EARNED|EARNINGS|TOTAL ?(GROSS ?)?EARNINGS?)$/,pf:/^(PF|P ?F|EPF|PF ?(DED(UCTION)?|AMT|AMOUNT)?)$/,esic:/^(ESIC?|ESI ?(DED(UCTION)?)?)$/,pt:/^(P ?T|P ?TAX|PROF(ESSIONAL)? ?TAX)( ?DED(UCTION)?)?$/,adv:/^(ADV|ADVANCE|ADVANCE ?(RECOVERED|DED(UCTION)?|RECOVERY|LOAN)|LOAN)$/,other:/^(OTHER|OTHERS|OTHER ?DED(UCTIONS?)?|CANTEEN)$/,ded:/^(DED|DEDUCTIONS?|TOTAL ?DED(UCTIONS?)?)$/,net:/^(NET|NET ?(PAY|PAID|SALARY|AMOUNT)|NET ?WAGES( ?PAID)?|PAID|AMOUNT ?PAID|TAKE ?HOME)$/});
+    if(!h||(h.col.net==null&&h.col.gross==null))throw userErr("Need columns: Emp code, Net paid (or Gross), and the Month (a column, or in the sheet or file name like \"APR 26\"). Use the template.");
+    if(h.col.mon==null&&!rows.mon)throw userErr("This sheet has no Month column and no month in its sheet or file name (like \"Salary Sheet APR 2026\"). Add a Month column or rename the sheet.");const bad=[],L=new Map();const num=v=>{const n=+String(v??"").replace(/[^\d.-]/g,"");return isFinite(n)?Math.round(n*100)/100:0};
     rows.slice(h.i+1).forEach((r,k)=>{const c=String(r[h.col.code]??"").trim();if(!c)return;const e=empByCode(c);if(!e){bad.push(`Row ${h.i+k+2}: ${c} not in the Employee master`);return}
-      const m=hrMonth(r[h.col.mon]);if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(m)){bad.push(`Row ${h.i+k+2}: month "${r[h.col.mon]}" not understood (use 2025-04 or Apr-2025)`);return}
+      const m=h.col.mon!=null&&String(r[h.col.mon]??"").trim()?hrMonth(r[h.col.mon]):rows.mon;if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(m)){bad.push(`Row ${h.i+k+2}: month "${h.col.mon!=null?r[h.col.mon]:""}" not understood (use 2025-04 or Apr-2025)`);return}
       if(m>today().slice(0,7)){bad.push(`Row ${h.i+k+2}: ${m} is in the future`);return}
       const p={};PAID_F.forEach(fl=>{if(h.col[fl]!=null&&String(r[h.col[fl]]??"").trim()!=="")p[fl]=num(r[h.col[fl]])});
       if(!(p.net>0)&&!(p.gross>0)){bad.push(`Row ${h.i+k+2}: ${c} ${m}: no net or gross amount`);return}
