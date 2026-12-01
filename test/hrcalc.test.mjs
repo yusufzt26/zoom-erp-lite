@@ -61,4 +61,29 @@ assert.equal(R.days[1].lateMin, 20); assert.equal(R.days[1].otMin, 90);
 // absent without information: no leave application at all for the day (a turned-down one still counts as told)
 R = H.month("2026-11", { rec: { d: { "10": { st: "A" }, "11": { st: "A" }, "12": { st: "A" } } }, leaves: [{ kind: "leave", status: "Rejected", from: "2026-11-11" }, { kind: "leave", status: "Cancelled", from: "2026-11-12" }], upto: "2026-11-30" });
 assert.deepEqual(R.days.filter((x) => x.awi).map((x) => x.date), ["2026-11-10", "2026-11-12"]); assert.equal(R.sum.awi, 2);
+// salary advance: equal parts from the month after it is paid (or the month HR picks), skipped months move it on
+const adv = { no: 1, amt: 10000, months: 3, status: "Paid", paidOn: "2026-10-20" };
+assert.deepEqual(H.advPlan(adv).map((p) => [p.m, p.amt, p.left]), [["2026-11", 3334, 6666], ["2026-12", 3334, 3332], ["2027-01", 3332, 0]]);
+assert.deepEqual(H.advPlan({ ...adv, skip: ["2026-12"] }).map((p) => p.m), ["2026-11", "2027-01", "2027-02"]);
+assert.equal(H.advPlan({ ...adv, status: "Approved" }).length, 0, "nothing cut until paid");
+assert.deepEqual(H.advDue([adv], "2026-12"), { due: 3334, left: 3332, list: [{ no: 1, amt: 3334, left: 3332 }] });
+// salary slip: pay after cuts + rewards - PF (on basic % of pay, up to the limit) - ESIC (salary up to the limit) - PT - advance
+R = H.month("2026-11", { rec: { d: { "10": { st: "A" } } }, sal: { type: "Monthly", rate: 18000 }, upto: "2026-11-30" });
+let sl = H.slip(R, { advs: [adv], pf: true, esic: true, extra: [["Kaizen reward KZ-1", 500]] });
+assert.equal(sl.pay, 17400); assert.equal(sl.gross, 17900); assert.deepEqual(sl.ded.map((d) => d[1]), [1044, 135, 3334]); assert.equal(sl.net, 17900 - 1044 - 135 - 3334);
+sl = H.slip(R, { pf: true, esic: true, pt: true, set: {} }); assert.equal(sl.ded.length, 2, "PT only when switched on in the rules");
+R = H.month("2026-11", { rec: {}, sal: { type: "Monthly", rate: 40000 }, set: { ptOn: true }, upto: "2026-11-30" });
+sl = H.slip(R, { pf: true, esic: true, pt: true }); assert.deepEqual(sl.ded, [["PF (12% of ₹15000)", 1800], ["Professional tax", 200]], "PF wage limit; no ESIC above ₹21,000");
+assert.equal(H.words(17387), "Seventeen thousand three hundred eighty-seven"); assert.ok(H.slipDoc([{ sl, emp: { name: "A", code: "E1" }, plant: {} }], { co: "Z" }).includes("Net pay"));
+// kaizen: waiting on HOD and HR, then the Admin / Director
+assert.deepEqual(H.kzWaiting({ status: "Submitted", hod: "Singh" }), ["HOD", "HR"]); assert.deepEqual(H.kzWaiting({ status: "Submitted", hod: "" }), ["HR"]);
+assert.deepEqual(H.kzWaiting({ status: "Evaluated", hod: "Singh", hodEv: {}, hrEv: {} }), ["Admin / Director"]); assert.deepEqual(H.kzWaiting({ status: "Approved" }), []);
+// old salary paid (HR import) shaped as a slip; deductions not itemised become one line
+sl = H.oldSlip({ days: 30, gross: 24000, pf: 1440, pt: 200, adv: 2000, net: 20360 }, "2025-04");
+assert.equal(sl.old, true); assert.equal(sl.dedSum, 3640); assert.equal(sl.net, 20360); assert.deepEqual(sl.ded.map((d) => d[0]), ["PF", "Professional tax", "Salary advance recovered"]);
+sl = H.oldSlip({ gross: 20000, ded: 1500 }, "2025-05"); assert.deepEqual(sl.ded, [["Deductions", 1500]]); assert.equal(sl.net, 18500);
+assert.equal(H.oldSlip({}, "2025-05"), null); assert.ok(H.slipDoc([{ sl, emp: { name: "A", code: "E1" }, plant: {} }], { co: "Z" }).includes("old salary records"));
+// an old register: late minutes (or just a late mark) with no in time
+R = H.month("2025-04", { emp: {}, rec: { d: { "01": { st: "P", late: 25 }, "02": { st: "P", late: true }, "03": { st: "P", in: "09:20", late: 99 } } }, sal: { type: "Monthly", rate: 30000 }, upto: "2025-04-03" });
+assert.equal(R.sum.late, 3); assert.equal(R.sum.lateMin, 25 + 20); assert.equal(R.days[0].lateMin, 25); assert.equal(R.days[1].late, 1);
 console.log("hrcalc ok");

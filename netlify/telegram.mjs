@@ -16,6 +16,9 @@ export const ALERTS = [
   { k: "my_mnt", label: "My maintenance request taken up or done", who: "named", def: true, group: false },
   { k: "lv_new", label: "Leave, short leave or gate pass applied (employee's HOD, HR and Admin)", who: "named", def: true, group: true },
   { k: "gp_gate", label: "Gate pass approved: let the employee out", who: "right:gate.edit", def: true, group: true },
+  { k: "adv_new", label: "Salary advance asked, approved or to pay (HOD, Admin, HR)", who: "named", def: true, group: false },
+  { k: "kz_new", label: "Kaizen to evaluate or approve (HOD, HR, Admin / Director)", who: "named", def: true, group: true },
+  { k: "fb_new", label: "New anonymous feedback (HR, Director, Admin)", who: "named", def: true, group: false },
 ];
 // Telegram sending is switched off until the owner asks for it (set TELEGRAM_ALERTS=on on Netlify and TG_ON in app.html).
 // Phone pop-ups use the same alert list and work either way.
@@ -39,7 +42,7 @@ export function userRights(u) {
   const d = String(u.dept || "").trim();
   if (/^(maint|maintenance|maintenance dept\.?|maintenance department)$/i.test(d)) return [...r, "mnt.view", "mnt.edit"];
   // HR approves leave and gate passes; Security / gate lets people out on an approved gate pass (same as baseRights in app.html)
-  if (/^(hr|human resources?)$/i.test(d)) return [...r, "lv.view", "lv.edit", "gate.view", "gate.edit"];
+  if (/^(hr|human resources?)$/i.test(d)) return [...r, "lv.view", "lv.edit", "gate.view", "gate.edit", "adv.view", "adv.edit", "kz.view", "kz.edit", "fb.view", "fb.edit"];
   if (/^(security|gate|security guard|watchman)$/i.test(d)) return [...r, "gate.view", "gate.edit"];
   return r;
 }
@@ -54,7 +57,7 @@ export function wants(u, prefs, k) {
   if (!eligible(u).includes(k)) return false;
   const p = prefs && typeof prefs === "object" ? prefs[k] : undefined;
   if (typeof p === "boolean") return p;
-  if (u && u.role === "Admin" && !["po_approval", "pay_due", "my_req", "my_po", "mnt_new", "my_mnt", "lv_new"].includes(k)) return false;
+  if (u && u.role === "Admin" && !["po_approval", "pay_due", "my_req", "my_po", "mnt_new", "my_mnt", "lv_new", "adv_new", "kz_new", "fb_new"].includes(k)) return false;
   return !!AL[k].def;
 }
 
@@ -69,6 +72,7 @@ const poMaker = (p) => lastBy(p, /approval|pre-estimate|draft/i) || ((p.history 
 export function alertsFor(coll, before, after, masters, me) {
   if (!after || after.old) return [];
   if (coll === "leaves") return leaveAlerts(before, after, masters, me);
+  if (coll === "adv" || coll === "kz" || coll === "fb") return hrAlerts(coll, before, after, masters, me);
   const was = before ? String(before.status || "") : "", st = String(after.status || "");
   if (was === st) return [];
   const users = (masters && Array.isArray(masters.users) ? masters.users : []).filter(Boolean);
@@ -127,6 +131,24 @@ function leaveAlerts(before, a, masters, me) {
   else if (before && st === "Pending" && a.hodOk && !before.hodOk) out.push({ k: "lv_new", to: hr, text: `🟡 ${head}\nApproved by HOD ${esc(a.hodOk.by || "")}. Waiting for HR.` });
   if (st === "Approved" && was !== "Approved" && a.kind === "gate") out.push({ k: "gp_gate", to: users.filter((u) => u.role !== "Admin" && hasIn(u, "gate.edit", a.plant)).map((u) => u.name), text: `🟢 ${head}\nApproved. Let them out and note the time.` });
   if (was === "Approved" && st === "Cancelled") out.push({ k: "lv_new", to: [a.hod, ...hr], text: `⚪ ${head}\nCancelled by the employee.` });
+  return out.map((x) => ({ ...x, to: [...new Set(x.to.filter((n) => n && n !== me))] })).filter((x) => x.to.length);
+}
+
+// salary advance (HOD, then Admin, then HR pays), kaizen (HOD + HR evaluate, then Admin / Director decide), anonymous feedback (HR of the plant, Director, Admin)
+function hrAlerts(coll, before, a, masters, me) {
+  const users = (masters && Array.isArray(masters.users) ? masters.users : []).filter(Boolean);
+  const hrOf = (k) => users.filter((u) => u.role !== "Admin" && hasIn(u, k, a.plant)).map((u) => u.name), adm = users.filter((u) => u.role === "Admin").map((u) => u.name), dir = users.filter((u) => u.role === "Director").map((u) => u.name);
+  const st = String(a.status || ""), was = before ? String(before.status || "") : "", out = [];
+  if (coll === "adv") {
+    const head = `<b>Salary advance ADV-${esc(a.no)}</b>\n${esc(a.name || "")} (${esc(a.emp || "")})${a.dept ? ", " + esc(a.dept) : ""}\n${inr(a.amt)}, recovered in ${esc(a.months)} month${+a.months === 1 ? "" : "s"}${a.reason ? "\n" + esc(String(a.reason).slice(0, 140)) : ""}`;
+    if (!before && st === "Pending") out.push({ k: "adv_new", to: a.hod ? [a.hod] : adm, text: `🟡 ${head}\nWaiting for ${a.hod ? "HOD (" + esc(a.hod) + ")" : "the Admin"}.` });
+    else if (st === "Pending" && a.hodOk && !(before && before.hodOk)) out.push({ k: "adv_new", to: adm, text: `🟡 ${head}\nApproved by HOD ${esc(a.hodOk.by || "")}. Waiting for the Admin.` });
+    if (st === "Approved" && was !== "Approved") out.push({ k: "adv_new", to: hrOf("adv.edit"), text: `🟢 ${head}\nApproved by ${esc((a.admOk || {}).by || "the Admin")}. Pay it and mark it paid.` });
+  } else if (coll === "kz") {
+    const head = `<b>Kaizen KZ-${esc(a.no)}</b>: ${esc(a.title || "")}\n${esc(a.name || "")} (${esc(a.emp || "")})${a.dept ? ", " + esc(a.dept) : ""} · ${esc(a.cat || "")}`;
+    if (!before && st === "Submitted") out.push({ k: "kz_new", to: [a.hod, ...hrOf("kz.edit")], text: `💡 ${head}\nNew kaizen: please evaluate.` });
+    if (st === "Evaluated" && was !== "Evaluated") out.push({ k: "kz_new", to: [...adm, ...dir], text: `💡 ${head}\nEvaluated by HOD and HR. Waiting for your final approval.` });
+  } else if (coll === "fb" && !before) out.push({ k: "fb_new", to: [...hrOf("fb.view"), ...dir, ...adm], text: `✉️ <b>Anonymous feedback FB-${esc(a.no)}</b> · ${esc(a.cat || "")}\n${esc(String(a.text || "").slice(0, 200))}` });
   return out.map((x) => ({ ...x, to: [...new Set(x.to.filter((n) => n && n !== me))] })).filter((x) => x.to.length);
 }
 

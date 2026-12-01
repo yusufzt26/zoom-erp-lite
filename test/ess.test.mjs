@@ -1,4 +1,4 @@
-// ZPO_DB_URL=postgres://... node test/ess.test.mjs : employee app (ZT My Work) through the API: logins, own data only, applications, alerts, plant-wise HR, private salaries
+// ZPO_DB_URL=postgres://... node test/ess.test.mjs : employee app (MY ZT – My Work & Earn) through the API: logins, own data only, applications, alerts, plant-wise HR, private salaries
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import { createHash } from "node:crypto";
@@ -102,6 +102,67 @@ assert.deepEqual(await salOf("Yusuf"), ["e1", "e2"]); assert.deepEqual(await sal
 r = await call(tok.Raj, "sync", { changes: [{ coll: "sal", id: "e1", data: { id: "e1", plant: "P1", hist: [{ from: "2026-01", type: "Monthly", rate: 99999 }] } }] }); assert.match(r.j.results[0].error, /Only HR/);
 r = await call(tok.Asha, "sync", { changes: [{ coll: "sal", id: "e1", data: { id: "e1", plant: "P1", hist: [] } }] }); assert.match(r.j.results[0].error, /Only HR/, "other plant's HR");
 r = await call(tok.Priya, "sync", { changes: [{ coll: "sal", id: "e1", data: { id: "e1", plant: "P1", hist: [{ from: "2026-01", type: "Monthly", rate: 31000 }] } }] }); assert.ok(r.j.results[0].rev);
+// old salary paid, imported by HR: the employee sees that month and the list of paid months, without who entered it
+r = await call(tok.Priya, "sync", { changes: [{ coll: "sal", id: "e1", data: { id: "e1", plant: "P1", hist: [{ from: "2026-01", type: "Monthly", rate: 31000 }], paid: { "2025-04": { days: 30, gross: 24000, pf: 1440, pt: 200, net: 22360, by: "Priya", src: "import" }, "2025-05": { gross: 23000, net: 21000 } } } }] }); assert.ok(r.j.results[0].rev);
+r = await call(t1, "ess/me?m=2025-04"); assert.deepEqual(r.j.paid, { days: 30, gross: 24000, pf: 1440, pt: 200, net: 22360 }); assert.deepEqual(r.j.paidList.map((p) => p.m), ["2025-05", "2025-04"]);
+assert.equal((await call(t1, "ess/me?m=2025-06")).j.paid, null);
+// ---------- part 2: salary advance (HOD, then Admin; HR pays), kaizen (HOD + HR evaluate, Admin decides), anonymous feedback, notices
+assert.match((await call(t1, "ess/adv", { amt: 5000, months: 3, reason: "x" })).j.error, /reason/);
+assert.match((await call(t1, "ess/adv", { amt: 5000, months: 30, reason: "School fees" })).j.error, /months/);
+pushed.length = 0; r = await call(t1, "ess/adv", { amt: 6000, months: 3, reason: "School fees for my son" }); assert.equal(r.j.adv.no, 1); assert.equal(r.j.adv.hod, "Singh");
+assert.deepEqual(pushed.map((x) => x.to), ["Singh"], "advance goes to the HOD first");
+assert.equal((await call(t1, "ess/adv", { amt: 1000, months: 1, reason: "Another one please" })).status, 409, "one open advance at a time");
+// private: HR of that plant, Admin, Director and the employee's HOD see it; others and the other plant's HR do not
+const advOf = async (n) => (await call(tok[n], "sync?since=0")).j.records.filter((x) => x.coll === "adv" && !x.deleted).map((x) => x.id);
+assert.deepEqual(await advOf("Singh"), ["1"]); assert.deepEqual(await advOf("Priya"), ["1"]); assert.deepEqual(await advOf("Asha"), []); assert.deepEqual(await advOf("Raj"), []);
+// the HOD may only add their approval; changing the amount is refused
+let adv = (await sql("SELECT data FROM records WHERE coll='adv' AND id='1'"))[0].data;
+r = await call(tok.Singh, "sync", { changes: [{ coll: "adv", id: "1", data: { ...adv, amt: 60000, hodOk: { by: "Singh", at: "t" } } }] }); assert.match(r.j.results[0].error, /HOD/);
+pushed.length = 0; r = await call(tok.Singh, "sync", { changes: [{ coll: "adv", id: "1", data: { ...adv, hodOk: { by: "Singh", at: "t" } } }] }); assert.ok(r.j.results[0].rev);
+assert.deepEqual(pushed.map((x) => x.to), ["Yusuf"]); assert.match(pushed[0].body, /Waiting for the Admin/);
+adv = (await sql("SELECT data FROM records WHERE coll='adv' AND id='1'"))[0].data;
+r = await call(tok.Singh, "sync", { changes: [{ coll: "adv", id: "1", data: { ...adv, admOk: { by: "Singh", at: "t" }, status: "Approved" } }] }); assert.match(r.j.results[0].error, /HOD/, "the HOD cannot approve as Admin");
+pushed.length = 0; await call(tok.Yusuf, "sync", { changes: [{ coll: "adv", id: "1", data: { ...adv, admOk: { by: "Yusuf", at: "t" }, status: "Approved" } }] });
+assert.deepEqual(pushed.map((x) => x.to), ["Priya"], "HR of that plant is told to pay");
+adv = (await sql("SELECT data FROM records WHERE coll='adv' AND id='1'"))[0].data;
+r = await call(tok.Priya, "sync", { changes: [{ coll: "adv", id: "1", data: { ...adv, status: "Paid", paidOn: "2026-11-20", from: "2026-12" } }] }); assert.ok(r.j.results[0].rev);
+r = await call(t1, "ess/me?m=2026-12"); assert.equal(r.j.advs[0].status, "Paid"); assert.deepEqual(r.j.ded, { pf: false, esic: false, pt: false });
+{ const { default: _ } = await import("../public/hr-calc.js"); const H = globalThis.HRC; assert.equal(H.advDue(r.j.advs, "2026-12").due, 2000); assert.equal(H.advDue(r.j.advs, "2027-02").left, 0); }
+// kaizen: needs both photos; goes to HOD and that plant's HR; photos not in /api/sync
+const img = "data:image/jpeg;base64," + "A".repeat(400);
+assert.match((await call(t1, "ess/kz", { title: "Tool stand", before: "Walked to store", after: "Stand made near machine" })).j.error, /photo/);
+assert.equal((await call(t1, "ess/kz", { title: "Tool stand", before: "Walked to store", after: "Stand made near machine", imgB: img, imgA: "data:text/html;base64,AAAA" })).status, 400, "only images");
+pushed.length = 0; r = await call(t1, "ess/kz", { title: "Tool stand near VMC", cat: "Productivity", before: "Walked to the store for every tool", after: "Made a stand next to the machine", benefit: "20 min a shift", imgB: img, imgA: img });
+assert.equal(r.j.kz.no, 1); assert.deepEqual(pushed.map((x) => x.to).sort(), ["Priya", "Singh"]);
+let all = (await call(tok.Raj, "sync?since=0")).j.records; assert.ok(all.some((x) => x.coll === "kz")); assert.ok(!all.some((x) => x.coll === "kzimg"), "photos are not synced");
+assert.equal((await call(tok.Raj, "kzimg?id=1|b")).j.img, img, "any ERP user can open a kaizen photo");
+assert.equal((await call(t1, "ess/kzimg?id=1|a")).j.img, img, "own kaizen photo");
+assert.equal((await call(t2, "ess/kzimg?id=1|a")).status, 404, "not someone else's until approved");
+let kzd = (await call(t2, "ess/kzdash")).j; assert.equal(kzd.thisYear, 0); assert.equal(kzd.waiting, 1);
+const kz1 = (await sql("SELECT data FROM records WHERE coll='kz' AND id='1'"))[0].data;
+pushed.length = 0; await call(tok.Singh, "sync", { changes: [{ coll: "kz", id: "1", data: { ...kz1, hodEv: { score: 8, by: "Singh" }, hrEv: { score: 7, by: "Priya" }, status: "Evaluated" } }] });
+assert.deepEqual(pushed.map((x) => x.to), ["Yusuf"], "evaluated: to Admin / Director");
+await call(tok.Yusuf, "sync", { changes: [{ coll: "kz", id: "1", data: { ...kz1, status: "Approved", fin: { ok: true, by: "Yusuf", at: new Date().toISOString(), reward: 500, rm: "2026-12" } } }] });
+kzd = (await call(t2, "ess/kzdash")).j; assert.equal(kzd.thisYear, 1); assert.equal(kzd.list[0].name, "Suresh Patil"); assert.equal(kzd.people[0].n, 1);
+assert.equal((await call(t2, "ess/kzimg?id=1|a")).j.img, img, "approved kaizens are shown to everyone");
+// HR enters a kaizen for an employee from the ERP; HR of the other plant cannot
+assert.equal((await call(tok.Asha, "kz", { eid: "e1", title: "Chip tray", before: "Chips on the floor", after: "Tray under the table", imgB: img, imgA: img })).status, 403);
+r = await call(tok.Priya, "kz", { eid: "e1", title: "Chip tray", before: "Chips on the floor", after: "Tray under the table", imgB: img, imgA: img }); assert.equal(r.j.kz.no, 2); assert.equal(r.j.kz.by, "Priya");
+// anonymous feedback: nothing that names the employee is stored; HR of that plant, Director, Admin only; replies found by the phone's code
+pushed.length = 0; r = await call(t1, "ess/fb", { cat: "Canteen / facilities", text: "Drinking water near the VMC area is not cool in the afternoon" }); assert.equal(r.status, 200); const code = r.j.code;
+const fb = (await sql("SELECT data,updated_by FROM records WHERE coll='fb' AND id='1'"))[0]; assert.equal(fb.updated_by, "anonymous");
+assert.ok(!/Suresh|E001|"e1"|98220/.test(JSON.stringify(fb.data)), "no name, code, id or mobile kept"); assert.ok(!/T\d\d:/.test(JSON.stringify(fb.data)), "no time of day");
+assert.ok(!(await sql("SELECT data FROM record_history WHERE coll='fb'").catch(() => [])).some((h) => /Suresh|E001/.test(JSON.stringify(h))));
+assert.deepEqual(pushed.map((x) => x.to).sort(), ["Priya", "Yusuf"]); assert.ok(!/Suresh/.test(pushed[0].body));
+const fbOf = async (n) => (await call(tok[n], "sync?since=0")).j.records.filter((x) => x.coll === "fb" && !x.deleted).length;
+assert.equal(await fbOf("Priya"), 1); assert.equal(await fbOf("Asha"), 0); assert.equal(await fbOf("Singh"), 0); assert.equal(await fbOf("Raj"), 0);
+await call(tok.Priya, "sync", { changes: [{ coll: "fb", id: "1", data: { ...fb.data, status: "Action taken", reply: "Water cooler fixed on 3 Dec", rBy: "Priya", rDate: "2026-12-03" } }] });
+r = await call(t1, "ess/fbmine", { codes: [code, "wrong"] }); assert.equal(r.j.list.length, 1); assert.equal(r.j.list[0].reply, "Water cooler fixed on 3 Dec");
+assert.equal((await call(t2, "ess/fbmine", { codes: ["wrong"] })).j.list.length, 0);
+// notices: shown on the app of that plant between the dates
+await call(tok.Priya, "sync", { changes: [{ coll: "ntc", id: "N1", data: { id: "N1", title: "Medical camp on Friday", plant: "P1", from: "2020-01-01", to: "2099-01-01" } }, { coll: "ntc", id: "N2", data: { id: "N2", title: "Old", from: "2020-01-01", to: "2020-02-01" } }] });
+assert.deepEqual((await call(t1, "ess/me")).j.notices.map((n) => n.id), ["N1"]); assert.deepEqual((await call(t2, "ess/me")).j.notices, []);
+
 // stop a login: signed out at once
 await call(tok.Priya, "esslogins", { action: "stop", ids: ["e1"] }); assert.equal((await call(t1, "ess/me")).status, 401);
 assert.equal((await call(tok.Priya, "esslogins", { action: "stop", ids: ["e2"] })).status, 403, "other plant");
