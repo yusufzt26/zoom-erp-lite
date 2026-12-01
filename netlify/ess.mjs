@@ -47,6 +47,12 @@ export function hrHasIn(u, k, pl) {
   return hrHas(u, k);
 }
 
+// Accounts people (the person who pays): Accounts role by default, or acct.create / acct.edit / acct.book ticked, in that plant
+export function acctIn(u, pl) {
+  if (!u || !userInPlant(u, pl)) return false; if (u.role === "Admin") return true;
+  const R = u.prights && typeof u.prights === "object" && Array.isArray(u.prights[pl || "P1"]) ? u.prights[pl || "P1"] : Array.isArray(u.rights) ? u.rights : u.role === "Accounts" ? ["acct.create"] : [];
+  return R.some((k) => k === "acct.create" || k === "acct.edit" || k === "acct.book");
+}
 // the employee's HOD: "Reports to" on the Employee master if that person is a user, else the department head (Masters > Departments, or a user whose job is department head in that department)
 export function hodFor(md, emp) {
   if (!emp) return "";
