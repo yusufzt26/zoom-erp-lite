@@ -14,7 +14,7 @@ import { subOk, deviceName, pushPayload } from "../push.mjs";
 import { guessService, smtpCandidates, savesSent, sealer, cleanSend, fromLine, smtpWhy, EMAIL_RE, SERVICE_LIST } from "../mail.mjs";
 import { promises as dns } from "node:dns";
 
-const COLLS = new Set(["reqs", "saved", "grns", "pays", "rgps", "slips", "deletedPOs", "suppliers", "rates", "bins", "masters", "costing", "items", "customers", "deals", "fups", "sorders", "dchallans", "invoices", "jobs", "dnotes", "cnotes", "obills", "bank", "jwins", "tallymap", "tallyout", "cash", "emps"]);
+const COLLS = new Set(["reqs", "saved", "grns", "pays", "rgps", "slips", "deletedPOs", "suppliers", "rates", "bins", "masters", "costing", "items", "customers", "deals", "fups", "sorders", "dchallans", "invoices", "jobs", "dnotes", "cnotes", "obills", "bank", "jwins", "tallymap", "tallyout", "cash", "emps", "macs", "mreqs", "pms", "capa"]);
 const SESSION_DAYS = 30;
 let db;
 const pool = () => (db = db || getDatabase(process.env.ZPO_DB_URL ? { connectionString: process.env.ZPO_DB_URL } : {})).pool;
@@ -142,7 +142,7 @@ async function scanDoc(b) {
 async function body(req) { try { return await req.json(); } catch { return {}; } }
 
 // ---------- Restore to an earlier date (Admin and Director) ----------
-const COLL_WORDS = { reqs: "purchase requests", saved: "POs", grns: "GRNs", pays: "payments", rgps: "returnable challans", slips: "issue slips", deletedPOs: "deleted-PO log", suppliers: "suppliers", rates: "rates", bins: "stock bins", masters: "masters and settings", costing: "rates and costing", items: "items", customers: "customers", deals: "RFQs and quotations", fups: "follow-ups", sorders: "sales orders", dchallans: "delivery challans", invoices: "sales invoices", jobs: "jobs", dnotes: "debit notes", cnotes: "credit notes", obills: "opening bills", bank: "bank statement lines", jwins: "job work inward" , tallymap: "Tally ledger links", tallyout: "sent-to-Tally marks", cash: "cash book", emps: "employees"};
+const COLL_WORDS = { reqs: "purchase requests", saved: "POs", grns: "GRNs", pays: "payments", rgps: "returnable challans", slips: "issue slips", deletedPOs: "deleted-PO log", suppliers: "suppliers", rates: "rates", bins: "stock bins", masters: "masters and settings", costing: "rates and costing", items: "items", customers: "customers", deals: "RFQs and quotations", fups: "follow-ups", sorders: "sales orders", dchallans: "delivery challans", invoices: "sales invoices", jobs: "jobs", dnotes: "debit notes", cnotes: "credit notes", obills: "opening bills", bank: "bank statement lines", jwins: "job work inward" , tallymap: "Tally ledger links", tallyout: "sent-to-Tally marks", cash: "cash book", emps: "employees", capa: "QC CAPAs"};
 async function canRestore(me) { if (await isAdmin(me)) return true; const u = await profile(me); return !!u && ["Director", "Approver"].includes(u.role); }
 const topRev = async (c = { query: (t, p) => pool().query(t, p) }) => Number((await c.query("SELECT COALESCE(MAX(rev),0)::bigint AS r FROM records")).rows[0].r);
 async function startRev() { const r = await q("SELECT rev FROM restore_points WHERE kind='start' ORDER BY pid LIMIT 1"); return r[0] ? Number(r[0].rev) : 0; }
@@ -638,9 +638,9 @@ export default async (req, context) => {
       const reqDelBlocked = (c) => !admin && c.coll === "reqs" && c.deleted && !reqDelOK.has(String(c.id));
       const plain = list.filter((c) => COLLS.has(String(c.coll || "")) && c.id && String(c.id).length <= 200 && !c.isNew && c.coll !== "masters" && !reqDelBlocked(c));
       // Telegram alerts: note the status of requests and POs before this save, to see what changed
-      const watch = list.filter((c) => c && (c.coll === "reqs" || c.coll === "saved") && c.id && !c.deleted && c.data && typeof c.data === "object");
+      const watch = list.filter((c) => c && (c.coll === "reqs" || c.coll === "saved" || c.coll === "mreqs") && c.id && !c.deleted && c.data && typeof c.data === "object");
       const before = new Map();
-      if (watch.length && watch.length <= 100) (await q("SELECT coll,id,data FROM records WHERE coll IN ('reqs','saved') AND id=ANY($1) AND NOT deleted", [watch.map((c) => String(c.id))])).forEach((x) => before.set(x.coll + "\u0001" + x.id, x.data));
+      if (watch.length && watch.length <= 100) (await q("SELECT coll,id,data FROM records WHERE coll IN ('reqs','saved','mreqs') AND id=ANY($1) AND NOT deleted", [watch.map((c) => String(c.id))])).forEach((x) => before.set(x.coll + "\u0001" + x.id, x.data));
       const done = new Map();
       if (plain.length) {
         const seen = new Set(); const rows = [];
