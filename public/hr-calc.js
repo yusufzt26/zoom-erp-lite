@@ -50,7 +50,7 @@
     var s = String(v == null ? "" : v).trim().toUpperCase().replace(/\s+/g, "");
     if (!s) return "";
     var map = { P: "P", PR: "P", PRESENT: "P", "1": "P", X: "P", "✓": "P", OD: "OD", ONDUTY: "OD", HD: "HD", "½": "HD", "P/2": "HD", "0.5": "HD", HALF: "HD", HALFDAY: "HD", A: "A", AB: "A", ABSENT: "A", "0": "A",
-      WO: "WO", W: "WO", OFF: "WO", WEEKLYOFF: "WO", SUN: "WO", H: "H", PH: "H", HOL: "H", HOLIDAY: "H", L: "L", LEAVE: "L", CL: "CL", SL: "SL", EL: "EL", PL: "EL", ML: "ML", CO: "CO", COFF: "CO", LWP: "LWP", LOP: "LWP", UL: "LWP" };
+      WO: "WO", W: "WO", OFF: "WO", WEEKLYOFF: "WO", SUN: "WO", H: "H", HO: "H", PH: "H", HOL: "H", HOLIDAY: "H", WP: "P", "2WP": "P", HP: "P", "2HP": "P", L: "L", LEAVE: "L", CL: "CL", SL: "SL", EL: "EL", PL: "EL", ML: "ML", CO: "CO", COFF: "CO", LWP: "LWP", LOP: "LWP", UL: "LWP" };
     return map[s] || "";
   }
   /* the leave or pass that covers this date for the employee (approved only) */

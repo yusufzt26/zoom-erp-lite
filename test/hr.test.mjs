@@ -55,8 +55,9 @@ const rows = [["Sr", "Emp Code", "Employee Name", "Department", "Plant", "Type",
   [5, "E021", "", "Store", "", "", "", "", ""]];
 const hdr = rows[0].map((h) => String(h).toLowerCase().replace(/[^a-z0-9]+/g, ""));
 const map = {}; EMPI_FIELDS.forEach(([f, , syn]) => { const j = hdr.findIndex((h) => syn.includes(h)); if (j >= 0) map[f] = j; });
-const R = empParse(rows, 0, map, new Set(["E005"]));
-assert.deepEqual(R.dup, ["E005"]);
+const R = empParse(rows, 0, map, new Set(["E005"]), [{ id: "x5", code: "E005", name: "Old Person", dept: "Tool room", plant: "P1", doj: "2020-01-01", status: "Active" }]);
+assert.deepEqual(R.dup, []);
+assert.deepEqual(R.upd, [{ id: "x5", code: "E005", name: "Old Person", ch: { dept: "Store" } }], "a code already in the app is updated from the filled cells");
 assert.equal(R.bad.length, 1);
 assert.deepEqual(R.recs.map((x) => [x.code, x.name, x.plant, x.etype, x.status, x.doj]), [["E022", "Asha More", "P2", "Contract", "Active", "2024-08-15"], ["E020", "Raju", "P1", "Permanent", "Left", ""]]);
 assert.equal(R.recs[0].pan, "ABCPM1234K");
