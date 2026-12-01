@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#1d3346">
-<meta name="zt-build" content="d552c40b4e2d">
+<meta name="zt-build" content="f19b4e26cbca">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/favicon.png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
@@ -248,7 +248,7 @@ h2.dsec{margin-top:10px}
 .vb-x{display:flex;gap:2px;margin-left:48px;font-size:11px;color:var(--muted)}.vb-x span{flex:1;text-align:center;white-space:nowrap;overflow:visible;min-width:0}
 .hb{display:flex;flex-direction:column;gap:6px}.hb-row{display:grid;grid-template-columns:minmax(90px,38%) 1fr auto;gap:8px;align-items:center;font-size:13px;border-radius:4px;outline:none}.hb-row:hover,.hb-row:focus{background:color-mix(in srgb,var(--ink) 6%,transparent)}.hb-row[data-dgo]:not([data-dgo=""]){cursor:pointer}
 .hb-l{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.hb-t{height:14px;background:color-mix(in srgb,var(--line) 45%,transparent);border-radius:4px;overflow:hidden}.hb-t i{display:block;height:100%;border-radius:0 4px 4px 0}.hb-v{font-variant-numeric:tabular-nums;font-weight:600;white-space:nowrap}
-.sb{display:flex;gap:2px;height:22px;border-radius:4px;overflow:hidden}.sb i{min-width:4px;outline:none}.sb i:hover,.sb i:focus{filter:brightness(1.1)}
+.hb-t.stk{display:flex;gap:1px;background:none;min-width:6px}.hb-t.stk i{border-radius:0}.hb-t.stk i:first-child{border-radius:4px 0 0 4px}.hb-t.stk i:last-child{border-radius:0 4px 4px 0}.dold{color:var(--danger);font-weight:600;font-size:12px}.sb{display:flex;gap:2px;height:22px;border-radius:4px;overflow:hidden}.sb i{min-width:4px;outline:none}.sb i:hover,.sb i:focus{filter:brightness(1.1)}
 #dashTip{position:fixed;z-index:50;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:8px 10px;font-size:12px;box-shadow:0 4px 14px rgba(0,0,0,.18);pointer-events:none;display:flex;flex-direction:column;gap:2px;max-width:260px}
 #dashTip i{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:6px}#dashTip[hidden]{display:none}
 .dteam td{vertical-align:middle}.dmini{display:inline-block;width:90px;height:8px;background:color-mix(in srgb,var(--line) 45%,transparent);border-radius:4px;overflow:hidden;vertical-align:middle}.dmini i{display:block;height:100%;background:var(--s1);border-radius:4px}
@@ -416,6 +416,7 @@ body.ready #boot,body.gated #boot{display:none}
   .qact b i{font-style:normal;font-size:18px;line-height:1.1}
   .qact span{font-size:12.5px;line-height:1.35;color:var(--muted)}
   /* KPI tiles: coloured left edge, small caps label, big figure, subtitle */
+  .hb.ab .hb-row{grid-template-columns:1fr auto;row-gap:3px}.hb.ab .hb-l{grid-column:1/-1;white-space:normal}
   .cards,.dtiles{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
   .card{padding:12px 12px 12px 13px;gap:4px;min-width:0;border-radius:12px;border-left:4px solid var(--link)}
   .card .t{order:-1;font-size:11px;font-weight:600;letter-spacing:.07em;text-transform:uppercase;color:var(--muted);line-height:1.3}
@@ -7962,8 +7963,75 @@ function userEvents(U){const E=[];const add=(t,d,v)=>{if(d)E.push({t,d:d10(d),v:
   dchallans.filter(s=>pl(s)&&s.by===U).forEach(s=>add("Delivery challans",s.date));
   invoices.filter(x=>pl(x)&&x.by===U&&!x.cancelled).forEach(x=>add("Tax invoices",x.date,invTot(x)));
   cnotes.concat(dnotes).filter(n=>n.by===U).forEach(n=>add("Credit / debit notes",n.date));
+  cash.filter(c=>pl(c)&&c.by===U).forEach(c=>add("Cash book entries",c.date,c.amt));
+  mreqs.filter(r=>pl(r)&&r.by===U).forEach(r=>add("Maintenance requests reported",r.at));
+  mreqs.filter(r=>pl(r)&&r.status==="Done"&&((r.doneBy||r.who)===U||sameName(r.doneBy||r.who,U))).forEach(r=>add("Maintenance jobs done",r.doneAt));
+  capa.filter(c=>pl(c)&&c.by===U).forEach(c=>add("CAPAs raised",c.date));
+  capa.filter(c=>pl(c)&&c.status==="Closed"&&c.edBy===U).forEach(c=>add("CAPAs closed",c.closed));
   jobs.forEach(j=>{(j.ops||[]).filter(o=>o.status==="Done"&&o.who===U).forEach(o=>add("Operations done",o.end||j.updatedAt,o.act));(j.qc||[]).filter(q=>q.by===U).forEach(q=>add("Inspection reports",q.date))});
   return E}
+
+/* ---------- To clear: what is waiting on a person (from their rights) and their own work waiting on others, each item with its age ----------
+   Worked out as that person (me is swapped for a moment), so it follows the same rules as their Home cards and the plant picked at the top. */
+const AGES=[["0–2 days",2,"var(--s3)"],["3–7 days",7,"var(--s4)"],["8–15 days",15,"var(--s2)"],["Over 15 days",1/0,"var(--danger)"]];
+const ageOf=d=>{d=d10(d||"");if(!d)return 0;return Math.max(0,Math.round((new Date(today()+"T00:00:00Z")-new Date(d+"T00:00:00Z"))/864e5))};
+const ageIx=a=>AGES.findIndex(x=>a<=x[1]);
+function clearItems(u){if(!u||!u.name)return{on:[],wait:[]};const keep=me;me=u;try{return clearItems0()}finally{me=keep}}
+function clearItems0(){const U=me.name,t=today(),on=[],wait=[],pl=x=>inPlant(x);
+  const A=(L,k,go,list,dOf,who)=>{if(list.length)L.push({k,go,who:who||"",ds:list.map(x=>ageOf(dOf(x)))})};
+  const sentBy=p=>((p.history||[]).find(h=>h.action==="Sent for approval")||{}).by||"";
+  /* waiting on me */
+  if(has("req.create"))A(on,"My requests sent back","req",reqs.filter(r=>pl(r)&&r.by===U&&r.status==="Sent back"),r=>r.subAt||r.date);
+  A(on,"Requests to approve","req",reqs.filter(r=>pl(r)&&(canCheckReq(r)||(!REQ_DIRECT&&canApproveReq(r)))),r=>r.chkAt||r.subAt||r.date);
+  if(has("po.create")){const seen=new Set(),R=[];pendToOrder().forEach(x=>{if(pl(x.r)&&!seen.has(x.r.no)){seen.add(x.r.no);R.push(x.r)}});
+    A(on,"Requests to put on a PO","buy",R,r=>r.apprAt||r.chkAt||r.subAt||r.date);
+    A(on,"POs sent back to me","saved",saved.filter(p=>pl(p)&&p.status==="Sent back"),p=>hAt(p,"Sent back")||p.date);
+    A(on,"Draft POs not sent","saved",saved.filter(p=>pl(p)&&p.status==="Draft"),p=>p.date);
+    A(on,"POs to send to vendor","saved",saved.filter(p=>pl(p)&&p.status==="Approved"&&!p.sentAt&&!p.closed&&!p.recv),p=>p.approvedAt||p.date)}
+  if(has("po.approve"))A(on,"POs to approve","appr",saved.filter(p=>pl(p)&&p.status==="Pending approval"),p=>hAt(p,"Sent for approval")||p.date);
+  if(has("grn.create"))A(on,"POs: material to receive","grn",saved.filter(p=>pl(p)&&p.status==="Approved"&&!p.closed&&pendingLines(p).length),p=>p.needBy||p.approvedAt||p.date);
+  if(has("rgp.manage"))A(on,"Challans not back yet","grn",rgps.filter(c=>pl(c)&&c.status!=="Closed"),c=>c.expected&&c.expected<t?c.expected:c.date);
+  if(has("acct.book")||has("acct.create"))A(on,"GRNs to book","acct",grns.filter(g=>pl(g)&&g.status==="With accounts"),g=>g.createdAt||g.date);
+  if(has("page.sales")||has("sales.view")){A(on,"Sales follow-ups due","sales",fups.filter(f=>!f.done&&f.by===U&&f.date&&f.date<=t),f=>f.date);
+    A(on,"Open enquiries","sales",deals.filter(d=>pl(d)&&(d.owner||d.by)===U&&!["Won","Lost"].includes(d.stage)),d=>d.createdAt||d.date)}
+  if(has("dc.create"))A(on,"Sales orders to dispatch","so",sorders.filter(s=>pl(s)&&["Open","Part dispatched"].includes(soStatus(s))),s=>s.date);
+  if(can("jw")){const J=jwins.filter(pl);A(on,"Job work to send back","jw",J.filter(c=>jwOutPend(c).some(x=>x>0.0001)),c=>c.date);if(has("inv.create"))A(on,"Job work to bill","jw",J.filter(c=>jwSentUnbilled(c)>0.0001),c=>c.date)}
+  if(has("prod.edit")||has("prod.create")){A(on,"Jobs past due date","prod",jobs.filter(j=>j.status!=="Completed"&&j.due&&j.due<t),j=>j.due)}
+  {const O=[];jobs.forEach(j=>(j.ops||[]).forEach(o=>{if(o.who===U&&o.status!=="Done"&&j.status!=="Completed")O.push({j,o})}));A(on,"My operations not done","prod",O,x=>x.o.start||x.j.date)}
+  if(has("mnt.edit")){const P=mreqs.filter(mrInMy).filter(mrOpen);A(on,"Breakdowns to repair","mnt",P.filter(r=>r.type==="Breakdown"),r=>r.at);A(on,"Other repairs to finish","mnt",P.filter(r=>r.type!=="Breakdown"),r=>r.at);
+    A(on,"PM due","mnt",pmDueList().filter(o=>o.left<=0),o=>o.due)}
+  if(has("qc.edit"))A(on,"CAPAs to act on","qc",capa.filter(c=>pl(c)&&c.status!=="Closed"),c=>c.date);
+  /* my own work waiting on others */
+  const R=reqs.filter(r=>pl(r)&&r.by===U);
+  A(wait,"Requests with HOD","req",R.filter(r=>["Submitted","Checked"].includes(r.status)),r=>r.subAt||r.date,"Department head");
+  A(wait,"Requests with Purchase","req",R.filter(r=>["Approved","Estimated"].includes(r.status)),r=>r.apprAt||r.chkAt||r.subAt||r.date,"Purchase");
+  A(wait,"Requests: PO to approve","req",R.filter(r=>r.status==="PO raised"),r=>r.apprAt||r.subAt||r.date,"PO approver");
+  A(wait,"Requests: material due","req",R.filter(r=>r.status==="PO approved"&&reqPOs(r).some(p=>p.status==="Approved"&&!p.closed&&pendingLines(p).length)),r=>r.need||r.apprAt||r.date,"Supplier and Store");
+  const MP=saved.filter(p=>pl(p)&&sentBy(p)===U);
+  A(wait,"POs with approver","saved",MP.filter(p=>p.status==="Pending approval"),p=>hAt(p,"Sent for approval")||p.date,"PO approver");
+  A(wait,"POs: material due","saved",MP.filter(p=>p.status==="Approved"&&!p.closed&&pendingLines(p).length),p=>p.needBy||p.approvedAt||p.date,"Supplier");
+  A(wait,"GRNs with Accounts","grn",grns.filter(g=>pl(g)&&g.by===U&&g.status==="With accounts"),g=>g.createdAt||g.date,"Accounts");
+  A(wait,"Invoices not paid yet","inv",invoices.filter(x=>pl(x)&&x.by===U&&!x.cancelled&&invDue(x)>=0.5),x=>x.date,"Customer");
+  if(!has("mnt.edit"))A(wait,"Maintenance requests","mnt",mreqs.filter(r=>r.by===U&&mrOpen(r)),r=>r.at,"Maintenance");
+  if(!has("qc.edit"))A(wait,"CAPAs raised, with QC","qc",capa.filter(c=>pl(c)&&c.by===U&&c.status!=="Closed"),c=>c.date,"QC");
+  return{on,wait}}
+/* one stacked bar per kind of work: how many items and how long they have been waiting */
+function ageBars(G,o){o=o||{};if(!G.length)return`<div class="dempty">${esc(o.empty||"Nothing waiting.")}</div>`;
+  const mx=Math.max(1,...G.map(g=>g.ds.length));
+  return`<div class="hb ab">${G.map(g=>{const b=AGES.map(()=>0);g.ds.forEach(a=>b[ageIx(a)]++);const old=Math.max(...g.ds);
+    const tip=`<b>${esc(g.k)}</b>${g.who?`<span>With: ${esc(g.who)}</span>`:""}`+AGES.map((a,i)=>b[i]?`<span><i style="background:${a[2]}"></i>${esc(a[0])}: ${b[i]}</span>`:"").join("")+`<span>Oldest: ${daysTxt(old)}</span>`;
+    return`<div class="hb-row" tabindex="0" data-tip="${esc(tip)}"${g.go&&o.go?` data-dgo="${esc(g.go)}"`:""}><span class="hb-l">${esc(g.k)}</span><span class="hb-t stk" style="width:${Math.max(3,g.ds.length/mx*100)}%">${b.map((n,i)=>n?`<i style="flex:${n} 1 0;background:${AGES[i][2]}"></i>`:"").join("")}</span><span class="hb-v">${g.ds.length}${b[3]?` <span class="dold">${b[3]} over 15 days</span>`:""}</span></div>`}).join("")}</div>
+  <div class="dlegend">${AGES.map(a=>`<span><i style="background:${a[2]}"></i>${esc(a[0])}</span>`).join("")}</div>`}
+function clearSec(u,self){const C=clearItems(u),n=G=>sum(G.map(g=>g.ds.length)),all=G=>G.flatMap(g=>g.ds);
+  const N=n(C.on),W=n(C.wait),A=all(C.on),old7=A.filter(a=>a>7).length,oldest=A.length?Math.max(...A):null,AW=all(C.wait);
+  const who={};C.wait.forEach(g=>who[g.who]=(who[g.who]||0)+g.ds.length);
+  const tiles=[tile(fmt0(N),self?"Waiting on me":"Waiting on them","To clear now",N>0,self&&C.on[0]&&can(C.on[0].go)?C.on[0].go:""),tile(fmt0(old7),"Older than 7 days","Clear these first",old7>0),
+    tile(oldest==null?"-":daysTxt(oldest),"Oldest item",oldest==null?"Nothing waiting":"Waiting the longest",oldest!=null&&oldest>15),tile(fmt0(W),self?"Mine waiting on others":"Theirs waiting on others",AW.length?`Oldest ${daysTxt(Math.max(...AW))}`:"Nothing waiting")];
+  const S=G=>G.slice().sort((a,b)=>Math.max(...b.ds)-Math.max(...a.ds));
+  const ch=[chartBox(self?"To clear: waiting on me":"To clear: waiting on them","Each bar is one kind of work, coloured by how long it has waited. Tap a bar to open it.",ageBars(S(C.on),{go:self,empty:"Nothing is waiting on "+(self?"you":"them")+" right now."})),
+    chartBox(self?"My work waiting on others":"Their work waiting on others","Requests, POs, reports and bills "+(self?"you":"they")+" started, and who has them now",ageBars(S(C.wait),{go:self,empty:"Nothing of "+(self?"yours":"theirs")+" is waiting on anyone."})+
+      (Object.keys(who).length>1?`<div class="note" style="margin-top:6px">With: ${Object.entries(who).sort((a,b)=>b[1]-a[1]).map(([k,v])=>`${esc(k)} <b>${v}</b>`).join(" · ")}</div>`:""))];
+  return`<h2 class="sec dsec">To clear and status<span class="note"> · as of today</span></h2><div class="cards dtiles">${tiles.join("")}</div><div class="dgrid">${ch.join("")}</div>`}
 
 /* ---------- my performance ---------- */
 function dashMine(U){const MS=dashMonths(),inP=inMS(MS),t=today(),cm=t.slice(0,7),pm=new Date(Date.UTC(+t.slice(0,4),+t.slice(5,7)-2,1)).toISOString().slice(0,7);
@@ -7978,7 +8046,7 @@ function dashMine(U){const MS=dashMonths(),inP=inMS(MS),t=today(),cm=t.slice(0,7
 
   /* purchase requests raised */
   const R=reqs.filter(r=>inPlant(r)&&r.by===U&&r.status!=="Draft");
-  if(R.length||["Requester","Maker","Staff"].includes(u.role)){const RP=R.filter(r=>inP(r.subAt||r.date));
+  if(R.length||(["Requester","Maker","Staff"].includes(u.role)&&!isHrDept(u)&&!isQcDept(u)&&!isMntDept(u))){const RP=R.filter(r=>inP(r.subAt||r.date));
     const toPO=RP.map(r=>{const p=r.poNo&&saved.find(x=>String(x.no)===String(r.poNo));return p&&p.approvedAt?dd(r.subAt||r.date,p.approvedAt):null});
     S("My purchase requests",[tile(fmt0(RP.length),"Raised","In the period"),tile(fmt0(RP.filter(r=>["PO raised","PO approved"].includes(r.status)||r.poNo).length),"Turned into POs","Of those raised"),
       tile(fmt0(R.filter(r=>r.status==="Sent back").length),"Sent back now","Correct and resubmit",R.some(r=>r.status==="Sent back"),go("req")),tile(daysTxt(avg(toPO)),"Request to approved PO","Average wait")],
@@ -8046,7 +8114,30 @@ function dashMine(U){const MS=dashMonths(),inP=inMS(MS),t=today(),cm=t.slice(0,7
       [chartBox("Operations done by month","",vBars(MS,[{name:"Operations",c:"var(--s1)",vals:byMonth(MS,done,x=>x.o.end||x.j.updatedAt)}])),
        chartBox("Plan vs actual hours by month","My finished operations",vBars(MS,[{name:"Plan hrs",c:"var(--s1)",vals:byMonth(MS,done,x=>x.o.end||x.j.updatedAt,x=>x.o.plan)},{name:"Actual hrs",c:"var(--s2)",vals:byMonth(MS,done,x=>x.o.end||x.j.updatedAt,x=>x.o.act)}]))])}
 
-  return`<h2 class="sec dsec">${self?"My work":esc(U)+"'s work"}<span class="note"> · ${esc(u.role||"")}${u.dept?" · "+esc(u.dept):""}</span></h2>${h}<div class="dgrid">${charts.join("")}</div>${sec.join("")}`}
+  /* maintenance team */
+  if(hasR("mnt.edit")){const MR=mreqs.filter(r=>!curPlant||(r.plant||"P1")===curPlant),O=MR.filter(mrOpen),DN=MR.filter(r=>r.status==="Done"&&inP(r.doneAt)),hrs=DN.map(r=>mrHrs(r.at,r.doneAt)).filter(x=>x!=null);
+    S("Maintenance",[tile(fmt0(O.filter(r=>r.type==="Breakdown").length),"Machines down now","Open breakdowns",O.some(r=>r.type==="Breakdown"),go("mnt")),tile(fmt0(O.filter(r=>r.status==="Open").length),"Not taken up yet","Reported, waiting",O.some(r=>r.status==="Open"),go("mnt")),
+      tile(fmt0(DN.length),"Done","In the period"),tile(fmt0(DN.filter(r=>((r.doneBy||r.who)===U||sameName(r.doneBy||r.who,U))).length),"Done by "+(self?"me":"them"),"In the period"),tile(hrs.length?fmt0(Math.round(avg(hrs)*10)/10)+" hrs":"-","Report to done","Average time")],
+      [chartBox("Reported and done by month","Maintenance requests",vBars(MS,[{name:"Reported",c:"var(--s2)",vals:byMonth(MS,MR,r=>r.at)},{name:"Done",c:"var(--s3)",vals:byMonth(MS,MR.filter(r=>r.status==="Done"),r=>r.doneAt)}])),
+       chartBox("Open requests now","By status and kind",stackBar([["Breakdown, not taken up",r=>r.type==="Breakdown"&&r.status==="Open"],["Breakdown, being repaired",r=>r.type==="Breakdown"&&r.status==="Working"],["Other, not taken up",r=>r.type!=="Breakdown"&&r.status==="Open"],["Other, being worked on",r=>r.type!=="Breakdown"&&r.status==="Working"]].map(([l,f],i)=>({label:l,val:O.filter(f).length,c:["var(--danger)","var(--s2)","var(--s4)","var(--s1)"][i]})),{empty:"No open requests. All machines running."}))])}
+
+  /* QC: CAPA */
+  if(hasR("qc.edit")){const L=capa.filter(inPlant),O=L.filter(c=>c.status!=="Closed"),CP=L.filter(c=>c.status==="Closed"&&inP(c.closed)),RP=L.filter(c=>inP(c.date)),dz=CP.map(capaDays).filter(x=>x!=null),od=O.filter(c=>c.due&&c.due<t);
+    const byD={};O.forEach(c=>{const k=c.dept||"No department";byD[k]=(byD[k]||0)+1});
+    S("QC: CAPA",[tile(fmt0(O.filter(c=>c.status==="Open").length),"Open, no action yet","Waiting for QC",O.some(c=>c.status==="Open"),go("qc")),tile(fmt0(O.filter(c=>c.status==="Working").length),"Being worked on","Action started",false,go("qc")),
+      tile(fmt0(od.length),"Past target date","Not closed in time",od.length>0,go("qc")),tile(fmt0(RP.length),"Raised","In the period"),tile(fmt0(CP.length),"Closed","In the period"),tile(dz.length?daysTxt(avg(dz)):"-","Time to close","Raised to closed")],
+      [chartBox("Raised and closed by month","Customer complaints and internal reworks",vBars(MS,[{name:"Raised",c:"var(--s2)",vals:byMonth(MS,L,c=>c.date)},{name:"Closed",c:"var(--s3)",vals:byMonth(MS,L.filter(c=>c.status==="Closed"),c=>c.closed)}])),
+       chartBox("Open CAPAs by department","Not closed yet",hBars(Object.entries(byD).sort((a,b)=>b[1]-a[1]).slice(0,8).map(([k,v],i)=>({label:k,val:v,c:SC[i%8],go:go("qc")})),{empty:"No open CAPAs."}))])}
+
+  /* HR: cash book */
+  if(hasR("hr.create")){const C=cash.filter(inPlant),CP=C.filter(c=>inP(c.date)),inn=sum(CP.filter(c=>c.type!=="out").map(c=>c.amt)),out=sum(CP.filter(c=>c.type==="out").map(c=>c.amt)),bal=sum(C.map(cashAmt));
+    const heads={};CP.filter(c=>c.type==="out").forEach(c=>{const k=c.head||"Other";heads[k]=(heads[k]||0)+(+c.amt||0)});
+    S("HR: cash book",[tile(amtH(bal),"Cash in hand","As of today",bal<0,go("hr")),tile(amtH(inn),"Cash received","In the period"),tile(amtH(out),"Cash paid","In the period"),tile(fmt0(CP.length),"Entries","In the period")],
+      [chartBox("Cash received and paid by month","",vBars(MS,[{name:"Received",c:"var(--s3)",vals:byMonth(MS,C.filter(c=>c.type!=="out"),c=>c.date,c=>c.amt)},{name:"Paid",c:"var(--s2)",vals:byMonth(MS,C.filter(c=>c.type==="out"),c=>c.date,c=>c.amt)}],{money:true})),
+       chartBox("Where the cash went","Paid in the period, by head",hBars(Object.entries(heads).sort((a,b)=>b[1]-a[1]).slice(0,8).map(([k,v],i)=>({label:k,val:v,c:SC[i%8]})),{money:true,empty:"No cash paid in this period."}))])}
+
+  let cs="";try{cs=clearSec(u,self)}catch(e){console.error(e);cs=`<div class="note">The to-clear chart could not be worked out: ${esc(e&&e.message||e)}</div>`}
+  return`${cs}<h2 class="sec dsec">${self?"My work":esc(U)+"'s work"}<span class="note"> · ${esc(u.role||"")}${u.dept?" · "+esc(u.dept):""}</span></h2>${h}<div class="dgrid">${charts.join("")}</div>${sec.join("")}`}
 
 /* ---------- company overview ---------- */
 /* company money figures for the plant picked in the header (all plants when none) */
