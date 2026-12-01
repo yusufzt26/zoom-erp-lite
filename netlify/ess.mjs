@@ -23,9 +23,9 @@ export function hrRights(u) {
   if (!u) return [];
   if (u.role === "Admin") return ["*"];
   if (Array.isArray(u.rights) && u.rights.includes("v2")) return u.rights.slice();
-  const r = u.role === "Director" || u.role === "Approver" ? ["hr.view", "emp.view", "lv.view", "att.view", "sal.view", "gate.view"] : [];
+  const r = u.role === "Director" || u.role === "Approver" ? ["hr.view", "emp.view", "lv.view", "att.view", "sal.view", "gate.view", "adv.view", "kz.view", "fb.view"] : [];
   if (Array.isArray(u.rights)) return r;
-  if (isHrDept(u.dept)) r.push("emp.view", "emp.create", "emp.edit", "lv.view", "lv.edit", "att.view", "att.create", "att.edit", "sal.view", "sal.edit", "gate.view", "gate.edit");
+  if (isHrDept(u.dept)) r.push("emp.view", "emp.create", "emp.edit", "lv.view", "lv.edit", "att.view", "att.create", "att.edit", "sal.view", "sal.edit", "gate.view", "gate.edit", "adv.view", "adv.edit", "kz.view", "kz.edit", "fb.view", "fb.edit");
   if (isSecDept(u.dept)) r.push("gate.view", "gate.edit");
   return r;
 }
@@ -64,6 +64,10 @@ export function salFor(s, m) {
   const h = H[H.length - 1]; return h ? { type: h.type === "Daily" ? "Daily" : "Monthly", rate: +h.rate } : null;
 }
 
+// salary actually paid in an old month (imported by HR): only the amounts, not who entered it
+const PAID_F = ["days", "gross", "pf", "esic", "pt", "adv", "other", "ded", "net"];
+export function paidOf(s, m) { const p = s && s.paid && s.paid[m]; if (!p) return null; const o = {}; PAID_F.forEach((f) => { if (p[f] != null && p[f] !== "") o[f] = +p[f] || 0; }); return o; }
+
 // an application typed by the employee, checked and made into the record kept in collection "leaves"
 /* a real reason: at least 4 letters, not just "." or "ok" */
 export const reasonOk = (s) => (String(s || "").match(/[\p{L}]/gu) || []).length >= 4;
@@ -89,6 +93,32 @@ export function cleanApp(b, emp, today) {
   }
   o.eid = String(emp.id); o.emp = String(emp.code || ""); o.name = String(emp.name || ""); o.dept = String(emp.dept || ""); o.plant = String(emp.plant || "P1");
   return { app: o };
+}
+// ---------- part 2: salary advance, kaizen, anonymous feedback ----------
+export const KZ_CATS = ["Safety", "Quality", "Productivity", "Cost saving", "5S / workplace", "Machine / tool", "Other"];
+export const FB_CATS = ["Suggestion", "Complaint", "Safety", "Behaviour / harassment", "Canteen / facilities", "Other"];
+const text = (v, n) => String(v || "").trim().replace(/[ \t]+/g, " ").slice(0, n);
+export function cleanAdv(b, emp) {
+  const amt = Math.round(+b?.amt || 0); if (!(amt >= 100)) return { error: "Type the amount you need" }; if (amt > 500000) return { error: "That amount is too large: please speak to HR" };
+  const months = Math.round(+b.months || 0); if (!(months >= 1 && months <= 12)) return { error: "Pick in how many months it is to be recovered (1 to 12)" };
+  const reason = text(b.reason, 500); if (!reasonOk(reason)) return { error: "Write the reason (at least a few words)" };
+  return { adv: { amt, months, reason, eid: String(emp.id), emp: String(emp.code || ""), name: String(emp.name || ""), dept: String(emp.dept || ""), plant: String(emp.plant || "P1") } };
+}
+// a photo from the phone: a JPEG or PNG data URL, already made small by the app (about 100 KB)
+export const imgOk = (v) => typeof v === "string" && /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(v) && v.length <= 600000;
+export function cleanKz(b, emp) {
+  const title = text(b?.title, 120); if ((title.match(/\p{L}/gu) || []).length < 4) return { error: "Give the kaizen a short title" };
+  const before = text(b.before, 1500), after = text(b.after, 1500), benefit = text(b.benefit, 800);
+  if (!reasonOk(before)) return { error: "Write the problem, or how it was before" };
+  if (!reasonOk(after)) return { error: "Write what you changed, and how it is now" };
+  if (!imgOk(b.imgB) || !imgOk(b.imgA)) return { error: "Add a photo from before and a photo from after" };
+  const cat = KZ_CATS.includes(b.cat) ? b.cat : "Other";
+  return { kz: { title, before, after, benefit, cat, mac: text(b.mac, 60), eid: String(emp.id), emp: String(emp.code || ""), name: String(emp.name || ""), dept: String(emp.dept || ""), plant: String(emp.plant || "P1") }, imgB: b.imgB, imgA: b.imgA };
+}
+// anonymous feedback: no employee id, name, code or time of day is kept; only the date, plant, kind and the words
+export function cleanFb(b, emp, today) {
+  const t = text(b?.text, 2000); if ((t.match(/\p{L}/gu) || []).length < 10) return { error: "Write your feedback (a sentence or more)" };
+  return { fb: { date: today, plant: String(emp.plant || "P1"), cat: FB_CATS.includes(b.cat) ? b.cat : "Other", text: t, status: "New" } };
 }
 const KL = { leave: "Leave", short: "Short leave", gate: "Gate pass" };
 const dm = (d) => { const [y, m, dd] = String(d).split("-"); return `${dd}/${m}`; };
@@ -122,7 +152,7 @@ export function essApi(ctx) {
 
   async function me(e, m) {
     const md = await mastersDoc(); const y = m.slice(0, 4);
-    const [set, att, lv, bal, hols, sal, macs, mr] = await Promise.all([
+    const [set, att, lv, bal, hols, sal, macs, mr, adv, kz, ntc] = await Promise.all([
       one("hrset", "_"), one("att", attId(e.code, m)),
       q("SELECT data FROM records WHERE coll='leaves' AND NOT deleted AND data->>'eid'=$1 ORDER BY (data->>'from') DESC LIMIT 400", [String(e.id)]),
       one("lvbal", ukey(e.code).replace(/ /g, "") + "|" + y),
@@ -130,14 +160,19 @@ export function essApi(ctx) {
       one("sal", String(e.id)),
       q("SELECT data FROM records WHERE coll='macs' AND NOT deleted"),
       q("SELECT data FROM records WHERE coll='mreqs' AND NOT deleted AND data->>'eid'=$1 ORDER BY (data->>'at') DESC LIMIT 30", [String(e.id)]),
+      q("SELECT data FROM records WHERE coll='adv' AND NOT deleted AND data->>'eid'=$1 ORDER BY (data->>'at') DESC LIMIT 60", [String(e.id)]),
+      q("SELECT data FROM records WHERE coll='kz' AND NOT deleted AND data->>'eid'=$1 ORDER BY (data->>'at') DESC LIMIT 100", [String(e.id)]),
+      q("SELECT data FROM records WHERE coll='ntc' AND NOT deleted"),
     ]);
     const pl = e.plant || "P1";
     return {
-      emp: { id: e.id, code: e.code, name: e.name, dept: e.dept, desig: e.desig, plant: pl, photo: e.photo || "", doj: e.doj || "", dol: e.dol || "", shift: e.shift || "", shiftEnd: e.shiftEnd || "", etype: e.etype || "" },
-      hod: hodFor(md, e), plantName: ((md?.plants || []).find((p) => p && p.id === pl) || {}).name || "",
+      emp: { id: e.id, code: e.code, name: e.name, dept: e.dept, desig: e.desig, plant: pl, photo: e.photo || "", doj: e.doj || "", dol: e.dol || "", shift: e.shift || "", shiftEnd: e.shiftEnd || "", etype: e.etype || "", uan: e.uan || "", esic: e.esic || "" },
+      hod: hodFor(md, e), plantName: ((md?.plants || []).find((p) => p && p.id === pl) || {}).name || "", plantAddr: (() => { const p = (md?.plants || []).find((x) => x && x.id === pl) || {}; return [p.addr1, p.addr2, [p.loc, p.pin].filter(Boolean).join(" ")].filter(Boolean).join(", "); })(),
       month: m, today: todayIST(), set: set || {}, att: att || null, leaves: lv.map((x) => x.data), bal: bal || null,
       hols: hols.map((x) => x.data).filter((h) => h && (!h.plant || h.plant === pl)).sort((a, b) => String(a.date).localeCompare(String(b.date))),
-      sal: salFor(sal, m),
+      sal: salFor(sal, m), paid: paidOf(sal, m), paidList: Object.keys((sal && sal.paid) || {}).filter((k) => /^\d{4}-\d{2}$/.test(k)).sort().reverse().slice(0, 36).map((k) => ({ m: k, ...paidOf(sal, k) })), ded: sal ? { pf: !!sal.pf, esic: !!sal.esic, pt: !!sal.pt } : null, gender: e.gender || "",
+      advs: adv.map((x) => x.data), kz: kz.map((x) => x.data),
+      notices: ntc.map((x) => x.data).filter((n) => n && (!n.plant || n.plant === pl) && (!n.from || n.from <= todayIST()) && (!n.to || n.to >= todayIST())).sort((a, b) => String(b.at || "").localeCompare(String(a.at || ""))).slice(0, 10),
       macs: macs.map((x) => x.data).filter((x) => x && (x.plant || "P1") === pl && x.status !== "Scrapped").map((x) => ({ id: x.id, code: x.code || "", name: x.name || "" })).sort((a, b) => String(a.code).localeCompare(String(b.code), undefined, { numeric: true })),
       mreqs: mr.map((x) => x.data).map((r) => ({ no: r.no, at: r.at, what: r.macName || r.area || "", prob: r.prob, type: r.type, status: r.status, who: r.who || "", action: r.action || "" })),
     };
@@ -205,6 +240,49 @@ export function essApi(ctx) {
       if (was === "Approved") await notify("leaves", { ...a, status: was }, a, await mastersDoc(), by).catch(() => {});
       return json({ ok: true });
     }
+    if (path === "ess/adv" && m === "POST") {
+      const r = cleanAdv(await body(req), e); if (r.error) return json({ error: r.error }, 400);
+      const open = await q("SELECT data FROM records WHERE coll='adv' AND NOT deleted AND data->>'eid'=$1 AND data->>'status' IN ('Pending','Approved')", [String(e.id)]);
+      if (open.length) return json({ error: `Your advance ADV-${open[0].data.no} is not finished yet (${open[0].data.status === "Pending" ? "waiting for approval" : "approved, not paid yet"})` }, 409);
+      const md = await mastersDoc(), at = new Date().toISOString();
+      const a = { ...r.adv, hod: hodFor(md, e), status: "Pending", at, by: "self", hodOk: null, admOk: null, log: [{ st: "Asked", by, at }] };
+      const saved = await insertNew("adv", a, by); await notify("adv", null, saved, md, by).catch(() => {});
+      return json({ ok: true, adv: saved });
+    }
+    if (path === "ess/advcancel" && m === "POST") {
+      const { no } = await body(req); const a = await one("adv", String(no || ""));
+      if (!a || a.eid !== String(e.id)) return json({ error: "Not found" }, 404);
+      if (a.status !== "Pending") return json({ error: "Only an advance still waiting for approval can be cancelled. Speak to HR." }, 400);
+      Object.assign(a, { status: "Cancelled", log: [...(a.log || []), { st: "Cancelled by employee", by, at: new Date().toISOString() }] }); await put("adv", String(a.no), a, by);
+      return json({ ok: true });
+    }
+    if (path === "ess/kz" && m === "POST") {
+      const r = cleanKz(await body(req), e); if (r.error) return json({ error: r.error }, 400);
+      const md = await mastersDoc(), at = new Date().toISOString();
+      const k = { ...r.kz, hod: hodFor(md, e), status: "Submitted", at, by: "self", hodEv: null, hrEv: null, fin: null, imgs: ["b", "a"], log: [{ st: "Submitted", by, at }] };
+      const saved = await insertNew("kz", k, by);
+      await put("kzimg", saved.no + "|b", { no: saved.no, plant: k.plant, img: r.imgB }, by); await put("kzimg", saved.no + "|a", { no: saved.no, plant: k.plant, img: r.imgA }, by);
+      await notify("kz", null, saved, md, by).catch(() => {});
+      return json({ ok: true, kz: saved });
+    }
+    if (path === "ess/kzdash" && m === "GET") return json(await kzDash(e));
+    if (path === "ess/kzimg" && m === "GET") {
+      const id = String(url.searchParams.get("id") || ""); const mm = /^(\d+)\|(a|b)$/.exec(id); if (!mm) return json({ error: "Not found" }, 404);
+      const k = await one("kz", mm[1]); if (!k || (k.status !== "Approved" && k.eid !== String(e.id))) return json({ error: "Not found" }, 404);
+      const im = await one("kzimg", id); return json({ img: im ? im.img : "" });
+    }
+    if (path === "ess/fb" && m === "POST") {
+      const r = cleanFb(await body(req), e, todayIST()); if (r.error) return json({ error: r.error }, 400);
+      const code = randomBytes(6).toString("base64url"); const f = { ...r.fb, key: sha("fb:" + code) };
+      const saved = await insertNew("fb", f, "anonymous"); await notify("fb", null, saved, await mastersDoc(), "").catch(() => {});
+      return json({ ok: true, code, no: saved.no });
+    }
+    if (path === "ess/fbmine" && m === "POST") {
+      const { codes } = await body(req); const K = (Array.isArray(codes) ? codes : []).slice(0, 50).map((c) => sha("fb:" + String(c)));
+      if (!K.length) return json({ list: [] });
+      const r = await q("SELECT data FROM records WHERE coll='fb' AND NOT deleted AND data->>'key'=ANY($1)", [K]);
+      return json({ list: r.map((x) => x.data).map((f) => ({ no: f.no, date: f.date, cat: f.cat, text: f.text, status: f.status, reply: f.reply || "", rDate: f.rDate || "" })) });
+    }
     if (path === "ess/mr" && m === "POST") {
       const b = await body(req); const prob = String(b.prob || "").trim().slice(0, 1000), area = String(b.area || "").trim().slice(0, 200);
       const macs = (await q("SELECT data FROM records WHERE coll='macs' AND NOT deleted AND data->>'id'=$1", [String(b.mac || "")])).map((x) => x.data); const mac = macs[0] || null;
@@ -218,6 +296,18 @@ export function essApi(ctx) {
       return json({ ok: true, no: saved.no });
     }
     return json({ error: "Not found" }, 404);
+  }
+
+  // kaizen board for every employee: approved kaizens (no photos here; each photo is fetched by itself), counts by month, department and person
+  async function kzDash(e) {
+    const y = todayIST().slice(0, 4);
+    const all = (await q("SELECT data FROM records WHERE coll='kz' AND NOT deleted AND data->>'status' IN ('Submitted','Evaluated','Approved')")).map((x) => x.data);
+    const ok = all.filter((k) => k.status === "Approved"), thisY = ok.filter((k) => String(k.fin && k.fin.at || k.at).slice(0, 4) === y);
+    const by = (L, f) => { const m = new Map(); L.forEach((k) => { const x = f(k); if (!x) return; m.set(x, (m.get(x) || 0) + 1); }); return [...m.entries()].sort((a, b) => b[1] - a[1]); };
+    const people = by(thisY, (k) => k.eid).slice(0, 10).map(([id, n]) => { const k = thisY.find((x) => x.eid === id); return { name: k.name, dept: k.dept, n, me: id === String(e.id) }; });
+    return { year: y, total: ok.length, thisYear: thisY.length, waiting: all.length - ok.length, mine: ok.filter((k) => k.eid === String(e.id)).length,
+      depts: by(thisY, (k) => k.dept || "Other").map(([d, n]) => ({ d, n })), months: by(thisY, (k) => String(k.fin && k.fin.at || k.at).slice(0, 7)).sort((a, b) => a[0].localeCompare(b[0])).map(([m, n]) => ({ m, n })), cats: by(thisY, (k) => k.cat).map(([c, n]) => ({ c, n })), people,
+      list: ok.sort((a, b) => String(b.fin && b.fin.at || "").localeCompare(String(a.fin && a.fin.at || ""))).slice(0, 30).map((k) => ({ no: k.no, title: k.title, cat: k.cat, name: k.name, dept: k.dept, before: k.before, after: k.after, benefit: k.benefit, at: k.fin && k.fin.at || k.at, star: !!(k.fin && k.fin.star), imgs: k.imgs || [] })) };
   }
 
   // ---------- HR side (ERP login): /api/esslogins ----------
@@ -254,7 +344,20 @@ export function essApi(ctx) {
     }
     return json({ error: "Unknown action" }, 400);
   }
-  return { emp, logins };
+  // HR enters a kaizen for an employee from the ERP (photos are stored apart, like one sent from the phone)
+  async function kzNew(me, req) {
+    const md = await mastersDoc(); const u = (md?.users || []).find((x) => x && x.name === me); const b = await body(req);
+    const e = await empById(String(b.eid || "")); if (!working(e)) return json({ error: "Pick the employee" }, 400);
+    if (!hrHasIn(u, "kz.edit", e.plant || "P1")) return json({ error: "Only HR of that plant or the Admin can enter a kaizen for an employee" }, 403);
+    const r = cleanKz(b, e); if (r.error) return json({ error: r.error }, 400);
+    const at = new Date().toISOString(); const hod = hodFor(md, e);
+    const k = { ...r.kz, hod: hod === me ? "" : hod, status: "Submitted", at, by: me, hodEv: null, hrEv: null, fin: null, imgs: ["b", "a"], log: [{ st: "Entered by HR", by: me, at }] };
+    const saved = await insertNew("kz", k, me);
+    await put("kzimg", saved.no + "|b", { no: saved.no, plant: k.plant, img: r.imgB }, me); await put("kzimg", saved.no + "|a", { no: saved.no, plant: k.plant, img: r.imgA }, me);
+    await notify("kz", null, saved, md, me).catch(() => {});
+    return json({ ok: true, kz: saved });
+  }
+  return { emp, logins, kzNew };
 }
 
 // working days a leave takes (same rule as HRC.leaveDays in public/hr-calc.js): weekly offs and holidays inside it are not counted

@@ -8,13 +8,13 @@ const app = readFileSync(new URL("../app.html", import.meta.url), "utf8");
 const api = readFileSync(new URL("../netlify/functions/api.mjs", import.meta.url), "utf8");
 // synced collections, kept on the server, alerts watched, in Restore data
 assert.ok(app.includes("macs:{id:m=>String(m.id)},pms:{id:x=>String(x.id)},mreqs:{id:r=>String(r.no),newest:1,renum:1}"));
-assert.ok(api.includes('"macs", "mreqs", "pms", "capa", ') && api.includes('c.coll === "mreqs"') && api.includes("coll IN ('reqs','saved','mreqs'"));
+assert.ok(api.includes('"macs", "mreqs", "pms", "capa", ') && api.includes('"reqs", "saved", "mreqs", "leaves"') && api.includes("coll IN ('reqs','saved','mreqs'"));
 assert.ok(app.includes('["mnt","Maintenance","machines, maintenance requests and PM plan",["macs","mreqs","pms"]]'));
 // anyone signed in can open the page (to report a problem); only maintenance sees all requests
 assert.ok(app.includes('(v==="mnt"&&!!me)'));
 assert.ok(app.includes('["Maintenance","mnt","Maintenance (machines; see and work on all requests)","vced"]'));
 // menu count and Home boxes
-assert.ok(app.includes('"acct","mnt","lv"].forEach(v=>{const b=$("#tab-"+v)') && app.includes('"Open breakdowns","Machines down: take up and repair","mnt",true'));
+assert.ok(app.includes('"acct","mnt","lv","adv","kz","fb"].forEach(v=>{const b=$("#tab-"+v)') && app.includes('"Open breakdowns","Machines down: take up and repair","mnt",true'));
 
 // downtime hours and numbering (pure helpers)
 const h = app.slice(app.indexOf("const mrNo="), app.indexOf("const mrOpen="));
