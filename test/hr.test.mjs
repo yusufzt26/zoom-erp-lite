@@ -3,11 +3,11 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
 const app = readFileSync(new URL("../app.html", import.meta.url), "utf8");
-assert.ok(app.includes('<button id="tab-hr" data-view="hr">HR</button>'), "HR tab");
+assert.ok(app.includes('<button id="tab-hr" data-view="hr">Cash book</button>'), "HR tab");
 assert.ok(app.includes('<section id="view-hr" class="stack" hidden>'), "HR page");
-assert.ok(app.includes('["HR",[["hr","💵","HR & cash book"]]]'), "HR group in the left menu");
+assert.ok(app.includes('["HR",[["hr","💵","Cash book"]]]'), "HR group in the left menu");
 assert.ok(/const views=\[[^\]]*"hr","qc"\]/.test(app), "hr is a view");
-assert.ok(app.includes('["HR","hr","HR and cash book","vced"]'), "HR module on Users & rights");
+assert.ok(app.includes('["HR","hr","Cash book","vced"]'), "HR module on Users & rights");
 // rights: Admin gets it (all keys), Director can view, people in the HR department get view + edit unless Admin set their rights by hand
 const start = app.indexOf("const MODS="), end = app.indexOf("const pRightsOn=");
 const { ROLE_RIGHTS, baseRights, ALL_KEYS } = new Function(`${app.slice(start, end)};return{ROLE_RIGHTS,baseRights,ALL_KEYS}`)();
