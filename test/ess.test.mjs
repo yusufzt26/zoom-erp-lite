@@ -1,4 +1,4 @@
-// ZPO_DB_URL=postgres://... node test/ess.test.mjs : employee app (MY ZT – My Work & Earn) through the API: logins, own data only, applications, alerts, plant-wise HR, private salaries
+// ZPO_DB_URL=postgres://... node test/ess.test.mjs : employee app (MY ZT My Work) through the API: logins, own data only, applications, alerts, plant-wise HR, private salaries
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import { createHash } from "node:crypto";
@@ -14,6 +14,9 @@ assert.equal(hodFor(md0, { dept: "Design" }), "", "HOD who is no longer a user")
 assert.match(cleanApp({ kind: "leave", type: "CL", from: "2026-12-03", to: "2026-12-02", reason: "Family work" }, { id: "1" }, "2026-12-01").error, /before/);
 assert.match(cleanApp({ kind: "short", from: "2026-12-03", tFrom: "09:00", tTo: "13:00", reason: "Family work" }, { id: "1" }, "2026-12-01").error, /3 hours/);
 assert.match(cleanApp({ kind: "gate", from: "2026-11-01", tFrom: "09:00", tTo: "10:00", reason: "Family work" }, { id: "1" }, "2026-12-01").error, /week ago/);
+// the phone sends a plain leave (no type): kept as "L", paid unless HR changes it to LWP
+{ const o = cleanApp({ kind: "leave", from: "2026-12-03", to: "2026-12-03", reason: "Family work" }, { id: "1" }, "2026-12-01"); assert.equal(o.error, undefined); }
+assert.match(cleanApp({ kind: "leave", type: "XX", from: "2026-12-03", to: "2026-12-03", reason: "Family work" }, { id: "1" }, "2026-12-01").error, /type/);
 for (const reason of ["", "  ", ".", "ok", "x y"]) assert.match(cleanApp({ kind: "leave", type: "CL", from: "2026-12-03", to: "2026-12-03", reason }, { id: "1" }, "2026-12-01").error, /reason/, "no real reason: " + JSON.stringify(reason));
 for (const kind of ["short", "gate"]) assert.match(cleanApp({ kind, from: "2026-12-03", tFrom: "09:00", tTo: "10:00" }, { id: "1" }, "2026-12-01").error, /reason/);
 assert.equal(cleanApp({ kind: "gate", from: "2026-12-01", tFrom: "11:00", tTo: "12:30", reason: "Bank", gpType: "Official" }, { id: "1", code: "E1", plant: "P2" }, "2026-12-01").app.mins, 90);

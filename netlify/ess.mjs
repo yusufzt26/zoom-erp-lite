@@ -81,8 +81,9 @@ export function cleanApp(b, emp, today) {
   if (kind === "leave") {
     const to = String(b.to || from); if (!isDate(to) || to < from) return { error: "The 'to' date is before the 'from' date" };
     const span = (new Date(to + "T00:00:00Z") - new Date(from + "T00:00:00Z")) / 864e5; if (span > 60) return { error: "Leave of more than 60 days: please speak to HR" };
-    if (!LV_TYPES.includes(b.type)) return { error: "Pick the type of leave" };
-    Object.assign(o, { to, type: b.type, half: from === to && b.half ? (b.half === "second" ? "second" : "first") : "" });
+    // the phone sends a plain leave application (type "L"); HR can still enter CL / SL / EL / LWP from the ERP
+    const type = b.type == null || b.type === "" || b.type === "L" ? "L" : b.type; if (type !== "L" && !LV_TYPES.includes(type)) return { error: "Pick the type of leave" };
+    Object.assign(o, { to, type, half: from === to && b.half ? (b.half === "second" ? "second" : "first") : "" });
   } else {
     const tFrom = String(b.tFrom || ""), tTo = String(b.tTo || "");
     if (!isTime(tFrom) || !isTime(tTo) || tTo <= tFrom) return { error: "Give the time out and the time back" };
@@ -122,7 +123,7 @@ export function cleanFb(b, emp, today) {
 }
 const KL = { leave: "Leave", short: "Short leave", gate: "Gate pass" };
 const dm = (d) => { const [y, m, dd] = String(d).split("-"); return `${dd}/${m}`; };
-export const appWhat = (a) => a.kind === "leave" ? `${a.type} ${dm(a.from)}${a.to !== a.from ? " to " + dm(a.to) : a.half ? " (half day)" : ""}${a.days != null ? ` · ${a.days} day${a.days === 1 ? "" : "s"}` : ""}` : `${dm(a.from)} ${a.tFrom} to ${a.tTo}${a.gpType ? " · " + a.gpType : ""}`;
+export const appWhat = (a) => a.kind === "leave" ? `${a.type === "L" ? "Leave" : a.type} ${dm(a.from)}${a.to !== a.from ? " to " + dm(a.to) : a.half ? " (half day)" : ""}${a.days != null ? ` · ${a.days} day${a.days === 1 ? "" : "s"}` : ""}` : `${dm(a.from)} ${a.tFrom} to ${a.tTo}${a.gpType ? " · " + a.gpType : ""}`;
 export const appTitle = (a) => `${KL[a.kind] || "Application"} LV-${a.no}`;
 
 export function essApi(ctx) {

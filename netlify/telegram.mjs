@@ -124,7 +124,7 @@ const hasIn = (u, k, pl) => worksIn(u, pl) && (u.prights && Array.isArray(u.prig
 function leaveAlerts(before, a, masters, me) {
   const users = (masters && Array.isArray(masters.users) ? masters.users : []).filter(Boolean);
   const hr = users.filter((u) => u.role !== "Admin" && hasIn(u, "lv.edit", a.plant)).map((u) => u.name), adm = users.filter((u) => u.role === "Admin").map((u) => u.name);
-  const what = a.kind === "leave" ? `${esc(a.type || "")} ${dmy(a.from)}${a.to && a.to !== a.from ? " to " + dmy(a.to) : a.half ? " (half day)" : ""}${a.days != null ? ` · ${a.days} day${+a.days === 1 ? "" : "s"}` : ""}` : `${dmy(a.from)} ${esc(a.tFrom || "")} to ${esc(a.tTo || "")}${a.gpType ? " · " + esc(a.gpType) : ""}`;
+  const what = a.kind === "leave" ? `${esc(a.type === "L" ? "Leave" : a.type || "")} ${dmy(a.from)}${a.to && a.to !== a.from ? " to " + dmy(a.to) : a.half ? " (half day)" : ""}${a.days != null ? ` · ${a.days} day${+a.days === 1 ? "" : "s"}` : ""}` : `${dmy(a.from)} ${esc(a.tFrom || "")} to ${esc(a.tTo || "")}${a.gpType ? " · " + esc(a.gpType) : ""}`;
   const head = `<b>${KIND[a.kind] || "Application"} LV-${esc(a.no)}</b>\n${esc(a.name || "")} (${esc(a.emp || "")})${a.dept ? ", " + esc(a.dept) : ""}\n${what}${a.reason ? "\n" + esc(String(a.reason).slice(0, 140)) : ""}`;
   const out = [], st = String(a.status || ""), was = before ? String(before.status || "") : "";
   if (!before && st === "Pending") out.push({ k: "lv_new", to: [a.hod, ...hr, ...adm], text: `🟡 ${head}\nWaiting for ${a.kind === "gate" ? "HOD or HR" : [a.hod ? "HOD (" + esc(a.hod) + ")" : "", "HR"].filter(Boolean).join(" and ")}.` });
