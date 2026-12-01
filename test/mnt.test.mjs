@@ -68,7 +68,8 @@ assert.equal(pmDays("2026-12-03", "2026-12-01"), 2);
 const ps = app.slice(app.indexOf("function pmStats("), app.indexOf("/* Maintenance dashboard"));
 const pmStats = new Function(`${ps};return pmStats`)();
 assert.deepEqual(pmStats([{ log: [{ date: "2026-11-02", due: "2026-11-02" }, { date: "2026-11-10", due: "2026-11-05" }, { date: "2026-10-01", due: "2026-10-01" }] }], (d) => d >= "2026-11-01"), { n: 2, ok: 1, pct: 50 });
-assert.ok(app.includes('const pmAdmin=()=>isRole("Admin")'), "only Admin sets the PM checks");
+assert.ok(app.includes('const pmAdmin=()=>!!me&&(isRole("Admin")||has("mnt.edit")||has("req.check")'), "Admin, maintenance and HODs set the PM checks");
+assert.ok(app.includes('if(!note){toast("Write what was done")'), "PM done needs what was done");
 // dashboard figures
 const ms = app.slice(app.indexOf("function mntStats("), app.indexOf("function renderMntDash("));
 const mntStats = new Function(`${ms};return mntStats`)();

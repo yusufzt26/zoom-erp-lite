@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#1d3346">
-<meta name="zt-build" content="1b12189e85bd">
+<meta name="zt-build" content="ed0b5c8da04a">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/favicon.png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
@@ -991,7 +991,7 @@ setTimeout(function(){var b=document.body;if(b&&!b.classList.contains("ready")&&
   <div class="htabs gtabs" id="mntTabs" role="tablist" aria-label="Maintenance" hidden><button type="button" role="tab" data-mntab="req" aria-selected="true">🛠️ Requests</button><button type="button" role="tab" data-mntab="dash" aria-selected="false">📊 Dashboard</button><button type="button" role="tab" data-mntab="pm" aria-selected="false">🗓️ PM plan <span class="gtn" id="mt-pm"></span></button><button type="button" role="tab" data-mntab="mac" aria-selected="false">🏭 Machines</button></div>
   <div class="stack" id="mntPm" hidden>
     <div class="panel stack"><div class="row"><h2 class="sec">Preventive maintenance due</h2><span style="flex:1"></span><button class="btn" type="button" id="btn-pm-new">+ Add PM task</button></div><div id="pmForm" class="stack" hidden></div><div id="pmDue"></div></div>
-    <div class="panel stack"><h2 class="sec">Full PM plan</h2><div class="tablebox" id="pmAll"></div><div class="note" style="white-space:normal">Each task repeats on its own: tick <b>Done</b> and the next date is set from that day. Tasks come up here on their due date and stay red until done. Only Admin sets the checks and how often; the maintenance team ticks them done.</div></div></div>
+    <div class="panel stack"><h2 class="sec">Full PM plan</h2><div class="tablebox" id="pmAll"></div><div class="note" style="white-space:normal">Each task repeats on its own: tick <b>Done</b> and the next date is set from that day. Tasks come up here on their due date and stay red until done. Admin, the maintenance team and department heads (HODs) set the checks and how often. <b>Done</b> asks what was done, which is kept in the history.</div></div></div>
   <div class="stack" id="mntDash" hidden><div class="panel stack"><div class="row"><h2 class="sec">Maintenance dashboard</h2><select class="per" id="per-mntd" aria-label="Period" style="width:auto"></select><span class="note">Plant as picked at the top.</span></div>
     <div class="kpis" id="mdKpi"></div></div>
     <div class="panel stack"><h2 class="sec">Machines with the most downtime</h2><div class="tablebox" id="mdMac"></div></div>
@@ -3957,8 +3957,9 @@ $("#macList").addEventListener("click",e=>{const d=e.target.dataset;
   if(d.macdel){const m=macById(d.macdel);if(!m)return;if(mreqs.some(r=>r.mac===m.id)&&!confirm(`${m.code} has maintenance requests. They keep the machine name. Delete the machine anyway? To keep its history, set it to Scrapped instead.`))return;if(!mreqs.some(r=>r.mac===m.id)&&!confirm(`Delete machine ${m.code} ${m.name}?`))return;macs.splice(macs.indexOf(m),1);saveMacs();renderMnt()}});
 /* Preventive maintenance (collection "pms"): one row per task on a machine, repeating every N days / weeks / months / years.
    Next due = last done + interval (or the start date if never done). Ticking Done records the date, who and the due date it was for (for the on-time %). */
-/* the checks and how often are set by Admin only; the maintenance team ticks them done */
-const pmAdmin=()=>isRole("Admin");
+/* who may add, change and delete PM tasks (owner 2026-12-01): Admin, the maintenance team, and department heads (HODs) */
+const pmAdmin=()=>!!me&&(isRole("Admin")||has("mnt.edit")||has("req.check")||hodRows().some(h=>h.hod===me.name||h.backup===me.name)||(M.depts||[]).some(d=>d.hod===me.name));
+let pmDoneId="";
 let pms=store.get("pms",[]);const savePms=()=>store.set("pms",pms);let pmF=null;
 const PM_UNITS=[["day","days"],["week","weeks"],["month","months"],["year","years"]];
 const PM_TASKS=["Deep clean of machine","Oil level check and top up","Lubrication / greasing","Clean machine and coolant tank","Check coolant concentration","Check belts and tension","Check way covers and wipers","Air filter clean","Drain compressor water","Check electrical panel and fans","Check hydraulic oil and filter","Spindle / axis backlash check","Level and alignment check","Full service / overhaul"];
@@ -3970,7 +3971,7 @@ const pmMacName=x=>macLbl(macById(x.mac))||x.macName||"";
 function pmDueList(){const t=today();return pms.filter(x=>!x.off&&inPlant(x)).map(x=>{const due=pmNext(x);return{x,due,left:pmDays(due,t)}}).sort((a,b)=>a.left-b.left||pmMacName(a.x).localeCompare(pmMacName(b.x)))}
 function renderPm(){const D=$("#pmDue");if(!D)return;const ed=has("mnt.edit"),cr=pmAdmin(),del=pmAdmin();$("#btn-pm-new").hidden=!cr;
   const L=pmDueList(),now=L.filter(o=>o.left<=0),soon=L.filter(o=>o.left>0&&o.left<=7);
-  const row=o=>`<div class="listrow" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><span style="flex:1;min-width:200px"><b>${esc(pmMacName(o.x))}</b> · ${esc(o.x.task)}<div class="note">${esc(pmEvery(o.x))} · ${o.left<0?`<span style="color:var(--danger)">${-o.left} day${o.left===-1?"":"s"} overdue</span>`:o.left===0?"due today":"due "+dmy(o.due)}${o.x.last?" · last done "+dmy(o.x.last)+(o.x.lastBy?" by "+esc(o.x.lastBy):""):""}</div></span>${ed&&o.left<=0?`<button class="btn primary" type="button" data-pmdone="${esc(o.x.id)}" style="min-height:44px;font-size:16px">✅ Done</button>`:""}</div>`;
+  const row=o=>`<div class="listrow" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><span style="flex:1;min-width:200px"><b>${esc(pmMacName(o.x))}</b> · ${esc(o.x.task)}<div class="note">${esc(pmEvery(o.x))} · ${o.left<0?`<span style="color:var(--danger)">${-o.left} day${o.left===-1?"":"s"} overdue</span>`:o.left===0?"due today":"due "+dmy(o.due)}${o.x.last?" · last done "+dmy(o.x.last)+(o.x.lastBy?" by "+esc(o.x.lastBy):""):""}</div></span>${ed&&o.left<=0&&pmDoneId!==o.x.id?`<button class="btn primary" type="button" data-pmdone="${esc(o.x.id)}" style="min-height:44px;font-size:16px">✅ Done</button>`:""}${pmDoneId===o.x.id?`<span class="row" style="gap:8px;flex:1 1 100%;flex-wrap:wrap"><input id="pm-note" placeholder="What was done? e.g. Cleaned, oil topped up 2 L, filter changed" style="flex:1;min-width:220px;min-height:44px;font-size:16px"><button class="btn primary" type="button" data-pmsave="${esc(o.x.id)}" style="min-height:44px;font-size:16px">✅ Save</button><button class="btn" type="button" data-pmcancel="1" style="min-height:44px">Cancel</button></span>`:""}</div>`;
   D.innerHTML=(now.length?`<h3 class="sec" style="margin:0">Due now (${now.length})</h3>${now.map(row).join("")}`:`<div class="note">${pms.length?"Nothing due today. ":""}${pms.length?"":"No PM tasks yet. Use <b>+ Add PM task</b>: pick the machine, the task and how often."}</div>`)
     +(soon.length?`<h3 class="sec" style="margin:8px 0 0">Next 7 days</h3>${soon.map(row).join("")}`:"");
   $("#pmAll").innerHTML=L.length?`<table class="mt" style="min-width:0"><thead><tr><th>Machine</th><th>Task</th><th>How often</th><th>Last done</th><th>Next due</th><th></th></tr></thead><tbody>${L.map(o=>`<tr><td><b>${esc(pmMacName(o.x))}</b></td><td>${esc(o.x.task)}</td><td>${esc(pmEvery(o.x))}</td><td style="white-space:nowrap">${o.x.last?dmy(o.x.last):"–"}</td><td style="white-space:nowrap">${o.left<0?`<span class="chip st-Back">${dmy(o.due)}</span>`:dmy(o.due)}</td><td style="white-space:nowrap">${(o.x.log||[]).length?`<button class="btn" type="button" data-pmlog="${esc(o.x.id)}">History (${o.x.log.length})</button> `:""}${cr?`<button class="btn" type="button" data-pmed="${esc(o.x.id)}">Edit</button> `:""}${del?`<button class="btn" type="button" data-pmdel="${esc(o.x.id)}">Delete</button>`:""}</td></tr>`).join("")}</tbody></table>`:"";
@@ -3992,11 +3993,13 @@ function renderPmForm(){const F=$("#pmForm");if(!F)return;F.hidden=!pmF;if(!pmF)
   setTimeout(()=>{const t=$("#pm-task");if(t&&!x.id)t.focus()},0)}
 $("#btn-pm-new").onclick=()=>{if(!pmAdmin())return;if(!macs.length){toast("Add your machines in the Machines tab first");return}pmF={};renderPmForm()};
 $("#mntPm").addEventListener("click",e=>{const d=e.target.dataset;const f=id=>pms.find(x=>x.id===id);
-  if(d.pmdone){const x=f(d.pmdone);if(!x)return;const due=pmNext(x),t=today();x.log=(x.log||[]).concat([{date:t,by:me.name,due}]).slice(-200);x.last=t;x.lastBy=me.name;savePms();renderPm();renderBadges();toast(`${x.task} done. Next due ${dmy(pmNext(x))}`)}
+  if(d.pmdone){pmDoneId=d.pmdone;renderPm();setTimeout(()=>{const n=$("#pm-note");if(n)n.focus()},0);return}
+  if(d.pmcancel){pmDoneId="";renderPm();return}
+  if(d.pmsave){const x=f(d.pmsave);if(!x)return;const note=($("#pm-note").value||"").trim();if(!note){toast("Write what was done");$("#pm-note").focus();return}pmDoneId="";const due=pmNext(x),t=today();x.log=(x.log||[]).concat([{date:t,by:me.name,due,note}]).slice(-200);x.last=t;x.lastBy=me.name;savePms();renderPm();renderBadges();toast(`${x.task} done. Next due ${dmy(pmNext(x))}`)}
   if((d.pmed||d.pmdel)&&!pmAdmin())return;
   if(d.pmed){const x=f(d.pmed);if(x){pmF={...x};renderPmForm();$("#pmForm").scrollIntoView({block:"nearest"})}}
   if(d.pmdel){const x=f(d.pmdel);if(!x||!confirm(`Delete PM task "${x.task}" on ${pmMacName(x)}?`))return;pms.splice(pms.indexOf(x),1);savePms();renderPm();renderBadges()}
-  if(d.pmlog){const x=f(d.pmlog);if(x)alert(`${pmMacName(x)} · ${x.task}\n\n`+(x.log||[]).slice().reverse().map(l=>`${dmy(l.date)} · ${l.by}${l.due&&l.date>l.due?` (due ${dmy(l.due)}, ${pmDays(l.date,l.due)} days late)`:""}`).join("\n"))}});
+  if(d.pmlog){const x=f(d.pmlog);if(x)alert(`${pmMacName(x)} · ${x.task}\n\n`+(x.log||[]).slice().reverse().map(l=>`${dmy(l.date)} · ${l.by}${l.due&&l.date>l.due?` (due ${dmy(l.due)}, ${pmDays(l.date,l.due)} days late)`:""}${l.note?"\n   "+l.note:""}`).join("\n"))}});
 /* PM done in a period, and how many on or before their due date */
 function pmStats(P,inP){let n=0,ok=0;P.forEach(x=>(x.log||[]).forEach(l=>{if(!inP(l.date))return;n++;if(!l.due||l.date<=l.due)ok++}));return{n,ok,pct:n?Math.round(ok/n*100):null}}
 /* Maintenance dashboard: requests reported in the period (plant picked at the top) */
