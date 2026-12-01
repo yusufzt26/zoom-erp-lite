@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#1d3346">
-<meta name="zt-build" content="ed0b5c8da04a">
+<meta name="zt-build" content="2cee51948e70">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/favicon.png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
@@ -3821,7 +3821,7 @@ let macs=store.get("macs",[]);const saveMacs=()=>store.set("macs",macs);let macF
 let mreqs=store.get("mreqs",[]);const saveMr=()=>store.set("mreqs",mreqs);let mrF=null;
 const MAC_TYPES=["VMC","CNC lathe","Wire cut","EDM / spark erosion","Surface grinder","Cylindrical grinder","Milling","Radial drill","Gun drilling","Lathe","Hacksaw / bandsaw","Compressor","Crane / hoist","DG set","Injection moulding","Other"];
 /* the first four are all that is needed; the rest sit under "More details" */
-const MAC_FIELDS=[["code","Machine No."],["name","Machine name"],["type","Type","types"],["plant","Plant","plant"],["loc","Location / bay","",1],["make","Make","",1],["model","Model","",1],["serial","Serial No.","",1],["inst","Installed on","date",1],["incharge","Maintenance in-charge","users",1],["status","Status","mstatus",1],["note","Note","wide",1]];
+const MAC_FIELDS=[["code","Machine No."],["name","Machine name"],["type","Type","types"],["plant","Plant","plant"],["dept","Department (uses the machine)","depts"],["loc","Location / bay","",1],["make","Make","",1],["model","Model","",1],["serial","Serial No.","",1],["inst","Installed on","date",1],["incharge","Maintenance in-charge","users",1],["status","Status","mstatus",1],["note","Note","wide",1]];
 const MR_TYPES=["Breakdown","Problem / complaint","Electrical","Utility (air, water, power)","Building / other"];
 const mrNo=r=>"MR-"+r.no;
 const mrNext=()=>Math.max(0,...mreqs.map(r=>+r.no||0))+1;
@@ -3836,16 +3836,22 @@ const mrHrs=(a,b)=>{if(!a||!b)return null;const x=new Date(a),y=new Date(b);if(i
 const mrOpen=r=>r.status==="Open"||r.status==="Working";
 const mrMine=r=>!!me&&r.by===me.name;
 const mrSeesAll=()=>has("mnt.view")||has("mnt.edit");
+/* departments this person heads (department head / HOD / backup HOD): they see their department's requests, machines and PM tasks */
+const mntMyDepts=()=>{if(!me)return[];const D=new Set();(M.depts||[]).forEach(d=>{if(d&&d.hod===me.name)D.add(d.name)});if(has("req.check")&&me.dept)D.add(me.dept);
+  hodRows().forEach(h=>{if(h.hod===me.name||h.backup===me.name)(h.users||[]).forEach(n=>{const u=M.users.find(x=>x.name===n);if(u&&u.dept)D.add(u.dept)})});return[...D]};
+const macDept=id=>(macById(id)||{}).dept||"";
+const mrMyDept=r=>{const D=mntMyDepts();return!!D.length&&(D.includes(r.dept)||D.includes(r.mdept||macDept(r.mac)))};
+const mrCanSee=r=>mrSeesAll()||mrMine(r)||mrMyDept(r);
 const macDown=m=>mreqs.some(r=>r.mac===m.id&&mrOpen(r)&&r.type==="Breakdown");
 /* counts for Home, the menu and the pop-up: for the maintenance team, open requests in the plants they work in */
 function mntCounts(L){const O=L.filter(mrOpen);return{open:O.filter(r=>r.status==="Open").length,brk:O.filter(r=>r.type==="Breakdown").length,work:O.filter(r=>r.status==="Working").length,all:O.length}}
 const mrInMy=r=>!me||okPlants(me).includes(r.plant||"P1");
 let mntTab="req";try{mntTab=localStorage.getItem("zpo:mntTab")||"req"}catch(e){}
-function renderMnt(){const B=$("#mrList");if(!B)return;const all=mrSeesAll(),ed=has("mnt.edit"),del=has("mnt.delete");
-  const t=all?mntTab:"req";$("#mntTabs").hidden=!all;$("#mntTabs").querySelectorAll("[data-mntab]").forEach(b=>b.setAttribute("aria-selected",String(b.dataset.mntab===t)));
+function renderMnt(){const B=$("#mrList");if(!B)return;const all=mrSeesAll(),hod=!all&&mntMyDepts().length>0,ed=has("mnt.edit"),del=has("mnt.delete");
+  const t=all?mntTab:hod&&mntTab==="pm"?"pm":"req";$("#mntTabs").hidden=!all&&!hod;["dash","mac"].forEach(k=>{const b=$("#mntTabs").querySelector(`[data-mntab="${k}"]`);if(b)b.hidden=!all});$("#mntTabs").querySelectorAll("[data-mntab]").forEach(b=>b.setAttribute("aria-selected",String(b.dataset.mntab===t)));
   $("#mntDash").hidden=t!=="dash";$("#mntPm").hidden=t!=="pm";if(t==="pm")renderPm();{const n=pmDueList().filter(x=>x.left<=0).length,e=$("#mt-pm");if(e)e.textContent=n?String(n):""}["#mntKpi","#mrPanel"].forEach(x=>$(x).hidden=t!=="req");if(t!=="req")mrF=null;if(t==="dash")renderMntDash();
   const st=$("#mr-st").value,q=key($("#mr-q").value||"");
-  const L=mreqs.filter(inPlant).filter(r=>all||mrMine(r)).filter(r=>(st==="pend"?mrOpen(r):!st||r.status===st)&&(!q||key([mrNo(r),mrWhat(r),r.prob,r.by,r.who,r.type].join(" ")).includes(q)))
+  const L=mreqs.filter(inPlant).filter(mrCanSee).filter(r=>(st==="pend"?mrOpen(r):!st||r.status===st)&&(!q||key([mrNo(r),mrWhat(r),r.prob,r.by,r.who,r.type].join(" ")).includes(q)))
     .sort((a,b)=>(mrOpen(b)-mrOpen(a))||((b.urg==="Urgent")-(a.urg==="Urgent"))||String(b.at||"").localeCompare(String(a.at||"")));
   const K=$("#mntKpi");if(all){const P=mreqs.filter(inPlant),c=mntCounts(P),mo=today().slice(0,7),D=P.filter(r=>r.status==="Done"&&String(r.doneAt||"").slice(0,7)===mo);
     K.hidden=t!=="req";K.innerHTML=kpi("Open breakdowns",c.brk,"machines down now",{tone:c.brk?"warn":""})+kpi("Waiting to be taken up",c.open,"status Open",{tone:c.open?"warn":""})+kpi("Being worked on",c.work,"status Working")+kpi("Done this month",D.length,fmt0(D.reduce((a,r)=>a+(+r.downHrs||0),0))+" hours of downtime")}else{K.innerHTML="";K.hidden=true}
@@ -3854,17 +3860,21 @@ function renderMnt(){const B=$("#mrList");if(!B)return;const all=mrSeesAll(),ed=
     return`<tr><td style="white-space:nowrap"><b>${esc(mrNo(r))}</b>${r.urg==="Urgent"?` <span class="chip st-Back">Urgent</span>`:""}</td><td style="white-space:nowrap">${esc(dtShow(dtl(new Date(r.at))))}</td><td><b>${esc(mrWhat(r))}</b><div class="note">${esc(r.type||"")}</div></td><td>${esc(r.prob||"")}${r.status==="Done"&&r.action?`<div class="note">Done: ${esc(r.action)}</div>`:""}</td>${pc?`<td>${esc(plantName(r.plant||"P1"))}</td>`:""}<td>${esc(r.by||"")}${r.dept?`<div class="note">${esc(r.dept)}</div>`:""}</td>
     <td><span class="chip ${r.status==="Open"?"st-Back":r.status==="Working"?"sugg":"calc"}">${esc(r.status)}</span>${r.who&&r.status!=="Open"?`<div class="note">${esc(r.who)}</div>`:""}</td><td class="num">${r.type==="Breakdown"&&h!=null?fmt0(h):""}</td>
     <td style="white-space:nowrap">${ed&&r.status==="Open"?`<button class="btn primary" type="button" data-mrtake="${esc(r.no)}">Take up</button> `:""}${ed&&r.status==="Working"?`<button class="btn primary" type="button" data-mrdone="${esc(r.no)}">✅ Done</button> `:""}<button class="btn" type="button" data-mrop="${esc(r.no)}">View</button>${del?` <button class="btn" type="button" data-mrdel="${esc(r.no)}">Delete</button>`:""}</td></tr>`}).join("")}</tbody></table>`
-    :`<div class="note">${mreqs.length&&(all||mreqs.some(mrMine))?"No requests match.":"No maintenance requests yet. Use <b>+ Report breakdown / problem</b> when a machine stops or something needs repair."}</div>`;
-  $("#mrNote").innerHTML=all?"Requests from everyone. The maintenance team gets a pop-up, a count on the menu and a phone alert (🔔 Alerts) for each new request.":"Only your own requests are shown here. The maintenance team is told straight away, and you can follow the status: <b>Open</b> (reported), <b>Working</b> (taken up), <b>Done</b>.";
+    :`<div class="note">${mreqs.some(mrCanSee)?"No requests match.":"No maintenance requests yet. Use <b>+ Report breakdown / problem</b> when a machine stops or something needs repair."}</div>`;
+  $("#mrNote").innerHTML=!all&&hod?`Your own requests and those of your department${mntMyDepts().length>1?"s":""} (${esc(mntMyDepts().join(", "))}): raised by its people or on its machines.`:all?"Requests from everyone. The maintenance team gets a pop-up, a count on the menu and a phone alert (🔔 Alerts) for each new request.":"Only your own requests are shown here. The maintenance team is told straight away, and you can follow the status: <b>Open</b> (reported), <b>Working</b> (taken up), <b>Done</b>.";
   $("#macPanel").hidden=!all||t!=="mac";if(t!=="mac")macF=null;$("#btn-mac-new").hidden=!has("mnt.create");if(all)renderMacs();
   renderMrForm();renderMacForm()}
 function renderMacs(){const B=$("#macList");const q=key($("#mac-q").value||""),ed=has("mnt.edit"),del=has("mnt.delete");
   const L=macs.filter(inPlant).filter(m=>!q||key([m.code,m.name,m.type,m.make,m.model,m.loc].join(" ")).includes(q)).sort((a,b)=>String(a.code||"").localeCompare(String(b.code||""),undefined,{numeric:true}));
-  B.innerHTML=L.length?`<table class="mt" style="min-width:0"><thead><tr><th>No.</th><th>Machine</th><th>Type</th><th>Make / model</th><th>Plant</th><th>Location</th><th>In-charge</th><th>Breakdowns</th><th>Status</th><th></th></tr></thead><tbody>${L.map(m=>{const R=mreqs.filter(r=>r.mac===m.id&&r.type==="Breakdown"),dn=macDown(m);
-    return`<tr><td style="white-space:nowrap"><b>${esc(m.code||"")}</b></td><td>${esc(m.name||"")}</td><td>${esc(m.type||"")}</td><td>${esc([m.make,m.model].filter(Boolean).join(" "))}</td><td>${esc(plantName(m.plant||"P1"))}</td><td>${esc(m.loc||"")}</td><td>${esc(m.incharge||"")}</td><td class="num">${R.length||""}${(()=>{const t=R.reduce((a,r)=>a+(+r.downHrs||0),0);return t>0?`<div class="note">${fmt0(t)} hrs down</div>`:""})()}</td>
+  B.innerHTML=L.length?`<table class="mt" style="min-width:0"><thead><tr><th>No.</th><th>Machine</th><th>Type</th><th>Make / model</th><th>Plant</th><th>Department</th><th>Location</th><th>In-charge</th><th>Breakdowns</th><th>Status</th><th></th></tr></thead><tbody>${L.map(m=>{const R=mreqs.filter(r=>r.mac===m.id&&r.type==="Breakdown"),dn=macDown(m);
+    return`<tr><td style="white-space:nowrap"><b>${esc(m.code||"")}</b></td><td>${esc(m.name||"")}</td><td>${esc(m.type||"")}</td><td>${esc([m.make,m.model].filter(Boolean).join(" "))}</td><td>${esc(plantName(m.plant||"P1"))}</td><td>${esc(m.dept||"")}</td><td>${esc(m.loc||"")}</td><td>${esc(m.incharge||"")}</td><td class="num">${R.length||""}${(()=>{const t=R.reduce((a,r)=>a+(+r.downHrs||0),0);return t>0?`<div class="note">${fmt0(t)} hrs down</div>`:""})()}</td>
     <td>${dn?`<span class="chip st-Back">Down</span>`:m.status==="Scrapped"?`<span class="chip">Scrapped</span>`:`<span class="chip calc">Working</span>`}</td><td style="white-space:nowrap"><button class="btn" type="button" data-macop="${esc(m.id)}">${ed?"Edit":"View"}</button>${del?` <button class="btn" type="button" data-macdel="${esc(m.id)}">Delete</button>`:""}</td></tr>`}).join("")}</tbody></table>`
     :`<div class="note">${macs.length?"No machines match.":"No machines yet. Use <b>+ New machine</b> to add each machine once; requests can then pick it."}</div>`}
-const mrMacOpts=(sel,pl)=>`<option value="">No machine: general / building / utility</option>${macs.filter(m=>m.status!=="Scrapped"&&(!pl||(m.plant||"P1")===pl)).sort((a,b)=>String(a.code||"").localeCompare(String(b.code||""),undefined,{numeric:true})).map(m=>`<option value="${esc(m.id)}"${m.id===sel?" selected":""}>${esc(macLbl(m))}${m.loc?" ("+esc(m.loc)+")":""}</option>`).join("")}`;
+/* maintenance people add a missing machine straight from the machine picker: name (and type) is enough; No. is given automatically */
+function macQuick(pl){if(!has("mnt.create"))return null;const name=(prompt("Machine name (e.g. VMC 3 Haas, Radial drill)")||"").trim();if(!name)return null;
+  const type=(prompt("Type (e.g. VMC, Wire cut, Lathe). Leave empty if not sure.")||"").trim();const m={id:itId(),code:macNext(),name,type,plant:pl||defPlant(),status:"Working",by:me.name,at:new Date().toISOString()};
+  macs.push(m);saveMacs();toast(`Machine ${m.code} ${m.name} added to the machine master`);return m}
+const mrMacOpts=(sel,pl)=>`<option value="">No machine: general / building / utility</option>${has("mnt.create")?`<option value="__new">+ Add a machine not in the list</option>`:""}${macs.filter(m=>m.status!=="Scrapped"&&(!pl||(m.plant||"P1")===pl)).sort((a,b)=>String(a.code||"").localeCompare(String(b.code||""),undefined,{numeric:true})).map(m=>`<option value="${esc(m.id)}"${m.id===sel?" selected":""}>${esc(macLbl(m))}${m.loc?" ("+esc(m.loc)+")":""}</option>`).join("")}`;
 /* three small forms, kept to as few taps as possible:
    new  (anyone): pick the machine, write the problem, tap "Machine stopped" or "Not urgent". Everything else is filled in by itself.
    done (maintenance): write what was done, tap "Mark done". Cause, spares, times and cost are optional, under "More details".
@@ -3882,12 +3892,12 @@ function renderMrForm(){const F=$("#mrForm");if(!F)return;F.hidden=!mrF;if(!mrF)
       <label>Down since<input type="datetime-local" id="mr-from" value="${esc(r.downFrom||dtl(new Date()))}"></label></div></details>
     <div class="row" style="gap:10px;flex-wrap:wrap"><button class="btn primary" type="button" id="mr-stop" style="min-height:48px;font-size:16px;padding:10px 18px;background:var(--danger);border-color:var(--danger)">🔴 Machine stopped: send</button><button class="btn primary" type="button" id="mr-norm"${big}>🟡 Not urgent: send</button><button class="btn" type="button" id="mr-x"${big}>Cancel</button></div>`;
     $("#mr-x").onclick=()=>{mrF=null;renderMrForm()};
-    $("#mr-mac").onchange=e=>{$("#mr-areaL").hidden=!!e.target.value};
+    $("#mr-mac").onchange=e=>{if(e.target.value==="__new"){const plv=$("#mr-plant")?$("#mr-plant").value:pl,m=macQuick(plv);e.target.innerHTML=mrMacOpts(m?m.id:"",multi?plv:"");}$("#mr-areaL").hidden=!!e.target.value};
     if($("#mr-plant"))$("#mr-plant").onchange=e=>{const s=$("#mr-mac");s.innerHTML=mrMacOpts(s.value,e.target.value);$("#mr-areaL").hidden=!!s.value};
     const send=stop=>{const mac=$("#mr-mac").value,area=mac?"":$("#mr-area").value.trim(),prob=$("#mr-prob").value.trim();
       if(!mac&&!area){toast("Pick the machine, or write where the problem is");$("#mr-area").focus();return}if(!prob){toast("Write what the problem is");$("#mr-prob").focus();return}
       const now=new Date().toISOString(),m=macById(mac);
-      const x={no:mrNext(),at:now,by:me.name,dept:me.dept||"",plant:$("#mr-plant")?$("#mr-plant").value:pl,mac,macName:m?macLbl(m):"",area,prob,
+      const x={no:mrNext(),at:now,by:me.name,dept:me.dept||"",plant:$("#mr-plant")?$("#mr-plant").value:pl,mac,macName:m?macLbl(m):"",mdept:m?m.dept||"":"",area,prob,
         type:stop?"Breakdown":$("#mr-type").value,urg:stop?"Urgent":"Normal",downFrom:stop?($("#mr-from").value||dtl(new Date())):"",status:"Open",log:[{st:"Open",by:me.name,at:now}]};
       mreqs.unshift(x);saveMr();mrF=null;renderMnt();renderBadges();toast(`${mrNo(x)} sent to maintenance`)};
     $("#mr-stop").onclick=()=>send(true);$("#mr-norm").onclick=()=>send(false);
@@ -3928,6 +3938,7 @@ function renderMacForm(){const F=$("#macForm");if(!F)return;F.hidden=!macF;if(!m
   const inp=([k,l,t])=>{const v=m[k]==null?"":String(m[k]),id="mf-"+k;let c;
     if(t==="plant")c=`<select id="${id}"${dis}>${plantOpts(v||defPlant())}</select>`;
     else if(t==="mstatus")c=`<select id="${id}"${dis}>${["Working","Scrapped"].map(x=>`<option${x===(v||"Working")?" selected":""}>${x}</option>`).join("")}</select>`;
+    else if(t==="depts")c=`<select id="${id}"${dis}><option value="">Not set</option>${[...new Set([...(M.depts||[]).map(d=>d.name),v].filter(Boolean))].map(d=>`<option${d===v?" selected":""}>${esc(d)}</option>`).join("")}</select>`;
     else c=`<input id="${id}" value="${esc(v)}"${t==="date"?' type="date"':""}${t==="types"?' list="macTypes"':t==="users"?' list="allusers"':""}${dis}>`;
     return`<label${t==="wide"?' style="grid-column:1/-1"':""}>${esc(l)}${k==="code"||k==="name"?" *":""}${c}</label>`};
   F.innerHTML=`<h2 class="sec" style="margin:0">${m.id?(ro?"Machine":"Change machine")+" "+esc(m.code||""):"New machine"}</h2>
@@ -3968,7 +3979,7 @@ const pmNext=x=>{const b=x.last||x.start||"";if(!b)return today();if(!x.last)ret
 const pmDays=(a,b)=>Math.round((new Date(a+"T00:00:00Z")-new Date(b+"T00:00:00Z"))/864e5);
 const pmEvery=x=>{const n=+x.every||1,u=PM_UNITS.find(y=>y[0]===(x.unit||"month"))||PM_UNITS[2];return n===1?{day:"Daily",week:"Weekly",month:"Monthly",year:"Yearly"}[u[0]]:`Every ${n} ${u[1]}`};
 const pmMacName=x=>macLbl(macById(x.mac))||x.macName||"";
-function pmDueList(){const t=today();return pms.filter(x=>!x.off&&inPlant(x)).map(x=>{const due=pmNext(x);return{x,due,left:pmDays(due,t)}}).sort((a,b)=>a.left-b.left||pmMacName(a.x).localeCompare(pmMacName(b.x)))}
+function pmDueList(){const t=today(),all=mrSeesAll(),D=all?null:mntMyDepts();return pms.filter(x=>!x.off&&inPlant(x)&&(all||D.includes(macDept(x.mac)))).map(x=>{const due=pmNext(x);return{x,due,left:pmDays(due,t)}}).sort((a,b)=>a.left-b.left||pmMacName(a.x).localeCompare(pmMacName(b.x)))}
 function renderPm(){const D=$("#pmDue");if(!D)return;const ed=has("mnt.edit"),cr=pmAdmin(),del=pmAdmin();$("#btn-pm-new").hidden=!cr;
   const L=pmDueList(),now=L.filter(o=>o.left<=0),soon=L.filter(o=>o.left>0&&o.left<=7);
   const row=o=>`<div class="listrow" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><span style="flex:1;min-width:200px"><b>${esc(pmMacName(o.x))}</b> · ${esc(o.x.task)}<div class="note">${esc(pmEvery(o.x))} · ${o.left<0?`<span style="color:var(--danger)">${-o.left} day${o.left===-1?"":"s"} overdue</span>`:o.left===0?"due today":"due "+dmy(o.due)}${o.x.last?" · last done "+dmy(o.x.last)+(o.x.lastBy?" by "+esc(o.x.lastBy):""):""}</div></span>${ed&&o.left<=0&&pmDoneId!==o.x.id?`<button class="btn primary" type="button" data-pmdone="${esc(o.x.id)}" style="min-height:44px;font-size:16px">✅ Done</button>`:""}${pmDoneId===o.x.id?`<span class="row" style="gap:8px;flex:1 1 100%;flex-wrap:wrap"><input id="pm-note" placeholder="What was done? e.g. Cleaned, oil topped up 2 L, filter changed" style="flex:1;min-width:220px;min-height:44px;font-size:16px"><button class="btn primary" type="button" data-pmsave="${esc(o.x.id)}" style="min-height:44px;font-size:16px">✅ Save</button><button class="btn" type="button" data-pmcancel="1" style="min-height:44px">Cancel</button></span>`:""}</div>`;
@@ -3976,22 +3987,24 @@ function renderPm(){const D=$("#pmDue");if(!D)return;const ed=has("mnt.edit"),cr
     +(soon.length?`<h3 class="sec" style="margin:8px 0 0">Next 7 days</h3>${soon.map(row).join("")}`:"");
   $("#pmAll").innerHTML=L.length?`<table class="mt" style="min-width:0"><thead><tr><th>Machine</th><th>Task</th><th>How often</th><th>Last done</th><th>Next due</th><th></th></tr></thead><tbody>${L.map(o=>`<tr><td><b>${esc(pmMacName(o.x))}</b></td><td>${esc(o.x.task)}</td><td>${esc(pmEvery(o.x))}</td><td style="white-space:nowrap">${o.x.last?dmy(o.x.last):"–"}</td><td style="white-space:nowrap">${o.left<0?`<span class="chip st-Back">${dmy(o.due)}</span>`:dmy(o.due)}</td><td style="white-space:nowrap">${(o.x.log||[]).length?`<button class="btn" type="button" data-pmlog="${esc(o.x.id)}">History (${o.x.log.length})</button> `:""}${cr?`<button class="btn" type="button" data-pmed="${esc(o.x.id)}">Edit</button> `:""}${del?`<button class="btn" type="button" data-pmdel="${esc(o.x.id)}">Delete</button>`:""}</td></tr>`).join("")}</tbody></table>`:"";
   renderPmForm()}
+const pmDefMac=()=>{const m=macs.find(m=>m.status!=="Scrapped"&&(!curPlant||(m.plant||"P1")===curPlant)&&(mrSeesAll()||mntMyDepts().includes(m.dept||"")));return m?m.id:""};
 function renderPmForm(){const F=$("#pmForm");if(!F)return;F.hidden=!pmF;if(!pmF)return;const x=pmF,multi=plants().length>1;
   F.innerHTML=`<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:10px">
-    <label>Machine<select id="pm-mac" style="min-height:44px">${macs.filter(m=>m.status!=="Scrapped"&&(!curPlant||(m.plant||"P1")===curPlant)).sort((a,b)=>String(a.code||"").localeCompare(String(b.code||""),undefined,{numeric:true})).map(m=>`<option value="${esc(m.id)}"${m.id===x.mac?" selected":""}>${esc(macLbl(m))}${multi?" · "+esc(plantName(m.plant||"P1")):""}</option>`).join("")}</select></label>
+    <label>Machine<select id="pm-mac" style="min-height:44px">${has("mnt.create")?`<option value="__new">+ Add a machine not in the list</option>`:""}${macs.filter(m=>m.status!=="Scrapped"&&(!curPlant||(m.plant||"P1")===curPlant)&&(mrSeesAll()||mntMyDepts().includes(m.dept||""))).sort((a,b)=>String(a.code||"").localeCompare(String(b.code||""),undefined,{numeric:true})).map(m=>`<option value="${esc(m.id)}"${m.id===(x.mac||pmDefMac())?" selected":""}>${esc(macLbl(m))}${multi?" · "+esc(plantName(m.plant||"P1")):""}</option>`).join("")}</select></label>
     <label>Task<input id="pm-task" value="${esc(x.task||"")}" list="pmTasks" placeholder="e.g. Oil level check" style="min-height:44px"></label>
     <label>How often<span class="row" style="gap:6px;flex-wrap:nowrap"><input id="pm-n" type="number" min="1" step="1" inputmode="numeric" value="${esc(x.every||1)}" style="max-width:80px;min-height:44px"><select id="pm-u" style="min-height:44px">${PM_UNITS.map(([u,l])=>`<option value="${u}"${u===(x.unit||"month")?" selected":""}>${l}</option>`).join("")}</select></span></label>
     <label>${x.id?"Last done":"First due on"}<input type="date" id="pm-d" value="${esc(x.id?(x.last||""):(x.start||today()))}" style="min-height:44px"></label></div>
     <datalist id="pmTasks">${[...new Set([...PM_TASKS,...pms.map(p=>p.task)].filter(Boolean))].map(t=>`<option value="${esc(t)}">`).join("")}</datalist>
     <div class="row" style="gap:10px"><button class="btn primary" type="button" id="pm-save" style="min-height:44px">Save</button><button class="btn" type="button" id="pm-x" style="min-height:44px">Cancel</button></div>`;
   $("#pm-x").onclick=()=>{pmF=null;renderPmForm()};
-  $("#pm-save").onclick=()=>{const mac=$("#pm-mac").value,task=$("#pm-task").value.trim(),every=Math.max(1,Math.round(+$("#pm-n").value||1)),unit=$("#pm-u").value,d=$("#pm-d").value;
+  $("#pm-mac").onchange=e=>{if(e.target.value!=="__new")return;const m=macQuick(curPlant||defPlant());x.task=$("#pm-task").value;x.every=$("#pm-n").value;x.unit=$("#pm-u").value;x.mac=m?m.id:"";renderPmForm()};
+  $("#pm-save").onclick=()=>{const mac=$("#pm-mac").value==="__new"?"":$("#pm-mac").value,task=$("#pm-task").value.trim(),every=Math.max(1,Math.round(+$("#pm-n").value||1)),unit=$("#pm-u").value,d=$("#pm-d").value;
     if(!mac){toast("Add the machine in the Machines tab first");return}if(!task){toast("Write the task");return}const m=macById(mac);
     if(x.id){const y=pms.find(z=>z.id===x.id);if(!y){pmF=null;renderPm();return}Object.assign(y,{mac,macName:macLbl(m),plant:m?m.plant||"P1":y.plant,task,every,unit,last:d||y.last||"",edBy:me.name,edAt:new Date().toISOString()})}
     else pms.push({id:itId(),mac,macName:macLbl(m),plant:m?m.plant||"P1":defPlant(),task,every,unit,start:d||today(),last:"",log:[],by:me.name,at:new Date().toISOString()});
     savePms();const keep={mac};pmF=x.id?null:keep;renderPm();renderBadges();toast(`PM task saved: ${task}${x.id?"":". Add the next task for this machine, or Cancel."}`);setTimeout(()=>{const t=$("#pm-task");if(t&&pmF)t.focus()},0)};
   setTimeout(()=>{const t=$("#pm-task");if(t&&!x.id)t.focus()},0)}
-$("#btn-pm-new").onclick=()=>{if(!pmAdmin())return;if(!macs.length){toast("Add your machines in the Machines tab first");return}pmF={};renderPmForm()};
+$("#btn-pm-new").onclick=()=>{if(!pmAdmin())return;if(!macs.length&&!has("mnt.create")){toast("Ask maintenance to add the machines first");return}pmF={};renderPmForm()};
 $("#mntPm").addEventListener("click",e=>{const d=e.target.dataset;const f=id=>pms.find(x=>x.id===id);
   if(d.pmdone){pmDoneId=d.pmdone;renderPm();setTimeout(()=>{const n=$("#pm-note");if(n)n.focus()},0);return}
   if(d.pmcancel){pmDoneId="";renderPm();return}
@@ -4317,7 +4330,7 @@ function workItems(){
     add(saved.filter(p=>p.status==="Pending approval").length,"POs with approver","Waiting for approval","saved");
     add(saved.filter(p=>!p.closed&&p.needBy&&p.needBy<today()&&p.status!=="Draft").length,"POs past required date","Material is late, follow up with the supplier","saved",true)}
   if(has("mnt.edit")){const P=mreqs.filter(mrInMy).filter(mrOpen);add(P.filter(r=>r.type==="Breakdown").length,"Open breakdowns","Machines down: take up and repair","mnt",true);add(P.filter(r=>r.type!=="Breakdown"&&r.status==="Open").length,"Maintenance requests to take up","Problems reported, not taken up yet","mnt",true);add(pmDueList().filter(o=>o.left<=0).length,"PM due today or overdue","Preventive maintenance: tick Done when finished","mnt",true)}
-  else add(mreqs.filter(r=>mrMine(r)&&mrOpen(r)).length,"My maintenance requests","Reported to maintenance, not done yet","mnt");
+  else{add(mreqs.filter(r=>mrMine(r)&&mrOpen(r)).length,"My maintenance requests","Reported to maintenance, not done yet","mnt");if(mntMyDepts().length){add(mreqs.filter(r=>!mrMine(r)&&mrMyDept(r)&&mrOpen(r)).length,"My department's maintenance requests","Open or being worked on","mnt");add(pmDueList().filter(o=>o.left<0).length,"PM overdue on my department's machines","Remind maintenance","mnt")}}
   if(has("po.approve"))add(saved.filter(p=>p.status==="Pending approval").length,"POs to approve","Review, approve and sign","appr",true);
   if(can("jw")){const A=jwins.filter(inPlant);add(A.filter(c=>jwOutPend(c).some(x=>x>0.0001)).length,"Customer material with us","Job work to finish, send back and bill","jw");add(A.filter(c=>jwSentUnbilled(c)>0.0001).length,"Job work sent back, not billed","Make the invoice","jw",true)}
   if(has("rgp.manage")){add(rgps.filter(c=>c.status!=="Closed").length,"Returnable challans open","Material out, not yet back","grn");

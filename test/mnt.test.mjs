@@ -81,4 +81,8 @@ const S = mntStats([{ at: "2026-11-03T05:00:00Z", type: "Breakdown", mac: "a", m
 assert.equal(S.req, 4); assert.equal(S.brk, 3); assert.equal(S.hrs, 6); assert.equal(S.avg, 3); assert.equal(S.open, 2); assert.equal(S.cost, 500);
 assert.deepEqual([S.macs[0].name, S.macs[0].n, S.macs[0].hrs, S.macs[0].cost], ["M01", 2, 6, 500]); assert.equal(S.macs[1].open, 1);
 assert.equal(S.mon.length, 6); assert.equal(S.mon[5].m, "2026-11"); assert.equal(S.mon[5].hrs, 6); assert.equal(S.mon[3].brk, 1);
+// department heads see their department's requests (raised by its people or on its machines) and its PM tasks; machines carry a department
+assert.ok(app.includes("const mrCanSee=r=>mrSeesAll()||mrMine(r)||mrMyDept(r);") && app.includes('["dept","Department (uses the machine)","depts"]') && app.includes('mdept:m?m.dept||"":""'));
+// maintenance people add a missing machine from the picker
+assert.ok(app.includes('<option value="__new">+ Add a machine not in the list</option>') && app.includes("function macQuick(pl){if(!has(\"mnt.create\"))return null;"));
 console.log("mnt ok");
