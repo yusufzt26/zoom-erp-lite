@@ -54,3 +54,13 @@ assert.deepEqual([B.out[1].in, B.out[1].out, B.out[1].date], ["09:10", "18:40", 
 assert.deepEqual(bad, ["Code ZZ is not in the Employee master"]);
 assert.equal(X.attBio(reg, globalThis.HRC, []), null, "other sheets are not taken for a biometric report");
 console.log("hroldsheets ok");
+
+// the monthly salary column sets the employee's salary from the month it starts or changes
+{
+  const R = new Function("salRec", blk("function salPaidRates", "async function holImport") + ";return salPaidRates")((e) => (e.id === "b" ? { hist: [{ from: "2026-04", type: "Daily", rate: 900 }] } : null));
+  const a = { id: "a" }, b = { id: "b" };
+  const L = [{ e: a, m: "2026-05", rate: 30000 }, { e: a, m: "2026-04", rate: 30000 }, { e: a, m: "2026-07", rate: 32000 }, { e: b, m: "2026-04", rate: 900 }, { e: b, m: "2026-05" }];
+  assert.deepEqual(R(L).map((x) => [x.e.id, x.m, x.rate, x.type]), [["a", "2026-04", 30000, "Monthly"], ["a", "2026-07", 32000, "Monthly"]], "unchanged rates and rates already set are left alone");
+}
+assert.ok(app.includes("rate:/^(GROSS ?PAYABLE ?SALARY|ACTUAL ?PAYMENT|"), "old salary paid reads the monthly salary column");
+console.log("rates ok");
