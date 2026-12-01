@@ -101,13 +101,14 @@ The same alerts also pop up on the phone like a WhatsApp or SMS message, from th
 
 ## QC > CAPA (customer complaints and internal reworks)
 
-Replaces the CAPA Google Form. Works like an FIR: whoever finds the problem raises it, QC acts on it.
+Replaces the CAPA Google Form. The flow (owner, 1 Dec 2026):
 
-- **Raise (part 1):** + Raise CAPA: Internal rework or Customer complaint, date, project (Job No.; customer fills from the project), mould/part, what went wrong, department responsible, employee responsible (from HR > Employee master, that department's people first), type of loss (ticks). Everyone can raise (right `qc.create`, given to every role by default); someone with only this right sees the CAPAs they raised.
-- **Action (part 2, `qc.edit`, QC department by default):** person to solve it, target date, cost impact, root cause, corrective action, preventive action, status Open / Working / Closed. Closing needs the corrective action and stamps the closing date.
-- **Dashboard** (`qc.view`): CAPAs raised, still open (past target), closed with average days, cost; charts by month (internal vs customer), department, employee, type of loss, cost by department, customer, project. Period filter at the top.
-- **Import old sheet** (`qc.edit`): the Google Form "CAPA Form Responses" .xlsx. Departments and loss types are merged across spellings, ZT-1619 becomes ZT1619, "NA" is blank, "Needs further discussion" becomes Working. Rows already imported are skipped.
-- Collection `capa` (numbered CAPA-1, 2 ...; renumbered if two people raise at once). Code: search `QC > CAPA` in `app.html`; test `test/capa.test.mjs`.
+1. **Raise:** whoever finds the problem presses + Raise CAPA: Internal rework or Customer complaint, date, project (customer fills from the project), mould/part, what went wrong, department and employee responsible, type of loss. Every role has `qc.create`. Status *Raised, to allot*.
+2. **Allot (QC, `qc.edit`):** QC picks who writes the RCA (Employee master people, that department first, or an ERP login) and the date it is needed by, and presses Allot for RCA. Status *Waiting for RCA*.
+3. **RCA:** the person writes the root cause, corrective action and preventive action and presses Submit RCA: in the **MY ZT** app (Home shows "RCA to write"; `/api/ess/rca`, only for the employee it is allotted to) or in the ERP if their login has the same name (Home task "CAPA RCA to write", menu badge). QC can type it for someone with neither. Status *RCA to approve*; their own words are kept in `rcaOrig`.
+4. **QC approves:** QC corrects mistakes, spelling or language, adds the cost, and presses **Approve RCA and close** (or *Approve, action still going on*, or **Send back** with a remark, which returns it to the person). A corrected RCA shows "wording corrected by".
+
+`qc.view` sees every CAPA and the **Dashboard** (raised, still open by step, closed with average days, cost; waiting for RCA by person, by month, department, employee, type of loss, cost, customer, project). Others see the CAPAs they raised or that are allotted to them. **Import old sheet** (`qc.edit`) takes the Google Form responses .xlsx. Collection `capa` (CAPA-n). Tests: `test/capa.test.mjs`.
 
 ## Deploy
 

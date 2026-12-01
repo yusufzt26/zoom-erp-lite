@@ -3,6 +3,9 @@
 // its own attendance, leave, salary build-up, applications and maintenance requests. It never sees /api/sync.
 // Pure helpers are exported for test/ess.test.mjs; essApi() is called from netlify/functions/api.mjs with its database helpers.
 
+import "../public/hr-calc.js"; // the same attendance rules as the ERP and the phone (sets globalThis.HRC)
+const HRC = globalThis.HRC;
+
 export const KINDS = ["leave", "short", "gate"];
 export const LV_TYPES = ["CL", "SL", "EL", "LWP"];
 const ESS_DAYS = 90;
@@ -107,6 +110,10 @@ export function cleanAdv(b, emp) {
 }
 // a photo from the phone: a JPEG or PNG data URL, already made small by the app (about 100 KB)
 export const imgOk = (v) => typeof v === "string" && /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(v) && v.length <= 600000;
+import { randomBytes as cryptoRandom } from "node:crypto";
+// maintenance request photos (collection mrimg): a random key, so a request that is renumbered keeps its photo
+export const MRIMG_RE = /^m[A-Za-z0-9_-]{10,20}$/;
+export const mrImgId = () => "m" + cryptoRandom(9).toString("base64url");
 export function cleanKz(b, emp) {
   const title = text(b?.title, 120); if ((title.match(/\p{L}/gu) || []).length < 4) return { error: "Give the kaizen a short title" };
   const before = text(b.before, 1500), after = text(b.after, 1500), benefit = text(b.benefit, 800);
@@ -125,6 +132,20 @@ const KL = { leave: "Leave", short: "Short leave", gate: "Gate pass" };
 const dm = (d) => { const [y, m, dd] = String(d).split("-"); return `${dd}/${m}`; };
 export const appWhat = (a) => a.kind === "leave" ? `${a.type === "L" ? "Leave" : a.type} ${dm(a.from)}${a.to !== a.from ? " to " + dm(a.to) : a.half ? " (half day)" : ""}${a.days != null ? ` · ${a.days} day${a.days === 1 ? "" : "s"}` : ""}` : `${dm(a.from)} ${a.tFrom} to ${a.tTo}${a.gpType ? " · " + a.gpType : ""}`;
 export const appTitle = (a) => `${KL[a.kind] || "Application"} LV-${a.no}`;
+
+// CAPA (QC): what an employee sees of a CAPA allotted to them, and their RCA reply
+export const capaForEmp = (c) => ({ no: c.no, date: c.date || "", src: c.src || "", job: c.job || "", cust: c.cust || "", part: c.part || "", prob: c.prob || "", dept: c.dept || "", loss: Array.isArray(c.loss) ? c.loss : [],
+  due: c.due || "", status: c.status || "Open", root: c.root || "", corr: c.corr || "", prev: c.prev || "", back: c.status === "Allotted" ? c.backNote || "" : "", allotBy: c.allotBy || "", allotAt: c.allotAt || "", rcaAt: c.rcaAt || "" });
+export function rcaSubmit(c, e, b, by, at) {
+  if (!c) return { error: "This CAPA is not there any more", code: 404 };
+  if (String(c.rcaEid || "") !== String(e.id)) return { error: "This CAPA is not allotted to you", code: 403 };
+  if (c.status !== "Allotted") return { error: c.status === "Closed" ? "This CAPA is already closed" : "Your RCA is already with QC", code: 409 };
+  const t = (v) => String(v || "").trim().slice(0, 2000);
+  const root = t(b.root), corr = t(b.corr), prev = t(b.prev);
+  if (!root) return { error: "Write the root cause: why it happened" };
+  if (!corr) return { error: "Write the corrective action: what was done to fix it" };
+  return { capa: { ...c, root, corr, prev, status: "RCA given", rcaBy: by, rcaAt: at, backNote: "", rcaOrig: { root, corr, prev }, edBy: by, edAt: at } };
+}
 
 export function essApi(ctx) {
   const { q, HIST, json, body, hashPass, checkPass, sha, randomBytes, randomInt, mastersDoc, notify, todayIST } = ctx;
@@ -153,7 +174,7 @@ export function essApi(ctx) {
 
   async function me(e, m) {
     const md = await mastersDoc(); const y = m.slice(0, 4);
-    const [set, att, lv, bal, hols, sal, macs, mr, adv, kz, ntc] = await Promise.all([
+    const [set, att, lv, bal, hols, sal, macs, mr, adv, kz, ntc, stp, cp] = await Promise.all([
       one("hrset", "_"), one("att", attId(e.code, m)),
       q("SELECT data FROM records WHERE coll='leaves' AND NOT deleted AND data->>'eid'=$1 ORDER BY (data->>'from') DESC LIMIT 400", [String(e.id)]),
       one("lvbal", ukey(e.code).replace(/ /g, "") + "|" + y),
@@ -164,6 +185,8 @@ export function essApi(ctx) {
       q("SELECT data FROM records WHERE coll='adv' AND NOT deleted AND data->>'eid'=$1 ORDER BY (data->>'at') DESC LIMIT 60", [String(e.id)]),
       q("SELECT data FROM records WHERE coll='kz' AND NOT deleted AND data->>'eid'=$1 ORDER BY (data->>'at') DESC LIMIT 100", [String(e.id)]),
       q("SELECT data FROM records WHERE coll='ntc' AND NOT deleted"),
+      q("SELECT id,data FROM records WHERE coll='steps' AND NOT deleted AND id = ANY($1)", [[stepsId(e.id, m), stepsId(e.id, HRC.addMon(m, -1)), stepsId(e.id, todayIST().slice(0, 7)), stepsId(e.id, HRC.addMon(todayIST().slice(0, 7), -1))]]),
+      q("SELECT data FROM records WHERE coll='capa' AND NOT deleted AND data->>'rcaEid'=$1 ORDER BY (data->>'allotAt') DESC NULLS LAST LIMIT 30", [String(e.id)]),
     ]);
     const pl = e.plant || "P1";
     return {
@@ -172,10 +195,11 @@ export function essApi(ctx) {
       month: m, today: todayIST(), set: set || {}, att: att || null, leaves: lv.map((x) => x.data), bal: bal || null,
       hols: hols.map((x) => x.data).filter((h) => h && (!h.plant || h.plant === pl)).sort((a, b) => String(a.date).localeCompare(String(b.date))),
       sal: salFor(sal, m), paid: paidOf(sal, m), paidList: Object.keys((sal && sal.paid) || {}).filter((k) => /^\d{4}-\d{2}$/.test(k)).sort().reverse().slice(0, 36).map((k) => ({ m: k, ...paidOf(sal, k) })), ded: sal ? { pf: !!sal.pf, esic: !!sal.esic, pt: !!sal.pt } : null, gender: e.gender || "",
-      advs: adv.map((x) => x.data), kz: kz.map((x) => x.data),
+      advs: adv.map((x) => x.data), kz: kz.map((x) => x.data), steps: stepsMap(stp),
       notices: ntc.map((x) => x.data).filter((n) => n && (!n.plant || n.plant === pl) && (!n.from || n.from <= todayIST()) && (!n.to || n.to >= todayIST())).sort((a, b) => String(b.at || "").localeCompare(String(a.at || ""))).slice(0, 10),
       macs: macs.map((x) => x.data).filter((x) => x && (x.plant || "P1") === pl && x.status !== "Scrapped").map((x) => ({ id: x.id, code: x.code || "", name: x.name || "" })).sort((a, b) => String(a.code).localeCompare(String(b.code), undefined, { numeric: true })),
-      mreqs: mr.map((x) => x.data).map((r) => ({ no: r.no, at: r.at, what: r.macName || r.area || "", prob: r.prob, type: r.type, status: r.status, who: r.who || "", action: r.action || "" })),
+      capas: cp.map((x) => capaForEmp(x.data)),
+      mreqs: mr.map((x) => x.data).map((r) => ({ no: r.no, at: r.at, what: r.macName || r.area || "", prob: r.prob, type: r.type, status: r.status, who: r.who || "", action: r.action || "", img: r.img || "" })),
     };
   }
 
@@ -266,11 +290,29 @@ export function essApi(ctx) {
       await notify("kz", null, saved, md, by).catch(() => {});
       return json({ ok: true, kz: saved });
     }
+    if (path === "ess/steps" && m === "POST") {
+      const b = await body(req); const r = cleanSteps(b, todayIST()); if (r.error) return json({ error: r.error }, 400);
+      const id = stepsId(e.id, r.date.slice(0, 7)); const cur = (await one("steps", id)) || { eid: String(e.id), plant: e.plant || "P1", d: {} };
+      const d = { ...(cur.d || {}) }; if (r.n) d[r.date.slice(8)] = r.n; else delete d[r.date.slice(8)];
+      await put("steps", id, { ...cur, d }, by);
+      return json({ ok: true, steps: stepsMap([{ id, data: { d } }]) });
+    }
     if (path === "ess/kzdash" && m === "GET") return json(await kzDash(e));
+    if (path === "ess/rank" && m === "GET") {
+      let mo = String(url.searchParams.get("m") || ""); if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(mo) || mo > todayIST().slice(0, 7)) mo = todayIST().slice(0, 7);
+      const prev = HRC.addMon(mo, -1); const [cur, last] = await Promise.all([rankFor(e, mo), rankFor(e, prev)]);
+      return json({ m: mo, cur, prev: last && { m: prev, rank: last.rank, of: last.of, score: last.score } });
+    }
     if (path === "ess/kzimg" && m === "GET") {
       const id = String(url.searchParams.get("id") || ""); const mm = /^(\d+)\|(a|b)$/.exec(id); if (!mm) return json({ error: "Not found" }, 404);
       const k = await one("kz", mm[1]); if (!k || (k.status !== "Approved" && k.eid !== String(e.id))) return json({ error: "Not found" }, 404);
       const im = await one("kzimg", id); return json({ img: im ? im.img : "" });
+    }
+    // the photo of one of the employee's own maintenance requests
+    if (path === "ess/mrimg" && m === "GET") {
+      const id = String(url.searchParams.get("id") || ""); if (!MRIMG_RE.test(id)) return json({ error: "Not found" }, 404);
+      const own = await q("SELECT 1 FROM records WHERE coll='mreqs' AND NOT deleted AND data->>'eid'=$1 AND data->>'img'=$2 LIMIT 1", [String(e.id), id]); if (!own.length) return json({ error: "Not found" }, 404);
+      const im = await one("mrimg", id); return json({ img: im ? im.img : "" });
     }
     if (path === "ess/fb" && m === "POST") {
       const r = cleanFb(await body(req), e, todayIST()); if (r.error) return json({ error: r.error }, 400);
@@ -292,11 +334,47 @@ export function essApi(ctx) {
       const at = new Date().toISOString(), stop = !!b.stop, md = await mastersDoc();
       const x = { at, by, eid: String(e.id), dept: e.dept || "", plant: e.plant || "P1", mac: mac ? mac.id : "", macName: mac ? [mac.code, mac.name].filter(Boolean).join(" · ") : "", mdept: mac ? mac.dept || "" : "", area: mac ? "" : area, prob,
         type: stop ? "Breakdown" : (["Problem / complaint", "Electrical", "Utility (air, water, power)", "Building / other"].includes(b.type) ? b.type : "Problem / complaint"), urg: stop ? "Urgent" : "Normal", downFrom: stop ? istLocal() : "", status: "Open", log: [{ st: "Open", by, at }] };
+      // an optional photo of the problem: kept apart (never in the synced data), the request only carries its key
+      if (b.img) { if (!imgOk(b.img)) return json({ error: "That photo could not be sent. Take it again, or send without a photo." }, 400);
+        x.img = mrImgId(); await put("mrimg", x.img, { img: b.img, plant: x.plant, at, by }, by); }
       const saved = await insertNew("mreqs", x, by);
       await notify("mreqs", null, saved, md, by).catch(() => {});
       return json({ ok: true, no: saved.no });
     }
+    // CAPA allotted to this employee by QC: they write the RCA (root cause, corrective and preventive action); QC then corrects and closes it in the ERP
+    if (path === "ess/rca" && m === "POST") {
+      const b = await body(req); const id = String(b.no || ""); const c = id && (await one("capa", id));
+      const r = rcaSubmit(c, e, b, by, new Date().toISOString()); if (r.error) return json({ error: r.error }, r.code || 400);
+      await put("capa", id, r.capa, by);
+      return json({ ok: true, capa: capaForEmp(r.capa) });
+    }
     return json({ error: "Not found" }, 404);
+  }
+
+  // score of every working employee of the same plant for a month, worked out on the server; only this employee's own rank and parts go back
+  async function rankFor(e, mo) {
+    const pl = e.plant || "P1", end = mo + "-31", start = mo + "-01", y = mo.slice(0, 4), today = todayIST();
+    const [emps, att, lv, hols, set, kz] = await Promise.all([
+      q("SELECT id,data FROM records WHERE coll='emps' AND NOT deleted AND coalesce(data->>'plant','P1')=$1 AND coalesce(data->>'status','Active')<>'Left'", [pl]),
+      q("SELECT id,data FROM records WHERE coll='att' AND NOT deleted AND id LIKE $1", ["%|" + mo]),
+      q("SELECT data FROM records WHERE coll='leaves' AND NOT deleted AND coalesce(data->>'plant','P1')=$1 AND data->>'from'<=$2 AND coalesce(data->>'to',data->>'from')>=$3", [pl, end, start]),
+      q("SELECT data FROM records WHERE coll='hols' AND NOT deleted AND left(data->>'date',7)=$1", [mo]),
+      one("hrset", "_"),
+      q("SELECT data->>'eid' AS eid, count(*)::int AS n FROM records WHERE coll='kz' AND NOT deleted AND data->>'status'='Approved' AND left(coalesce(data->'fin'->>'at',data->>'at'),4)=$1 GROUP BY 1", [y]),
+    ]);
+    const A = new Map(att.map((r) => [r.id.split("|")[0], r.data])), K = new Map(kz.map((r) => [r.eid, r.n]));
+    const LV = new Map(); lv.forEach((r) => { const k = String(r.data.eid || ""); if (!LV.has(k)) LV.set(k, []); LV.get(k).push(r.data); });
+    const H = hols.map((r) => r.data).filter((h) => h && (!h.plant || h.plant === pl)).map((h) => h.date);
+    let mine = null; const L = [];
+    for (const r of emps) {
+      const x = { ...r.data, id: r.id }; const rec = A.get(ukey(x.code).replace(/ /g, "")); if (!rec && x.id !== String(e.id)) continue;
+      const R = HRC.month(mo, { emp: x, rec, leaves: LV.get(String(x.id)) || [], hols: H, set: set || {}, upto: today });
+      const s = scoreOf(R, K.get(String(x.id)) || 0); if (!s) continue;
+      L.push({ id: x.id, dept: ukey(x.dept), score: s.score }); if (x.id === String(e.id)) mine = s;
+    }
+    if (!mine) return null;
+    const all = rankIn(L, String(e.id)), D = L.filter((x) => x.dept === ukey(e.dept)), dr = D.length >= 3 ? rankIn(D, String(e.id)) : null;
+    return { ...mine, ...all, dept: dr && { rank: dr.rank, of: dr.of, name: e.dept || "" } };
   }
 
   // kaizen board for every employee: approved kaizens (no photos here; each photo is fetched by itself), counts by month, department and person
@@ -359,6 +437,41 @@ export function essApi(ctx) {
     return json({ ok: true, kz: saved });
   }
   return { emp, logins, kzNew };
+}
+
+// ---------- MY ZT steps walked: typed by the employee from their phone's health app (a web page cannot read the step counter) ----------
+// kept per employee per month in collection "steps" (id "<emp id>|YYYY-MM", d: { "05": 8234 }); never sent to the ERP sync, not used for the rank
+export const stepsId = (eid, m) => String(eid) + "|" + m;
+export function cleanSteps(b, today) {
+  const date = String(b?.date || ""); if (!isDate(date)) return { error: "Pick the day" };
+  const back = new Date(today + "T00:00:00Z"); back.setUTCDate(back.getUTCDate() - 6);
+  if (date > today || date < back.toISOString().slice(0, 10)) return { error: "Steps can be entered for the last 7 days only" };
+  const n = Math.round(+String(b.n ?? "").replace(/[, ]/g, "")); if (!(n >= 0 && n <= 100000)) return { error: "Type the steps as a number (up to 1,00,000)" };
+  return { date, n };
+}
+export const stepsMap = (rows) => { const o = {}; for (const r of rows || []) { const m = String(r.id).split("|")[1]; for (const [k, v] of Object.entries((r.data && r.data.d) || {})) if (+v > 0) o[m + "-" + k] = +v; } return o; };
+
+// ---------- MY ZT dashboard: the employee's own score and rank ----------
+// Score out of 100 for a month, from HRC.month() of that employee and their approved kaizens this year:
+//   Attendance 40 (days at work ÷ working days marked; a leave applied for counts half), On time 25 (days not late ÷ days at work),
+//   No absence without information 15 (7.5 off per such day), Kaizen 15 (5 per approved kaizen this year), Extra effort 5 (½ point per hour of extra working).
+export const SCORE_PARTS = [["att", "Attendance", 40], ["time", "On time", 25], ["info", "No absence without information", 15], ["kz", "Kaizen ideas", 15], ["extra", "Extra effort", 5]];
+export function scoreOf(R, kzN) {
+  const S = R && R.sum; if (!S) return null;
+  const base = S.workDays - S.coming - S.notMarked; if (!(base > 0)) return null;
+  const atWork = S.present + S.half * 0.5, came = S.present + S.half;
+  const att = Math.min(1, (atWork + 0.5 * (S.leave + S.lwp)) / base), time = came ? Math.max(0, 1 - S.late / came) : 0;
+  const p = { att: 40 * att, time: 25 * time, info: Math.max(0, 15 - 7.5 * S.awi), kz: Math.min(15, 5 * (+kzN || 0)), extra: Math.min(5, S.otMin / 120) };
+  const r1 = (x) => Math.round(x * 10) / 10;
+  return { score: r1(Object.values(p).reduce((a, b) => a + b, 0)), parts: SCORE_PARTS.map(([k, label, max]) => ({ k, label, max, pts: r1(p[k]) })),
+    days: base, atWork, came, late: S.late, awi: S.awi, leave: S.leave + S.lwp, otMin: S.otMin, kz: +kzN || 0, attPct: Math.round(att * 100), timePct: came ? Math.round(time * 100) : 0 };
+}
+// rank of one employee in a list of { id, dept, score }: same score = same rank; only numbers about others go back, never names or their data
+export function rankIn(L, id) {
+  const me = L.find((x) => x.id === id); if (!me) return null;
+  const above = L.filter((x) => x.score > me.score); const nextUp = above.length ? Math.min(...above.map((x) => x.score)) : null;
+  return { rank: above.length + 1, of: L.length, gap: nextUp == null ? 0 : Math.round((nextUp - me.score) * 10) / 10, top: Math.max(1, Math.ceil((above.length + 1) / L.length * 100)),
+    avg: Math.round(L.reduce((a, x) => a + x.score, 0) / L.length) };
 }
 
 // working days a leave takes (same rule as HRC.leaveDays in public/hr-calc.js): weekly offs and holidays inside it are not counted

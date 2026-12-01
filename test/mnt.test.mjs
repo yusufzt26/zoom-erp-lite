@@ -14,7 +14,13 @@ assert.ok(app.includes('["mnt","Maintenance","machines, maintenance requests and
 assert.ok(app.includes('(v==="mnt"&&!!me)'));
 assert.ok(app.includes('["Maintenance","mnt","Maintenance (machines; see and work on all requests)","vced"]'));
 // menu count and Home boxes
-assert.ok(app.includes('"acct","mnt","lv","adv","kz","fb"].forEach(v=>{const b=$("#tab-"+v)') && app.includes('"Open breakdowns","Machines down: take up and repair","mnt",true'));
+assert.ok(app.includes('"acct","mnt","lv","adv","kz","fb","qc"].forEach(v=>{const b=$("#tab-"+v)') && app.includes('"Open breakdowns","Machines down: take up and repair","mnt",true'));
+
+// optional photo (owner 2026-12-01): button on the report form, shown on the request, kept out of sync
+assert.ok(app.includes('📷 Add photo (optional)<input type="file" accept="image/*" id="mr-ph" hidden>') && app.includes("if(img)x.img=img;") && app.includes("mrFillImgs(F)") && app.includes("mrFillImgs(d)"));
+{ const ns = (api.match(/const NOSYNC = \[([^\]]*)\]/) || [])[1] || ""; assert.ok(ns.includes('"mrimg"') && !ns.includes('"fb"'), "breakdown photos are kept out of the sync, feedback is not"); }
+const my = readFileSync(new URL("../public/my.html", import.meta.url), "utf8");
+assert.ok(my.includes('<label for="mr-ph">📷 Photo (if you want)</label>') && my.includes("if(ph)b.img=ph;"));
 
 // downtime hours and numbering (pure helpers)
 const h = app.slice(app.indexOf("const mrNo="), app.indexOf("const mrOpen="));
