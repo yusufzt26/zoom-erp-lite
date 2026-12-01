@@ -2,7 +2,7 @@
 // The alert list and who gets what are shared with Telegram (netlify/telegram.mjs).
 
 // the ERP page each alert opens when tapped
-export const ALERT_VIEW = { req_check: "appr", req_approve: "appr", req_ready: "buy", po_approval: "appr", my_req: "req", my_po: "saved", pay_due: "acct", test: "home" };
+export const ALERT_VIEW = { req_check: "appr", req_approve: "appr", req_ready: "buy", po_approval: "appr", my_req: "req", my_po: "saved", pay_due: "acct", mnt_new: "mnt", my_mnt: "mnt", test: "home" };
 
 const unesc = (s) => String(s).replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, "&");
 const plain = (s) => unesc(String(s || "").replace(/<[^>]*>/g, ""));

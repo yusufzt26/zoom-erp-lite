@@ -12,6 +12,8 @@ export const ALERTS = [
   { k: "my_req", label: "My purchase request approved or sent back", who: "named", def: true, group: false },
   { k: "my_po", label: "My PO approved or sent back", who: "named", def: true, group: false },
   { k: "pay_due", label: "Supplier payments due (daily, 9:30 AM)", who: "right:acct.view", def: true, group: true },
+  { k: "mnt_new", label: "New breakdown or maintenance request", who: "right:mnt.edit", def: true, group: true },
+  { k: "my_mnt", label: "My maintenance request taken up or done", who: "named", def: true, group: false },
 ];
 // Telegram sending is switched off until the owner asks for it (set TELEGRAM_ALERTS=on on Netlify and TG_ON in app.html).
 // Phone pop-ups use the same alert list and work either way.
@@ -30,7 +32,9 @@ export function userRights(u) {
   if (!u) return [];
   if (u.role === "Admin") return ["*"];
   if (Array.isArray(u.rights)) return u.rights.includes("v2") ? u.rights.slice() : [...new Set(u.rights.flatMap((k) => LEG[k] || [k]))];
-  return ROLE[u.role] || [];
+  const r = ROLE[u.role] || [];
+  // people in the Maintenance department work on maintenance requests unless the admin set their rights by hand (same as baseRights in app.html)
+  return /^(maint|maintenance|maintenance dept\.?|maintenance department)$/i.test(String(u.dept || "").trim()) ? [...r, "mnt.view", "mnt.edit"] : r;
 }
 export const userHas = (u, k) => { const r = userRights(u); return r.includes("*") || r.includes(k); };
 
@@ -43,7 +47,7 @@ export function wants(u, prefs, k) {
   if (!eligible(u).includes(k)) return false;
   const p = prefs && typeof prefs === "object" ? prefs[k] : undefined;
   if (typeof p === "boolean") return p;
-  if (u && u.role === "Admin" && !["po_approval", "pay_due", "my_req", "my_po"].includes(k)) return false;
+  if (u && u.role === "Admin" && !["po_approval", "pay_due", "my_req", "my_po", "mnt_new", "my_mnt"].includes(k)) return false;
   return !!AL[k].def;
 }
 
@@ -82,8 +86,14 @@ export function alertsFor(coll, before, after, masters, me) {
     if (st === "Approved" && was && maker) out.push({ k: "my_po", to: [maker], text: `✅ ${head}\nApproved${me ? " by " + esc(me) : ""}.` });
     if (st === "Sent back" && maker) out.push({ k: "my_po", to: [maker], text: `↩️ ${head}\nSent back${me ? " by " + esc(me) : ""}${after.backNote ? ": " + esc(after.backNote) : "."}` });
   }
+  if (coll === "mreqs") {
+    const head = `<b>${after.type === "Breakdown" ? "Breakdown" : "Maintenance request"} MR-${esc(after.no)}</b>${plant}\n${esc(after.macName || after.area || "")}${after.prob ? "\n" + esc(String(after.prob).slice(0, 140)) : ""}`;
+    if (st === "Open" && !before) out.push({ k: "mnt_new", to: withRight("mnt.edit"), text: `${after.urg === "Urgent" ? "🔴" : "🟡"} ${head}\nReported by ${esc(after.by || "")}${after.dept ? " (" + esc(after.dept) + ")" : ""}${after.urg === "Urgent" ? ". Urgent." : "."}` });
+    if (st === "Working" && after.by) out.push({ k: "my_mnt", to: [after.by], text: `🛠️ ${head}\nTaken up by ${esc(after.who || me || "maintenance")}.` });
+    if (st === "Done" && after.by) out.push({ k: "my_mnt", to: [after.by], text: `✅ ${head}\nDone${after.who ? " by " + esc(after.who) : ""}${after.action ? ": " + esc(after.action) : "."}` });
+  }
   // nobody is told about what they did themselves
-  return out.map((a) => ({ ...a, to: [...new Set(a.to.filter((n) => n && n !== me))] })).filter((a) => a.to.length || a.k !== "my_req" && a.k !== "my_po");
+  return out.map((a) => ({ ...a, to: [...new Set(a.to.filter((n) => n && n !== me))] })).filter((a) => a.to.length || !["my_req", "my_po", "my_mnt"].includes(a.k));
 }
 
 // Daily payments digest from the open supplier bills the app last sent (each: sup, ref, due YYYY-MM-DD, bal, plant).
