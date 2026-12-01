@@ -29,7 +29,7 @@ assert.ok(!baseRights({ role: "Staff", dept: "QC" }).includes("hr.view"));
 assert.ok(app.includes('<button id="tab-mnt" data-view="mnt">Maintenance</button>') && app.includes('<section id="view-mnt"') && app.includes('["Maintenance",[["mnt","🛠️","Maintenance"]]]'));
 assert.ok(ALL_KEYS.includes("mnt.view") && ALL_KEYS.includes("mnt.edit") && ROLE_RIGHTS.Admin.includes("mnt.edit"));
 assert.ok(ROLE_RIGHTS.Director.includes("mnt.view") && !ROLE_RIGHTS.Director.includes("mnt.edit") && !ROLE_RIGHTS.Staff.includes("mnt.view"));
-assert.ok(baseRights({ role: "Staff", dept: "Maintenance" }).includes("mnt.edit") && baseRights({ role: "Staff", dept: "maint" }).includes("mnt.view"));
+assert.ok(baseRights({ role: "Staff", dept: "Maintenance" }).includes("mnt.edit") && baseRights({ role: "Staff", dept: "Maintenance" }).includes("mnt.create") && baseRights({ role: "Staff", dept: "maint" }).includes("mnt.view"));
 assert.ok(!baseRights({ role: "Staff", dept: "Maintenance" }).includes("qc.view") && !baseRights({ role: "Staff", dept: "QC" }).includes("mnt.view"));
 // Employee master: under HR, Admin and HR department can add and edit, Director can view, synced as "emps"
 assert.ok(app.includes('<section id="view-emp"') && app.includes("emps:{id:e=>String(e.id)}"));
@@ -67,7 +67,7 @@ const k1 = ppCrop(1000, 1000); assert.equal(Math.round(k1.cw), 778); assert.equa
 const k2 = ppCrop(700, 1800); assert.equal(k2.cw, 700); assert.equal(Math.round(k2.ch), 900); assert.equal(Math.round(k2.sy), 225);
 // cash book: synced collection on the server, running balance and opening balance before the period
 assert.ok(app.includes("cash:{id:c=>String(c.id)}"), "cash syncs");
-assert.ok(readFileSync(new URL("../netlify/functions/api.mjs", import.meta.url), "utf8").includes('"tallyout", "cash", "emps"]'), "server accepts cash");
+assert.ok(readFileSync(new URL("../netlify/functions/api.mjs", import.meta.url), "utf8").includes('"tallyout", "cash", "emps", "macs", "mreqs"]'), "server accepts cash");
 const cs = app.slice(app.indexOf("const cashAmt="), app.indexOf("function renderCash("));
 const { cashBook } = new Function(`${cs};return{cashBook}`)();
 const L = [{ date: "2026-11-30", type: "in", amt: 5000, at: "1" }, { date: "2026-11-30", type: "out", amt: 250, at: "2" }, { date: "2026-12-01", type: "out", amt: 120.5, at: "3" }, { date: "2026-12-01", type: "in", amt: 1000, at: "4" }];

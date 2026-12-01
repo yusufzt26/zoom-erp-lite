@@ -977,7 +977,15 @@ setTimeout(function(){var b=document.body;if(b&&!b.classList.contains("ready")&&
   <div class="panel stack"><h2 class="sec">QC (quality control)</h2><div class="note" style="white-space:normal">This is the home for quality control work. QC features (for example incoming inspection, in-process and final inspection reports, rejections) will be added here one by one as the QC team asks for them. Admin gives access on <b>Users &amp; rights</b> under <b>QC</b>.</div></div>
 </section>
 <section id="view-mnt" class="stack" hidden>
-  <div class="panel stack"><h2 class="sec">Maintenance</h2><div class="note" style="white-space:normal">This is the home for machine and plant maintenance in both plants. Maintenance features (for example the machine list, breakdown entries, preventive maintenance schedule and spares) will be added here one by one as the maintenance team asks for them. Admin gives access on <b>Users &amp; rights</b> under <b>Maintenance</b>.</div></div>
+  <div class="kpis" id="mntKpi"></div>
+  <div class="panel stack" id="mrForm" hidden></div>
+  <div class="panel stack"><div class="row"><h2 class="sec">Maintenance requests</h2><select id="mr-st" aria-label="Status" style="width:auto"><option value="pend">Open and working</option><option value="Done">Done</option><option value="">All</option></select><input id="mr-q" placeholder="Search machine, problem, person" style="max-width:240px"><span style="flex:1"></span><button class="btn primary" type="button" id="btn-mr-new">+ Report breakdown / problem</button></div>
+    <div class="tablebox" id="mrList"></div>
+    <div class="note" style="white-space:normal" id="mrNote"></div></div>
+  <div class="panel stack" id="macForm" hidden></div>
+  <div class="panel stack" id="macPanel"><div class="row"><h2 class="sec">Machine master</h2><input id="mac-q" placeholder="Search code, name, type, make" style="max-width:260px"><span style="flex:1"></span><button class="btn" type="button" id="btn-mac-new">+ New machine</button></div>
+    <div class="tablebox" id="macList"></div>
+    <div class="note" style="white-space:normal">One row per machine or utility (VMC, wire cut, EDM, lathe, grinder, compressor, crane, DG set ...) in each plant. A machine with an open breakdown shows <b>Down</b>.</div></div>
 </section>
 <!-- MASTERS -->
 <section id="view-undo" class="stack" hidden>
@@ -1093,7 +1101,7 @@ const CLOUD=!!BOOT;const LP=CLOUD?"zpo:"+BOOT.me+":":"zpo:";
 const local={get(k,d){try{const v=localStorage.getItem(LP+k);return v?JSON.parse(v):d}catch(e){return d}},set(k,v){try{localStorage.setItem(LP+k,JSON.stringify(v))}catch(e){}}};
 /* ---------- cloud sync (shared data for all users) ---------- */
 const SYNC={reqs:{id:r=>String(r.no),newest:1,renum:1},saved:{id:p=>String(p.no),newest:1,renum:1},grns:{id:g=>String(g.no),newest:1,renum:1},pays:{id:p=>String(p.no),renum:1},rgps:{id:c=>String(c.no),newest:1,renum:1},jwins:{id:c=>String(c.no),newest:1,renum:1},slips:{id:s=>s.type+"-"+s.no,newest:1,renum:1},
-  deletedPOs:{id:d=>String(d.no)+"@"+(d.at||"")},suppliers:{id:s=>String(s.name||"").toUpperCase().replace(/[^A-Z0-9]+/g," ").trim()},rates:{map:1},bins:{map:1},masters:{doc:1},costing:{doc:1},items:{id:i=>String(i.id)},customers:{id:c=>String(c.id)},deals:{id:d=>d.ps&&d.plant&&d.plant!=="P1"?d.plant+"-"+d.no:String(d.no),newest:1,renum:1},fups:{id:f=>String(f.id)},sorders:{id:x=>String(x.no),newest:1,renum:1},dchallans:{id:x=>String(x.no),newest:1,renum:1},invoices:{id:x=>(x.plant&&x.plant!=="P1"?x.plant+"-":"")+x.fy+"-"+x.no,newest:1,renum:1},jobs:{id:j=>String(j.no)},dnotes:{id:x=>String(x.no),newest:1,renum:1},cnotes:{id:x=>x.fy+"-"+x.no,newest:1,renum:1},obills:{id:o=>String(o.id)},bank:{id:l=>String(l.id)},cash:{id:c=>String(c.id)},emps:{id:e=>String(e.id)},tally:{id:x=>String(x.id),ro:1},tallymap:{doc:1},tallyout:{map:1},gsheet:{id:x=>String(x.id),ro:1}};
+  deletedPOs:{id:d=>String(d.no)+"@"+(d.at||"")},suppliers:{id:s=>String(s.name||"").toUpperCase().replace(/[^A-Z0-9]+/g," ").trim()},rates:{map:1},bins:{map:1},masters:{doc:1},costing:{doc:1},items:{id:i=>String(i.id)},customers:{id:c=>String(c.id)},deals:{id:d=>d.ps&&d.plant&&d.plant!=="P1"?d.plant+"-"+d.no:String(d.no),newest:1,renum:1},fups:{id:f=>String(f.id)},sorders:{id:x=>String(x.no),newest:1,renum:1},dchallans:{id:x=>String(x.no),newest:1,renum:1},invoices:{id:x=>(x.plant&&x.plant!=="P1"?x.plant+"-":"")+x.fy+"-"+x.no,newest:1,renum:1},jobs:{id:j=>String(j.no)},dnotes:{id:x=>String(x.no),newest:1,renum:1},cnotes:{id:x=>x.fy+"-"+x.no,newest:1,renum:1},obills:{id:o=>String(o.id)},bank:{id:l=>String(l.id)},cash:{id:c=>String(c.id)},emps:{id:e=>String(e.id)},macs:{id:m=>String(m.id)},mreqs:{id:r=>String(r.no),newest:1,renum:1},tally:{id:x=>String(x.id),ro:1},tallymap:{doc:1},tallyout:{map:1},gsheet:{id:x=>String(x.id),ro:1}};
 const cloud={cache:{},shadow:{},pending:new Map(),rev:0,logins:[],timer:null,busy:false,status:"ok"};
 function cloudFlat(k,v){const S=SYNC[k],o={};if(S.doc){o._=v}else if(S.map){Object.keys(v||{}).forEach(x=>o[x]=v[x])}else(v||[]).forEach(r=>{if(r)o[S.id(r)]=r});return o}
 function cloudLoad(d){cloud.rev=d.rev;cloud.logins=d.logins||[];const by={};(d.records||[]).forEach(r=>{if(r.deleted||!SYNC[r.coll])return;(by[r.coll]=by[r.coll]||[]).push(r)});
@@ -1120,7 +1128,7 @@ async function cloudFlush(){if(cloud.busy){cloudSoon(500);return}if(!cloud.pendi
     await cloudPull();cloudBadge(cloud.pending.size?"saving":errs.length?"error":"ok");if(cloud.pending.size)cloudSoon(200);
   }catch(e){cloud.busy=false;if(e.auth)return;batch.forEach(c=>{const kk=c.coll+"\u0001"+c.id;if(!cloud.pending.has(kk))cloud.pending.set(kk,c)});cloudBadge("offline");cloudSoon(15000)}}
 async function cloudRenumber(list){
-  const nexts={saved:()=>nextPONo(),reqs:()=>nextReqNo(),grns:()=>nextGRN(),rgps:()=>Math.max(300,...rgps.map(c=>+c.no||0))+1,jwins:()=>0,pays:()=>Math.max(500,...pays.map(p=>+p.no||0))+1,deals:()=>0,sorders:()=>nextSO(),dchallans:()=>nextDC(),dnotes:()=>nextDN()};
+  const nexts={saved:()=>nextPONo(),reqs:()=>nextReqNo(),grns:()=>nextGRN(),rgps:()=>Math.max(300,...rgps.map(c=>+c.no||0))+1,jwins:()=>0,pays:()=>Math.max(500,...pays.map(p=>+p.no||0))+1,deals:()=>0,sorders:()=>nextSO(),dchallans:()=>nextDC(),dnotes:()=>nextDN(),mreqs:()=>mrNext()};
   for(const c of list){const k=c.coll,arr=cloud.cache[k];const obj=arr.find(r=>SYNC[k].id(r)===c.id);if(!obj)continue;const old=obj.no;
     delete cloud.shadow[k][c.id];obj.no=k==="saved"?nextPONo(obj.plant,fyOf(obj.date||today())):k==="grns"?nextGRN(obj.plant,fyOf(obj.date||today())):k==="sorders"?nextSO(obj.plant,fyOf(obj.date||today())):k==="dchallans"?nextDC(obj.plant,fyOf(obj.date||today())):k==="slips"?nextSlip(obj.type):k==="invoices"?nextInvNo(obj.fy,obj.plant):k==="cnotes"?nextCN(obj.fy):k==="deals"?nextDealNo(obj.plant):k==="jwins"?(/\//.test(String(old))?nextJW(obj.plant,fyOf(obj.date||today())):Math.max(400,...jwins.map(c=>+c.no||0))+1):nexts[k]();
     if(k==="saved"&&po&&String(po.no)===String(old)){po.no=obj.no;store.set("po",po)}
@@ -1147,7 +1155,7 @@ function cloudRefresh(){PCX=null;
   if(me){const nm=me.name;const u=M.users.find(x=>x.name===nm);if(u&&u!==me){me=u;plantFix();views.forEach(v=>$("#tab-"+v).hidden=!can(v))}}
   renderBadges();const v=views.find(x=>!$("#view-"+x).hidden);const a=document.activeElement;
   const busy=a&&a!==document.body&&a.matches&&a.matches("input,select,textarea")&&a.closest("main");
-  const forms=["#grnForm","#rgpForm","#slipForm","#acctDetail","#vendDetail","#dealForm","#jobForm","#dnForm","#cnForm","#so-form","#dc-form","#inv-form"].some(s=>$(s)&&!$(s).hidden);
+  const forms=["#grnForm","#rgpForm","#slipForm","#acctDetail","#vendDetail","#dealForm","#jobForm","#dnForm","#cnForm","#so-form","#dc-form","#inv-form","#mrForm","#macForm"].some(s=>$(s)&&!$(s).hidden);
   if(busy||forms||["est","po"].includes(v)||(v==="req"&&cur&&["Draft","Sent back"].includes(cur.status)))return;
   const y=window.scrollY;show(v);window.scrollTo(0,y)}
 function cloudStart(){if(!CLOUD)return;cloudLoad(BOOT.data);
@@ -1266,7 +1274,7 @@ document.addEventListener("click",async e=>{const b=e.target.closest("[data-ltx]
   const blob=new Blob([XLSX.write(wb,{bookType:"xlsx",type:"array"})],{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"});
   if(await deliver(blob,`${nm.replace(/[^A-Za-z0-9]+/g,"-")}-${today()}.xlsx`))toast(`Saved ${aoa.length-1} row${aoa.length===2?"":"s"} to Excel`)});
 /* Export to Excel on every other list (masters, reports, notes, challans, slips ...): a button is added above each list table or row list as it appears */
-const XL_SKIP='#view-po,#view-sreg,#view-preg,#view-est,[id$="Form"],[id$="-form"],.ltbar,.tablebox:has(#estBody,#poBody,#poTot,#reqBody,#grnBody,#dl-lines,#v-alloc),.finx';
+const XL_SKIP='#mntPop,#view-po,#view-sreg,#view-preg,#view-est,[id$="Form"],[id$="-form"],.ltbar,.tablebox:has(#estBody,#poBody,#poTot,#reqBody,#grnBody,#dl-lines,#v-alloc),.finx';
 const xlName=el=>((el.closest(".panel,section,.stack")||document).querySelector("h2.sec,h2,h3")?.textContent||"List").trim().replace(/\s+/g," ");
 function xlTargets(){const T=[];document.querySelectorAll(".tablebox:not(:has(table.lt))").forEach(b=>{const t=b.querySelector("table");if(t&&t.tBodies[0]&&t.tBodies[0].rows.length)T.push(b)});
   new Set([...document.querySelectorAll(".listrow")].map(r=>r.parentElement)).forEach(c=>T.push(c));return T.filter(x=>!x.closest(XL_SKIP))}
@@ -1419,7 +1427,7 @@ const MODS=[["Purchase","req","Purchase requests","vced"],["Purchase","est","Pre
   ["Store","grn","GRN (material receipt)","vce"],["Store","rgp","Returnable challans","vce"],["Store","stock","Stock issue and return","vce"],
   ["Accounts","acct","GRN booking and vendor payments","vce"],["Accounts","dn","Debit notes","vced"],["Accounts","fin","Final accounts (Trial Balance, P&L, Balance Sheet, closing stock)","ve"],["Accounts","gst","GST and tax reports (GSTR-1, GSTR-3B, TDS)","v"],
   ["Sales","sales","RFQs, quotations and customers","vced"],["Sales","so","Sales orders","vced"],["Sales","dc","Delivery challans","vced"],["Sales","inv","Tax invoices","vced"],["Sales","cn","Credit notes","vced"],["Sales","proj","Projects (Job Nos.)","vced"],
-  ["Production","prod","Production and job cards","vce"],["HR","hr","Cash book","vced"],["HR","emp","Employee master","vced"],["QC","qc","QC (quality control)","ve"],["Maintenance","mnt","Maintenance","ve"],["Admin","rep","Reports","v"],["Admin","mast","Masters (items, suppliers, plants)","ve"],["Admin","users","Users and rights","ve"]];
+  ["Production","prod","Production and job cards","vce"],["HR","hr","Cash book","vced"],["HR","emp","Employee master","vced"],["QC","qc","QC (quality control)","ve"],["Maintenance","mnt","Maintenance (machines; see and work on all requests)","vced"],["Admin","rep","Reports","v"],["Admin","mast","Masters (items, suppliers, plants)","ve"],["Admin","users","Users and rights","ve"]];
 const ACTS=[["v","view","View"],["c","create","Create"],["e","edit","Edit"],["d","delete","Delete"]];
 const APPROVALS=[["req.check","Approve or send back purchase requests (department head)","For their own department"],["req.approve","Approve requests left from the older two-step flow (director)","Any department"],["req.all","See all departments' requests","Check any department if also allowed to check"],["po.approve","Approve and sign POs","Their signature goes on the PO"],["sales.all","See all salespeople's enquiries","Otherwise only their own"]];
 const ALL_KEYS=[...MODS.flatMap(([,m,,a])=>ACTS.filter(([c])=>a.includes(c)).map(([,x])=>m+"."+x)),...APPROVALS.map(a=>a[0])];
@@ -1432,7 +1440,7 @@ const legToNew=arr=>[...new Set(arr.flatMap(k=>LEG2NEW[k]||[k]))].filter(k=>ALL_
 const ROLE_RIGHTS_OLD={Staff:["page.req","req.create"],"Department head":["page.req","req.create","req.check"],Purchase:["page.req","req.create","page.est","page.po","page.saved","page.rates","po.create"],
  Director:["page.req","req.create","req.approve","proj.view","page.po","page.saved","page.appr","page.rep","page.stock","page.sales","sales.all","page.prod","po.approve","po.delete","fin.view","gst.view","hr.view","qc.view","emp.view","mnt.view"],Store:["page.req","req.create","page.grn","page.stock","grn.create","rgp.manage","stock.issue"],Accounts:["page.req","req.create","page.acct","acct.book","fin.view","fin.edit","gst.view"],Sales:["page.req","req.create","page.sales","sales.edit","proj.view","proj.create","proj.edit","proj.delete"],Production:["page.req","req.create","page.prod","prod.edit","page.stock","proj.view"]};
 const ROLE_RIGHTS=Object.fromEntries(Object.entries(ROLE_RIGHTS_OLD).map(([r,a])=>[r,legToNew(a)]));ROLE_RIGHTS.Admin=ALL_KEYS.slice();ROLE_RIGHTS.Maker=ROLE_RIGHTS.Requester=ROLE_RIGHTS.Staff;ROLE_RIGHTS.Checker=ROLE_RIGHTS.HOD=ROLE_RIGHTS["Department head"];ROLE_RIGHTS.Approver=ROLE_RIGHTS.Director;ROLE_RIGHTS.Purchaser=ROLE_RIGHTS.Purchase;
-const baseRights=u=>{if(!u)return[];if(Array.isArray(u.rights))return u.rights.includes("v2")?u.rights.filter(k=>ALL_KEYS.includes(k)):legToNew(u.rights);const r=ROLE_RIGHTS[u.role]||[];const x=isHrDept(u)?["hr.view","hr.create","hr.edit","emp.view","emp.create","emp.edit"]:isQcDept(u)?["qc.view","qc.edit"]:isMntDept(u)?["mnt.view","mnt.edit"]:[];return x.length?[...new Set([...r,...x])]:r};
+const baseRights=u=>{if(!u)return[];if(Array.isArray(u.rights))return u.rights.includes("v2")?u.rights.filter(k=>ALL_KEYS.includes(k)):legToNew(u.rights);const r=ROLE_RIGHTS[u.role]||[];const x=isHrDept(u)?["hr.view","hr.create","hr.edit","emp.view","emp.create","emp.edit"]:isQcDept(u)?["qc.view","qc.edit"]:isMntDept(u)?["mnt.view","mnt.create","mnt.edit"]:[];return x.length?[...new Set([...r,...x])]:r};
 const isQcDept=u=>/^(qc|qa|quality( control| assurance)?)$/i.test(String(u&&u.dept||"").trim());
 const isMntDept=u=>/^(maint|maintenance|maintenance dept\.?|maintenance department)$/i.test(String(u&&u.dept||"").trim());
 const isHrDept=u=>/^(hr|human resources?)$/i.test(String(u&&u.dept||"").trim());
@@ -1450,13 +1458,13 @@ const ALIAS={"page.req":["req.view"],"page.est":["est.view"],"page.po":["po.view
   "sales.edit":["sales.create","sales.edit"],"prod.edit":["prod.create","prod.edit"]};
 const has=r=>{const s=rightsOf(me);if(s.includes(r))return true;const a=ALIAS[r];return!!a&&a.some(x=>s.includes(x))};
 const TABS={req:["Staff","Department head","Director","Purchase","Admin"],est:["Purchase","Admin"],po:["Purchase","Director","Admin"],saved:["Purchase","Director","Admin"],appr:["Director","Admin"],grn:["Store","Admin"],acct:["Accounts","Admin"],rates:["Purchase","Admin"],mast:["Admin"]};
-const can=v=>v==="home"||v==="dash"||(v==="sreg"?regCan("sales"):false)||(v==="preg"?regCan("pur"):false)||(v==="fin"?finCan():false)||(v==="gstr"?gstCan():false)||(v==="jw"?(has("page.grn")||has("rgp.manage")||has("inv.view")):false)||(v==="undo"?canUndo():false)||(v==="tally"?tlCan():false)||(v==="imp"?(()=>{try{return impRows().length>0}catch(e){return isRole("Admin")}})():false)||(v==="buy"?has("po.create"):v==="rmast"?(has("po.create")||isRole("Admin")||has("page.rates")):false)||(["so","dc","inv","cn"].includes(v)?has(v+".view"):has("page."+v));
+const can=v=>v==="home"||v==="dash"||(v==="mnt"&&!!me)||(v==="sreg"?regCan("sales"):false)||(v==="preg"?regCan("pur"):false)||(v==="fin"?finCan():false)||(v==="gstr"?gstCan():false)||(v==="jw"?(has("page.grn")||has("rgp.manage")||has("inv.view")):false)||(v==="undo"?canUndo():false)||(v==="tally"?tlCan():false)||(v==="imp"?(()=>{try{return impRows().length>0}catch(e){return isRole("Admin")}})():false)||(v==="buy"?has("po.create"):v==="rmast"?(has("po.create")||isRole("Admin")||has("page.rates")):false)||(["so","dc","inv","cn"].includes(v)?has(v+".view"):has("page."+v));
 const isRole=(...r)=>!!me&&r.includes(me.role);
 const LAND={Director:"appr",Store:"grn",Accounts:"acct"};
 const landing=()=>"home";
 /* forms opened with scrollIntoView stop below the sticky header instead of under it */
 const hdrPad=()=>{const h=document.querySelector("header.bar");if(h)document.documentElement.style.scrollPaddingTop=(h.offsetHeight+8)+"px"};addEventListener("resize",hdrPad);
-function show(v){hdrPad();if(!can(v))v=landing();if(!show.gs){show.gs=1;setTimeout(gsAuto,2500)}if(isRole("Admin","Director")&&v!=="imp"&&v!=="mast"){let jf=null;try{jf=oldJobFix()}catch(e){}if(jf)setTimeout(()=>toast(`Project numbers cleaned on ${[jf.po&&jf.po+" old POs",jf.grn&&jf.grn+" old GRNs",jf.inv&&jf.inv+" old invoices"].filter(Boolean).join(", ")}: only ZT numbers stay as the project, other old ERP text is kept under it`),400)}fillPlantSels();setTimeout(renderBadges,0);views.forEach(x=>{$("#view-"+x).hidden=x!==v;$("#tab-"+x).setAttribute("aria-current",x===v?"true":"false")});if(v==="po")renderPO();if(v==="req"){if(cur&&cur.status!=="Draft")cur=null;renderReq()}if(v==="mast"||v==="users"){renderMasters();renderPlants()}if(v==="users"){renderRights();renderLogins();renderPush();renderTg()}if(v==="est")renderEstReq();if(v==="buy")renderBuy();if(v==="saved")renderSaved();if(v==="appr")renderAppr();if(v==="home")renderHome();if(v==="dash")renderDash();if(v==="rep")renderRep();if(v==="grn"){jwFormHome("grn");renderGRN();renderRgp();renderJwin();grnTab()}if(v==="jw"){jwFormHome("jw");renderJwin()}if(v==="acct")renderAcct();if(v==="stock")renderStock();if(v==="rates")renderRates();if(v==="rmast")renderCost();if(v==="tally")renderTally();if(v==="fin")renderFin();if(v==="gstr")renderGstr();if(v==="sreg")renderReg("sales");if(v==="preg")renderReg("pur");if(v==="imp"){renderImportHub();renderOpening()}if(v==="undo")renderUndo();if(v==="hr")renderCash();if(v==="emp")renderEmp();if(v==="sales")renderSales();if(v==="prod")renderProd();if(["so","dc","inv"].includes(v))renderSD(v);if(v==="cn")renderNotes("cn");if(v==="stock")renderReorder();if(v==="inv")renderAgeing();if(v==="rep"){renderJobCost();renderGstReg()}if(v==="home")renderOwner();if(v==="acct")renderNotes("dn");syncGroups(v);setHdrCur(v);renderMnav();window.scrollTo(0,0)}
+function show(v){hdrPad();if(!can(v))v=landing();if(!show.gs){show.gs=1;setTimeout(gsAuto,2500)}if(isRole("Admin","Director")&&v!=="imp"&&v!=="mast"){let jf=null;try{jf=oldJobFix()}catch(e){}if(jf)setTimeout(()=>toast(`Project numbers cleaned on ${[jf.po&&jf.po+" old POs",jf.grn&&jf.grn+" old GRNs",jf.inv&&jf.inv+" old invoices"].filter(Boolean).join(", ")}: only ZT numbers stay as the project, other old ERP text is kept under it`),400)}fillPlantSels();setTimeout(renderBadges,0);views.forEach(x=>{$("#view-"+x).hidden=x!==v;$("#tab-"+x).setAttribute("aria-current",x===v?"true":"false")});if(v==="po")renderPO();if(v==="req"){if(cur&&cur.status!=="Draft")cur=null;renderReq()}if(v==="mast"||v==="users"){renderMasters();renderPlants()}if(v==="users"){renderRights();renderLogins();renderPush();renderTg()}if(v==="est")renderEstReq();if(v==="buy")renderBuy();if(v==="saved")renderSaved();if(v==="appr")renderAppr();if(v==="home")renderHome();if(v==="dash")renderDash();if(v==="rep")renderRep();if(v==="grn"){jwFormHome("grn");renderGRN();renderRgp();renderJwin();grnTab()}if(v==="jw"){jwFormHome("jw");renderJwin()}if(v==="acct")renderAcct();if(v==="stock")renderStock();if(v==="rates")renderRates();if(v==="rmast")renderCost();if(v==="tally")renderTally();if(v==="fin")renderFin();if(v==="gstr")renderGstr();if(v==="sreg")renderReg("sales");if(v==="preg")renderReg("pur");if(v==="imp"){renderImportHub();renderOpening()}if(v==="undo")renderUndo();if(v==="hr")renderCash();if(v==="emp")renderEmp();if(v==="mnt")renderMnt();if(v==="sales")renderSales();if(v==="prod")renderProd();if(["so","dc","inv"].includes(v))renderSD(v);if(v==="cn")renderNotes("cn");if(v==="stock")renderReorder();if(v==="inv")renderAgeing();if(v==="rep"){renderJobCost();renderGstReg()}if(v==="home")renderOwner();if(v==="acct")renderNotes("dn");syncGroups(v);setHdrCur(v);renderMnav();window.scrollTo(0,0)}
 const GROUPS={pur:["buy","po","saved","rmast","rates","preg"],sal:["sales","so","dc","inv","cn","sreg"]};
 document.querySelectorAll("nav button").forEach(b=>b.onclick=()=>{if(b.dataset.group){const v=GROUPS[b.dataset.group].find(x=>can(x));if(v)show(v);return}show(b.dataset.view)});
 /* phone menu: open/close the slide-out section menu; show the current section and a dot when anything is waiting */
@@ -3661,8 +3669,9 @@ const UNDO_AREAS=[["pur","Purchase","requests, POs, deleted-PO log, rate list, r
   ["store","Store & production","GRNs, returnable challans, issue slips, stock bins, job work inward, jobs",["grns","rgps","slips","bins","jwins","jobs"]],
   ["sales","Sales","RFQs and quotations, follow-ups, sales orders, delivery challans, invoices, credit notes",["deals","fups","sorders","dchallans","invoices","cnotes"]],
   ["acct","Accounts","payments, debit notes, opening bills, bank statement lines, Tally ledger links, sent-to-Tally marks, cash book",["pays","dnotes","obills","bank","tallymap","tallyout","cash"]],
-  ["mast","Masters","suppliers, customers, items, departments, plants, projects, employees and settings",["suppliers","customers","items","masters","emps"]]];
-const U_WORDS={reqs:"Purchase requests",saved:"POs",grns:"GRNs",pays:"Payments",rgps:"Returnable challans",slips:"Issue slips",deletedPOs:"Deleted-PO log",suppliers:"Suppliers",rates:"Rate list",bins:"Stock bins",masters:"Masters and settings",costing:"Rates & costing",items:"Items",customers:"Customers",deals:"RFQs and quotations",fups:"Follow-ups",sorders:"Sales orders",dchallans:"Delivery challans",invoices:"Sales invoices",jobs:"Jobs",dnotes:"Debit notes",cnotes:"Credit notes",obills:"Opening bills",bank:"Bank statement lines",jwins:"Job work inward",tallymap:"Tally ledger links",tallyout:"Sent-to-Tally marks",cash:"Cash book",emps:"Employees"};
+  ["mast","Masters","suppliers, customers, items, departments, plants, projects, employees and settings",["suppliers","customers","items","masters","emps"]],
+  ["mnt","Maintenance","machines and maintenance requests",["macs","mreqs"]]];
+const U_WORDS={reqs:"Purchase requests",saved:"POs",grns:"GRNs",pays:"Payments",rgps:"Returnable challans",slips:"Issue slips",deletedPOs:"Deleted-PO log",suppliers:"Suppliers",rates:"Rate list",bins:"Stock bins",masters:"Masters and settings",costing:"Rates & costing",items:"Items",customers:"Customers",deals:"RFQs and quotations",fups:"Follow-ups",sorders:"Sales orders",dchallans:"Delivery challans",invoices:"Sales invoices",jobs:"Jobs",dnotes:"Debit notes",cnotes:"Credit notes",obills:"Opening bills",bank:"Bank statement lines",jwins:"Job work inward",tallymap:"Tally ledger links",tallyout:"Sent-to-Tally marks",cash:"Cash book",emps:"Employees",macs:"Machines (maintenance)",mreqs:"Maintenance requests"};
 const U={data:null,loading:false,pick:null,all:true,areas:new Set(UNDO_AREAS.map(a=>a[0])),prev:null,ask:false,busy:false,done:null,err:"",more:false};
 try{const d=sessionStorage.getItem("zpo:_rpdone");if(d){U.done=JSON.parse(d);sessionStorage.removeItem("zpo:_rpdone")}}catch(e){}
 const dtIN=t=>new Date(t).toLocaleString("en-IN",{day:"2-digit",month:"short",year:"numeric",hour:"2-digit",minute:"2-digit"});
@@ -3783,6 +3792,153 @@ $("#emp-q").addEventListener("input",()=>renderEmp());$("#emp-st").onchange=()=>
 $("#empList").addEventListener("click",ev=>{const op=ev.target.dataset.empop,dl=ev.target.dataset.empdel;
   if(op){const e=emps.find(x=>x.id===op);if(e){empF=Object.assign({},e);renderEmpForm();$("#empForm").scrollIntoView({block:"nearest"})}}
   if(dl){const e=emps.find(x=>x.id===dl);if(!e||!confirm(`Delete employee ${e.code} ${e.name}? To keep the record, mark them Left instead.`))return;emps.splice(emps.indexOf(e),1);saveEmps();renderEmp()}});
+/* ---------- Maintenance: machine master (collection "macs") and maintenance requests (collection "mreqs") ----------
+   Anyone signed in can report a breakdown or a problem. The maintenance team (right mnt.edit) gets a pop-up, a count on the menu,
+   a box on Home and a phone alert, takes it up (Working) and closes it (Done) with the cause, action, spares used and downtime.
+   mnt.view: see every request and the machine list. mnt.create: add machines. mnt.edit: work on requests, change machines. mnt.delete: delete. */
+let macs=store.get("macs",[]);const saveMacs=()=>store.set("macs",macs);let macF=null;
+let mreqs=store.get("mreqs",[]);const saveMr=()=>store.set("mreqs",mreqs);let mrF=null;
+const MAC_TYPES=["VMC","CNC lathe","Wire cut","EDM / spark erosion","Surface grinder","Cylindrical grinder","Milling","Radial drill","Gun drilling","Lathe","Hacksaw / bandsaw","Compressor","Crane / hoist","DG set","Injection moulding","Other"];
+/* the first four are all that is needed; the rest sit under "More details" */
+const MAC_FIELDS=[["code","Machine No."],["name","Machine name"],["type","Type","types"],["plant","Plant","plant"],["loc","Location / bay","",1],["make","Make","",1],["model","Model","",1],["serial","Serial No.","",1],["inst","Installed on","date",1],["incharge","Maintenance in-charge","users",1],["status","Status","mstatus",1],["note","Note","wide",1]];
+const MR_TYPES=["Breakdown","Problem / complaint","Electrical","Utility (air, water, power)","Building / other"];
+const mrNo=r=>"MR-"+r.no;
+const mrNext=()=>Math.max(0,...mreqs.map(r=>+r.no||0))+1;
+const macNext=()=>{const n=Math.max(0,...macs.map(m=>{const x=/^M(\d+)$/i.exec(String(m.code||"").trim());return x?+x[1]:0}));return"M"+String(n+1).padStart(2,"0")};
+const macById=id=>macs.find(m=>m.id===id);
+const macLbl=m=>m?[m.code,m.name].filter(Boolean).join(" · "):"";
+const mrWhat=r=>r.mac?(macLbl(macById(r.mac))||r.macName||"Machine"):(r.area||"General");
+const dtl=d=>{const p=n=>String(n).padStart(2,"0");return`${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`};
+const dtShow=s=>s?`${dmy(String(s).slice(0,10))} ${String(s).slice(11,16)}`:"";
+/* hours a machine was down, from "down since" to "back up" (local date-time strings YYYY-MM-DDTHH:MM) */
+const mrHrs=(a,b)=>{if(!a||!b)return null;const x=new Date(a),y=new Date(b);if(isNaN(x)||isNaN(y)||y<x)return null;return Math.round((y-x)/36e4)/10};
+const mrOpen=r=>r.status==="Open"||r.status==="Working";
+const mrMine=r=>!!me&&r.by===me.name;
+const mrSeesAll=()=>has("mnt.view")||has("mnt.edit");
+const macDown=m=>mreqs.some(r=>r.mac===m.id&&mrOpen(r)&&r.type==="Breakdown");
+/* counts for Home, the menu and the pop-up: for the maintenance team, open requests in the plants they work in */
+function mntCounts(L){const O=L.filter(mrOpen);return{open:O.filter(r=>r.status==="Open").length,brk:O.filter(r=>r.type==="Breakdown").length,work:O.filter(r=>r.status==="Working").length,all:O.length}}
+const mrInMy=r=>!me||okPlants(me).includes(r.plant||"P1");
+function renderMnt(){const B=$("#mrList");if(!B)return;const all=mrSeesAll(),ed=has("mnt.edit"),del=has("mnt.delete");
+  const st=$("#mr-st").value,q=key($("#mr-q").value||"");
+  const L=mreqs.filter(inPlant).filter(r=>all||mrMine(r)).filter(r=>(st==="pend"?mrOpen(r):!st||r.status===st)&&(!q||key([mrNo(r),mrWhat(r),r.prob,r.by,r.who,r.type].join(" ")).includes(q)))
+    .sort((a,b)=>(mrOpen(b)-mrOpen(a))||((b.urg==="Urgent")-(a.urg==="Urgent"))||String(b.at||"").localeCompare(String(a.at||"")));
+  const K=$("#mntKpi");if(all){const P=mreqs.filter(inPlant),c=mntCounts(P),mo=today().slice(0,7),D=P.filter(r=>r.status==="Done"&&String(r.doneAt||"").slice(0,7)===mo);
+    K.innerHTML=kpi("Open breakdowns",c.brk,"machines down now",{tone:c.brk?"warn":""})+kpi("Waiting to be taken up",c.open,"status Open",{tone:c.open?"warn":""})+kpi("Being worked on",c.work,"status Working")+kpi("Done this month",D.length,fmt0(D.reduce((a,r)=>a+(+r.downHrs||0),0))+" hours of downtime");K.hidden=false}else{K.innerHTML="";K.hidden=true}
+  const pc=!curPlant&&plants().length>1;
+  B.innerHTML=L.length?`<table class="mt" style="min-width:0"><thead><tr><th>No.</th><th>Reported</th><th>Machine / area</th><th style="min-width:200px">Problem</th>${pc?"<th>Plant</th>":""}<th>By</th><th>Status</th><th class="num">Down hrs</th><th></th></tr></thead><tbody>${L.map(r=>{const h=r.status==="Done"?r.downHrs:mrHrs(r.downFrom,dtl(new Date()));
+    return`<tr><td style="white-space:nowrap"><b>${esc(mrNo(r))}</b>${r.urg==="Urgent"?` <span class="chip st-Back">Urgent</span>`:""}</td><td style="white-space:nowrap">${esc(dtShow(dtl(new Date(r.at))))}</td><td><b>${esc(mrWhat(r))}</b><div class="note">${esc(r.type||"")}</div></td><td>${esc(r.prob||"")}${r.status==="Done"&&r.action?`<div class="note">Done: ${esc(r.action)}</div>`:""}</td>${pc?`<td>${esc(plantName(r.plant||"P1"))}</td>`:""}<td>${esc(r.by||"")}${r.dept?`<div class="note">${esc(r.dept)}</div>`:""}</td>
+    <td><span class="chip ${r.status==="Open"?"st-Back":r.status==="Working"?"sugg":"calc"}">${esc(r.status)}</span>${r.who&&r.status!=="Open"?`<div class="note">${esc(r.who)}</div>`:""}</td><td class="num">${r.type==="Breakdown"&&h!=null?fmt0(h):""}</td>
+    <td style="white-space:nowrap">${ed&&r.status==="Open"?`<button class="btn primary" type="button" data-mrtake="${esc(r.no)}">Take up</button> `:""}${ed&&r.status==="Working"?`<button class="btn primary" type="button" data-mrdone="${esc(r.no)}">✅ Done</button> `:""}<button class="btn" type="button" data-mrop="${esc(r.no)}">View</button>${del?` <button class="btn" type="button" data-mrdel="${esc(r.no)}">Delete</button>`:""}</td></tr>`}).join("")}</tbody></table>`
+    :`<div class="note">${mreqs.length&&(all||mreqs.some(mrMine))?"No requests match.":"No maintenance requests yet. Use <b>+ Report breakdown / problem</b> when a machine stops or something needs repair."}</div>`;
+  $("#mrNote").innerHTML=all?"Requests from everyone. The maintenance team gets a pop-up, a count on the menu and a phone alert (🔔 Alerts) for each new request.":"Only your own requests are shown here. The maintenance team is told straight away, and you can follow the status: <b>Open</b> (reported), <b>Working</b> (taken up), <b>Done</b>.";
+  $("#macPanel").hidden=!all;$("#btn-mac-new").hidden=!has("mnt.create");if(all)renderMacs();
+  renderMrForm();renderMacForm()}
+function renderMacs(){const B=$("#macList");const q=key($("#mac-q").value||""),ed=has("mnt.edit"),del=has("mnt.delete");
+  const L=macs.filter(inPlant).filter(m=>!q||key([m.code,m.name,m.type,m.make,m.model,m.loc].join(" ")).includes(q)).sort((a,b)=>String(a.code||"").localeCompare(String(b.code||""),undefined,{numeric:true}));
+  B.innerHTML=L.length?`<table class="mt" style="min-width:0"><thead><tr><th>No.</th><th>Machine</th><th>Type</th><th>Make / model</th><th>Plant</th><th>Location</th><th>In-charge</th><th>Breakdowns</th><th>Status</th><th></th></tr></thead><tbody>${L.map(m=>{const R=mreqs.filter(r=>r.mac===m.id&&r.type==="Breakdown"),dn=macDown(m);
+    return`<tr><td style="white-space:nowrap"><b>${esc(m.code||"")}</b></td><td>${esc(m.name||"")}</td><td>${esc(m.type||"")}</td><td>${esc([m.make,m.model].filter(Boolean).join(" "))}</td><td>${esc(plantName(m.plant||"P1"))}</td><td>${esc(m.loc||"")}</td><td>${esc(m.incharge||"")}</td><td class="num">${R.length||""}${R.length?`<div class="note">${fmt0(R.reduce((a,r)=>a+(+r.downHrs||0),0))} hrs</div>`:""}</td>
+    <td>${dn?`<span class="chip st-Back">Down</span>`:m.status==="Scrapped"?`<span class="chip">Scrapped</span>`:`<span class="chip calc">Working</span>`}</td><td style="white-space:nowrap"><button class="btn" type="button" data-macop="${esc(m.id)}">${ed?"Edit":"View"}</button>${del?` <button class="btn" type="button" data-macdel="${esc(m.id)}">Delete</button>`:""}</td></tr>`}).join("")}</tbody></table>`
+    :`<div class="note">${macs.length?"No machines match.":"No machines yet. Use <b>+ New machine</b> to add each machine once; requests can then pick it."}</div>`}
+const mrMacOpts=(sel,pl)=>`<option value="">No machine: general / building / utility</option>${macs.filter(m=>m.status!=="Scrapped"&&(!pl||(m.plant||"P1")===pl)).sort((a,b)=>String(a.code||"").localeCompare(String(b.code||""),undefined,{numeric:true})).map(m=>`<option value="${esc(m.id)}"${m.id===sel?" selected":""}>${esc(macLbl(m))}${m.loc?" ("+esc(m.loc)+")":""}</option>`).join("")}`;
+/* three small forms, kept to as few taps as possible:
+   new  (anyone): pick the machine, write the problem, tap "Machine stopped" or "Not urgent". Everything else is filled in by itself.
+   done (maintenance): write what was done, tap "Mark done". Cause, spares, times and cost are optional, under "More details".
+   view: what was reported and what was done, with Take up / Mark done for maintenance. */
+function renderMrForm(){const F=$("#mrForm");if(!F)return;F.hidden=!mrF;if(!mrF)return;const r=mrF,mode=r._m||"view",ed=has("mnt.edit"),multi=plants().length>1;
+  const big=' style="min-height:48px;font-size:16px;padding:10px 18px"';
+  if(mode==="new"){const pl=r.plant||defPlant();
+    F.innerHTML=`<h2 class="sec" style="margin:0">Report a breakdown or problem</h2>
+    <label class="f">Which machine?<select id="mr-mac" style="min-height:44px;font-size:16px">${mrMacOpts(r.mac||"",multi?pl:"")}</select></label>
+    <label class="f" id="mr-areaL"${r.mac?" hidden":""}>Where? (place or thing)<input id="mr-area" value="${esc(r.area||"")}" placeholder="e.g. Compressor room, Bay 2 lights, toilet tap" style="min-height:44px;font-size:16px"></label>
+    <label class="f">What is the problem?<textarea id="mr-prob" rows="2" placeholder="e.g. Spindle alarm, coolant pump not working, oil leak" style="font-size:16px">${esc(r.prob||"")}</textarea></label>
+    <details class="note"><summary>More details (optional)</summary><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:10px;margin-top:8px">
+      ${multi?`<label>Plant<select id="mr-plant">${plantOpts(pl)}</select></label>`:""}
+      <label>Type<select id="mr-type">${MR_TYPES.filter(x=>x!=="Breakdown").map(x=>`<option${x===r.type?" selected":""}>${esc(x)}</option>`).join("")}</select></label>
+      <label>Down since<input type="datetime-local" id="mr-from" value="${esc(r.downFrom||dtl(new Date()))}"></label></div></details>
+    <div class="row" style="gap:10px;flex-wrap:wrap"><button class="btn primary" type="button" id="mr-stop" style="min-height:48px;font-size:16px;padding:10px 18px;background:var(--danger);border-color:var(--danger)">🔴 Machine stopped: send</button><button class="btn primary" type="button" id="mr-norm"${big}>🟡 Not urgent: send</button><button class="btn" type="button" id="mr-x"${big}>Cancel</button></div>`;
+    $("#mr-x").onclick=()=>{mrF=null;renderMrForm()};
+    $("#mr-mac").onchange=e=>{$("#mr-areaL").hidden=!!e.target.value};
+    if($("#mr-plant"))$("#mr-plant").onchange=e=>{const s=$("#mr-mac");s.innerHTML=mrMacOpts(s.value,e.target.value);$("#mr-areaL").hidden=!!s.value};
+    const send=stop=>{const mac=$("#mr-mac").value,area=mac?"":$("#mr-area").value.trim(),prob=$("#mr-prob").value.trim();
+      if(!mac&&!area){toast("Pick the machine, or write where the problem is");$("#mr-area").focus();return}if(!prob){toast("Write what the problem is");$("#mr-prob").focus();return}
+      const now=new Date().toISOString(),m=macById(mac);
+      const x={no:mrNext(),at:now,by:me.name,dept:me.dept||"",plant:$("#mr-plant")?$("#mr-plant").value:pl,mac,macName:m?macLbl(m):"",area,prob,
+        type:stop?"Breakdown":$("#mr-type").value,urg:stop?"Urgent":"Normal",downFrom:stop?($("#mr-from").value||dtl(new Date())):"",status:"Open",log:[{st:"Open",by:me.name,at:now}]};
+      mreqs.unshift(x);saveMr();mrF=null;renderMnt();renderBadges();toast(`${mrNo(x)} sent to maintenance`)};
+    $("#mr-stop").onclick=()=>send(true);$("#mr-norm").onclick=()=>send(false);
+    setTimeout(()=>{const s=$("#mr-mac");if(s)s.focus()},0);return}
+  const x=mreqs.find(y=>String(y.no)===String(r.no));if(!x){mrF=null;F.hidden=true;return}
+  if(mode==="done"){const brk=x.type==="Breakdown";
+    F.innerHTML=`<h2 class="sec" style="margin:0">${esc(mrNo(x))} · ${esc(mrWhat(x))}</h2><div class="note">${esc(x.prob||"")} · reported by ${esc(x.by||"")}</div>
+    <label class="f">What was done?<input id="mr-action" value="${esc(x.action||"")}" placeholder="e.g. Bearing replaced, wire tightened, test run OK" style="min-height:44px;font-size:16px"></label>
+    <details class="note"><summary>More details (optional)</summary><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:10px;margin-top:8px">
+      <label style="grid-column:1/-1">Cause found<input id="mr-cause" value="${esc(x.cause||"")}" placeholder="e.g. Bearing worn, loose wire"></label>
+      <label style="grid-column:1/-1">Spares used<input id="mr-spares" value="${esc(x.spares||"")}" placeholder="e.g. 6205 bearing x 2"></label>
+      <label>Done by<input id="mr-who" value="${esc(x.who||me.name)}" list="allusers"></label>
+      ${brk?`<label>Down since<input type="datetime-local" id="mr-from" value="${esc(x.downFrom||"")}"></label><label>Running again at<input type="datetime-local" id="mr-up" value="${esc(x.upAt||dtl(new Date()))}"></label>`:""}
+      <label>Outside repair cost (₹)<input type="number" min="0" step="1" inputmode="numeric" id="mr-cost" value="${x.cost!=null?esc(x.cost):""}"></label></div></details>
+    <div class="row" style="gap:10px;flex-wrap:wrap"><button class="btn primary" type="button" id="mr-done"${big}>✅ Mark done</button><button class="btn" type="button" id="mr-x"${big}>Cancel</button></div>`;
+    $("#mr-x").onclick=()=>{mrF=null;renderMrForm()};
+    $("#mr-done").onclick=()=>{const v=id=>{const el=$("#"+id);return el?String(el.value||"").trim():""};const action=v("mr-action");if(!action){toast("Write what was done");$("#mr-action").focus();return}
+      const from=brk?v("mr-from"):"",up=brk?(v("mr-up")||dtl(new Date())):"";if(brk&&from&&mrHrs(from,up)==null){toast("'Running again at' is before 'Down since'");return}
+      const now=new Date().toISOString(),c=$("#mr-cost").value;
+      Object.assign(x,{action,cause:v("mr-cause"),spares:v("mr-spares"),who:v("mr-who")||me.name,downFrom:from||x.downFrom||"",upAt:up,downHrs:brk?mrHrs(from,up):null,cost:c===""?null:+c,edBy:me.name,edAt:now});
+      if(x.status!=="Done"){x.status="Done";x.doneBy=me.name;x.doneAt=now;x.log=(x.log||[]).concat([{st:"Done",by:me.name,at:now}])}
+      saveMr();mrF=null;renderMnt();renderBadges();toast(`${mrNo(x)} done. ${x.by} can see it.`)};
+    setTimeout(()=>{const a=$("#mr-action");if(a)a.focus()},0);return}
+  const own=mrMine(x)&&x.status==="Open",h=x.status==="Done"?x.downHrs:mrHrs(x.downFrom,dtl(new Date()));
+  const row=(l,v)=>v?`<div><span class="note">${l}:</span> ${esc(v)}</div>`:"";
+  F.innerHTML=`<h2 class="sec" style="margin:0">${esc(mrNo(x))} · ${esc(mrWhat(x))} <span class="chip ${x.status==="Open"?"st-Back":x.status==="Working"?"sugg":"calc"}">${esc(x.status)}</span></h2>
+    <div class="stack" style="gap:4px">${row("Problem",x.prob)}${row("Reported",`${x.by||""}${x.dept?" ("+x.dept+")":""} · ${dtShow(dtl(new Date(x.at)))}`)}${row("Type",`${x.type||""}${x.urg==="Urgent"?" · urgent":""}`)}${multi?row("Plant",plantName(x.plant||"P1")):""}
+      ${row("Being done by",x.status!=="Open"?x.who:"")}${row("Done",x.action)}${row("Cause",x.cause)}${row("Spares used",x.spares)}${x.type==="Breakdown"&&h!=null?row(x.status==="Done"?"Machine was down":"Down for",fmt0(h)+" hours"):""}${x.cost!=null?row("Outside repair cost","₹ "+fmt(x.cost)):""}</div>
+    ${(x.log||[]).length?`<details class="note"><summary>History (${x.log.length})</summary>${x.log.map(l=>`<div>${esc(dtShow(dtl(new Date(l.at))))} · ${esc(l.st)} · ${esc(l.by)}</div>`).join("")}</details>`:""}
+    <div class="row" style="gap:10px;flex-wrap:wrap">${ed&&x.status==="Open"?`<button class="btn primary" type="button" data-mrtake="${esc(x.no)}"${big}>🛠️ Take up</button>`:""}${ed&&x.status!=="Done"?`<button class="btn primary" type="button" id="mr-todone"${big}>✅ Mark done</button>`:""}${ed&&x.status==="Done"?`<button class="btn" type="button" id="mr-todone"${big}>Change details</button><button class="btn" type="button" id="mr-reopen"${big}>Reopen</button>`:""}${own?`<button class="btn" type="button" id="mr-wd"${big}>Withdraw</button>`:""}<button class="btn" type="button" id="mr-x"${big}>Close</button></div>`;
+  $("#mr-x").onclick=()=>{mrF=null;renderMrForm()};
+  const tk=F.querySelector("[data-mrtake]");if(tk)tk.onclick=()=>{mrTake(x);mrF={no:x.no,_m:"view"};renderMnt()};
+  if($("#mr-todone"))$("#mr-todone").onclick=()=>{mrF={no:x.no,_m:"done"};renderMrForm()};
+  if($("#mr-reopen"))$("#mr-reopen").onclick=()=>{const now=new Date().toISOString();x.status="Working";x.doneBy="";x.doneAt="";x.downHrs=null;x.log=(x.log||[]).concat([{st:"Working",by:me.name,at:now}]);saveMr();renderMnt();renderBadges()};
+  if($("#mr-wd"))$("#mr-wd").onclick=()=>{if(!confirm(`Withdraw ${mrNo(x)}? Maintenance will not work on it.`))return;mreqs.splice(mreqs.indexOf(x),1);saveMr();mrF=null;renderMnt();renderBadges();toast(`${mrNo(x)} withdrawn`)}}
+function mrTake(r){if(!r||r.status!=="Open")return;const now=new Date().toISOString();r.status="Working";r.who=r.who||me.name;r.log=(r.log||[]).concat([{st:"Working",by:me.name,at:now}]);r.edBy=me.name;r.edAt=now;saveMr();renderBadges();toast(`${mrNo(r)} taken up. ${r.by} can see it is being worked on.`)}
+function renderMacForm(){const F=$("#macForm");if(!F)return;F.hidden=!macF;if(!macF)return;const m=macF,ro=m.id?!has("mnt.edit"):!has("mnt.create"),dis=ro?" disabled":"";
+  const inp=([k,l,t])=>{const v=m[k]==null?"":String(m[k]),id="mf-"+k;let c;
+    if(t==="plant")c=`<select id="${id}"${dis}>${plantOpts(v||defPlant())}</select>`;
+    else if(t==="mstatus")c=`<select id="${id}"${dis}>${["Working","Scrapped"].map(x=>`<option${x===(v||"Working")?" selected":""}>${x}</option>`).join("")}</select>`;
+    else c=`<input id="${id}" value="${esc(v)}"${t==="date"?' type="date"':""}${t==="types"?' list="macTypes"':t==="users"?' list="allusers"':""}${dis}>`;
+    return`<label${t==="wide"?' style="grid-column:1/-1"':""}>${esc(l)}${k==="code"||k==="name"?" *":""}${c}</label>`};
+  F.innerHTML=`<h2 class="sec" style="margin:0">${m.id?(ro?"Machine":"Change machine")+" "+esc(m.code||""):"New machine"}</h2>
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:10px">${MAC_FIELDS.filter(f=>!f[3]&&(f[2]!=="plant"||plants().length>1)).map(inp).join("")}</div>
+    <details class="note"${m.id&&MAC_FIELDS.some(f=>f[3]&&m[f[0]]&&f[0]!=="status")?" open":""}><summary>More details (optional)</summary><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:10px;margin-top:8px">${MAC_FIELDS.filter(f=>f[3]).map(inp).join("")}</div></details>
+    <datalist id="macTypes">${[...new Set([...MAC_TYPES,...macs.map(x=>x.type)].filter(Boolean))].map(d=>`<option value="${esc(d)}">`).join("")}</datalist>
+    <div class="row">${ro?"":`<button class="btn primary" type="button" id="mf-save">Save</button>`}<button class="btn" type="button" id="mf-x">${ro?"Close":"Cancel"}</button></div>`;
+  $("#mf-x").onclick=()=>{macF=null;renderMacForm()};
+  if(!ro)$("#mf-save").onclick=()=>{const o={};MAC_FIELDS.forEach(([k])=>{const el=$("#mf-"+k);if(el)o[k]=String(el.value||"").trim()});
+    if(!o.plant)o.plant=m.plant||defPlant();if(!o.code){toast("Type the machine No.");return}if(!o.name){toast("Type the machine name");return}
+    if(macs.some(x=>x.id!==m.id&&key(x.code||"")===key(o.code))){toast(`Machine No. ${o.code} is already used`);return}
+    if(m.id){const x=macById(m.id);if(!x){toast("This machine was deleted meanwhile");macF=null;renderMnt();return}Object.assign(x,o,{edBy:me.name,edAt:new Date().toISOString()})}
+    else macs.push(Object.assign(o,{id:itId(),by:me.name,at:new Date().toISOString()}));
+    saveMacs();macF=null;renderMnt();toast(`Machine ${o.code} ${o.name} saved`)};
+  setTimeout(()=>{const n=$("#mf-name");if(n&&!m.id)n.focus()},0)}
+$("#btn-mr-new").onclick=()=>{mrF={_m:"new",plant:defPlant()};renderMrForm();$("#mrForm").scrollIntoView({block:"nearest"})};
+$("#btn-mac-new").onclick=()=>{macF={code:macNext(),plant:defPlant(),status:"Working"};renderMacForm();$("#macForm").scrollIntoView({block:"nearest"})};
+$("#mr-st").onchange=()=>renderMnt();$("#mr-q").addEventListener("input",()=>renderMnt());$("#mac-q").addEventListener("input",()=>renderMacs());
+$("#mrList").addEventListener("click",e=>{const d=e.target.dataset;const f=n=>mreqs.find(r=>String(r.no)===String(n));
+  if(d.mrop){const r=f(d.mrop);if(r){mrF={no:r.no,_m:"view"};renderMrForm();$("#mrForm").scrollIntoView({block:"nearest"})}}
+  if(d.mrdone){const r=f(d.mrdone);if(r){mrF={no:r.no,_m:"done"};renderMrForm();$("#mrForm").scrollIntoView({block:"nearest"})}}
+  if(d.mrtake){mrTake(f(d.mrtake));renderMnt()}
+  if(d.mrdel){const r=f(d.mrdel);if(!r||!confirm(`Delete ${mrNo(r)}?`))return;mreqs.splice(mreqs.indexOf(r),1);saveMr();renderMnt();renderBadges()}});
+$("#macList").addEventListener("click",e=>{const d=e.target.dataset;
+  if(d.macop){const m=macById(d.macop);if(m){macF=Object.assign({},m);renderMacForm();$("#macForm").scrollIntoView({block:"nearest"})}}
+  if(d.macdel){const m=macById(d.macdel);if(!m)return;if(mreqs.some(r=>r.mac===m.id)&&!confirm(`${m.code} has maintenance requests. They keep the machine name. Delete the machine anyway? To keep its history, set it to Scrapped instead.`))return;if(!mreqs.some(r=>r.mac===m.id)&&!confirm(`Delete machine ${m.code} ${m.name}?`))return;macs.splice(macs.indexOf(m),1);saveMacs();renderMnt()}});
+/* pop-up for the maintenance team when a new request comes in (on opening the ERP and when new data arrives). Each request pops up once per person. */
+function mntPop(){if(!me||!has("mnt.edit")||$("#mntPop"))return;let seen;try{seen=new Set(local.get("mntSeen",[]))}catch(e){seen=new Set()}
+  const N=mreqs.filter(r=>r.status==="Open"&&r.by!==me.name&&mrInMy(r)&&!seen.has(String(r.no)));if(!N.length)return;
+  const d=document.createElement("div");d.className="modal";d.id="mntPop";d.setAttribute("role","dialog");d.setAttribute("aria-label","New maintenance requests");
+  d.innerHTML=`<div class="panel stack" style="max-width:480px;width:100%"><h2 class="sec">🛠️ ${N.length===1?"New maintenance request":N.length+" new maintenance requests"}</h2>
+    <div class="stack" style="gap:8px;max-height:50vh;overflow:auto">${N.slice(0,8).map(r=>`<div class="listrow" style="display:block"><b>${esc(mrNo(r))} · ${esc(mrWhat(r))}</b>${r.urg==="Urgent"?` <span class="chip st-Back">Urgent</span>`:""}<div>${esc(r.prob||"")}</div><div class="note">${esc(r.type||"")} · ${esc(r.by||"")}${r.dept?" ("+esc(r.dept)+")":""} · ${esc(dtShow(dtl(new Date(r.at))))}</div></div>`).join("")}${N.length>8?`<div class="note">and ${N.length-8} more</div>`:""}</div>
+    <div class="row"><span style="flex:1"></span><button class="btn" type="button" id="mp-later">Later</button><button class="btn primary" type="button" id="mp-go">Open Maintenance</button></div></div>`;
+  document.body.appendChild(d);const done=()=>{N.forEach(r=>seen.add(String(r.no)));local.set("mntSeen",[...seen].slice(-500));d.remove()};
+  d.querySelector("#mp-later").onclick=done;d.querySelector("#mp-go").onclick=()=>{done();show("mnt")}}
 function renderUndo(){const P=$("#undoPanel");if(!P)return;
   if(!canUndo()){P.innerHTML=`<h2 class="sec">Restore data to an earlier date</h2><div class="note">Only Admin and Director can restore data.</div>`;return}
   if(!U.data&&!U.loading){U.loading=true;U.err="";uApi().then(d=>{U.data=d}).catch(e=>{U.err=e.message||"Could not load restore points";U.data={points:[],days:[]}}).finally(()=>{U.loading=false;if(!$("#view-undo").hidden)renderUndo()})}
@@ -4069,6 +4225,8 @@ function workItems(){
     add(saved.filter(p=>p.status==="Approved"&&!p.sentAt&&!p.closed&&!p.recv).length,"Approved POs to send","Send to the vendor by email or WhatsApp","saved",true);
     add(saved.filter(p=>p.status==="Pending approval").length,"POs with approver","Waiting for approval","saved");
     add(saved.filter(p=>!p.closed&&p.needBy&&p.needBy<today()&&p.status!=="Draft").length,"POs past required date","Material is late, follow up with the supplier","saved",true)}
+  if(has("mnt.edit")){const P=mreqs.filter(mrInMy).filter(mrOpen);add(P.filter(r=>r.type==="Breakdown").length,"Open breakdowns","Machines down: take up and repair","mnt",true);add(P.filter(r=>r.type!=="Breakdown"&&r.status==="Open").length,"Maintenance requests to take up","Problems reported, not taken up yet","mnt",true)}
+  else add(mreqs.filter(r=>mrMine(r)&&mrOpen(r)).length,"My maintenance requests","Reported to maintenance, not done yet","mnt");
   if(has("po.approve"))add(saved.filter(p=>p.status==="Pending approval").length,"POs to approve","Review, approve and sign","appr",true);
   if(can("jw")){const A=jwins.filter(inPlant);add(A.filter(c=>jwOutPend(c).some(x=>x>0.0001)).length,"Customer material with us","Job work to finish, send back and bill","jw");add(A.filter(c=>jwSentUnbilled(c)>0.0001).length,"Job work sent back, not billed","Make the invoice","jw",true)}
   if(has("rgp.manage")){add(rgps.filter(c=>c.status!=="Closed").length,"Returnable challans open","Material out, not yet back","grn");
@@ -4088,8 +4246,8 @@ function workItems(){
 }
 function renderBadges(){
   if(!me)return;const W=workItems().filter(w=>w.warn&&typeof w.n==="number");const cnt={};W.forEach(w=>cnt[w.v]=(cnt[w.v]||0)+w.n);
-  ["req","buy","saved","appr","grn","acct"].forEach(v=>{const b=$("#tab-"+v);const old=b.querySelector(".badge");if(old)old.remove();if(cnt[v])b.insertAdjacentHTML("beforeend",`<span class="badge">${cnt[v]}</span>`)});
-  syncGroups(views.find(x=>!$("#view-"+x).hidden));renderMnav();
+  ["req","buy","saved","appr","grn","acct","mnt"].forEach(v=>{const b=$("#tab-"+v);const old=b.querySelector(".badge");if(old)old.remove();if(cnt[v])b.insertAdjacentHTML("beforeend",`<span class="badge">${cnt[v]}</span>`)});
+  syncGroups(views.find(x=>!$("#view-"+x).hidden));renderMnav();setTimeout(mntPop,300);
 }
 
 /* ---------- supplier / customer codes ---------- */
@@ -7110,14 +7268,14 @@ function renderLogins(){const P=$("#loginPanel");if(!P)return;if(!CLOUD){P.hidde
   ${M.users.map((u,i)=>`<div class="listrow"><b>${esc(u.name)}</b><span class="wide">${esc(u.role)}${u.dept?" · "+esc(u.dept):""}</span><span>${L[u.name]===true?`<span class="chip st-PO">Can log in</span>`:L[u.name]===false?`<span class="chip st-Back">Disabled</span>`:`<span class="chip st-Draft">No password</span>`}</span><span></span><span class="row" style="gap:6px;flex-wrap:nowrap"><button class="btn" data-lpw="${i}">${L[u.name]==null?"Set password":"Reset password"}</button>${L[u.name]===true&&u.name!==me.name?`<button class="btn" data-loff="${i}">Disable</button>`:""}</span></div>`).join("")}`}
 async function loginAction(body,ok){try{await api("logins",{method:"POST",body});await cloudPull();renderLogins();if(ok)toast(ok)}catch(e){if(!e.auth)toast(e.message)}}
 /* ---------- Telegram alerts (free bot): each user links their own Telegram, the Admin adds the bot token and picks alerts for groups ---------- */
-const TG_ALERTS=[["req_check","Purchase request waiting for my approval",1],["req_approve","Purchase request waiting for director approval",1],["req_ready","Approved purchase request ready for PO",1],["po_approval","PO waiting for approval",1],["my_req","My purchase request approved or sent back",0],["my_po","My PO approved or sent back",0],["pay_due","Supplier payments due (daily, 9:30 AM)",1]];
+const TG_ALERTS=[["req_check","Purchase request waiting for my approval",1],["req_approve","Purchase request waiting for director approval",1],["req_ready","Approved purchase request ready for PO",1],["po_approval","PO waiting for approval",1],["my_req","My purchase request approved or sent back",0],["my_po","My PO approved or sent back",0],["pay_due","Supplier payments due (daily, 9:30 AM)",1],["mnt_new","New breakdown or maintenance request",1],["my_mnt","My maintenance request taken up or done",0]];
 /* Telegram is built but switched off until the owner asks for it (server: TELEGRAM_ALERTS=on). While off, nothing about Telegram shows. */
 const TG_ON=false;
 let tgS=null,tgErr="",tgBusy=false;
 /* preview (no server): a pretend bot kept in this browser, so the screens can be tried */
 const tgDemo={get(){try{return JSON.parse(localStorage.getItem("zpo:tgdemo")||"{}")}catch(e){return{}}},put(d){try{localStorage.setItem("zpo:tgdemo",JSON.stringify(d))}catch(e){}}};
-function tgDemoState(){const d=tgDemo.get(),nm=me?me.name:"",adm=has("page.users");const el=TG_ALERTS.filter(([k])=>({req_approve:has("req.approve"),req_ready:has("po.create"),po_approval:has("po.approve"),pay_due:has("acct.view")||isRole("Admin")})[k]!==false);
-  const l=(d.links||{})[nm];return{preview:true,configured:!!d.bot,bot:d.bot||"",admin:adm,link:l?{tg_name:l.tg_name,at:l.at}:null,alerts:el.map(([k,label,group])=>({k,label,group:!!group,on:l&&l.prefs&&k in l.prefs?l.prefs[k]:!(isRole("Admin")&&!["po_approval","pay_due","my_req","my_po"].includes(k))})),allAlerts:TG_ALERTS.map(([k,label,group])=>({k,label,group:!!group})),
+function tgDemoState(){const d=tgDemo.get(),nm=me?me.name:"",adm=has("page.users");const el=TG_ALERTS.filter(([k])=>({req_approve:has("req.approve"),req_ready:has("po.create"),po_approval:has("po.approve"),pay_due:has("acct.view")||isRole("Admin"),mnt_new:has("mnt.edit")})[k]!==false);
+  const l=(d.links||{})[nm];return{preview:true,configured:!!d.bot,bot:d.bot||"",admin:adm,link:l?{tg_name:l.tg_name,at:l.at}:null,alerts:el.map(([k,label,group])=>({k,label,group:!!group,on:l&&l.prefs&&k in l.prefs?l.prefs[k]:!(isRole("Admin")&&!["po_approval","pay_due","my_req","my_po","mnt_new","my_mnt"].includes(k))})),allAlerts:TG_ALERTS.map(([k,label,group])=>({k,label,group:!!group})),
     masked:d.token?d.token.split(":")[0]+":…"+d.token.slice(-4):"",site:location.origin,links:Object.entries(d.links||{}).map(([name,x])=>({name,tg_name:x.tg_name,at:x.at})),groups:d.bot?(d.groups||[]):[],log:d.log||[],dues:d.bot?{at:new Date().toISOString(),by_name:nm,n:tgDueBills().length}:null}}
 function tgDemoDo(b){const d=tgDemo.get(),nm=me?me.name:"";d.links=d.links||{};d.log=d.log||[];const L=(kind,info)=>d.log.unshift({at:new Date().toISOString(),kind,ok:true,info});
   if(b.action==="token"){if(!/^\d{5,15}:[A-Za-z0-9_-]{30,60}$/.test(String(b.token||"").trim()))throw new Error("That does not look like a bot token. It looks like 1234567890:AAH... (numbers, a colon, then about 35 letters). Copy it again from @BotFather.");d.token=b.token.trim();d.bot="zt_erp_alerts_bot";d.groups=[{chat_id:"-1001",title:"Purchase approvals (example group)",alerts:["po_approval","req_ready"],active:true,added_at:new Date().toISOString()}]}
