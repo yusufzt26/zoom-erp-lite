@@ -133,6 +133,20 @@ const dm = (d) => { const [y, m, dd] = String(d).split("-"); return `${dd}/${m}`
 export const appWhat = (a) => a.kind === "leave" ? `${a.type === "L" ? "Leave" : a.type} ${dm(a.from)}${a.to !== a.from ? " to " + dm(a.to) : a.half ? " (half day)" : ""}${a.days != null ? ` · ${a.days} day${a.days === 1 ? "" : "s"}` : ""}` : `${dm(a.from)} ${a.tFrom} to ${a.tTo}${a.gpType ? " · " + a.gpType : ""}`;
 export const appTitle = (a) => `${KL[a.kind] || "Application"} LV-${a.no}`;
 
+// CAPA (QC): what an employee sees of a CAPA allotted to them, and their RCA reply
+export const capaForEmp = (c) => ({ no: c.no, date: c.date || "", src: c.src || "", job: c.job || "", cust: c.cust || "", part: c.part || "", prob: c.prob || "", dept: c.dept || "", loss: Array.isArray(c.loss) ? c.loss : [],
+  due: c.due || "", status: c.status || "Open", root: c.root || "", corr: c.corr || "", prev: c.prev || "", back: c.status === "Allotted" ? c.backNote || "" : "", allotBy: c.allotBy || "", allotAt: c.allotAt || "", rcaAt: c.rcaAt || "" });
+export function rcaSubmit(c, e, b, by, at) {
+  if (!c) return { error: "This CAPA is not there any more", code: 404 };
+  if (String(c.rcaEid || "") !== String(e.id)) return { error: "This CAPA is not allotted to you", code: 403 };
+  if (c.status !== "Allotted") return { error: c.status === "Closed" ? "This CAPA is already closed" : "Your RCA is already with QC", code: 409 };
+  const t = (v) => String(v || "").trim().slice(0, 2000);
+  const root = t(b.root), corr = t(b.corr), prev = t(b.prev);
+  if (!root) return { error: "Write the root cause: why it happened" };
+  if (!corr) return { error: "Write the corrective action: what was done to fix it" };
+  return { capa: { ...c, root, corr, prev, status: "RCA given", rcaBy: by, rcaAt: at, backNote: "", rcaOrig: { root, corr, prev }, edBy: by, edAt: at } };
+}
+
 export function essApi(ctx) {
   const { q, HIST, json, body, hashPass, checkPass, sha, randomBytes, randomInt, mastersDoc, notify, todayIST } = ctx;
   const put = async (coll, id, data, by) => (await q(HIST("INSERT INTO records(coll,id,data,deleted,rev,created_rev,updated_by) VALUES($1,$2,$3,FALSE,nextval('rev_seq'),currval('rev_seq'),$4) ON CONFLICT (coll,id) DO UPDATE SET data=EXCLUDED.data,deleted=FALSE,rev=EXCLUDED.rev,updated_at=NOW(),updated_by=EXCLUDED.updated_by"), [coll, id, JSON.stringify(data), by]))[0];
@@ -160,7 +174,7 @@ export function essApi(ctx) {
 
   async function me(e, m) {
     const md = await mastersDoc(); const y = m.slice(0, 4);
-    const [set, att, lv, bal, hols, sal, macs, mr, adv, kz, ntc, stp] = await Promise.all([
+    const [set, att, lv, bal, hols, sal, macs, mr, adv, kz, ntc, stp, cp] = await Promise.all([
       one("hrset", "_"), one("att", attId(e.code, m)),
       q("SELECT data FROM records WHERE coll='leaves' AND NOT deleted AND data->>'eid'=$1 ORDER BY (data->>'from') DESC LIMIT 400", [String(e.id)]),
       one("lvbal", ukey(e.code).replace(/ /g, "") + "|" + y),
@@ -172,6 +186,7 @@ export function essApi(ctx) {
       q("SELECT data FROM records WHERE coll='kz' AND NOT deleted AND data->>'eid'=$1 ORDER BY (data->>'at') DESC LIMIT 100", [String(e.id)]),
       q("SELECT data FROM records WHERE coll='ntc' AND NOT deleted"),
       q("SELECT id,data FROM records WHERE coll='steps' AND NOT deleted AND id = ANY($1)", [[stepsId(e.id, m), stepsId(e.id, HRC.addMon(m, -1)), stepsId(e.id, todayIST().slice(0, 7)), stepsId(e.id, HRC.addMon(todayIST().slice(0, 7), -1))]]),
+      q("SELECT data FROM records WHERE coll='capa' AND NOT deleted AND data->>'rcaEid'=$1 ORDER BY (data->>'allotAt') DESC NULLS LAST LIMIT 30", [String(e.id)]),
     ]);
     const pl = e.plant || "P1";
     return {
@@ -183,6 +198,7 @@ export function essApi(ctx) {
       advs: adv.map((x) => x.data), kz: kz.map((x) => x.data), steps: stepsMap(stp),
       notices: ntc.map((x) => x.data).filter((n) => n && (!n.plant || n.plant === pl) && (!n.from || n.from <= todayIST()) && (!n.to || n.to >= todayIST())).sort((a, b) => String(b.at || "").localeCompare(String(a.at || ""))).slice(0, 10),
       macs: macs.map((x) => x.data).filter((x) => x && (x.plant || "P1") === pl && x.status !== "Scrapped").map((x) => ({ id: x.id, code: x.code || "", name: x.name || "" })).sort((a, b) => String(a.code).localeCompare(String(b.code), undefined, { numeric: true })),
+      capas: cp.map((x) => capaForEmp(x.data)),
       mreqs: mr.map((x) => x.data).map((r) => ({ no: r.no, at: r.at, what: r.macName || r.area || "", prob: r.prob, type: r.type, status: r.status, who: r.who || "", action: r.action || "", img: r.img || "" })),
     };
   }
@@ -324,6 +340,13 @@ export function essApi(ctx) {
       const saved = await insertNew("mreqs", x, by);
       await notify("mreqs", null, saved, md, by).catch(() => {});
       return json({ ok: true, no: saved.no });
+    }
+    // CAPA allotted to this employee by QC: they write the RCA (root cause, corrective and preventive action); QC then corrects and closes it in the ERP
+    if (path === "ess/rca" && m === "POST") {
+      const b = await body(req); const id = String(b.no || ""); const c = id && (await one("capa", id));
+      const r = rcaSubmit(c, e, b, by, new Date().toISOString()); if (r.error) return json({ error: r.error }, r.code || 400);
+      await put("capa", id, r.capa, by);
+      return json({ ok: true, capa: capaForEmp(r.capa) });
     }
     return json({ error: "Not found" }, 404);
   }
