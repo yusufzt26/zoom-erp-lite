@@ -13,16 +13,17 @@ import { pushService } from "../pushsend.mjs";
 import { subOk, deviceName, pushPayload } from "../push.mjs";
 import { guessService, smtpCandidates, savesSent, sealer, cleanSend, fromLine, smtpWhy, EMAIL_RE, SERVICE_LIST } from "../mail.mjs";
 import { promises as dns } from "node:dns";
-import { essApi, hrHas, hrHasIn, todayIST } from "../ess.mjs";
+import { essApi, hrHas, hrHasIn, todayIST, imgOk, MRIMG_RE, mrImgId } from "../ess.mjs";
 
 const COLLS = new Set(["reqs", "saved", "grns", "pays", "rgps", "slips", "deletedPOs", "suppliers", "rates", "bins", "masters", "costing", "items", "customers", "deals", "fups", "sorders", "dchallans", "invoices", "jobs", "dnotes", "cnotes", "obills", "bank", "jwins", "tallymap", "tallyout", "cash", "emps", "macs", "mreqs", "pms", "capa", "att", "leaves", "lvbal", "hols", "hrset", "sal", "adv", "kz", "kzimg", "fb", "ntc"]);
 // salary rates: sent to and saved by HR / Admin / Director only (sal.view / sal.edit), never to everyone's browser
 // collections only some people may read or change (by right, in the record's plant). adv: the employee's HOD also sees it and may approve it.
 // kzimg: kaizen photos are never sent in /api/sync (too big); the page fetches each one from /api/kzimg.
+// mrimg: maintenance request photos, the same way (/api/mrimg); written only through /api/mrimg and the phone app, never through sync.
 const PRIVATE = { sal: { view: "sal.view", edit: "sal.edit", msg: "Only HR or the Admin can change salaries" }, adv: { view: "adv.view", edit: "adv.edit", hod: true, msg: "Only HR, the Admin or the employee's HOD can change a salary advance" }, fb: { view: "fb.view", edit: "fb.edit", msg: "Only HR, the Director or the Admin can see feedback" } };
 // HR records (employees, cash book, attendance, leave, salary, advances, kaizen, feedback, notices, holidays): only the Admin may delete them
 const HR_NODEL = new Set(["cash", "emps", "att", "leaves", "lvbal", "hols", "hrset", "sal", "adv", "kz", "fb", "ntc"]);
-const NOSYNC = ["kzimg", "steps"]; // steps: an employee's own walking steps, read only by their MY ZT app
+const NOSYNC = ["kzimg", "mrimg", "steps"]; // steps: an employee's own walking steps, read only by their MY ZT app
 const SESSION_DAYS = 30;
 let db;
 const pool = () => (db = db || getDatabase(process.env.ZPO_DB_URL ? { connectionString: process.env.ZPO_DB_URL } : {})).pool;
@@ -628,6 +629,11 @@ export default async (req, context) => {
     if (path === "kz" && m === "POST") return await ESS().kzNew(me, req);
     // a kaizen photo for the ERP pages (any logged-in user: kaizens are shown to everyone)
     if (path === "kzimg" && m === "GET") { const id = String(url.searchParams.get("id") || ""); if (!/^\d+\|(a|b)$/.test(id)) return json({ error: "Not found" }, 404); const r = await q("SELECT data FROM records WHERE coll='kzimg' AND id=$1 AND NOT deleted", [id]); return json({ img: r[0] ? r[0].data.img || "" : "" }); }
+
+    // a photo of a machine problem (optional, when reporting a breakdown): saved first, then the request carries its key in "img"
+    if (path === "mrimg" && m === "POST") { const b = await body(req); if (!imgOk(b && b.img)) return json({ error: "That photo could not be sent. Try a smaller JPG or PNG." }, 400);
+      const id = mrImgId(); await q(HIST("INSERT INTO records(coll,id,data,deleted,rev,created_rev,updated_by) VALUES('mrimg',$1,$2,FALSE,nextval('rev_seq'),currval('rev_seq'),$3)"), [id, JSON.stringify({ img: b.img, plant: String(b.plant || "P1").slice(0, 10), at: new Date().toISOString(), by: me }), me]); return json({ id }); }
+    if (path === "mrimg" && m === "GET") { const id = String(url.searchParams.get("id") || ""); if (!MRIMG_RE.test(id)) return json({ error: "Not found" }, 404); const r = await q("SELECT data FROM records WHERE coll='mrimg' AND id=$1 AND NOT deleted", [id]); return json({ img: r[0] ? r[0].data.img || "" : "" }); }
 
     if (path === "logout" && m === "POST") { const t = (req.headers.get("authorization") || "").slice(7); await q("DELETE FROM sessions WHERE token_hash=$1", [sha(t)]); return json({ ok: true }); }
 

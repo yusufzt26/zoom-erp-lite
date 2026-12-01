@@ -110,6 +110,10 @@ export function cleanAdv(b, emp) {
 }
 // a photo from the phone: a JPEG or PNG data URL, already made small by the app (about 100 KB)
 export const imgOk = (v) => typeof v === "string" && /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(v) && v.length <= 600000;
+import { randomBytes as cryptoRandom } from "node:crypto";
+// maintenance request photos (collection mrimg): a random key, so a request that is renumbered keeps its photo
+export const MRIMG_RE = /^m[A-Za-z0-9_-]{10,20}$/;
+export const mrImgId = () => "m" + cryptoRandom(9).toString("base64url");
 export function cleanKz(b, emp) {
   const title = text(b?.title, 120); if ((title.match(/\p{L}/gu) || []).length < 4) return { error: "Give the kaizen a short title" };
   const before = text(b.before, 1500), after = text(b.after, 1500), benefit = text(b.benefit, 800);
@@ -179,7 +183,7 @@ export function essApi(ctx) {
       advs: adv.map((x) => x.data), kz: kz.map((x) => x.data), steps: stepsMap(stp),
       notices: ntc.map((x) => x.data).filter((n) => n && (!n.plant || n.plant === pl) && (!n.from || n.from <= todayIST()) && (!n.to || n.to >= todayIST())).sort((a, b) => String(b.at || "").localeCompare(String(a.at || ""))).slice(0, 10),
       macs: macs.map((x) => x.data).filter((x) => x && (x.plant || "P1") === pl && x.status !== "Scrapped").map((x) => ({ id: x.id, code: x.code || "", name: x.name || "" })).sort((a, b) => String(a.code).localeCompare(String(b.code), undefined, { numeric: true })),
-      mreqs: mr.map((x) => x.data).map((r) => ({ no: r.no, at: r.at, what: r.macName || r.area || "", prob: r.prob, type: r.type, status: r.status, who: r.who || "", action: r.action || "" })),
+      mreqs: mr.map((x) => x.data).map((r) => ({ no: r.no, at: r.at, what: r.macName || r.area || "", prob: r.prob, type: r.type, status: r.status, who: r.who || "", action: r.action || "", img: r.img || "" })),
     };
   }
 
@@ -288,6 +292,12 @@ export function essApi(ctx) {
       const k = await one("kz", mm[1]); if (!k || (k.status !== "Approved" && k.eid !== String(e.id))) return json({ error: "Not found" }, 404);
       const im = await one("kzimg", id); return json({ img: im ? im.img : "" });
     }
+    // the photo of one of the employee's own maintenance requests
+    if (path === "ess/mrimg" && m === "GET") {
+      const id = String(url.searchParams.get("id") || ""); if (!MRIMG_RE.test(id)) return json({ error: "Not found" }, 404);
+      const own = await q("SELECT 1 FROM records WHERE coll='mreqs' AND NOT deleted AND data->>'eid'=$1 AND data->>'img'=$2 LIMIT 1", [String(e.id), id]); if (!own.length) return json({ error: "Not found" }, 404);
+      const im = await one("mrimg", id); return json({ img: im ? im.img : "" });
+    }
     if (path === "ess/fb" && m === "POST") {
       const r = cleanFb(await body(req), e, todayIST()); if (r.error) return json({ error: r.error }, 400);
       const code = randomBytes(6).toString("base64url"); const f = { ...r.fb, key: sha("fb:" + code) };
@@ -308,6 +318,9 @@ export function essApi(ctx) {
       const at = new Date().toISOString(), stop = !!b.stop, md = await mastersDoc();
       const x = { at, by, eid: String(e.id), dept: e.dept || "", plant: e.plant || "P1", mac: mac ? mac.id : "", macName: mac ? [mac.code, mac.name].filter(Boolean).join(" · ") : "", mdept: mac ? mac.dept || "" : "", area: mac ? "" : area, prob,
         type: stop ? "Breakdown" : (["Problem / complaint", "Electrical", "Utility (air, water, power)", "Building / other"].includes(b.type) ? b.type : "Problem / complaint"), urg: stop ? "Urgent" : "Normal", downFrom: stop ? istLocal() : "", status: "Open", log: [{ st: "Open", by, at }] };
+      // an optional photo of the problem: kept apart (never in the synced data), the request only carries its key
+      if (b.img) { if (!imgOk(b.img)) return json({ error: "That photo could not be sent. Take it again, or send without a photo." }, 400);
+        x.img = mrImgId(); await put("mrimg", x.img, { img: b.img, plant: x.plant, at, by }, by); }
       const saved = await insertNew("mreqs", x, by);
       await notify("mreqs", null, saved, md, by).catch(() => {});
       return json({ ok: true, no: saved.no });

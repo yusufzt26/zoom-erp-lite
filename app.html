@@ -9,6 +9,9 @@
 <style>
 /* number boxes: type the number, no up/down arrows */
 input[type=number]{-moz-appearance:textfield;appearance:textfield}
+/* maintenance request photo: small on the request, click for full size */
+.mr-img{display:block;max-width:min(100%,460px)!important;width:auto!important;height:auto!important;object-fit:contain;border-radius:8px;border:1px solid var(--line);margin:6px 0;cursor:zoom-in;background:var(--tint)}
+.mr-big{position:fixed;inset:0;z-index:1000;background:rgba(0,0,0,.85);display:flex;align-items:center;justify-content:center;padding:16px;cursor:zoom-out}.mr-big img{max-width:100%;max-height:100%;border-radius:6px}
 input[type=number]::-webkit-inner-spin-button,input[type=number]::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
 /* Layout: workshop desk. Sticky tool bar, one working sheet per tab, the PO rendered as an A4 sheet. */
 :root{
@@ -4407,6 +4410,13 @@ const macNext=()=>{const n=Math.max(0,...macs.map(m=>{const x=/^M(\d+)$/i.exec(S
 const macById=id=>macs.find(m=>m.id===id);
 const macLbl=m=>m?[m.code,m.name].filter(Boolean).join(" · "):"";
 const mrWhat=r=>r.mac?(macLbl(macById(r.mac))||r.macName||"Machine"):(r.area||"General");
+/* optional photo of the problem (owner 2026-12-01: "give option upload a photo, not compulsory"). Kept on the server in collection mrimg,
+   never in the synced data (too big); the request carries only its key in "img". Preview mode keeps it in this browser. */
+const mrImgs={};
+async function mrImgPut(img,plant){if(!CLOUD){const id="mp"+Date.now().toString(36);mrImgs[id]=img;try{localStorage.setItem(LP+"mrimg:"+id,img)}catch(e){}return id}return(await api("mrimg",{method:"POST",body:{img,plant}})).id}
+async function mrImg(id){if(mrImgs[id])return mrImgs[id];let s="";if(!CLOUD){try{s=localStorage.getItem(LP+"mrimg:"+id)||""}catch(e){}}else try{s=(await api("mrimg?id="+encodeURIComponent(id))).img||""}catch(e){}if(s)mrImgs[id]=s;return s}
+function mrFillImgs(root){if(root)root.querySelectorAll("img[data-mrimg]").forEach(async im=>{const s=await mrImg(im.dataset.mrimg);if(s){im.src=s;im.hidden=false}else im.replaceWith(Object.assign(document.createElement("span"),{className:"note",textContent:"Photo could not be loaded"}))})}
+const mrPhoto=(r,h)=>r.img?`<img class="mr-img" data-mrimg="${esc(r.img)}" alt="Photo of the problem" title="Click to see it bigger" hidden style="max-height:${h||260}px">`:"";
 const dtl=d=>{const p=n=>String(n).padStart(2,"0");return`${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`};
 const dtShow=s=>s?`${dmy(String(s).slice(0,10))} ${String(s).slice(11,16)}`:"";
 /* hours a machine was down, from "down since" to "back up" (local date-time strings YYYY-MM-DDTHH:MM) */
@@ -4439,7 +4449,7 @@ function renderMnt(){const B=$("#mrList");if(!B)return;const all=mrSeesAll(),hod
     K.hidden=t!=="req";K.innerHTML=kpi("Open breakdowns",c.brk,"machines down now",{tone:c.brk?"warn":""})+kpi("Waiting to be taken up",c.open,"status Open",{tone:c.open?"warn":""})+kpi("Being worked on",c.work,"status Working")+kpi("Done this month",D.length,fmt0(D.reduce((a,r)=>a+(+r.downHrs||0),0))+" hours of downtime")}else{K.innerHTML="";K.hidden=true}
   const pc=!curPlant&&plants().length>1;
   B.innerHTML=L.length?`<table class="mt" style="min-width:0"><thead><tr><th>No.</th><th>Reported</th><th>Machine / area</th><th style="min-width:200px">Problem</th>${pc?"<th>Plant</th>":""}<th>By</th><th>Status</th><th class="num">Down hrs</th><th></th></tr></thead><tbody>${L.map(r=>{const h=r.status==="Done"?r.downHrs:mrHrs(r.downFrom,dtl(new Date()));
-    return`<tr><td style="white-space:nowrap"><b>${esc(mrNo(r))}</b>${r.urg==="Urgent"?` <span class="chip st-Back">Urgent</span>`:""}</td><td style="white-space:nowrap">${esc(dtShow(dtl(new Date(r.at))))}</td><td><b>${esc(mrWhat(r))}</b><div class="note">${esc(r.type||"")}</div></td><td>${esc(r.prob||"")}${r.status==="Done"&&r.action?`<div class="note">Done: ${esc(r.action)}</div>`:""}</td>${pc?`<td>${esc(plantName(r.plant||"P1"))}</td>`:""}<td>${esc(r.by||"")}${r.dept?`<div class="note">${esc(r.dept)}</div>`:""}</td>
+    return`<tr><td style="white-space:nowrap"><b>${esc(mrNo(r))}</b>${r.urg==="Urgent"?` <span class="chip st-Back">Urgent</span>`:""}</td><td style="white-space:nowrap">${esc(dtShow(dtl(new Date(r.at))))}</td><td><b>${esc(mrWhat(r))}</b><div class="note">${esc(r.type||"")}</div></td><td>${esc(r.prob||"")}${r.img?` <button class="btn" type="button" data-mrop="${esc(r.no)}" title="See the photo" style="padding:2px 8px">📷 Photo</button>`:""}${r.status==="Done"&&r.action?`<div class="note">Done: ${esc(r.action)}</div>`:""}</td>${pc?`<td>${esc(plantName(r.plant||"P1"))}</td>`:""}<td>${esc(r.by||"")}${r.dept?`<div class="note">${esc(r.dept)}</div>`:""}</td>
     <td><span class="chip ${r.status==="Open"?"st-Back":r.status==="Working"?"sugg":"calc"}">${esc(r.status)}</span>${r.who&&r.status!=="Open"?`<div class="note">${esc(r.who)}</div>`:""}</td><td class="num">${r.type==="Breakdown"&&h!=null?fmt0(h):""}</td>
     <td style="white-space:nowrap">${ed&&r.status==="Open"?`<button class="btn primary" type="button" data-mrtake="${esc(r.no)}">Take up</button> `:""}${ed&&r.status==="Working"?`<button class="btn primary" type="button" data-mrdone="${esc(r.no)}">✅ Done</button> `:""}<button class="btn" type="button" data-mrop="${esc(r.no)}">View</button>${del?` <button class="btn" type="button" data-mrdel="${esc(r.no)}">Delete</button>`:""}</td></tr>`}).join("")}</tbody></table>`
     :`<div class="note">${mreqs.some(mrCanSee)?"No requests match.":"No maintenance requests yet. Use <b>+ Report breakdown / problem</b> when a machine stops or something needs repair."}</div>`;
@@ -4468,6 +4478,7 @@ function renderMrForm(){const F=$("#mrForm");if(!F)return;F.hidden=!mrF;if(!mrF)
     <label class="f">Which machine?<select id="mr-mac" style="min-height:44px;font-size:16px">${mrMacOpts(r.mac||"",multi?pl:"")}</select></label>
     <label class="f" id="mr-areaL"${r.mac?" hidden":""}>Where? (place or thing)<input id="mr-area" value="${esc(r.area||"")}" placeholder="e.g. Compressor room, Bay 2 lights, toilet tap" style="min-height:44px;font-size:16px"></label>
     <label class="f">What is the problem?<textarea id="mr-prob" rows="2" placeholder="e.g. Spindle alarm, coolant pump not working, oil leak" style="font-size:16px">${esc(r.prob||"")}</textarea></label>
+    <div class="f"><label class="btn" style="min-height:44px;font-size:15px;display:inline-flex;align-items:center;gap:6px;cursor:pointer;border:1px solid var(--line);border-radius:8px;padding:8px 14px;background:var(--panel);text-transform:none;letter-spacing:0;color:var(--ink)">📷 Add photo (optional)<input type="file" accept="image/*" id="mr-ph" hidden></label> <span id="mr-phv" class="row" style="gap:8px;display:inline-flex;align-items:center;vertical-align:middle"></span></div>
     <details class="note"><summary>More details (optional)</summary><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:10px;margin-top:8px">
       ${multi?`<label>Plant<select id="mr-plant">${plantOpts(pl)}</select></label>`:""}
       <label>Type<select id="mr-type">${MR_TYPES.filter(x=>x!=="Breakdown").map(x=>`<option${x===r.type?" selected":""}>${esc(x)}</option>`).join("")}</select></label>
@@ -4476,17 +4487,20 @@ function renderMrForm(){const F=$("#mrForm");if(!F)return;F.hidden=!mrF;if(!mrF)
     $("#mr-x").onclick=()=>{mrF=null;renderMrForm()};
     $("#mr-mac").onchange=e=>{if(e.target.value==="__new"){const plv=$("#mr-plant")?$("#mr-plant").value:pl,m=macQuick(plv);e.target.innerHTML=mrMacOpts(m?m.id:"",multi?plv:"");}$("#mr-areaL").hidden=!!e.target.value};
     if($("#mr-plant"))$("#mr-plant").onchange=e=>{const s=$("#mr-mac");s.innerHTML=mrMacOpts(s.value,e.target.value);$("#mr-areaL").hidden=!!s.value};
-    const send=stop=>{const mac=$("#mr-mac").value,area=mac?"":$("#mr-area").value.trim(),prob=$("#mr-prob").value.trim();
+    let ph="";$("#mr-ph").onchange=async e=>{const f=e.target.files[0];if(!f)return;try{ph=await kzShrink(f);$("#mr-phv").innerHTML=`<img src="${ph}" alt="Photo to send" style="height:56px;width:76px;object-fit:cover;border-radius:6px;border:1px solid var(--line)"><span class="note">Photo added</span><button class="btn" type="button" id="mr-phx">Remove</button>`;$("#mr-phx").onclick=()=>{ph="";$("#mr-ph").value="";$("#mr-phv").innerHTML=""}}catch(err){ph="";toast("Could not read that photo. Try a JPG or PNG.")}};
+    const send=async stop=>{const mac=$("#mr-mac").value,area=mac?"":$("#mr-area").value.trim(),prob=$("#mr-prob").value.trim();
       if(!mac&&!area){toast("Pick the machine, or write where the problem is");$("#mr-area").focus();return}if(!prob){toast("Write what the problem is");$("#mr-prob").focus();return}
+      const plv=$("#mr-plant")?$("#mr-plant").value:pl;let img="";
+      if(ph){["#mr-stop","#mr-norm"].forEach(b=>$(b).disabled=true);try{img=await mrImgPut(ph,plv)}catch(e){if(e.auth)return;toast("The photo could not be sent ("+(e.message||"no internet")+"). The request goes without it.")}}
       const now=new Date().toISOString(),m=macById(mac);
-      const x={no:mrNext(),at:now,by:me.name,dept:me.dept||"",plant:$("#mr-plant")?$("#mr-plant").value:pl,mac,macName:m?macLbl(m):"",mdept:m?m.dept||"":"",area,prob,
-        type:stop?"Breakdown":$("#mr-type").value,urg:stop?"Urgent":"Normal",downFrom:stop?($("#mr-from").value||dtl(new Date())):"",status:"Open",log:[{st:"Open",by:me.name,at:now}]};
+      const x={no:mrNext(),at:now,by:me.name,dept:me.dept||"",plant:plv,mac,macName:m?macLbl(m):"",mdept:m?m.dept||"":"",area,prob,
+        type:stop?"Breakdown":$("#mr-type").value,urg:stop?"Urgent":"Normal",downFrom:stop?($("#mr-from").value||dtl(new Date())):"",status:"Open",log:[{st:"Open",by:me.name,at:now}]};if(img)x.img=img;
       mreqs.unshift(x);saveMr();mrF=null;renderMnt();renderBadges();toast(`${mrNo(x)} sent to maintenance`)};
     $("#mr-stop").onclick=()=>send(true);$("#mr-norm").onclick=()=>send(false);
     setTimeout(()=>{const s=$("#mr-mac");if(s)s.focus()},0);return}
   const x=mreqs.find(y=>String(y.no)===String(r.no));if(!x){mrF=null;F.hidden=true;return}
   if(mode==="done"){const brk=x.type==="Breakdown";
-    F.innerHTML=`<h2 class="sec" style="margin:0">${esc(mrNo(x))} · ${esc(mrWhat(x))}</h2><div class="note">${esc(x.prob||"")} · reported by ${esc(x.by||"")}</div>
+    F.innerHTML=`<h2 class="sec" style="margin:0">${esc(mrNo(x))} · ${esc(mrWhat(x))}</h2><div class="note">${esc(x.prob||"")} · reported by ${esc(x.by||"")}</div>${mrPhoto(x,180)}
     <label class="f">What was done?<input id="mr-action" value="${esc(x.action||"")}" placeholder="e.g. Bearing replaced, wire tightened, test run OK" style="min-height:44px;font-size:16px"></label>
     <details class="note"><summary>More details (optional)</summary><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:10px;margin-top:8px">
       <label style="grid-column:1/-1">Cause found<input id="mr-cause" value="${esc(x.cause||"")}" placeholder="e.g. Bearing worn, loose wire"></label>
@@ -4502,15 +4516,15 @@ function renderMrForm(){const F=$("#mrForm");if(!F)return;F.hidden=!mrF;if(!mrF)
       Object.assign(x,{action,cause:v("mr-cause"),spares:v("mr-spares"),who:v("mr-who")||me.name,downFrom:from||x.downFrom||"",upAt:up,downHrs:brk?mrHrs(from,up):null,cost:c===""?null:+c,edBy:me.name,edAt:now});
       if(x.status!=="Done"){x.status="Done";x.doneBy=me.name;x.doneAt=now;x.log=(x.log||[]).concat([{st:"Done",by:me.name,at:now}])}
       saveMr();mrF=null;renderMnt();renderBadges();toast(`${mrNo(x)} done. ${x.by} can see it.`)};
-    setTimeout(()=>{const a=$("#mr-action");if(a)a.focus()},0);return}
+    mrFillImgs(F);setTimeout(()=>{const a=$("#mr-action");if(a)a.focus()},0);return}
   const own=mrMine(x)&&x.status==="Open",h=x.status==="Done"?x.downHrs:mrHrs(x.downFrom,dtl(new Date()));
   const row=(l,v)=>v?`<div><span class="note">${l}:</span> ${esc(v)}</div>`:"";
   F.innerHTML=`<h2 class="sec" style="margin:0">${esc(mrNo(x))} · ${esc(mrWhat(x))} <span class="chip ${x.status==="Open"?"st-Back":x.status==="Working"?"sugg":"calc"}">${esc(x.status)}</span></h2>
     <div class="stack" style="gap:4px">${row("Problem",x.prob)}${row("Reported",`${x.by||""}${x.dept?" ("+x.dept+")":""} · ${dtShow(dtl(new Date(x.at)))}`)}${row("Type",`${x.type||""}${x.urg==="Urgent"?" · urgent":""}`)}${multi?row("Plant",plantName(x.plant||"P1")):""}
-      ${row("Being done by",x.status!=="Open"?x.who:"")}${row("Done",x.action)}${row("Cause",x.cause)}${row("Spares used",x.spares)}${x.type==="Breakdown"&&h!=null?row(x.status==="Done"?"Machine was down":"Down for",fmt0(h)+" hours"):""}${x.cost!=null?row("Outside repair cost","₹ "+fmt(x.cost)):""}</div>
+      ${row("Being done by",x.status!=="Open"?x.who:"")}${row("Done",x.action)}${row("Cause",x.cause)}${row("Spares used",x.spares)}${x.type==="Breakdown"&&h!=null?row(x.status==="Done"?"Machine was down":"Down for",fmt0(h)+" hours"):""}${x.cost!=null?row("Outside repair cost","₹ "+fmt(x.cost)):""}</div>${mrPhoto(x)}
     ${(x.log||[]).length?`<details class="note"><summary>History (${x.log.length})</summary>${x.log.map(l=>`<div>${esc(dtShow(dtl(new Date(l.at))))} · ${esc(l.st)} · ${esc(l.by)}</div>`).join("")}</details>`:""}
     <div class="row" style="gap:10px;flex-wrap:wrap">${ed&&x.status==="Open"?`<button class="btn primary" type="button" data-mrtake="${esc(x.no)}"${big}>🛠️ Take up</button>`:""}${ed&&x.status!=="Done"?`<button class="btn primary" type="button" id="mr-todone"${big}>✅ Mark done</button>`:""}${ed&&x.status==="Done"?`<button class="btn" type="button" id="mr-todone"${big}>Change details</button><button class="btn" type="button" id="mr-reopen"${big}>Reopen</button>`:""}${own?`<button class="btn" type="button" id="mr-wd"${big}>Withdraw</button>`:""}<button class="btn" type="button" id="mr-x"${big}>Close</button></div>`;
-  $("#mr-x").onclick=()=>{mrF=null;renderMrForm()};
+  $("#mr-x").onclick=()=>{mrF=null;renderMrForm()};mrFillImgs(F);
   const tk=F.querySelector("[data-mrtake]");if(tk)tk.onclick=()=>{mrTake(x);mrF={no:x.no,_m:"view"};renderMnt()};
   if($("#mr-todone"))$("#mr-todone").onclick=()=>{mrF={no:x.no,_m:"done"};renderMrForm()};
   if($("#mr-reopen"))$("#mr-reopen").onclick=()=>{const now=new Date().toISOString();x.status="Working";x.doneBy="";x.doneAt="";x.downHrs=null;x.log=(x.log||[]).concat([{st:"Working",by:me.name,at:now}]);saveMr();renderMnt();renderBadges()};
@@ -4536,6 +4550,7 @@ function renderMacForm(){const F=$("#macForm");if(!F)return;F.hidden=!macF;if(!m
     else macs.push(Object.assign(o,{id:itId(),by:me.name,at:new Date().toISOString()}));
     saveMacs();macF=null;renderMnt();toast(`Machine ${o.code} ${o.name} saved`)};
   setTimeout(()=>{const n=$("#mf-name");if(n&&!m.id)n.focus()},0)}
+document.addEventListener("click",e=>{const im=e.target.closest&&e.target.closest("img.mr-img");if(!im||!im.src)return;const d=document.createElement("div");d.className="mr-big";d.setAttribute("role","dialog");d.setAttribute("aria-label","Photo of the problem");d.innerHTML=`<img src="${im.src}" alt="Photo of the problem">`;d.onclick=()=>d.remove();document.body.appendChild(d)});
 $("#btn-mr-new").onclick=()=>{mrF={_m:"new",plant:defPlant()};renderMrForm();$("#mrForm").scrollIntoView({block:"nearest"})};
 $("#btn-mast-mmac").onclick=()=>{mntTab="mac";show("mnt");setTimeout(()=>{const p=$("#macPanel");if(p&&!p.hidden)p.scrollIntoView({block:"start"})},50)};
 $("#btn-mac-new").onclick=()=>{macF={code:macNext(),plant:defPlant(),status:"Working"};renderMacForm();$("#macForm").scrollIntoView({block:"nearest"})};
@@ -4621,9 +4636,9 @@ function mntPop(){if(!me||!has("mnt.edit")||$("#mntPop"))return;let seen;try{see
   const N=mreqs.filter(r=>r.status==="Open"&&r.by!==me.name&&mrInMy(r)&&!seen.has(String(r.no)));if(!N.length)return;
   const d=document.createElement("div");d.className="modal";d.id="mntPop";d.setAttribute("role","dialog");d.setAttribute("aria-label","New maintenance requests");
   d.innerHTML=`<div class="panel stack" style="max-width:480px;width:100%"><h2 class="sec">🛠️ ${N.length===1?"New maintenance request":N.length+" new maintenance requests"}</h2>
-    <div class="stack" style="gap:8px;max-height:50vh;overflow:auto">${N.slice(0,8).map(r=>`<div class="listrow" style="display:block"><b>${esc(mrNo(r))} · ${esc(mrWhat(r))}</b>${r.urg==="Urgent"?` <span class="chip st-Back">Urgent</span>`:""}<div>${esc(r.prob||"")}</div><div class="note">${esc(r.type||"")} · ${esc(r.by||"")}${r.dept?" ("+esc(r.dept)+")":""} · ${esc(dtShow(dtl(new Date(r.at))))}</div></div>`).join("")}${N.length>8?`<div class="note">and ${N.length-8} more</div>`:""}</div>
+    <div class="stack" style="gap:8px;max-height:50vh;overflow:auto">${N.slice(0,8).map(r=>`<div class="listrow" style="display:block"><b>${esc(mrNo(r))} · ${esc(mrWhat(r))}</b>${r.urg==="Urgent"?` <span class="chip st-Back">Urgent</span>`:""}<div>${esc(r.prob||"")}</div>${mrPhoto(r,120)}<div class="note">${esc(r.type||"")} · ${esc(r.by||"")}${r.dept?" ("+esc(r.dept)+")":""} · ${esc(dtShow(dtl(new Date(r.at))))}</div></div>`).join("")}${N.length>8?`<div class="note">and ${N.length-8} more</div>`:""}</div>
     <div class="row"><span style="flex:1"></span><button class="btn" type="button" id="mp-later">Later</button><button class="btn primary" type="button" id="mp-go">Open Maintenance</button></div></div>`;
-  document.body.appendChild(d);const done=()=>{N.forEach(r=>seen.add(String(r.no)));local.set("mntSeen",[...seen].slice(-500));d.remove()};
+  document.body.appendChild(d);mrFillImgs(d);const done=()=>{N.forEach(r=>seen.add(String(r.no)));local.set("mntSeen",[...seen].slice(-500));d.remove()};
   d.querySelector("#mp-later").onclick=done;d.querySelector("#mp-go").onclick=()=>{done();show("mnt")}}
 
 /* QC > CAPA: customer complaints and internal reworks. Collection "capa", one row per CAPA, numbered 1, 2, 3 ... (shown as CAPA-n):
