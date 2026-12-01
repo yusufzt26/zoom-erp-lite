@@ -134,16 +134,18 @@ function leaveAlerts(before, a, masters, me) {
   return out.map((x) => ({ ...x, to: [...new Set(x.to.filter((n) => n && n !== me))] })).filter((x) => x.to.length);
 }
 
-// salary advance (HOD, then Admin, then HR pays), kaizen (HOD + HR evaluate, then Admin / Director decide), anonymous feedback (HR of the plant, Director, Admin)
+// salary advance (HOD and HR, then Admin or Director, then Accounts pay), kaizen (HOD + HR evaluate, then Admin / Director decide), anonymous feedback (HR of the plant, Director, Admin)
 function hrAlerts(coll, before, a, masters, me) {
   const users = (masters && Array.isArray(masters.users) ? masters.users : []).filter(Boolean);
   const hrOf = (k) => users.filter((u) => u.role !== "Admin" && hasIn(u, k, a.plant)).map((u) => u.name), adm = users.filter((u) => u.role === "Admin").map((u) => u.name), dir = users.filter((u) => u.role === "Director").map((u) => u.name);
   const st = String(a.status || ""), was = before ? String(before.status || "") : "", out = [];
   if (coll === "adv") {
     const head = `<b>Salary advance ADV-${esc(a.no)}</b>\n${esc(a.name || "")} (${esc(a.emp || "")})${a.dept ? ", " + esc(a.dept) : ""}\n${inr(a.amt)}, recovered in ${esc(a.months)} month${+a.months === 1 ? "" : "s"}${a.reason ? "\n" + esc(String(a.reason).slice(0, 140)) : ""}`;
-    if (!before && st === "Pending") out.push({ k: "adv_new", to: a.hod ? [a.hod] : adm, text: `🟡 ${head}\nWaiting for ${a.hod ? "HOD (" + esc(a.hod) + ")" : "the Admin"}.` });
-    else if (st === "Pending" && a.hodOk && !(before && before.hodOk)) out.push({ k: "adv_new", to: adm, text: `🟡 ${head}\nApproved by HOD ${esc(a.hodOk.by || "")}. Waiting for the Admin.` });
-    if (st === "Approved" && was !== "Approved") out.push({ k: "adv_new", to: hrOf("adv.edit"), text: `🟢 ${head}\nApproved by ${esc((a.admOk || {}).by || "the Admin")}. Pay it and mark it paid.` });
+    // steps: HOD (if any) and HR, then the Admin or Director, then Accounts pay and close
+    const hodHr = (x) => x && (!x.hod || x.hodOk) && x.hrOk;
+    if (!before && st === "Pending") { const w = [a.hod && !a.hodOk ? "HOD (" + esc(a.hod) + ")" : "", a.hrOk ? "" : "HR"].filter(Boolean); out.push(w.length ? { k: "adv_new", to: [a.hod && !a.hodOk ? a.hod : "", ...(a.hrOk ? [] : hrOf("adv.edit"))], text: `🟡 ${head}\nWaiting for ${w.join(" and ")}.` } : { k: "adv_new", to: [...adm, ...dir], text: `🟡 ${head}\nWaiting for the Admin or Director.` }); }
+    else if (st === "Pending" && hodHr(a) && !hodHr(before)) out.push({ k: "adv_new", to: [...adm, ...dir], text: `🟡 ${head}\nApproved by ${[a.hodOk ? "HOD " + esc(a.hodOk.by || "") : "", "HR " + esc((a.hrOk || {}).by || "")].filter(Boolean).join(" and ")}. Waiting for the Admin or Director.` });
+    if (st === "Approved" && was !== "Approved") out.push({ k: "adv_new", to: users.filter((u) => u.role !== "Admin" && (hasIn(u, "acct.create", a.plant || "P1") || hasIn(u, "acct.edit", a.plant || "P1"))).map((u) => u.name), text: `🟢 ${head}\nApproved by ${esc((a.admOk || {}).by || "the Admin")}. Accounts: pay it and close it.` });
   } else if (coll === "kz") {
     const head = `<b>Kaizen KZ-${esc(a.no)}</b>: ${esc(a.title || "")}\n${esc(a.name || "")} (${esc(a.emp || "")})${a.dept ? ", " + esc(a.dept) : ""} · ${esc(a.cat || "")}`;
     if (!before && st === "Submitted") out.push({ k: "kz_new", to: [a.hod, ...hrOf("kz.edit")], text: `💡 ${head}\nNew kaizen: please evaluate.` });

@@ -14,7 +14,7 @@ assert.ok(app.includes('["mnt","Maintenance","machines, maintenance requests and
 assert.ok(app.includes('(v==="mnt"&&!!me)'));
 assert.ok(app.includes('["Maintenance","mnt","Maintenance (machines; see and work on all requests)","vced"]'));
 // menu count and Home boxes
-assert.ok(app.includes('"acct","mnt","lv","adv","kz","fb","qc"].forEach(v=>{const b=$("#tab-"+v)') && app.includes('"Open breakdowns","Machines down: take up and repair","mnt",true'));
+assert.ok(app.includes('"acct","hr","mnt","lv","adv","kz","fb","qc"].forEach(v=>{const b=$("#tab-"+v)') && app.includes('"Open breakdowns","Machines down: take up and repair","mnt",true'));
 
 // optional photo (owner 2026-12-01): button on the report form, shown on the request, kept out of sync
 assert.ok(app.includes('📷 Add photo (optional)<input type="file" accept="image/*" id="mr-ph" hidden>') && app.includes("if(img)x.img=img;") && app.includes("mrFillImgs(F)") && app.includes("mrFillImgs(d)"));

@@ -47,6 +47,12 @@ export function hrHasIn(u, k, pl) {
   return hrHas(u, k);
 }
 
+// Accounts people (the person who pays): Accounts role by default, or acct.create / acct.edit / acct.book ticked, in that plant
+export function acctIn(u, pl) {
+  if (!u || !userInPlant(u, pl)) return false; if (u.role === "Admin") return true;
+  const R = u.prights && typeof u.prights === "object" && Array.isArray(u.prights[pl || "P1"]) ? u.prights[pl || "P1"] : Array.isArray(u.rights) ? u.rights : u.role === "Accounts" ? ["acct.create"] : [];
+  return R.some((k) => k === "acct.create" || k === "acct.edit" || k === "acct.book");
+}
 // the employee's HOD: "Reports to" on the Employee master if that person is a user, else the department head (Masters > Departments, or a user whose job is department head in that department)
 export function hodFor(md, emp) {
   if (!emp) return "";
@@ -135,7 +141,23 @@ export const appTitle = (a) => `${KL[a.kind] || "Application"} LV-${a.no}`;
 
 // CAPA (QC): what an employee sees of a CAPA allotted to them, and their RCA reply
 export const capaForEmp = (c) => ({ no: c.no, date: c.date || "", src: c.src || "", job: c.job || "", cust: c.cust || "", part: c.part || "", prob: c.prob || "", dept: c.dept || "", loss: Array.isArray(c.loss) ? c.loss : [],
-  due: c.due || "", status: c.status || "Open", root: c.root || "", corr: c.corr || "", prev: c.prev || "", back: c.status === "Allotted" ? c.backNote || "" : "", allotBy: c.allotBy || "", allotAt: c.allotAt || "", rcaAt: c.rcaAt || "" });
+  due: c.due || "", status: c.status || "Open", root: c.root || "", corr: c.corr || "", prev: c.prev || "", back: c.status === "Allotted" ? c.backNote || "" : "", allotBy: c.allotBy || "", allotAt: c.allotAt || "", rcaAt: c.rcaAt || "", rcaFirst: c.rcaFirst || c.rcaAt || "", dueOn: rcaDue(c), backN: +c.backN || 0, closed: c.closed || "" });
+// RCA due date: the target date QC set, else 3 days after QC allotted it
+export function rcaDue(c) { if (c && /^\d{4}-\d{2}-\d{2}$/.test(c.due || "")) return c.due; const a = String(c && c.allotAt || "").slice(0, 10); if (!/^\d{4}-\d{2}-\d{2}$/.test(a)) return ""; const d = new Date(a + "T00:00:00Z"); d.setUTCDate(d.getUTCDate() + 3); return d.toISOString().slice(0, 10); }
+// RCA part of the score for a month (10 points): full when nothing was given; −3 for an RCA first sent after its due date in that month,
+// −5 for each RCA still not sent and past its due date (as of the month end or today), −1 for each time QC sent one back in that month. Never below 0.
+// Being named as the cause of a CAPA does not cut anything (owner 2026-12-01: build as shown, so people report problems honestly).
+export function rcaPart(L, mo, today) {
+  const end = mo + "-31", asOf = today < end ? today : end; let late = 0, over = 0, back = 0, given = 0, onTime = 0;
+  for (const c of L || []) {
+    const due = rcaDue(c); if (!due || !c.allotAt || String(c.allotAt).slice(0, 10) > asOf) continue;
+    const sent = String(c.rcaFirst || c.rcaAt || "").slice(0, 10);
+    if (sent) { if (sent.slice(0, 7) === mo) { given++; if (sent > due) late++; else onTime++; } }
+    else if (c.status === "Allotted" && due < asOf) over++;
+    if (+c.backN && String(c.backAt || "").slice(0, 7) === mo) back += +c.backN;
+  }
+  return { pts: Math.max(0, 10 - 3 * late - 5 * over - back), late, over, back, given, onTime };
+}
 export function rcaSubmit(c, e, b, by, at) {
   if (!c) return { error: "This CAPA is not there any more", code: 404 };
   if (String(c.rcaEid || "") !== String(e.id)) return { error: "This CAPA is not allotted to you", code: 403 };
@@ -144,7 +166,7 @@ export function rcaSubmit(c, e, b, by, at) {
   const root = t(b.root), corr = t(b.corr), prev = t(b.prev);
   if (!root) return { error: "Write the root cause: why it happened" };
   if (!corr) return { error: "Write the corrective action: what was done to fix it" };
-  return { capa: { ...c, root, corr, prev, status: "RCA given", rcaBy: by, rcaAt: at, backNote: "", rcaOrig: { root, corr, prev }, edBy: by, edAt: at } };
+  return { capa: { ...c, root, corr, prev, status: "RCA given", rcaBy: by, rcaAt: at, rcaFirst: c.rcaFirst || at, backNote: "", rcaOrig: { root, corr, prev }, edBy: by, edAt: at } };
 }
 
 export function essApi(ctx) {
@@ -190,12 +212,12 @@ export function essApi(ctx) {
     ]);
     const pl = e.plant || "P1";
     return {
-      emp: { id: e.id, code: e.code, name: e.name, dept: e.dept, desig: e.desig, plant: pl, photo: e.photo || "", doj: e.doj || "", dol: e.dol || "", shift: e.shift || "", shiftEnd: e.shiftEnd || "", etype: e.etype || "", uan: e.uan || "", esic: e.esic || "" },
+      emp: { id: e.id, code: e.code, name: e.name, dept: e.dept, desig: e.desig, plant: pl, photo: e.photo || "", doj: e.doj || "", dol: e.dol || "", shift: e.shift || "", shiftEnd: e.shiftEnd || "", etype: e.etype || "", uan: e.uan || "", esic: e.esic || "", pan: e.pan || "" },
       hod: hodFor(md, e), plantName: ((md?.plants || []).find((p) => p && p.id === pl) || {}).name || "", plantAddr: (() => { const p = (md?.plants || []).find((x) => x && x.id === pl) || {}; return [p.addr1, p.addr2, [p.loc, p.pin].filter(Boolean).join(" ")].filter(Boolean).join(", "); })(),
       month: m, today: todayIST(), set: set || {}, att: att || null, leaves: lv.map((x) => x.data), bal: bal || null,
       hols: hols.map((x) => x.data).filter((h) => h && (!h.plant || h.plant === pl)).sort((a, b) => String(a.date).localeCompare(String(b.date))),
       sal: salFor(sal, m), paid: paidOf(sal, m), paidList: Object.keys((sal && sal.paid) || {}).filter((k) => /^\d{4}-\d{2}$/.test(k)).sort().reverse().slice(0, 36).map((k) => ({ m: k, ...paidOf(sal, k) })), ded: sal ? { pf: !!sal.pf, esic: !!sal.esic, pt: !!sal.pt } : null, gender: e.gender || "",
-      advs: adv.map((x) => x.data), kz: kz.map((x) => x.data), steps: stepsMap(stp),
+      advs: adv.map((x) => x.data), kz: kz.map((x) => x.data), steps: stepsMap(stp), stepsPh: stepsPhone(stp),
       notices: ntc.map((x) => x.data).filter((n) => n && (!n.plant || n.plant === pl) && (!n.from || n.from <= todayIST()) && (!n.to || n.to >= todayIST())).sort((a, b) => String(b.at || "").localeCompare(String(a.at || ""))).slice(0, 10),
       macs: macs.map((x) => x.data).filter((x) => x && (x.plant || "P1") === pl && x.status !== "Scrapped").map((x) => ({ id: x.id, code: x.code || "", name: x.name || "" })).sort((a, b) => String(a.code).localeCompare(String(b.code), undefined, { numeric: true })),
       capas: cp.map((x) => capaForEmp(x.data)),
@@ -291,8 +313,22 @@ export function essApi(ctx) {
       return json({ ok: true, kz: saved });
     }
     if (path === "ess/steps" && m === "POST") {
-      const b = await body(req); const r = cleanSteps(b, todayIST()); if (r.error) return json({ error: r.error }, 400);
+      const b = await body(req);
+      // from the MY ZT Android app: up to 7 days read from Health Connect at once ({ phone: true, days: [{ date, n }] })
+      if (b && b.phone) {
+        const r = cleanStepDays(b.days, todayIST()); if (r.error) return json({ error: r.error }, 400);
+        const rows = [];
+        for (const mo of [...new Set(r.days.map((x) => x.date.slice(0, 7)))]) {
+          const id = stepsId(e.id, mo); const cur = (await one("steps", id)) || { eid: String(e.id), plant: e.plant || "P1", d: {} };
+          const nx = mergePhoneSteps(cur, r.days.filter((x) => x.date.slice(0, 7) === mo));
+          if (nx !== cur) await put("steps", id, nx, by);
+          rows.push({ id, data: nx });
+        }
+        return json({ ok: true, steps: stepsMap(rows) });
+      }
+      const r = cleanSteps(b, todayIST()); if (r.error) return json({ error: r.error }, 400);
       const id = stepsId(e.id, r.date.slice(0, 7)); const cur = (await one("steps", id)) || { eid: String(e.id), plant: e.plant || "P1", d: {} };
+      if (cur.ph && cur.ph[r.date.slice(8)]) return json({ error: "Steps for this day come from your phone (MY ZT app), so they cannot be typed" }, 400);
       const d = { ...(cur.d || {}) }; if (r.n) d[r.date.slice(8)] = r.n; else delete d[r.date.slice(8)];
       await put("steps", id, { ...cur, d }, by);
       return json({ ok: true, steps: stepsMap([{ id, data: { d } }]) });
@@ -354,14 +390,16 @@ export function essApi(ctx) {
   // score of every working employee of the same plant for a month, worked out on the server; only this employee's own rank and parts go back
   async function rankFor(e, mo) {
     const pl = e.plant || "P1", end = mo + "-31", start = mo + "-01", y = mo.slice(0, 4), today = todayIST();
-    const [emps, att, lv, hols, set, kz] = await Promise.all([
+    const [emps, att, lv, hols, set, kz, cp] = await Promise.all([
       q("SELECT id,data FROM records WHERE coll='emps' AND NOT deleted AND coalesce(data->>'plant','P1')=$1 AND coalesce(data->>'status','Active')<>'Left'", [pl]),
       q("SELECT id,data FROM records WHERE coll='att' AND NOT deleted AND id LIKE $1", ["%|" + mo]),
       q("SELECT data FROM records WHERE coll='leaves' AND NOT deleted AND coalesce(data->>'plant','P1')=$1 AND data->>'from'<=$2 AND coalesce(data->>'to',data->>'from')>=$3", [pl, end, start]),
       q("SELECT data FROM records WHERE coll='hols' AND NOT deleted AND left(data->>'date',7)=$1", [mo]),
       one("hrset", "_"),
       q("SELECT data->>'eid' AS eid, count(*)::int AS n FROM records WHERE coll='kz' AND NOT deleted AND data->>'status'='Approved' AND left(coalesce(data->'fin'->>'at',data->>'at'),4)=$1 GROUP BY 1", [y]),
+      q("SELECT data FROM records WHERE coll='capa' AND NOT deleted AND coalesce(data->>'rcaEid','')<>'' AND coalesce(data->>'allotAt','')<>''"),
     ]);
+    const CP = new Map(); cp.forEach((r) => { const k = String(r.data.rcaEid); if (!CP.has(k)) CP.set(k, []); CP.get(k).push(r.data); });
     const A = new Map(att.map((r) => [r.id.split("|")[0], r.data])), K = new Map(kz.map((r) => [r.eid, r.n]));
     const LV = new Map(); lv.forEach((r) => { const k = String(r.data.eid || ""); if (!LV.has(k)) LV.set(k, []); LV.get(k).push(r.data); });
     const H = hols.map((r) => r.data).filter((h) => h && (!h.plant || h.plant === pl)).map((h) => h.date);
@@ -369,7 +407,7 @@ export function essApi(ctx) {
     for (const r of emps) {
       const x = { ...r.data, id: r.id }; const rec = A.get(ukey(x.code).replace(/ /g, "")); if (!rec && x.id !== String(e.id)) continue;
       const R = HRC.month(mo, { emp: x, rec, leaves: LV.get(String(x.id)) || [], hols: H, set: set || {}, upto: today });
-      const s = scoreOf(R, K.get(String(x.id)) || 0); if (!s) continue;
+      const s = scoreOf(R, K.get(String(x.id)) || 0, rcaPart(CP.get(String(x.id)) || [], mo, today)); if (!s) continue;
       L.push({ id: x.id, dept: ukey(x.dept), score: s.score }); if (x.id === String(e.id)) mine = s;
     }
     if (!mine) return null;
@@ -439,8 +477,9 @@ export function essApi(ctx) {
   return { emp, logins, kzNew };
 }
 
-// ---------- MY ZT steps walked: typed by the employee from their phone's health app (a web page cannot read the step counter) ----------
-// kept per employee per month in collection "steps" (id "<emp id>|YYYY-MM", d: { "05": 8234 }); never sent to the ERP sync, not used for the rank
+// ---------- MY ZT steps walked: typed by the employee, or read from Health Connect by the MY ZT Android app ----------
+// kept per employee per month in collection "steps" (id "<emp id>|YYYY-MM", d: { "05": 8234 }, ph: { "05": 1 } = came from the phone);
+// never sent to the ERP sync, not used for the rank
 export const stepsId = (eid, m) => String(eid) + "|" + m;
 export function cleanSteps(b, today) {
   const date = String(b?.date || ""); if (!isDate(date)) return { error: "Pick the day" };
@@ -449,22 +488,38 @@ export function cleanSteps(b, today) {
   const n = Math.round(+String(b.n ?? "").replace(/[, ]/g, "")); if (!(n >= 0 && n <= 100000)) return { error: "Type the steps as a number (up to 1,00,000)" };
   return { date, n };
 }
+// Android app: days read from Health Connect. Same 7-day window and limit as typing; a day with 0 steps on the phone, or outside the window, is skipped
+// (it never wipes a typed number). Phone days are marked in ph so they cannot be typed over later.
+export function cleanStepDays(days, today) {
+  if (!Array.isArray(days) || !days.length || days.length > 7) return { error: "No steps to save" };
+  const out = [];
+  for (const x of days) { const r = cleanSteps(x, today); if (!r.error && r.n > 0) out.push(r); } // a day outside the window (phone clock) is skipped
+  return { days: out };
+}
+export function mergePhoneSteps(cur, days) {
+  const d = { ...(cur.d || {}) }, ph = { ...(cur.ph || {}) }; let ch = false;
+  for (const { date, n } of days) { const k = date.slice(8); if (d[k] !== n || !ph[k]) { d[k] = n; ph[k] = 1; ch = true; } }
+  return ch ? { ...cur, d, ph } : cur;
+}
+export const stepsPhone = (rows) => { const o = []; for (const r of rows || []) { const m = String(r.id).split("|")[1]; for (const k of Object.keys((r.data && r.data.ph) || {})) o.push(m + "-" + k); } return o.sort(); };
 export const stepsMap = (rows) => { const o = {}; for (const r of rows || []) { const m = String(r.id).split("|")[1]; for (const [k, v] of Object.entries((r.data && r.data.d) || {})) if (+v > 0) o[m + "-" + k] = +v; } return o; };
 
 // ---------- MY ZT dashboard: the employee's own score and rank ----------
 // Score out of 100 for a month, from HRC.month() of that employee and their approved kaizens this year:
-//   Attendance 40 (days at work ÷ working days marked; a leave applied for counts half), On time 25 (days not late ÷ days at work),
-//   No absence without information 15 (7.5 off per such day), Kaizen 15 (5 per approved kaizen this year), Extra effort 5 (½ point per hour of extra working).
-export const SCORE_PARTS = [["att", "Attendance", 40], ["time", "On time", 25], ["info", "No absence without information", 15], ["kz", "Kaizen ideas", 15], ["extra", "Extra effort", 5]];
-export function scoreOf(R, kzN) {
+//   Attendance 35 (days at work ÷ working days marked; a leave applied for counts half), On time 20 (days not late ÷ days at work),
+//   No absence without information 15 (7.5 off per such day), Kaizen 15 (5 per approved kaizen this year), RCA on time 10 (rcaPart), Extra effort 5 (½ point per hour of extra working).
+//   Weights set by the owner 2026-12-01 (RCA added: attendance 40 -> 35, on time 25 -> 20).
+export const SCORE_PARTS = [["att", "Attendance", 35], ["time", "On time", 20], ["info", "No absence without information", 15], ["kz", "Kaizen ideas", 15], ["rca", "RCA on time", 10], ["extra", "Extra effort", 5]];
+export function scoreOf(R, kzN, rca) {
   const S = R && R.sum; if (!S) return null;
   const base = S.workDays - S.coming - S.notMarked; if (!(base > 0)) return null;
   const atWork = S.present + S.half * 0.5, came = S.present + S.half;
   const att = Math.min(1, (atWork + 0.5 * (S.leave + S.lwp)) / base), time = came ? Math.max(0, 1 - S.late / came) : 0;
-  const p = { att: 40 * att, time: 25 * time, info: Math.max(0, 15 - 7.5 * S.awi), kz: Math.min(15, 5 * (+kzN || 0)), extra: Math.min(5, S.otMin / 120) };
+  const rc = rca || { pts: 10, late: 0, over: 0, back: 0, given: 0, onTime: 0 };
+  const p = { att: 35 * att, time: 20 * time, info: Math.max(0, 15 - 7.5 * S.awi), kz: Math.min(15, 5 * (+kzN || 0)), rca: rc.pts, extra: Math.min(5, S.otMin / 120) };
   const r1 = (x) => Math.round(x * 10) / 10;
   return { score: r1(Object.values(p).reduce((a, b) => a + b, 0)), parts: SCORE_PARTS.map(([k, label, max]) => ({ k, label, max, pts: r1(p[k]) })),
-    days: base, atWork, came, late: S.late, awi: S.awi, leave: S.leave + S.lwp, otMin: S.otMin, kz: +kzN || 0, attPct: Math.round(att * 100), timePct: came ? Math.round(time * 100) : 0 };
+    days: base, atWork, came, late: S.late, awi: S.awi, leave: S.leave + S.lwp, otMin: S.otMin, kz: +kzN || 0, attPct: Math.round(att * 100), timePct: came ? Math.round(time * 100) : 0, coming: S.coming, attCredit: atWork + 0.5 * (S.leave + S.lwp), rca: rc };
 }
 // rank of one employee in a list of { id, dept, score }: same score = same rank; only numbers about others go back, never names or their data
 export function rankIn(L, id) {

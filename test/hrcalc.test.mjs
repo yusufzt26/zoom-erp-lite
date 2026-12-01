@@ -53,8 +53,11 @@ R = H.month("2026-11", { emp: { desig: "CNC operator" }, set, rec: { d: { "01": 
 assert.equal(R.days[0].otMin, 240, "all time worked on a Sunday is extra");
 assert.equal(R.days[1].lateMin, 25); assert.equal(R.days[1].otMin, 90);
 assert.equal(R.days[2].lateMin, undefined); assert.equal(R.days[2].otMin, undefined, "20 min past end is under the 30 min minimum");
-assert.equal(R.days[3].lateMin, undefined, "inside grace"); assert.equal(R.sum.lateMin, 25); assert.equal(R.sum.otMin, 330); assert.equal(R.sum.otDays, 2);
+assert.equal(R.days[3].lateMin, 5, "late punch minutes show"); assert.ok(!R.days[3].late, "but 5 minutes is no late mark"); assert.equal(R.sum.lateMin, 30); assert.equal(R.sum.late, 1); assert.equal(R.sum.otMin, 330); assert.equal(R.sum.otDays, 2);
 assert.equal(H.dur(330), "5h 30m"); assert.equal(H.dur(45), "45m"); assert.equal(H.dur(0), "");
+// late rule: exact punch time, late only after 5 minutes, minutes counted from the shift start
+R = H.month("2026-11", { emp: {}, set: {}, rec: { d: { "02": { st: "P", in: "09:05", out: "17:30" }, "03": { st: "P", in: "09:06", out: "17:30" } } }, upto: "2026-11-30" });
+assert.equal(R.days[1].lateMin, 5, "09:05 shows 5 minutes late"); assert.ok(!R.days[1].late, "09:05 is no late mark"); assert.equal(R.days[2].lateMin, 6, "09:06 is 6 minutes late"); assert.equal(R.days[2].late, 1, "09:06 is a late mark"); assert.equal(R.sum.late, 1); assert.equal(R.sum.lateSoft, 1);
 // night shift: out after midnight
 R = H.month("2026-11", { emp: { shift: "20:00", shiftEnd: "04:30" }, rec: { d: { "02": { st: "P", in: "20:20", out: "06:00" } } }, upto: "2026-11-30" });
 assert.equal(R.days[1].lateMin, 20); assert.equal(R.days[1].otMin, 90);
@@ -74,7 +77,8 @@ assert.equal(sl.pay, 17400); assert.equal(sl.gross, 17900); assert.deepEqual(sl.
 sl = H.slip(R, { pf: true, esic: true, pt: true, set: {} }); assert.equal(sl.ded.length, 2, "PT only when switched on in the rules");
 R = H.month("2026-11", { rec: {}, sal: { type: "Monthly", rate: 40000 }, set: { ptOn: true }, upto: "2026-11-30" });
 sl = H.slip(R, { pf: true, esic: true, pt: true }); assert.deepEqual(sl.ded, [["PF (12% of ₹15000)", 1800], ["Professional tax", 200]], "PF wage limit; no ESIC above ₹21,000");
-assert.equal(H.words(17387), "Seventeen thousand three hundred eighty-seven"); assert.ok(H.slipDoc([{ sl, emp: { name: "A", code: "E1" }, plant: {} }], { co: "Z" }).includes("Net pay"));
+assert.equal(H.words(17387), "Seventeen thousand three hundred eighty-seven"); { const doc = H.slipDoc([{ sl, emp: { name: "A", code: "E1", pan: "ABCPS1234K", doj: "2021-09-04" }, plant: {} }], { co: "Z", logo: "", date: "2026-12-08" });
+  for (const t of ["PAYSLIP FOR THE MONTH OF", "Nov-2026", "NET PAY", "Gross Payable Salary", "Gross Earnings", "Total Deductions", "PF Deduction", "Advance (Loan)", "ABCPS1234K", "04-Sep-2021", "08-Dec-2026", "Payable Days", "Loan / Advance Balance"]) assert.ok(doc.includes(t), "slip shows " + t); assert.match(doc, /Rupees ([A-Z][a-z-]*( |-))+Only/, "amount in words, capitalised"); }
 // kaizen: waiting on HOD and HR, then the Admin / Director
 assert.deepEqual(H.kzWaiting({ status: "Submitted", hod: "Singh" }), ["HOD", "HR"]); assert.deepEqual(H.kzWaiting({ status: "Submitted", hod: "" }), ["HR"]);
 assert.deepEqual(H.kzWaiting({ status: "Evaluated", hod: "Singh", hodEv: {}, hrEv: {} }), ["Admin / Director"]); assert.deepEqual(H.kzWaiting({ status: "Approved" }), []);

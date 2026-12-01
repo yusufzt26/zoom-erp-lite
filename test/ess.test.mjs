@@ -32,7 +32,7 @@ const sql = (t, p) => db.query(t, p).then((r) => r.rows);
 const dir = new URL("../netlify/database/migrations/", import.meta.url);
 await sql("DROP SCHEMA public CASCADE; CREATE SCHEMA public");
 for (const f of readdirSync(dir).sort()) await sql(readFileSync(new URL(f, dir), "utf8"));
-const masters = { users: [{ name: "Yusuf", role: "Admin" }, { name: "Priya", role: "Staff", dept: "HR", plant: "P1", plants: "own" }, { name: "Asha", role: "Staff", dept: "HR", plant: "P2", plants: "own" }, { name: "Singh", role: "Department head", dept: "Tool Room" }, { name: "Raj", role: "Purchase" }, { name: "Gate1", role: "Staff", dept: "Security", plant: "P1", plants: "own" }],
+const masters = { users: [{ name: "Yusuf", role: "Admin" }, { name: "Priya", role: "Staff", dept: "HR", plant: "P1", plants: "own" }, { name: "Asha", role: "Staff", dept: "HR", plant: "P2", plants: "own" }, { name: "Singh", role: "Department head", dept: "Tool Room" }, { name: "Raj", role: "Purchase" }, { name: "Gate1", role: "Staff", dept: "Security", plant: "P1", plants: "own" }, { name: "Dev", role: "Director" }, { name: "Kiran", role: "Accounts", plant: "P1", plants: "own" }],
   depts: [{ name: "Tool Room", hod: "Singh" }], projects: [], plants: [{ id: "P1", name: "Plant 1" }, { id: "P2", name: "Plant 2" }] };
 const put = (coll, id, data) => sql("INSERT INTO records(coll,id,data,rev,created_rev,updated_by) VALUES($1,$2,$3,nextval('rev_seq'),currval('rev_seq'),'t')", [coll, id, JSON.stringify(data)]);
 await put("masters", "_", masters);
@@ -129,26 +129,35 @@ r = await call(tok.Priya, "sync", { changes: [{ coll: "sal", id: "e1", data: { i
 r = await call(tok.Priya, "sync", { changes: [{ coll: "sal", id: "e1", data: { id: "e1", plant: "P1", hist: [{ from: "2026-01", type: "Monthly", rate: 31000 }], paid: { "2025-04": { days: 30, gross: 24000, pf: 1440, pt: 200, net: 22360, by: "Priya", src: "import" }, "2025-05": { gross: 23000, net: 21000 } } } }] }); assert.ok(r.j.results[0].rev);
 r = await call(t1, "ess/me?m=2025-04"); assert.deepEqual(r.j.paid, { days: 30, gross: 24000, pf: 1440, pt: 200, net: 22360 }); assert.deepEqual(r.j.paidList.map((p) => p.m), ["2025-05", "2025-04"]);
 assert.equal((await call(t1, "ess/me?m=2025-06")).j.paid, null);
-// ---------- part 2: salary advance (HOD, then Admin; HR pays), kaizen (HOD + HR evaluate, Admin decides), anonymous feedback, notices
+// ---------- part 2: salary advance (HOD and HR, then Admin or Director, then Accounts pay and close), kaizen (HOD + HR evaluate, Admin decides), anonymous feedback, notices
 assert.match((await call(t1, "ess/adv", { amt: 5000, months: 3, reason: "x" })).j.error, /reason/);
 assert.match((await call(t1, "ess/adv", { amt: 5000, months: 30, reason: "School fees" })).j.error, /months/);
 pushed.length = 0; r = await call(t1, "ess/adv", { amt: 6000, months: 3, reason: "School fees for my son" }); assert.equal(r.j.adv.no, 1); assert.equal(r.j.adv.hod, "Singh");
-assert.deepEqual(pushed.map((x) => x.to), ["Singh"], "advance goes to the HOD first");
+assert.deepEqual(pushed.map((x) => x.to).sort(), ["Priya", "Singh"], "advance goes to the HOD and HR of that plant first");
 assert.equal((await call(t1, "ess/adv", { amt: 1000, months: 1, reason: "Another one please" })).status, 409, "one open advance at a time");
-// private: HR of that plant, Admin, Director and the employee's HOD see it; others and the other plant's HR do not
+// private: HR of that plant, Admin, Director and the employee's HOD see it; others, the other plant's HR and Accounts (until approved) do not
 const advOf = async (n) => (await call(tok[n], "sync?since=0")).j.records.filter((x) => x.coll === "adv" && !x.deleted).map((x) => x.id);
 assert.deepEqual(await advOf("Singh"), ["1"]); assert.deepEqual(await advOf("Priya"), ["1"]); assert.deepEqual(await advOf("Asha"), []); assert.deepEqual(await advOf("Raj"), []);
+assert.deepEqual(await advOf("Dev"), ["1"]); assert.deepEqual(await advOf("Kiran"), [], "Accounts do not see an advance waiting for approval");
 // the HOD may only add their approval; changing the amount is refused
 let adv = (await sql("SELECT data FROM records WHERE coll='adv' AND id='1'"))[0].data;
 r = await call(tok.Singh, "sync", { changes: [{ coll: "adv", id: "1", data: { ...adv, amt: 60000, hodOk: { by: "Singh", at: "t" } } }] }); assert.match(r.j.results[0].error, /HOD/);
 pushed.length = 0; r = await call(tok.Singh, "sync", { changes: [{ coll: "adv", id: "1", data: { ...adv, hodOk: { by: "Singh", at: "t" } } }] }); assert.ok(r.j.results[0].rev);
-assert.deepEqual(pushed.map((x) => x.to), ["Yusuf"]); assert.match(pushed[0].body, /Waiting for the Admin/);
+assert.deepEqual(pushed.map((x) => x.to), [], "HR has not approved yet: nobody new to tell");
 adv = (await sql("SELECT data FROM records WHERE coll='adv' AND id='1'"))[0].data;
 r = await call(tok.Singh, "sync", { changes: [{ coll: "adv", id: "1", data: { ...adv, admOk: { by: "Singh", at: "t" }, status: "Approved" } }] }); assert.match(r.j.results[0].error, /HOD/, "the HOD cannot approve as Admin");
-pushed.length = 0; await call(tok.Yusuf, "sync", { changes: [{ coll: "adv", id: "1", data: { ...adv, admOk: { by: "Yusuf", at: "t" }, status: "Approved" } }] });
-assert.deepEqual(pushed.map((x) => x.to), ["Priya"], "HR of that plant is told to pay");
+r = await call(tok.Dev, "sync", { changes: [{ coll: "adv", id: "1", data: { ...adv, admOk: { by: "Dev", at: "t" }, status: "Approved" } }] }); assert.ok(r.j.results[0].error, "the Director waits for HR");
+pushed.length = 0; await call(tok.Priya, "sync", { changes: [{ coll: "adv", id: "1", data: { ...adv, hrOk: { by: "Priya", at: "t" } } }] });
+assert.deepEqual(pushed.map((x) => x.to), ["Yusuf"]); assert.match(pushed[0].body, /Waiting for the Admin or Director/);
 adv = (await sql("SELECT data FROM records WHERE coll='adv' AND id='1'"))[0].data;
-r = await call(tok.Priya, "sync", { changes: [{ coll: "adv", id: "1", data: { ...adv, status: "Paid", paidOn: "2026-11-20", from: "2026-12" } }] }); assert.ok(r.j.results[0].rev);
+r = await call(tok.Dev, "sync", { changes: [{ coll: "adv", id: "1", data: { ...adv, amt: 9000, admOk: { by: "Dev", at: "t" }, status: "Approved" } }] }); assert.ok(r.j.results[0].error, "the Director cannot change the amount");
+assert.equal((await call(tok.Kiran, "push", { action: "subscribe", sub: { endpoint: "https://fcm.googleapis.com/fcm/send/Kiran", keys } })).status, 200);
+pushed.length = 0; r = await call(tok.Dev, "sync", { changes: [{ coll: "adv", id: "1", data: { ...adv, admOk: { by: "Dev", at: "t" }, status: "Approved" } }] }); assert.ok(r.j.results[0].rev, "the Director gives the final approval");
+assert.deepEqual(pushed.map((x) => x.to), ["Kiran"], "Accounts of that plant are told to pay");
+assert.deepEqual(await advOf("Kiran"), ["1"], "Accounts see it once approved");
+adv = (await sql("SELECT data FROM records WHERE coll='adv' AND id='1'"))[0].data;
+r = await call(tok.Kiran, "sync", { changes: [{ coll: "adv", id: "1", data: { ...adv, amt: 1, status: "Paid", paidOn: "2026-11-20", from: "2026-12" } }] }); assert.ok(r.j.results[0].error, "Accounts cannot change the amount");
+r = await call(tok.Kiran, "sync", { changes: [{ coll: "adv", id: "1", data: { ...adv, status: "Paid", paidOn: "2026-11-20", from: "2026-12", paidBy: "Kiran" } }] }); assert.ok(r.j.results[0].rev, "Accounts pay and close");
 r = await call(t1, "ess/me?m=2026-12"); assert.equal(r.j.advs[0].status, "Paid"); assert.deepEqual(r.j.ded, { pf: false, esic: false, pt: false });
 { const { default: _ } = await import("../public/hr-calc.js"); const H = globalThis.HRC; assert.equal(H.advDue(r.j.advs, "2026-12").due, 2000); assert.equal(H.advDue(r.j.advs, "2027-02").left, 0); }
 // kaizen: needs both photos; goes to HOD and that plant's HR; photos not in /api/sync
