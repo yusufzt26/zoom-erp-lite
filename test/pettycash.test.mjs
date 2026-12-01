@@ -25,5 +25,6 @@ assert.ok(api.includes('acctIn(u, (ex.data && ex.data.plant) || "P1")'), "server
 assert.ok(acctIn({ name: "K", role: "Accounts" }, "P1") && !acctIn({ name: "S", role: "Staff" }, "P1") && acctIn({ name: "X", role: "Staff", rights: ["v2", "acct.edit"] }, "P1"));
 assert.ok(!acctIn({ name: "K", role: "Accounts", plant: "P1", plants: "own" }, "P2"), "Accounts of their own plant only");
 // MY ZT: every request shows its steps
-for (const f of ["lvTrail(a)", "advTrail(a,left)", "mrTrail(r)", "capaTrail(c)", "kzTrail(k)"]) assert.ok(my.includes(f), f);
+for (const f of ["lvTrail(a)", "advTrail(a,left)", "mrTrail(r)", "kzTrail(k)"]) assert.ok(my.includes(f), f);
+assert.ok(my.includes("${steps(c)}"), "CAPA: the My RCA card (PR #211) shows its own 5-step bar");
 console.log("pettycash ok");

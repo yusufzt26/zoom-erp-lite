@@ -65,7 +65,7 @@ const v = ess.capaForEmp({ ...c0, cost: 9, qcNote: "secret" });
 assert.equal(v.back, "Write more");
 assert.ok(!("cost" in v) && !("qcNote" in v) && !("rcaEid" in v), "the employee sees only what they need");
 const my = readFileSync(new URL("../public/my.html", import.meta.url), "utf8");
-assert.ok(my.includes(`<div class="cheer" id="cheer"></div></div>\${capaCard()}`) && my.includes('api("rca",b)'), "MY ZT home shows RCA to write");
+assert.ok(/<div class="cheer" id="cheer">(&nbsp;)?<\/div><\/div>\$\{capaCard\(\)\}/.test(my) && my.includes('api("rca",b)'), "MY ZT home shows RCA to write");
 // people offered for RCA are only of the CAPA's own plant
 {const a2 = app.indexOf("const capaPlEmps="), b2 = app.indexOf("const capaEmpOf=");
  const g = new Function("emps", "key", "capaUsers", "seesBoth", `${app.slice(a2, b2)};return{capaRcaList,capaPlEmps}`)(
