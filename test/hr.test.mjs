@@ -6,7 +6,7 @@ const app = readFileSync(new URL("../app.html", import.meta.url), "utf8");
 assert.ok(app.includes('<button id="tab-hr" data-view="hr">Cash book</button>'), "HR tab");
 assert.ok(app.includes('<section id="view-hr" class="stack" hidden>'), "HR page");
 assert.ok(app.includes('["HR",[["hr","💵","Cash book"],["emp","🪪","Employee master"]]]'), "HR group in the left menu");
-assert.ok(/const views=\[[^\]]*"hr","emp","qc"\]/.test(app), "hr is a view");
+assert.ok(/const views=\[[^\]]*"hr","emp","qc","mnt"\]/.test(app), "hr is a view");
 assert.ok(app.includes('["HR","hr","Cash book","vced"]'), "HR module on Users & rights");
 // rights: Admin gets it (all keys), Director can view, people in the HR department get view + edit unless Admin set their rights by hand
 const start = app.indexOf("const MODS="), end = app.indexOf("const pRightsOn=");
@@ -25,6 +25,12 @@ assert.ok(ALL_KEYS.includes("qc.view") && ALL_KEYS.includes("qc.edit") && ROLE_R
 assert.ok(ROLE_RIGHTS.Director.includes("qc.view") && !ROLE_RIGHTS.Staff.includes("qc.view"));
 assert.ok(baseRights({ role: "Staff", dept: "Quality" }).includes("qc.edit") && baseRights({ role: "Staff", dept: "QC" }).includes("qc.view"));
 assert.ok(!baseRights({ role: "Staff", dept: "QC" }).includes("hr.view"));
+// Maintenance: menu, placeholder page, rights (Director view, Maintenance department view + edit)
+assert.ok(app.includes('<button id="tab-mnt" data-view="mnt">Maintenance</button>') && app.includes('<section id="view-mnt"') && app.includes('["Maintenance",[["mnt","🛠️","Maintenance"]]]'));
+assert.ok(ALL_KEYS.includes("mnt.view") && ALL_KEYS.includes("mnt.edit") && ROLE_RIGHTS.Admin.includes("mnt.edit"));
+assert.ok(ROLE_RIGHTS.Director.includes("mnt.view") && !ROLE_RIGHTS.Director.includes("mnt.edit") && !ROLE_RIGHTS.Staff.includes("mnt.view"));
+assert.ok(baseRights({ role: "Staff", dept: "Maintenance" }).includes("mnt.edit") && baseRights({ role: "Staff", dept: "maint" }).includes("mnt.view"));
+assert.ok(!baseRights({ role: "Staff", dept: "Maintenance" }).includes("qc.view") && !baseRights({ role: "Staff", dept: "QC" }).includes("mnt.view"));
 // Employee master: under HR, Admin and HR department can add and edit, Director can view, synced as "emps"
 assert.ok(app.includes('<section id="view-emp"') && app.includes("emps:{id:e=>String(e.id)}"));
 assert.ok(ROLE_RIGHTS.Admin.includes("emp.edit") && ROLE_RIGHTS.Director.includes("emp.view") && !ROLE_RIGHTS.Director.includes("emp.edit"));
