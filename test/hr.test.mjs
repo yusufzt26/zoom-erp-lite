@@ -6,7 +6,7 @@ const app = readFileSync(new URL("../app.html", import.meta.url), "utf8");
 assert.ok(app.includes('<button id="tab-hr" data-view="hr">HR</button>'), "HR tab");
 assert.ok(app.includes('<section id="view-hr" class="stack" hidden>'), "HR page");
 assert.ok(app.includes('["HR",[["hr","💵","HR & cash book"]]]'), "HR group in the left menu");
-assert.ok(/const views=\[[^\]]*"hr"\]/.test(app), "hr is a view");
+assert.ok(/const views=\[[^\]]*"hr","qc"\]/.test(app), "hr is a view");
 assert.ok(app.includes('["HR","hr","HR and cash book","vced"]'), "HR module on Users & rights");
 // rights: Admin gets it (all keys), Director can view, people in the HR department get view + edit unless Admin set their rights by hand
 const start = app.indexOf("const MODS="), end = app.indexOf("const pRightsOn=");
@@ -15,10 +15,16 @@ assert.ok(ALL_KEYS.includes("hr.view") && ALL_KEYS.includes("hr.edit"));
 assert.ok(ROLE_RIGHTS.Admin.includes("hr.edit"));
 assert.ok(ROLE_RIGHTS.Director.includes("hr.view") && !ROLE_RIGHTS.Director.includes("hr.edit"));
 assert.ok(!ROLE_RIGHTS.Staff.includes("hr.view"));
-assert.ok(baseRights({ role: "Staff", dept: "HR" }).includes("hr.edit"));
+assert.ok(baseRights({ role: "Staff", dept: "HR" }).includes("hr.edit") && baseRights({ role: "Staff", dept: "HR" }).includes("hr.create"));
 assert.ok(baseRights({ role: "Staff", dept: " Human Resources " }).includes("hr.view"));
 assert.ok(!baseRights({ role: "Staff", dept: "Tool room" }).includes("hr.view"));
 assert.ok(!baseRights({ role: "Staff", dept: "HR", rights: ["v2", "req.view"] }).includes("hr.view"), "hand-set rights win");
+// QC: menu, page, rights (Director view, QC department view + edit)
+assert.ok(app.includes('<button id="tab-qc" data-view="qc">QC</button>') && app.includes('<section id="view-qc"') && app.includes('["QC",[["qc","🔍","QC"]]]'));
+assert.ok(ALL_KEYS.includes("qc.view") && ALL_KEYS.includes("qc.edit") && ROLE_RIGHTS.Admin.includes("qc.edit"));
+assert.ok(ROLE_RIGHTS.Director.includes("qc.view") && !ROLE_RIGHTS.Staff.includes("qc.view"));
+assert.ok(baseRights({ role: "Staff", dept: "Quality" }).includes("qc.edit") && baseRights({ role: "Staff", dept: "QC" }).includes("qc.view"));
+assert.ok(!baseRights({ role: "Staff", dept: "QC" }).includes("hr.view"));
 // cash book: synced collection on the server, running balance and opening balance before the period
 assert.ok(app.includes("cash:{id:c=>String(c.id)}"), "cash syncs");
 assert.ok(readFileSync(new URL("../netlify/functions/api.mjs", import.meta.url), "utf8").includes('"tallyout", "cash"]'), "server accepts cash");
