@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import { createHash } from "node:crypto";
 import pg from "pg";
-import { scoreOf, rankIn, cleanSteps } from "../netlify/ess.mjs";
+import { scoreOf, rankIn, cleanSteps, rcaPart, rcaDue, rcaSubmit } from "../netlify/ess.mjs";
 const HRC = globalThis.HRC;
 // pure parts: full marks for a perfect month; late marks, absence without information and kaizens move it
 const rec = (f) => { const d = {}; for (let k = 1; k <= 20; k++) { const dt = "2026-11-" + String(k).padStart(2, "0"); if (new Date(dt + "T00:00:00Z").getUTCDay() === 0) continue; d[String(k).padStart(2, "0")] = f(k); } return { d }; };
@@ -19,6 +19,16 @@ assert.ok(told.score > awi.score, "leave applied for scores better than absent w
 assert.equal(scoreOf(M(null), 0), null, "nothing marked: no score");
 assert.deepEqual(rankIn([{ id: "a", score: 90 }, { id: "b", score: 80 }, { id: "c", score: 80 }, { id: "d", score: 50 }], "c"), { rank: 2, of: 4, gap: 10, top: 50, avg: 75 });
 assert.equal(rankIn([{ id: "a", score: 90 }], "a").gap, 0);
+// RCA on time (10): full with no RCA; −3 sent late, −5 overdue not sent, −1 per send-back; due = QC date or 3 days after allotting
+assert.equal(rcaPart([], "2026-11", "2026-11-30").pts, 10);
+assert.equal(rcaDue({ allotAt: "2026-11-28T10:00:00Z" }), "2026-12-01"); assert.equal(rcaDue({ allotAt: "2026-11-28T10:00:00Z", due: "2026-11-29" }), "2026-11-29");
+assert.equal(rcaPart([{ allotAt: "2026-11-01T00:00:00Z", due: "2026-11-05", rcaFirst: "2026-11-04T00:00:00Z", status: "Closed" }], "2026-11", "2026-11-30").pts, 10, "on time");
+assert.equal(rcaPart([{ allotAt: "2026-11-01T00:00:00Z", due: "2026-11-05", rcaFirst: "2026-11-08T00:00:00Z", status: "Working" }], "2026-11", "2026-11-30").pts, 7, "late");
+assert.equal(rcaPart([{ allotAt: "2026-11-01T00:00:00Z", due: "2026-11-05", status: "Allotted" }], "2026-11", "2026-11-30").pts, 5, "overdue");
+assert.equal(rcaPart([{ allotAt: "2026-11-01T00:00:00Z", due: "2026-12-05", status: "Allotted" }], "2026-11", "2026-11-30").pts, 10, "not due yet");
+assert.equal(rcaPart([{ allotAt: "2026-11-01T00:00:00Z", due: "2026-11-05", rcaFirst: "2026-11-04T00:00:00Z", status: "Allotted", backN: 2, backAt: "2026-11-10T00:00:00Z" }], "2026-11", "2026-11-30").pts, 8, "sent back twice, first send on time");
+assert.equal(rcaPart([1, 2, 3].map(() => ({ allotAt: "2026-11-01T00:00:00Z", due: "2026-11-02", status: "Allotted" })), "2026-11", "2026-11-30").pts, 0, "never below 0");
+assert.equal(rcaSubmit({ rcaEid: "e1", status: "Allotted", rcaFirst: "2026-11-02T00:00:00Z" }, { id: "e1" }, { root: "Worn pin", corr: "Changed pin" }, "x", "2026-11-09T00:00:00Z").capa.rcaFirst, "2026-11-02T00:00:00Z", "a resubmission keeps the first send time");
 // steps typed by the employee: last 7 days only, a sensible number
 assert.deepEqual(cleanSteps({ date: "2026-12-01", n: "8,234" }, "2026-12-01"), { date: "2026-12-01", n: 8234 });
 assert.match(cleanSteps({ date: "2026-12-02", n: 1 }, "2026-12-01").error, /7 days/);
@@ -50,9 +60,14 @@ let r = await call("t-e1", "ess/rank");
 assert.equal(r.status, 200); assert.equal(r.j.m, m);
 assert.equal(r.j.cur.of, 3, "same plant, working employees only (P2 and Left not counted)");
 assert.equal(r.j.cur.rank, 2, "E003 has a kaizen, so is ahead"); assert.ok(r.j.cur.gap > 0);
+assert.equal(r.j.cur.parts.find((p) => p.k === "rca").pts, 10);
 assert.deepEqual(r.j.cur.dept, null, "department of fewer than 3 people: no department rank");
 assert.equal(r.j.prev.m, prev); assert.equal(r.j.prev.of, 3);
 const txt = JSON.stringify(r.j); assert.ok(!/E002|E003|Name|99999|e3"/.test(txt), "nothing about other employees: " + txt);
+// an overdue RCA for E001 takes 5 off; E001 still sees only their own CAPAs
+await put("capa", "7", { no: 7, rcaEid: "e1", status: "Allotted", allotAt: m + "-01T00:00:00Z", due: m + "-01", prob: "Flash" });
+{ const rr = await call("t-e1", "ess/rank"); const day1 = new Date(Date.now() + 330 * 60000).toISOString().slice(8, 10) === "01";
+  assert.equal(rr.j.cur.parts.find((p) => p.k === "rca").pts, day1 ? 10 : 5); assert.equal((await call("t-e1", "ess/me")).j.capas[0].dueOn, m + "-01"); assert.equal((await call("t-e2", "ess/me")).j.capas.length, 0); }
 r = await call("t-e2", "ess/rank?m=" + m); assert.equal(r.j.cur.rank, 3); assert.equal(r.j.cur.late > 0, true);
 assert.equal((await call("t-e1", "ess/rank?m=2099-01")).j.m, m, "a future month falls back to this month");
 // steps: saved for the employee, shown back on ess/me, 0 removes the day; another employee does not see them
