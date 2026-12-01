@@ -195,7 +195,7 @@ export function essApi(ctx) {
       month: m, today: todayIST(), set: set || {}, att: att || null, leaves: lv.map((x) => x.data), bal: bal || null,
       hols: hols.map((x) => x.data).filter((h) => h && (!h.plant || h.plant === pl)).sort((a, b) => String(a.date).localeCompare(String(b.date))),
       sal: salFor(sal, m), paid: paidOf(sal, m), paidList: Object.keys((sal && sal.paid) || {}).filter((k) => /^\d{4}-\d{2}$/.test(k)).sort().reverse().slice(0, 36).map((k) => ({ m: k, ...paidOf(sal, k) })), ded: sal ? { pf: !!sal.pf, esic: !!sal.esic, pt: !!sal.pt } : null, gender: e.gender || "",
-      advs: adv.map((x) => x.data), kz: kz.map((x) => x.data), steps: stepsMap(stp),
+      advs: adv.map((x) => x.data), kz: kz.map((x) => x.data), steps: stepsMap(stp), stepsPh: stepsPhone(stp),
       notices: ntc.map((x) => x.data).filter((n) => n && (!n.plant || n.plant === pl) && (!n.from || n.from <= todayIST()) && (!n.to || n.to >= todayIST())).sort((a, b) => String(b.at || "").localeCompare(String(a.at || ""))).slice(0, 10),
       macs: macs.map((x) => x.data).filter((x) => x && (x.plant || "P1") === pl && x.status !== "Scrapped").map((x) => ({ id: x.id, code: x.code || "", name: x.name || "" })).sort((a, b) => String(a.code).localeCompare(String(b.code), undefined, { numeric: true })),
       capas: cp.map((x) => capaForEmp(x.data)),
@@ -291,8 +291,22 @@ export function essApi(ctx) {
       return json({ ok: true, kz: saved });
     }
     if (path === "ess/steps" && m === "POST") {
-      const b = await body(req); const r = cleanSteps(b, todayIST()); if (r.error) return json({ error: r.error }, 400);
+      const b = await body(req);
+      // from the MY ZT Android app: up to 7 days read from Health Connect at once ({ phone: true, days: [{ date, n }] })
+      if (b && b.phone) {
+        const r = cleanStepDays(b.days, todayIST()); if (r.error) return json({ error: r.error }, 400);
+        const rows = [];
+        for (const mo of [...new Set(r.days.map((x) => x.date.slice(0, 7)))]) {
+          const id = stepsId(e.id, mo); const cur = (await one("steps", id)) || { eid: String(e.id), plant: e.plant || "P1", d: {} };
+          const nx = mergePhoneSteps(cur, r.days.filter((x) => x.date.slice(0, 7) === mo));
+          if (nx !== cur) await put("steps", id, nx, by);
+          rows.push({ id, data: nx });
+        }
+        return json({ ok: true, steps: stepsMap(rows) });
+      }
+      const r = cleanSteps(b, todayIST()); if (r.error) return json({ error: r.error }, 400);
       const id = stepsId(e.id, r.date.slice(0, 7)); const cur = (await one("steps", id)) || { eid: String(e.id), plant: e.plant || "P1", d: {} };
+      if (cur.ph && cur.ph[r.date.slice(8)]) return json({ error: "Steps for this day come from your phone (MY ZT app), so they cannot be typed" }, 400);
       const d = { ...(cur.d || {}) }; if (r.n) d[r.date.slice(8)] = r.n; else delete d[r.date.slice(8)];
       await put("steps", id, { ...cur, d }, by);
       return json({ ok: true, steps: stepsMap([{ id, data: { d } }]) });
@@ -439,8 +453,9 @@ export function essApi(ctx) {
   return { emp, logins, kzNew };
 }
 
-// ---------- MY ZT steps walked: typed by the employee from their phone's health app (a web page cannot read the step counter) ----------
-// kept per employee per month in collection "steps" (id "<emp id>|YYYY-MM", d: { "05": 8234 }); never sent to the ERP sync, not used for the rank
+// ---------- MY ZT steps walked: typed by the employee, or read from Health Connect by the MY ZT Android app ----------
+// kept per employee per month in collection "steps" (id "<emp id>|YYYY-MM", d: { "05": 8234 }, ph: { "05": 1 } = came from the phone);
+// never sent to the ERP sync, not used for the rank
 export const stepsId = (eid, m) => String(eid) + "|" + m;
 export function cleanSteps(b, today) {
   const date = String(b?.date || ""); if (!isDate(date)) return { error: "Pick the day" };
@@ -449,6 +464,20 @@ export function cleanSteps(b, today) {
   const n = Math.round(+String(b.n ?? "").replace(/[, ]/g, "")); if (!(n >= 0 && n <= 100000)) return { error: "Type the steps as a number (up to 1,00,000)" };
   return { date, n };
 }
+// Android app: days read from Health Connect. Same 7-day window and limit as typing; a day with 0 steps on the phone, or outside the window, is skipped
+// (it never wipes a typed number). Phone days are marked in ph so they cannot be typed over later.
+export function cleanStepDays(days, today) {
+  if (!Array.isArray(days) || !days.length || days.length > 7) return { error: "No steps to save" };
+  const out = [];
+  for (const x of days) { const r = cleanSteps(x, today); if (!r.error && r.n > 0) out.push(r); } // a day outside the window (phone clock) is skipped
+  return { days: out };
+}
+export function mergePhoneSteps(cur, days) {
+  const d = { ...(cur.d || {}) }, ph = { ...(cur.ph || {}) }; let ch = false;
+  for (const { date, n } of days) { const k = date.slice(8); if (d[k] !== n || !ph[k]) { d[k] = n; ph[k] = 1; ch = true; } }
+  return ch ? { ...cur, d, ph } : cur;
+}
+export const stepsPhone = (rows) => { const o = []; for (const r of rows || []) { const m = String(r.id).split("|")[1]; for (const k of Object.keys((r.data && r.data.ph) || {})) o.push(m + "-" + k); } return o.sort(); };
 export const stepsMap = (rows) => { const o = {}; for (const r of rows || []) { const m = String(r.id).split("|")[1]; for (const [k, v] of Object.entries((r.data && r.data.d) || {})) if (+v > 0) o[m + "-" + k] = +v; } return o; };
 
 // ---------- MY ZT dashboard: the employee's own score and rank ----------

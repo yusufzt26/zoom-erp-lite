@@ -114,6 +114,7 @@ const monName=m=>MON[+m.slice(5)-1]+" "+m.slice(0,4);
 const dShort=d=>`${+d.slice(8)} ${MON[+d.slice(5,7)-1]}`;
 const addMon=(m,k)=>{let y=+m.slice(0,4),mo=+m.slice(5)+k;while(mo<1){mo+=12;y--}while(mo>12){mo-=12;y++}return y+"-"+pad(mo)};
 function toast(t){const el=$("#toast");el.textContent=t;el.hidden=false;clearTimeout(toast.t);toast.t=setTimeout(()=>el.hidden=true,2600)}
+const APK="/myzt.apk",ANDROID=/Android/i.test(navigator.userAgent||"");
 let TOK="";try{TOK=localStorage.getItem("zt-ess-token")||""}catch(e){}
 const setTok=t=>{TOK=t;try{t?localStorage.setItem("zt-ess-token",t):localStorage.removeItem("zt-ess-token")}catch(e){}};
 async function api(p,b){const r=await fetch("/api/ess/"+p,{method:b?"POST":"GET",headers:{"content-type":"application/json",authorization:"Bearer "+TOK},body:b?JSON.stringify(b):undefined,cache:"no-store"});
@@ -127,7 +128,7 @@ function login(msg){$("#tabs").hidden=true;$("#hOut").hidden=true;
   <label for="li-id">Mobile number or employee code</label><input id="li-id" autocomplete="username" inputmode="text" placeholder="98xxxxxxxx or E012">
   <label for="li-pin">PIN</label><input id="li-pin" type="password" inputmode="numeric" autocomplete="current-password" maxlength="6" placeholder="4 to 6 digits">
   <div class="err" id="li-err">${esc(msg||"")}</div><button class="btn pri wide" type="button" id="li-go">Sign in</button>
-  <div class="muted" style="margin-top:14px">No PIN yet, or forgot it? Ask HR. They can make a new one for you.</div></div>`;
+  <div class="muted" style="margin-top:14px">No PIN yet, or forgot it? Ask HR. They can make a new one for you.</div></div>${ANDROID&&!window.ZTApp?`<div class="card"><h2>📲 MY ZT app for Android</h2><div class="muted">Your steps fill in by themselves. Sign in with the same number and PIN.</div><div class="row" style="gap:8px;margin-top:10px"><a class="btn pri" href="${APK}" download data-apk>Download Android app</a><button class="btn" type="button" data-inst="apk">How to install</button></div></div>`:""}`;
   try{$("#li-id").value=localStorage.getItem("zt-ess-id")||""}catch(e){}
   const go=async()=>{const id=$("#li-id").value.trim(),pin=$("#li-pin").value.trim();$("#li-err").textContent="";if(!id||!pin){$("#li-err").textContent="Enter your mobile number (or code) and PIN";return}
     $("#li-go").disabled=true;try{const j=await api("login",{id,pin});setTok(j.token);try{localStorage.setItem("zt-ess-id",id)}catch(e){}if(j.mustChange){newPin(pin);return}await load()}catch(e){$("#li-err").textContent=e.message}finally{const b=$("#li-go");if(b)b.disabled=false}};
@@ -143,7 +144,7 @@ function newPin(cur,back){$("#tabs").hidden=!back;
     try{await api("pin",{current:c,pin:a});toast("PIN saved");await load()}catch(e){$("#np-err").textContent=e.message}}}
 
 /* ---------- data ---------- */
-async function load(m){for(const k in RK)delete RK[k];try{D=await api("me"+(m?"?m="+m:""));mon=D.month;$("#hOut").hidden=false;$("#tabs").hidden=false;show(tab)}catch(e){if(TOK)$("#app").innerHTML=`<div class="card"><div class="err">${esc(e.message)}</div><button class="btn wide" type="button" onclick="load()">Try again</button></div>`}}
+async function load(m){for(const k in RK)delete RK[k];try{D=await api("me"+(m?"?m="+m:""));mon=D.month;$("#hOut").hidden=false;$("#tabs").hidden=false;show(tab);if(APP)phoneSteps(true)}catch(e){if(TOK)$("#app").innerHTML=`<div class="card"><div class="err">${esc(e.message)}</div><button class="btn wide" type="button" onclick="load()">Try again</button></div>`}}
 const calc=()=>HRC.month(mon,{emp:D.emp,rec:D.att,leaves:D.leaves,hols:D.hols.map(h=>h.date),sal:D.sal,set:D.set,upto:D.today});
 function show(t){tab=t;try{sessionStorage.setItem("zt-ess-tab",t)}catch(e){}document.querySelectorAll("#tabs [data-t]").forEach(b=>b.setAttribute("aria-current",String(b.dataset.t===t)));
   ({home,pay,apply,kz,mnt,more}[t]||home)();window.scrollTo(0,0)}
@@ -211,8 +212,37 @@ function stepsCard(){const S=D.steps||{},L=last7(),t=S[D.today]||0,mx=Math.max(S
   const pc=Math.min(100,t/STEP_GOAL*100);
   return`<h2>🚶 My steps</h2><div class="stp">${ringS(pc)}<div class="grow"><div class="big">${NF.format(t)} <small>today</small></div><div class="muted">${t>=STEP_GOAL?"Goal reached! 🎉":`${NF.format(STEP_GOAL-t)} more to reach ${NF.format(STEP_GOAL)}`}</div><div class="muted">This week: ${NF.format(wk)} steps · about ${(wk*0.75/1000).toFixed(1)} km · goal reached ${hit} of 7 days</div></div></div>
     <div class="wk" role="img" aria-label="Steps in the last 7 days">${L.map(d=>{const n=S[d]||0;return`<div>${n?`<b>${n>=1000?(n/1000).toFixed(1)+"k":n}</b>`:""}<i class="${n>=STEP_GOAL?"ok":n?"some":""}" style="height:${Math.max(3,n/mx*64).toFixed(0)}px"></i>${DAY[HRC.dow(d)][0]}</div>`}).join("")}</div>
-    <div class="sin"><select id="st-d" aria-label="Day">${L.slice().reverse().map((d,i)=>`<option value="${d}">${i===0?"Today":i===1?"Yesterday":DAY[HRC.dow(d)]+" "+dShort(d)}</option>`).join("")}</select><input id="st-n" type="number" inputmode="numeric" min="0" max="100000" placeholder="Steps" aria-label="Steps walked"><button class="btn pri sm" type="button" id="st-go">Save</button></div>
-    <div class="muted" style="margin-top:6px">Copy the number from your phone's step counter (Google Fit, Samsung Health, Health app). Only you see your steps.</div>`}
+    ${stepsFoot(L)}`}
+/* the typed row, or (in the MY ZT Android app) the phone's own count from Health Connect: days that came from the phone cannot be typed over */
+function stepsFoot(L){const ph=new Set(D.stepsPh||[]),own="Only you see your steps.";
+  if(APP&&PH.st==="ok")return`<div class="row" style="margin-top:8px;gap:8px"><span class="muted grow">📲 Steps come from your phone by themselves${PH.at?` · updated ${new Date(PH.at).toLocaleTimeString("en-IN",{hour:"numeric",minute:"2-digit"})}`:""}. ${own}</span><button class="btn sm" type="button" id="st-ref">Refresh</button></div>`;
+  if(APP&&!PH.st)return`<div class="muted" style="margin-top:8px">Checking your phone's step counter…</div>`;
+  const ask=APP&&PH.st==="ask"?`<div class="sin"><button class="btn pri sm" type="button" id="st-allow">📲 Allow steps</button><button class="btn sm" type="button" id="st-hc">Health Connect</button></div><div class="muted" style="margin-top:6px">Tap <b>Allow steps</b> and MY ZT reads your steps from the phone every day, so you don't type them.</div>`
+    :APP&&PH.st==="install"?`<div class="sin"><button class="btn pri sm" type="button" id="st-hc">Get Health Connect</button></div><div class="muted" style="margin-top:6px">To fill steps by themselves, install <b>Health Connect</b> from the Play Store (free), then come back here.</div>`:"";
+  const days=L.slice().reverse().filter(d=>!ph.has(d));
+  const typed=days.length?`<div class="sin"><select id="st-d" aria-label="Day">${days.map(d=>`<option value="${d}">${d===D.today?"Today":d===HRC.addDays(D.today,-1)?"Yesterday":DAY[HRC.dow(d)]+" "+dShort(d)}</option>`).join("")}</select><input id="st-n" type="number" inputmode="numeric" min="0" max="100000" placeholder="Steps" aria-label="Steps walked"><button class="btn pri sm" type="button" id="st-go">Save</button></div>
+    <div class="muted" style="margin-top:6px">Copy the number from your phone's step counter (Google Fit, Samsung Health, Health app).${ph.size?" Days filled by the MY ZT phone app cannot be typed.":""} ${own}</div>`
+    :`<div class="muted" style="margin-top:6px">Steps for these days came from the MY ZT phone app. ${own}</div>`;
+  return ask+(ask?`<details style="margin-top:6px"><summary class="muted">Or type them</summary>${typed}</details>`:typed)}
+/* ---------- MY ZT Android app (window.ZTApp): steps read from Health Connect ---------- */
+const APP=window.ZTApp||null,APQ={};let APN=0;const PH={st:"",at:0,busy:false};
+window.ZTAppCb=(id,s)=>{const f=APQ[id];delete APQ[id];if(!f)return;let o;try{o=JSON.parse(s)}catch(e){o={state:"error"}}f(o)};
+const appCall=(fn,...a)=>new Promise(r=>{const id="a"+(++APN);APQ[id]=r;try{APP[fn](id,...a)}catch(e){delete APQ[id];r({state:"error"})}});
+const stepsRedraw=()=>{const el=$("#steps");if(el)el.innerHTML=stepsCard()};
+async function phoneSteps(force){if(!APP||!D||!D.today||PH.busy)return;if(!force&&PH.st==="ok"&&Date.now()-PH.at<60000)return;PH.busy=true;
+  try{const r=await appCall("readSteps",7),was=PH.st;PH.st=r.state==="error"?(was||"none"):r.state;
+    if(r.state==="ok"){const S=D.steps||{},ph=new Set(D.stepsPh||[]),days=Object.entries(r.days||{}).map(([date,n])=>({date,n:Math.round(+n)||0})).filter(x=>x.n>0&&(S[x.date]!==x.n||!ph.has(x.date)));
+      if(days.length){const j=await api("steps",{phone:true,days});const mo=new Set(days.map(x=>x.date.slice(0,7)));
+        D.steps={...S};Object.keys(D.steps).filter(k=>mo.has(k.slice(0,7))).forEach(k=>delete D.steps[k]);Object.assign(D.steps,j.steps);
+        D.stepsPh=[...new Set([...(D.stepsPh||[]),...days.map(x=>x.date)])]}
+      PH.at=Date.now()}
+    stepsRedraw()}catch(e){}finally{PH.busy=false}}
+window.addEventListener("ztapp-resume",()=>phoneSteps());
+document.addEventListener("click",async e=>{const id=e.target.id;if(!APP||!["st-allow","st-hc","st-ref"].includes(id))return;
+  if(id==="st-hc"){APP.openHealthConnect();return}
+  if(id==="st-ref"){e.target.disabled=true;await phoneSteps(true);return}
+  e.target.disabled=true;const r=await appCall("askSteps");PH.st=r.state==="error"?PH.st:r.state;
+  if(PH.st==="ok"){await phoneSteps(true);toast("Steps will now fill in by themselves 👍")}else{stepsRedraw();if(r.asked)toast("Steps were not allowed. Tap Health Connect, then App permissions, MY ZT My Work, and turn Steps on.")}});
 function ringS(p){const r=24,C=2*Math.PI*r;return`<svg width="60" height="60" viewBox="0 0 60 60" aria-hidden="true"><circle cx="30" cy="30" r="${r}" fill="none" stroke="var(--off-bg)" stroke-width="7"/><circle cx="30" cy="30" r="${r}" fill="none" stroke="#16a37a" stroke-width="7" stroke-linecap="round" stroke-dasharray="${(C*p/100).toFixed(1)} ${C.toFixed(1)}" transform="rotate(-90 30 30)"/><text x="30" y="35" text-anchor="middle" font-size="16" fill="currentColor">🚶</text></svg>`}
 document.addEventListener("change",e=>{if(e.target.id==="st-d"){const v=(D.steps||{})[e.target.value];$("#st-n").value=v||""}});
 document.addEventListener("click",async e=>{if(e.target.id!=="st-go")return;const d=$("#st-d").value,n=$("#st-n").value.trim();if(n===""){toast("Type the steps");return}
@@ -275,7 +305,7 @@ function slipCard(R){const s=mySlip(R);if(!s)return"";const now=mon>=D.today.sli
 function slipOpen(){const s=D.paid?HRC.oldSlip(D.paid,mon):mySlip(calc());if(!s)return;const e=D.emp;const html=HRC.slipDoc([{sl:s,emp:{name:e.name,code:e.code,dept:e.dept,desig:e.desig,doj:e.doj,uan:e.uan,esic:e.esic},plant:{name:D.plantName,addr:D.plantAddr}}],{co:"Zoom Technologies"});
   const ov=document.createElement("div");ov.className="ov";ov.innerHTML=`<div class="ovb"><button class="btn pri" type="button" id="ov-p">🖨️ Save as PDF / Print</button><span class="grow"></span><button class="btn" type="button" id="ov-x">Close</button></div><iframe title="Salary slip"></iframe>`;document.body.appendChild(ov);
   const f=ov.querySelector("iframe");f.srcdoc=html.replace('<div class="bar"><button onclick="print()">🖨️ Print / Save as PDF</button></div>',"");
-  ov.querySelector("#ov-x").onclick=()=>ov.remove();ov.querySelector("#ov-p").onclick=()=>{try{f.contentWindow.focus();f.contentWindow.print()}catch(e){toast("Use the browser menu > Print")}}}
+  ov.querySelector("#ov-x").onclick=()=>ov.remove();ov.querySelector("#ov-p").onclick=()=>{if(APP&&APP.printHtml){APP.printHtml(f.srcdoc,"Salary slip "+monName(mon));return}try{f.contentWindow.focus();f.contentWindow.print()}catch(e){toast("Use the browser menu > Print")}}}
 document.addEventListener("click",e=>{if(e.target.id==="slip-dl")slipOpen()});
 
 /* ---------- Apply: leave, short leave, gate pass ---------- */
@@ -416,17 +446,30 @@ async function fbMine(){const C=fbCodes(),el=$("#fb-mine");if(!el||!C.length)ret
 if(typeof HRC==="undefined")$("#app").innerHTML=`<div class="card err">Could not load. Check the internet and reload.</div>`;else if(TOK)load();else login();
 if("serviceWorker" in navigator)navigator.serviceWorker.register("/sw.js").catch(()=>{});
 
+/* ---------- MY ZT Android app file, served from this site (public/myzt.apk, built from android/) ---------- */
+function apkSheet(){const ov=document.createElement("div");ov.className="ov";
+  ov.innerHTML=`<div class="ovb"><b style="color:#fff">MY ZT app for Android</b><span class="grow"></span><button class="btn" type="button" data-inst="close">Close</button></div><main><div class="card"><h2>📲 Install the MY ZT app</h2>
+    <div class="muted">Free. Your steps fill in by themselves, and everything else works the same as here.</div>
+    <a class="btn pri wide" style="margin-top:12px;text-align:center" href="${APK}" download data-apk>⬇️ Download Android app</a>
+    <ol class="isteps"><li>Tap <span class="k">Download Android app</span> above. If Chrome asks, tap <span class="k">Download</span> or <span class="k">Download anyway</span>.</li>
+    <li>When it finishes, tap <span class="k">Open</span> (or open <b>Files</b> › <b>Downloads</b> › <b>myzt.apk</b>).</li>
+    <li>If the phone says it can't install apps from this source, tap <span class="k">Settings</span>, turn on <span class="k">Allow from this source</span>, then go back.</li>
+    <li>Tap <span class="k">Install</span>. If Play Protect warns about an unknown app, tap <span class="k">More details</span> › <span class="k">Install anyway</span>.</li>
+    <li>Open <b>MY ZT My Work</b>, sign in with your number and PIN, and tap <span class="k">Allow steps</span>.</li></ol></div></main>`;
+  document.body.appendChild(ov)}
+document.addEventListener("click",e=>{const b=e.target.closest("[data-inst=apk]");if(b)apkSheet()});
+
 /* ---------- install MY ZT as an app on the phone ----------
    Android (Chrome, Edge, Samsung Internet): the browser offers beforeinstallprompt; our Install button opens it.
    iPhone / iPad: Safari has no install button for websites, so we show the two taps (Share, Add to Home Screen).
    Anything else (an in-app browser such as WhatsApp's): open the link in Chrome / Safari first. */
-(()=>{const standalone=()=>matchMedia("(display-mode: standalone)").matches||navigator.standalone===true;if(standalone())return;
+(()=>{const standalone=()=>matchMedia("(display-mode: standalone)").matches||navigator.standalone===true;if((standalone()&&!ANDROID)||window.ZTApp)return;
   const ua=navigator.userAgent||"",ios=/iPhone|iPad|iPod/.test(ua)||(/Macintosh/.test(ua)&&navigator.maxTouchPoints>1),inApp=/FBAN|FBAV|Instagram|WhatsApp|Line\/|wv\)/.test(ua),
     safari=ios&&/Safari/.test(ua)&&!/CriOS|FxiOS|EdgiOS/.test(ua);let ev=null;
   const later=()=>{try{return +localStorage.getItem("zt-inst-later")>Date.now()}catch(e){return false}};
   const hb=$("#hInst");hb.hidden=false;
   const bar=()=>{if(later()||$("#instBar"))return;const d=document.createElement("div");d.className="inst";d.id="instBar";
-    d.innerHTML=`<span style="font-size:26px">📲</span><span class="t"><b>Put MY ZT on your phone</b>Open it like any app, from your home screen.</span><button class="btn pri" type="button" data-inst="go">${ev?"Install":"How?"}</button><button class="x" type="button" data-inst="later">Later</button>`;
+    d.innerHTML=`<span style="font-size:26px">📲</span><span class="t">${ANDROID?"<b>Get the MY ZT app</b>Your steps fill in by themselves.":"<b>Put MY ZT on your phone</b>Open it like any app, from your home screen."}</span><button class="btn pri" type="button" data-inst="go">${ANDROID?"Get app":ev?"Install":"How?"}</button><button class="x" type="button" data-inst="later">Later</button>`;
     document.querySelector("header").after(d)};
   const steps=()=>{const ov=document.createElement("div");ov.className="ov";
     const body=ios?(safari?`<ol class="isteps"><li>Tap <span class="k">Share ⬆️</span> at the bottom of Safari (on iPad: at the top).</li><li>Scroll down and tap <span class="k">Add to Home Screen ➕</span>.</li><li>Tap <span class="k">Add</span>. The <b>MY ZT</b> icon is now on your home screen.</li></ol>`
@@ -434,11 +477,11 @@ if("serviceWorker" in navigator)navigator.serviceWorker.register("/sw.js").catch
       :`<ol class="isteps">${inApp?`<li>This opened inside another app. Tap <span class="k">⋮</span> and choose <span class="k">Open in Chrome</span> (or open <b>${esc(location.origin)}/my</b> in Chrome).</li>`:""}<li>In Chrome tap the menu <span class="k">⋮</span> at the top right.</li><li>Tap <span class="k">Install app</span> or <span class="k">Add to Home screen</span>, then <span class="k">Install</span>.</li><li>The <b>MY ZT</b> icon is now on your home screen.</li></ol>`;
     ov.innerHTML=`<div class="ovb"><b style="color:#fff">Install MY ZT</b><span class="grow"></span><button class="btn" type="button" data-inst="close">Close</button></div><main><div class="card"><h2>📲 Put MY ZT on your phone</h2><div class="muted">It opens full screen from its own icon, like any app. Nothing to download from the ${ios?"App Store":"Play Store"}.</div>${body}</div></main>`;
     document.body.appendChild(ov)};
-  const go=async()=>{if(ev){ev.prompt();const r=await ev.userChoice.catch(()=>null);ev=null;if(r&&r.outcome==="accepted"){hb.hidden=true;const b=$("#instBar");if(b)b.remove()}return}steps()};
+  const go=async()=>{if(ANDROID){apkSheet();return}if(ev){ev.prompt();const r=await ev.userChoice.catch(()=>null);ev=null;if(r&&r.outcome==="accepted"){hb.hidden=true;const b=$("#instBar");if(b)b.remove()}return}steps()};
   document.addEventListener("click",e=>{const b=e.target.closest("[data-inst]");if(!b)return;const k=b.dataset.inst;
     if(k==="go")go();else if(k==="later"){try{localStorage.setItem("zt-inst-later",String(Date.now()+7*864e5))}catch(x){}const d=$("#instBar");if(d)d.remove()}else if(k==="close")b.closest(".ov").remove()});
   hb.onclick=go;
-  addEventListener("beforeinstallprompt",e=>{e.preventDefault();ev=e;const b=$("#instBar [data-inst=go]");if(b)b.textContent="Install";else bar()});
+  addEventListener("beforeinstallprompt",e=>{e.preventDefault();ev=e;const b=$("#instBar [data-inst=go]");if(b){if(!ANDROID)b.textContent="Install"}else bar()});
   addEventListener("appinstalled",()=>{hb.hidden=true;const b=$("#instBar");if(b)b.remove()});
   setTimeout(bar,ios?600:2500)})();
 </script>
