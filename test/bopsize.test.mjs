@@ -31,4 +31,8 @@ assert.equal(F.bopNote(P("Guide pillar", { Size: "Ø25", L: "150", Make: "Misumi
 // same item in different spellings and sizes: one group, sizes in order
 const G = [P("EJECTOR PIN Ø8 X 200"), P("Ejector pin", { Size: "Ø6", L: "250" }), P("ejector pin 6x200"), P("Allen bolt M8x40")];
 assert.deepEqual(G.slice().sort(F.bopCmp).map(b => F.bopText(b)), ["Allen bolt - M8x40", "ejector pin - 6x200", "Ejector pin - Ø6 x 250", "EJECTOR PIN - Ø8 X 200"]);
+// same item and size from two projects: written differently, still side by side and in project order
+const J = (name, x, job) => ({ x: { name, l: { x: x || {}, spec: "" }, r: { xcols: ["Size", "L"], job } } });
+const H = [J("EJECTOR PIN Ø8 X 200", {}, "ZT2364"), J("Ejector pin", { Size: "Ø8", L: "200" }, "ZT2350"), J("Ejector pin", { Size: "Ø6", L: "250" }, "ZT2371")];
+assert.deepEqual(H.slice().sort(F.bopCmp).map(b => b.x.r.job), ["ZT2371", "ZT2350", "ZT2364"]);
 console.log("bopsize: ok");

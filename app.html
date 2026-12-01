@@ -72,6 +72,7 @@ input,select,textarea{font:inherit;font-size:14px;color:var(--ink);background:va
 #buyBody tr.bgrp:hover td{background:color-mix(in srgb,var(--accent) 12%,var(--panel))}
 #buyBody tr.bgrp .bgt{font:inherit;border:0;background:none;color:var(--accent);cursor:pointer;padding:0 6px 0 0;font-size:13px;width:20px}
 #buyBody tr.bgrp .bgh{display:flex;align-items:center;gap:6px 14px;flex-wrap:wrap}
+#buyBody tr.bgrp .bproj{font-size:12px;padding:1px 8px;border-radius:10px;background:color-mix(in srgb,var(--accent,#0b6e8a) 12%,transparent)}
 #buyBody tr.bgl td:first-child{border-left:3px solid color-mix(in srgb,var(--accent) 45%,transparent)}
 .hintcell{outline:1px dashed var(--warn)!important}
 .badcell{outline:2px solid var(--danger)!important;background:color-mix(in srgb,var(--danger) 10%,transparent)!important}
@@ -780,7 +781,7 @@ setTimeout(function(){var b=document.body;if(b&&!b.classList.contains("ready")&&
 <!-- BUY SHEET: approved request lines not yet on a PO, one tab per purchase type; one PO per supplier -->
 <section id="view-buy" class="stack" hidden>
   <div class="panel stack">
-    <div class="row"><h2 class="sec">Pre-estimate</h2><span class="note" id="buy-n"></span><span style="flex:1"></span><input id="buy-q" placeholder="Search request, job, item or supplier" style="max-width:300px"></div>
+    <div class="row"><h2 class="sec">Pre-estimate</h2><span class="note" id="buy-n"></span><span style="flex:1"></span><select id="buy-proj" aria-label="Project" title="Show only the lines of one project" style="max-width:200px"><option value="">All projects</option></select><input id="buy-q" placeholder="Search request, job, item or supplier" style="max-width:300px"></div>
     <div class="dseg" style="flex-wrap:wrap;align-self:flex-start" id="buyTabs" role="group" aria-label="Purchase type"></div>
     <div id="buyDone" class="banner" hidden></div>
     <div class="row"><label style="display:inline-flex;align-items:center;gap:6px;margin:0"><input type="checkbox" id="buy-all" style="width:auto;margin:0"> Tick all lines in this tab</label><span style="flex:1"></span><span class="note">Group by</span><div class="dseg" id="buyGrp" role="group" aria-label="Group lines by"><button type="button" data-bgrp="item" hidden>Item</button><button type="button" data-bgrp="req">Request</button><button type="button" data-bgrp="sup">Supplier</button><button type="button" data-bgrp="none">No grouping</button></div><button class="btn" type="button" id="btn-buy-fold">Collapse all</button></div>
@@ -2558,7 +2559,9 @@ const bopNote=b=>{const l=b.x.l;return rqSpec({x:Object.fromEntries(Object.entri
 /* size order: by the numbers in it (M6 < M8 < M10, Ø6 x 200 < Ø6 x 250), then as text */
 const szCmp=(a,b)=>{const A=szN(a),B=szN(b);
   if(!A.length!==!B.length)return A.length?-1:1;for(let i=0;i<Math.max(A.length,B.length);i++){const x=A[i]??-1,y=B[i]??-1;if(x!==y)return x-y}return key(a).localeCompare(key(b))};
-const bopCmp=(a,b)=>key(bopItem(a)).localeCompare(key(bopItem(b)))||szCmp(bopSize(a)+" x "+bopLen(a),bopSize(b)+" x "+bopLen(b));
+const bopSzK=b=>bopSize(b)+" x "+bopLen(b),szNCmp=(a,b)=>{const A=szN(a),B=szN(b);for(let i=0;i<Math.max(A.length,B.length);i++){const x=A[i]??-1,y=B[i]??-1;if(x!==y)return x-y}return 0};
+/* item, then size (by its numbers), then project, so one project's lines of a size stay together */
+const bopCmp=(a,b)=>key(bopItem(a)).localeCompare(key(bopItem(b)))||(!szN(bopSzK(a)).length-!szN(bopSzK(b)).length)||szNCmp(bopSzK(a),bopSzK(b))||String(a.x.r.job||"").localeCompare(String(b.x.r.job||""),undefined,{numeric:true})||szCmp(bopSzK(a),bopSzK(b));
 const buyGKey=b=>bG()==="item"?"i:"+(key(bopItem(b))||"~"):bG()==="sup"?"s:"+(key(b.c.sup)||"~"):"r:"+b.x.r.no;
 const buyGOpen=(k,n)=>!!key(buyQ)||(k in buyFold?buyFold[k]:n<=4||k.startsWith("i:"));
 const saveBuy=()=>store.set("buy",buyDraft);
@@ -2596,8 +2599,11 @@ function buyCalc(b){const x=b.x,l=x.l,d=buyDraft[b.k]||{},cat=b.cat,o={};
 function buyRows(){const ix=lastBuyIndex();
   return pendToOrder().filter(x=>inPlant(x.r)).map(x=>{const k=x.r.no+":"+x.i,spec=rqSpec(x.l,x.r),g=buyGuess(ix,x.name,spec)||{},d=buyDraft[k]||{};
     const b={k,x,spec,cat:buyCat(x.r),on:d.on===true,last:{sup:g.sup||"",rate:g.rate??"",no:g.no||""}};b.c=buyCalc(b);return b})}
-function openBuy(r){buyQ=r?String(r.no):"";if(r)buyTab=buyCat(r);show("buy")}
-const bMatch=(b,q)=>!q||key([b.x.r.no,b.x.r.job,b.x.name,b.spec,b.c.sup,b.x.r.by,b.x.r.dept].join(" ")).includes(q);
+function openBuy(r){buyQ=r?String(r.no):"";buyProj="";if(r)buyTab=buyCat(r);show("buy")}
+/* Project filter (owner 2026-12-01: requests of 2 or 3 projects show together and grouping by item / size mixes them):
+   shows only one project's lines; "Tick all", group ticks and Collapse follow it */
+let buyProj="";
+const bMatch=(b,q)=>(!buyProj||String(b.x.r.job||"")===buyProj)&&(!q||key([b.x.r.no,b.x.r.job,b.x.name,b.spec,b.c.sup,b.x.r.by,b.x.r.dept].join(" ")).includes(q));
 /* the request line's remark, shown on the Pre-estimate and carried to the PO line */
 const bRem=b=>{const r=String(b.x.l.remark||"").trim();return r?`<br><span class="note" data-brem>Remark: ${esc(r)}</span>`:""};
 const autoSt=on=>on?"background:color-mix(in srgb,#ffe600 28%,transparent)":"";
@@ -2605,6 +2611,8 @@ function renderBuy(){
   if(!$("#view-buy"))return;const A=document.activeElement,fk=A&&A.closest&&A.closest("#buyBody [data-bk]")?[A.closest("[data-bk]").dataset.bk,A.dataset.bf]:null,gk=A&&A.closest&&A.closest("#buyBody tr.bgrp")?[A.closest("tr.bgrp").dataset.bg,A.dataset.bgon!=null]:null;$("#buy-q").value=buyQ;fillGradeList();
   const all=buyRows(),q=key(buyQ),TABS=BUY_TABS.filter(t=>t!=="Job work"||all.some(b=>b.cat===t)||ptList().some(x=>x.like==="Job work"));if(!TABS.includes(buyTab))buyTab=(TABS.find(t=>all.some(b=>b.cat===t))||TABS[0]);
   $("#buyTabs").innerHTML=TABS.map((t,i)=>{const n=all.filter(b=>b.cat===t).length;return`<button type="button" data-btab="${esc(t)}" aria-pressed="${t===buyTab}">${i+1}. ${esc(t)}${n?` (${n})`:""}</button>`}).join("");
+  {const S=$("#buy-proj"),J=[...new Set(all.filter(b=>b.cat===buyTab).map(b=>String(b.x.r.job||"")).filter(Boolean))].sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}));
+    if(buyProj&&!J.includes(buyProj))buyProj="";const h=`<option value="">All projects${J.length?` (${J.length})`:""}</option>`+J.map(j=>`<option${j===buyProj?" selected":""}>${esc(j)}</option>`).join("");if(S.dataset.h!==h){S.innerHTML=h;S.dataset.h=h}S.value=buyProj;S.hidden=J.length<2&&!buyProj}
   const L=all.filter(b=>b.cat===buyTab&&bMatch(b,q)),reqN=new Set(all.map(b=>b.x.r.no)).size;if(buyTab==="BOP")L.sort(bopCmp);
   $("#buy-n").textContent=all.length?`${all.length} line${all.length>1?"s":""} from ${reqN} request${reqN>1?"s":""}`:"";
   const t=today(),ck=b=>`<td><input type="checkbox" data-bf="on"${b.on?" checked":""} aria-label="Buy ${esc(b.x.name)} now"></td>`,
@@ -2638,13 +2646,16 @@ function renderBuy(){
   if(gk){const h=[...$("#buyBody").querySelectorAll("tr.bgrp")].find(x=>x.dataset.bg===gk[0]),f=h&&h.querySelector(gk[1]?"[data-bgon]":"[data-btog]");if(f)f.focus()}
   if(typeof gPaint==="function")gPaint()}
 /* the line rows under a header per request (or supplier): tick box for the whole group, project, who asked, need-by, line count and total; click the header to open or close it */
+/* qty of each project in a group, when it holds lines of more than one project: " · ZT2350: 36 · ZT2364: 18" */
+function bProjQ(B){const M=new Map();B.forEach(b=>{const j=String(b.x.r.job||"").trim()||"No project",u=b.x.unit||"NOS",o=M.get(j)||{q:0,u};o.q+=+b.c.qty||0;M.set(j,o)});
+  return M.size>1?`<span class="bproj">${[...M.entries()].map(([j,o])=>`<b>${esc(j)}</b> ${q3(o.q)}`).join(" · ")}</span>`:""}
 function buyGroups(L,row,nc,t){const gp=bG();if(gp==="none")return L.map(row).join("");
   const M=new Map();L.forEach(b=>{const k=buyGKey(b);if(!M.has(k))M.set(k,[]);M.get(k).push(b)});
   const need=B=>B.map(b=>b.x.r.need).filter(Boolean).sort()[0]||"9999";
   const G=[...M.entries()].sort((a,b)=>gp==="item"?(a[0]==="i:~")-(b[0]==="i:~")||key(a[1][0].x.name).localeCompare(key(b[1][0].x.name)):gp==="sup"?(a[0]==="s:~")-(b[0]==="s:~")||key(a[1][0].c.sup).localeCompare(key(b[1][0].c.sup)):need(a[1]).localeCompare(need(b[1]))||String(a[1][0].x.r.no).localeCompare(String(b[1][0].x.r.no),undefined,{numeric:true}));
   return G.map(([k,B])=>{const open=buyGOpen(k,G.length),on=B.filter(b=>b.on).length,ready=B.filter(b=>b.on&&b.c.ok).length,sum=B.reduce((a,b)=>a+(+b.c.amt||0),0),r=B[0].x.r,n=B.length;
     let who;if(gp==="item"){const nms=B.map(bopItem),nm=nms.find(n=>/[a-z]/.test(n)&&/[A-Z]/.test(n))||String(nms[0]||"").toLowerCase().replace(/\b[a-z]/g,c=>c.toUpperCase()),rq=new Set(B.map(b=>b.x.r.no)).size,nd=need(B),qt=B.reduce((a,b)=>a+(+b.c.qty||0),0),u=[...new Set(B.map(b=>b.x.unit||"NOS"))],sz=new Set(B.map(b=>szN(bopSize(b)+" x "+bopLen(b)).join("x")||key(bopSize(b)))).size;
-      who=`<b>${nm?esc(nm):'<span style="color:var(--danger)">No item name</span>'}</b><span class="note">${u.length===1?`${q3(qt)} ${esc(u[0])} · `:""}${sz} size${sz>1?"s":""} · ${rq} request${rq>1?"s":""}${nd!=="9999"?` · first need by <span${nd<t?' style="color:var(--danger)"':""}>${dmy(nd)}</span>`:""}</span>`}
+      who=`<b>${nm?esc(nm):'<span style="color:var(--danger)">No item name</span>'}</b><span class="note">${u.length===1?`${q3(qt)} ${esc(u[0])} · `:""}${sz} size${sz>1?"s":""} · ${rq} request${rq>1?"s":""}${nd!=="9999"?` · first need by <span${nd<t?' style="color:var(--danger)"':""}>${dmy(nd)}</span>`:""}${bProjQ(B)}</span>`}
     else if(gp==="sup"){const s=String(B[0].c.sup||"").trim(),rq=new Set(B.map(b=>b.x.r.no)).size,nd=need(B);
       who=`<b>${s?esc(s):'<span style="color:var(--danger)">No supplier yet</span>'}</b><span class="note">${rq} request${rq>1?"s":""}${nd!=="9999"?` · first need by <span${nd<t?' style="color:var(--danger)"':""}>${dmy(nd)}</span>`:""}</span>`}
     else{const late=r.need&&r.need<t;who=`<b style="font-family:var(--mono)">${esc(r.no)}</b>${r.job?`<b>${esc(r.job)}</b>`:""}<span class="note">${esc([r.by,r.dept].filter(Boolean).join(" · "))}</span>${r.need?`<span class="note"${late?' style="color:var(--danger);font-weight:600"':""}>Need by ${dmy(r.need)}${late?" (late)":""}</span>`:""}`}
@@ -2663,6 +2674,7 @@ function buyTotals(all){all=all||buyRows();const on=all.filter(b=>b.on),ready=on
 $("#buy-club").onchange=e=>{buyClub=e.target.checked;store.set("buyClub",buyClub);buyTotals()};
 $("#buyTabs").addEventListener("click",e=>{const b=e.target.closest("[data-btab]");if(b){buyTab=b.dataset.btab;renderBuy()}});
 $("#buy-q").addEventListener("input",e=>{buyQ=e.target.value;renderBuy()});
+$("#buy-proj").addEventListener("change",e=>{buyProj=e.target.value;renderBuy()});
 const bDraft=k=>buyDraft[k]=buyDraft[k]||{};
 const bOps=(k,b)=>{const d=bDraft(k);if(!d.ops)d.ops=b.c.ops.map(p=>({op:p.op,q:p.autoQ?null:p.q,rate:p.autoR?null:p.rate,sup:p.autoS?null:p.sup}));return d.ops};
 $("#buyGrp").addEventListener("click",e=>{const b=e.target.closest("[data-bgrp]");if(!b)return;if(buyTab==="BOP"){buyGrpB=b.dataset.bgrp;store.set("buyGrpBop",buyGrpB)}else{buyGrp=b.dataset.bgrp;store.set("buyGrp",buyGrp)}renderBuy()});
