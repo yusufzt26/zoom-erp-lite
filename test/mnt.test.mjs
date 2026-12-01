@@ -8,7 +8,7 @@ const app = readFileSync(new URL("../app.html", import.meta.url), "utf8");
 const api = readFileSync(new URL("../netlify/functions/api.mjs", import.meta.url), "utf8");
 // synced collections, kept on the server, alerts watched, in Restore data
 assert.ok(app.includes("macs:{id:m=>String(m.id)},pms:{id:x=>String(x.id)},mreqs:{id:r=>String(r.no),newest:1,renum:1}"));
-assert.ok(api.includes('"macs", "mreqs", "pms"]') && api.includes('c.coll === "mreqs"') && api.includes("coll IN ('reqs','saved','mreqs')"));
+assert.ok(api.includes('"macs", "mreqs", "pms", "capa"]') && api.includes('c.coll === "mreqs"') && api.includes("coll IN ('reqs','saved','mreqs')"));
 assert.ok(app.includes('["mnt","Maintenance","machines, maintenance requests and PM plan",["macs","mreqs","pms"]]'));
 // anyone signed in can open the page (to report a problem); only maintenance sees all requests
 assert.ok(app.includes('(v==="mnt"&&!!me)'));
