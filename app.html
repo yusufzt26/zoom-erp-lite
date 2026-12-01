@@ -576,6 +576,7 @@ table.lt td.days{text-align:right;white-space:nowrap}table.lt th.days{text-align
     <button id="tab-users" data-view="users">Users &amp; rights</button>
     <button id="tab-imp" data-view="imp">Import old data</button>
     <button id="tab-undo" data-view="undo">Restore data</button>
+    <button id="tab-hr" data-view="hr">HR</button>
   </nav>
   <label class="who">Signed in as<select id="who"></select></label><label class="who">Plant<select id="plantSel"></select></label>
   <span class="who" id="cloudUser" hidden><b id="cuName"></b><span id="syncState" class="chip calc">Saved</span><button class="btn" type="button" id="btn-cu-pw">Password</button><button class="btn" type="button" id="btn-cu-out">Log out</button></span>
@@ -956,6 +957,14 @@ setTimeout(function(){var b=document.body;if(b&&!b.classList.contains("ready")&&
 <datalist id="opnames"></datalist><datalist id="allusers"></datalist>
 
 <section id="view-cn" class="stack" hidden><div class="panel stack" id="cnForm" hidden></div><div class="panel stack"><div class="row"><h2 class="sec">Credit notes to customers</h2><select class="per" id="per-cn" aria-label="Period" style="width:auto"></select><span style="flex:1"></span><button class="btn primary" type="button" id="btn-cn-new">+ Credit note</button></div><div class="note">For sales returns, rate differences or discounts after billing. Open an invoice and press "Credit note" to fill the lines. Credit notes reduce what the customer owes and go into the e-invoice export.</div><div id="cnList"></div></div></section>
+<section id="view-hr" class="stack" hidden>
+  <div class="panel stack"><div class="row"><h2 class="sec">Cash book</h2><select class="per" id="per-cash" aria-label="Period" style="width:auto"></select><span style="flex:1"></span><button class="btn primary" type="button" id="btn-cash-in">+ Cash received</button><button class="btn" type="button" id="btn-cash-out">− Cash paid</button></div>
+    <div class="kpis" id="cashKpi"></div>
+    <div class="panel stack" id="cashForm" hidden style="background:var(--sb-hover,transparent)"></div>
+    <div class="tablebox" id="cashList"></div>
+    <div class="note" style="white-space:normal">Daily cash: money received (from bank, from the office, refunds) and money paid out (daily expenses, advances, petty purchases). Cash in hand is everything received minus everything paid, for the plant chosen at the top.</div></div>
+  <div class="panel stack"><h2 class="sec">People in the ERP by department</h2><div class="note">From Users &amp; rights. Read only. More HR features will be added here as the HR team asks for them.</div><div class="tablebox" id="hrDepts"></div></div>
+</section>
 <!-- MASTERS -->
 <section id="view-undo" class="stack" hidden>
   <div class="panel stack" id="undoPanel"></div>
@@ -1070,7 +1079,7 @@ const CLOUD=!!BOOT;const LP=CLOUD?"zpo:"+BOOT.me+":":"zpo:";
 const local={get(k,d){try{const v=localStorage.getItem(LP+k);return v?JSON.parse(v):d}catch(e){return d}},set(k,v){try{localStorage.setItem(LP+k,JSON.stringify(v))}catch(e){}}};
 /* ---------- cloud sync (shared data for all users) ---------- */
 const SYNC={reqs:{id:r=>String(r.no),newest:1,renum:1},saved:{id:p=>String(p.no),newest:1,renum:1},grns:{id:g=>String(g.no),newest:1,renum:1},pays:{id:p=>String(p.no),renum:1},rgps:{id:c=>String(c.no),newest:1,renum:1},jwins:{id:c=>String(c.no),newest:1,renum:1},slips:{id:s=>s.type+"-"+s.no,newest:1,renum:1},
-  deletedPOs:{id:d=>String(d.no)+"@"+(d.at||"")},suppliers:{id:s=>String(s.name||"").toUpperCase().replace(/[^A-Z0-9]+/g," ").trim()},rates:{map:1},bins:{map:1},masters:{doc:1},costing:{doc:1},items:{id:i=>String(i.id)},customers:{id:c=>String(c.id)},deals:{id:d=>d.ps&&d.plant&&d.plant!=="P1"?d.plant+"-"+d.no:String(d.no),newest:1,renum:1},fups:{id:f=>String(f.id)},sorders:{id:x=>String(x.no),newest:1,renum:1},dchallans:{id:x=>String(x.no),newest:1,renum:1},invoices:{id:x=>(x.plant&&x.plant!=="P1"?x.plant+"-":"")+x.fy+"-"+x.no,newest:1,renum:1},jobs:{id:j=>String(j.no)},dnotes:{id:x=>String(x.no),newest:1,renum:1},cnotes:{id:x=>x.fy+"-"+x.no,newest:1,renum:1},obills:{id:o=>String(o.id)},bank:{id:l=>String(l.id)},tally:{id:x=>String(x.id),ro:1},tallymap:{doc:1},tallyout:{map:1},gsheet:{id:x=>String(x.id),ro:1}};
+  deletedPOs:{id:d=>String(d.no)+"@"+(d.at||"")},suppliers:{id:s=>String(s.name||"").toUpperCase().replace(/[^A-Z0-9]+/g," ").trim()},rates:{map:1},bins:{map:1},masters:{doc:1},costing:{doc:1},items:{id:i=>String(i.id)},customers:{id:c=>String(c.id)},deals:{id:d=>d.ps&&d.plant&&d.plant!=="P1"?d.plant+"-"+d.no:String(d.no),newest:1,renum:1},fups:{id:f=>String(f.id)},sorders:{id:x=>String(x.no),newest:1,renum:1},dchallans:{id:x=>String(x.no),newest:1,renum:1},invoices:{id:x=>(x.plant&&x.plant!=="P1"?x.plant+"-":"")+x.fy+"-"+x.no,newest:1,renum:1},jobs:{id:j=>String(j.no)},dnotes:{id:x=>String(x.no),newest:1,renum:1},cnotes:{id:x=>x.fy+"-"+x.no,newest:1,renum:1},obills:{id:o=>String(o.id)},bank:{id:l=>String(l.id)},cash:{id:c=>String(c.id)},tally:{id:x=>String(x.id),ro:1},tallymap:{doc:1},tallyout:{map:1},gsheet:{id:x=>String(x.id),ro:1}};
 const cloud={cache:{},shadow:{},pending:new Map(),rev:0,logins:[],timer:null,busy:false,status:"ok"};
 function cloudFlat(k,v){const S=SYNC[k],o={};if(S.doc){o._=v}else if(S.map){Object.keys(v||{}).forEach(x=>o[x]=v[x])}else(v||[]).forEach(r=>{if(r)o[S.id(r)]=r});return o}
 function cloudLoad(d){cloud.rev=d.rev;cloud.logins=d.logins||[];const by={};(d.records||[]).forEach(r=>{if(r.deleted||!SYNC[r.coll])return;(by[r.coll]=by[r.coll]||[]).push(r)});
@@ -1160,7 +1169,7 @@ function perRange(v){const t=today(),y=+t.slice(0,4),m=+t.slice(5,7),p=n=>String
 const perOf=k=>{const el=$("#per-"+k);return el?el.value:"all"};
 const perDates=k=>{const f=$("#pf-"+k),t=$("#pt-"+k);return[f?f.value:"",t?t.value:""]};
 const inPer=(d,k)=>{const v=perOf(k);if(v==="all")return true;const r=v==="cus"?perDates(k):perRange(v),x=sortDay(d);if(v==="cus"){if(!r[0]&&!r[1])return true;return!!x&&(!r[0]||x>=r[0])&&(!r[1]||x<=r[1])}return!!x&&x>=r[0]&&x<=r[1]};
-const PER_RENDER={saved:()=>renderSaved(),so:()=>renderSDList("so"),dc:()=>renderSDList("dc"),inv:()=>renderSDList("inv"),cn:()=>renderNotes("cn"),dn:()=>renderNotes("dn"),req:()=>renderReqList(),grn:()=>renderGRN(),gpo:()=>renderGRN(),appr:()=>renderAppr()};
+const PER_RENDER={cash:()=>renderCash(),saved:()=>renderSaved(),so:()=>renderSDList("so"),dc:()=>renderSDList("dc"),inv:()=>renderSDList("inv"),cn:()=>renderNotes("cn"),dn:()=>renderNotes("dn"),req:()=>renderReqList(),grn:()=>renderGRN(),gpo:()=>renderGRN(),appr:()=>renderAppr()};
 /* From / To calendar boxes next to each period filter: picking a date switches the period to "From – To dates"; picking another period clears them */
 document.querySelectorAll("select.per").forEach(el=>{el.innerHTML=PERIODS.map(([v,l])=>`<option value="${v}">${l}</option>`).join("");const k=el.id.slice(4);
   const sp=document.createElement("span");sp.className="perdates";sp.innerHTML=`<label>From<input type="date" id="pf-${k}" aria-label="From date"></label><label>To<input type="date" id="pt-${k}" aria-label="To date"></label>`;
@@ -1385,7 +1394,7 @@ const rkey=(i,sp)=>key(i+" "+(sp||""));
 function suggest(item,spec){const r=rates[rkey(item,spec)];if(r)return r.rate;const it=typeof itemByName==="function"&&itemByName(item);return it&&+it.rate?+it.rate:null}
 
 /* ---------- views ---------- */
-const views=["home","dash","req","buy","est","po","saved","appr","grn","jw","stock","prod","acct","sales","so","dc","inv","cn","rep","rates","rmast","mast","users","imp","undo","tally","fin","gstr","sreg","preg"];
+const views=["home","dash","req","buy","est","po","saved","appr","grn","jw","stock","prod","acct","sales","so","dc","inv","cn","rep","rates","rmast","mast","users","imp","undo","tally","fin","gstr","sreg","preg","hr"];
 const RIGHTS=[
  ["Pages","page.req","Purchase request"],["Pages","page.est","Old pre-estimate (direct PO)"],["Pages","page.po","Purchase order"],["Pages","page.saved","PO list"],["Pages","page.appr","PO approvals"],["Pages","page.grn","Store / GRN"],["Pages","page.stock","Stock & issue"],["Pages","page.acct","Accounts"],["Pages","page.sales","Sales & CRM"],["Pages","page.prod","Production"],["Pages","page.rep","Reports"],["Pages","page.rates","Rate list"],["Pages","page.mast","Masters"],["Pages","page.users","Users & rights"],
  ["Actions","req.create","Raise purchase requests","Own requests only"],["Actions","req.check","Approve or send back requests (department head)","For their own department"],["Actions","req.approve","Approve or send back checked requests (approver)","Any department"],["Actions","req.all","See all departments' requests","Check any department if also allowed to check"],
@@ -1396,7 +1405,7 @@ const MODS=[["Purchase","req","Purchase requests","vced"],["Purchase","est","Pre
   ["Store","grn","GRN (material receipt)","vce"],["Store","rgp","Returnable challans","vce"],["Store","stock","Stock issue and return","vce"],
   ["Accounts","acct","GRN booking and vendor payments","vce"],["Accounts","dn","Debit notes","vced"],["Accounts","fin","Final accounts (Trial Balance, P&L, Balance Sheet, closing stock)","ve"],["Accounts","gst","GST and tax reports (GSTR-1, GSTR-3B, TDS)","v"],
   ["Sales","sales","RFQs, quotations and customers","vced"],["Sales","so","Sales orders","vced"],["Sales","dc","Delivery challans","vced"],["Sales","inv","Tax invoices","vced"],["Sales","cn","Credit notes","vced"],["Sales","proj","Projects (Job Nos.)","vced"],
-  ["Production","prod","Production and job cards","vce"],["Admin","rep","Reports","v"],["Admin","mast","Masters (items, suppliers, plants)","ve"],["Admin","users","Users and rights","ve"]];
+  ["Production","prod","Production and job cards","vce"],["HR","hr","HR and cash book","vced"],["Admin","rep","Reports","v"],["Admin","mast","Masters (items, suppliers, plants)","ve"],["Admin","users","Users and rights","ve"]];
 const ACTS=[["v","view","View"],["c","create","Create"],["e","edit","Edit"],["d","delete","Delete"]];
 const APPROVALS=[["req.check","Approve or send back purchase requests (department head)","For their own department"],["req.approve","Approve requests left from the older two-step flow (director)","Any department"],["req.all","See all departments' requests","Check any department if also allowed to check"],["po.approve","Approve and sign POs","Their signature goes on the PO"],["sales.all","See all salespeople's enquiries","Otherwise only their own"]];
 const ALL_KEYS=[...MODS.flatMap(([,m,,a])=>ACTS.filter(([c])=>a.includes(c)).map(([,x])=>m+"."+x)),...APPROVALS.map(a=>a[0])];
@@ -1404,12 +1413,13 @@ const LEG2NEW={"page.req":["req.view"],"req.create":["req.create","req.edit"],"p
   "po.create":["est.create","est.edit","po.create","po.edit","rates.edit"],"po.delete":["po.delete","est.delete"],"page.grn":["grn.view","rgp.view"],"grn.create":["grn.create","grn.edit"],"rgp.manage":["rgp.create","rgp.edit"],
   "page.stock":["stock.view"],"stock.issue":["stock.create","stock.edit"],"page.acct":["acct.view","dn.view"],"acct.book":["acct.create","acct.edit","dn.create","dn.edit"],
   "page.sales":["proj.view","sales.view","so.view","dc.view","inv.view","cn.view"],"sales.edit":["proj.create","proj.edit","sales.create","sales.edit","so.create","so.edit","dc.create","dc.edit","inv.create","inv.edit","cn.create","cn.edit"],
-  "page.prod":["prod.view"],"prod.edit":["prod.create","prod.edit"],"page.rep":["rep.view"],"page.mast":["mast.view","mast.edit"],"page.users":["users.view","users.edit"],"page.appr":[]};
+  "page.prod":["prod.view"],"prod.edit":["prod.create","prod.edit"],"page.rep":["rep.view"],"page.mast":["mast.view","mast.edit"],"page.users":["users.view","users.edit"],"page.hr":["hr.view"],"page.appr":[]};
 const legToNew=arr=>[...new Set(arr.flatMap(k=>LEG2NEW[k]||[k]))].filter(k=>ALL_KEYS.includes(k));
 const ROLE_RIGHTS_OLD={Staff:["page.req","req.create"],"Department head":["page.req","req.create","req.check"],Purchase:["page.req","req.create","page.est","page.po","page.saved","page.rates","po.create"],
- Director:["page.req","req.create","req.approve","proj.view","page.po","page.saved","page.appr","page.rep","page.stock","page.sales","sales.all","page.prod","po.approve","po.delete","fin.view","gst.view"],Store:["page.req","req.create","page.grn","page.stock","grn.create","rgp.manage","stock.issue"],Accounts:["page.req","req.create","page.acct","acct.book","fin.view","fin.edit","gst.view"],Sales:["page.req","req.create","page.sales","sales.edit","proj.view","proj.create","proj.edit","proj.delete"],Production:["page.req","req.create","page.prod","prod.edit","page.stock","proj.view"]};
+ Director:["page.req","req.create","req.approve","proj.view","page.po","page.saved","page.appr","page.rep","page.stock","page.sales","sales.all","page.prod","po.approve","po.delete","fin.view","gst.view","hr.view"],Store:["page.req","req.create","page.grn","page.stock","grn.create","rgp.manage","stock.issue"],Accounts:["page.req","req.create","page.acct","acct.book","fin.view","fin.edit","gst.view"],Sales:["page.req","req.create","page.sales","sales.edit","proj.view","proj.create","proj.edit","proj.delete"],Production:["page.req","req.create","page.prod","prod.edit","page.stock","proj.view"]};
 const ROLE_RIGHTS=Object.fromEntries(Object.entries(ROLE_RIGHTS_OLD).map(([r,a])=>[r,legToNew(a)]));ROLE_RIGHTS.Admin=ALL_KEYS.slice();ROLE_RIGHTS.Maker=ROLE_RIGHTS.Requester=ROLE_RIGHTS.Staff;ROLE_RIGHTS.Checker=ROLE_RIGHTS.HOD=ROLE_RIGHTS["Department head"];ROLE_RIGHTS.Approver=ROLE_RIGHTS.Director;ROLE_RIGHTS.Purchaser=ROLE_RIGHTS.Purchase;
-const baseRights=u=>{if(!u)return[];if(Array.isArray(u.rights))return u.rights.includes("v2")?u.rights.filter(k=>ALL_KEYS.includes(k)):legToNew(u.rights);return ROLE_RIGHTS[u.role]||[]};
+const baseRights=u=>{if(!u)return[];if(Array.isArray(u.rights))return u.rights.includes("v2")?u.rights.filter(k=>ALL_KEYS.includes(k)):legToNew(u.rights);const r=ROLE_RIGHTS[u.role]||[];return isHrDept(u)?[...new Set([...r,"hr.view","hr.edit"])]:r};
+const isHrDept=u=>/^(hr|human resources?)$/i.test(String(u&&u.dept||"").trim());
 /* rights per plant (Users & rights > Rights for > Plant): u.prights={P1:[...],P2:[...]} when the Admin gives someone different rights in each plant.
    Without it the same rights apply in both plants, as before. A plant with no rights ticked is closed to them. Admin always has every right in both plants.
    Someone with rights per plant works in one plant at a time (Plant at the top), and their rights are that plant's. */
@@ -1419,7 +1429,7 @@ const rightsOf=(u,pl)=>{if(!pRightsOn(u))return baseRights(u);if(pl)return right
 /* plants this person may work in: those they can see, less any plant where they have no rights at all */
 const okPlants=u=>{const all=plants().map(p=>p.id);if(!u)return all;const see=seesBoth(u)?all:[u.plant];return pRightsOn(u)?see.filter(id=>rightsIn(u,id).length>0):see};
 const ALIAS={"page.req":["req.view"],"page.est":["est.view"],"page.po":["po.view"],"page.saved":["po.view"],"page.appr":["po.approve"],"page.rates":["rates.view"],"page.grn":["grn.view","rgp.view"],"page.stock":["stock.view"],"page.acct":["acct.view","dn.view"],
-  "page.sales":["sales.view","so.view","dc.view","inv.view","cn.view"],"page.prod":["prod.view"],"page.rep":["rep.view"],"page.mast":["mast.view","proj.view"],"page.users":["users.view"],
+  "page.sales":["sales.view","so.view","dc.view","inv.view","cn.view"],"page.prod":["prod.view"],"page.rep":["rep.view"],"page.mast":["mast.view","proj.view"],"page.users":["users.view"],"page.hr":["hr.view"],
   "req.create":["req.create"],"po.create":["po.create","po.edit","est.create"],"grn.create":["grn.create"],"rgp.manage":["rgp.create","rgp.edit"],"stock.issue":["stock.create","stock.edit"],"acct.book":["acct.create","acct.edit"],
   "sales.edit":["sales.create","sales.edit"],"prod.edit":["prod.create","prod.edit"]};
 const has=r=>{const s=rightsOf(me);if(s.includes(r))return true;const a=ALIAS[r];return!!a&&a.some(x=>s.includes(x))};
@@ -1430,7 +1440,7 @@ const LAND={Director:"appr",Store:"grn",Accounts:"acct"};
 const landing=()=>"home";
 /* forms opened with scrollIntoView stop below the sticky header instead of under it */
 const hdrPad=()=>{const h=document.querySelector("header.bar");if(h)document.documentElement.style.scrollPaddingTop=(h.offsetHeight+8)+"px"};addEventListener("resize",hdrPad);
-function show(v){hdrPad();if(!can(v))v=landing();if(!show.gs){show.gs=1;setTimeout(gsAuto,2500)}if(isRole("Admin","Director")&&v!=="imp"&&v!=="mast"){let jf=null;try{jf=oldJobFix()}catch(e){}if(jf)setTimeout(()=>toast(`Project numbers cleaned on ${[jf.po&&jf.po+" old POs",jf.grn&&jf.grn+" old GRNs",jf.inv&&jf.inv+" old invoices"].filter(Boolean).join(", ")}: only ZT numbers stay as the project, other old ERP text is kept under it`),400)}fillPlantSels();setTimeout(renderBadges,0);views.forEach(x=>{$("#view-"+x).hidden=x!==v;$("#tab-"+x).setAttribute("aria-current",x===v?"true":"false")});if(v==="po")renderPO();if(v==="req"){if(cur&&cur.status!=="Draft")cur=null;renderReq()}if(v==="mast"||v==="users"){renderMasters();renderPlants()}if(v==="users"){renderRights();renderLogins();renderPush();renderTg()}if(v==="est")renderEstReq();if(v==="buy")renderBuy();if(v==="saved")renderSaved();if(v==="appr")renderAppr();if(v==="home")renderHome();if(v==="dash")renderDash();if(v==="rep")renderRep();if(v==="grn"){jwFormHome("grn");renderGRN();renderRgp();renderJwin();grnTab()}if(v==="jw"){jwFormHome("jw");renderJwin()}if(v==="acct")renderAcct();if(v==="stock")renderStock();if(v==="rates")renderRates();if(v==="rmast")renderCost();if(v==="tally")renderTally();if(v==="fin")renderFin();if(v==="gstr")renderGstr();if(v==="sreg")renderReg("sales");if(v==="preg")renderReg("pur");if(v==="imp"){renderImportHub();renderOpening()}if(v==="undo")renderUndo();if(v==="sales")renderSales();if(v==="prod")renderProd();if(["so","dc","inv"].includes(v))renderSD(v);if(v==="cn")renderNotes("cn");if(v==="stock")renderReorder();if(v==="inv")renderAgeing();if(v==="rep"){renderJobCost();renderGstReg()}if(v==="home")renderOwner();if(v==="acct")renderNotes("dn");syncGroups(v);setHdrCur(v);renderMnav();window.scrollTo(0,0)}
+function show(v){hdrPad();if(!can(v))v=landing();if(!show.gs){show.gs=1;setTimeout(gsAuto,2500)}if(isRole("Admin","Director")&&v!=="imp"&&v!=="mast"){let jf=null;try{jf=oldJobFix()}catch(e){}if(jf)setTimeout(()=>toast(`Project numbers cleaned on ${[jf.po&&jf.po+" old POs",jf.grn&&jf.grn+" old GRNs",jf.inv&&jf.inv+" old invoices"].filter(Boolean).join(", ")}: only ZT numbers stay as the project, other old ERP text is kept under it`),400)}fillPlantSels();setTimeout(renderBadges,0);views.forEach(x=>{$("#view-"+x).hidden=x!==v;$("#tab-"+x).setAttribute("aria-current",x===v?"true":"false")});if(v==="po")renderPO();if(v==="req"){if(cur&&cur.status!=="Draft")cur=null;renderReq()}if(v==="mast"||v==="users"){renderMasters();renderPlants()}if(v==="users"){renderRights();renderLogins();renderPush();renderTg()}if(v==="est")renderEstReq();if(v==="buy")renderBuy();if(v==="saved")renderSaved();if(v==="appr")renderAppr();if(v==="home")renderHome();if(v==="dash")renderDash();if(v==="rep")renderRep();if(v==="grn"){jwFormHome("grn");renderGRN();renderRgp();renderJwin();grnTab()}if(v==="jw"){jwFormHome("jw");renderJwin()}if(v==="acct")renderAcct();if(v==="stock")renderStock();if(v==="rates")renderRates();if(v==="rmast")renderCost();if(v==="tally")renderTally();if(v==="fin")renderFin();if(v==="gstr")renderGstr();if(v==="sreg")renderReg("sales");if(v==="preg")renderReg("pur");if(v==="imp"){renderImportHub();renderOpening()}if(v==="undo")renderUndo();if(v==="hr"){renderHr();renderCash()}if(v==="sales")renderSales();if(v==="prod")renderProd();if(["so","dc","inv"].includes(v))renderSD(v);if(v==="cn")renderNotes("cn");if(v==="stock")renderReorder();if(v==="inv")renderAgeing();if(v==="rep"){renderJobCost();renderGstReg()}if(v==="home")renderOwner();if(v==="acct")renderNotes("dn");syncGroups(v);setHdrCur(v);renderMnav();window.scrollTo(0,0)}
 const GROUPS={pur:["buy","po","saved","rmast","rates","preg"],sal:["sales","so","dc","inv","cn","sreg"]};
 document.querySelectorAll("nav button").forEach(b=>b.onclick=()=>{if(b.dataset.group){const v=GROUPS[b.dataset.group].find(x=>can(x));if(v)show(v);return}show(b.dataset.view)});
 /* phone menu: open/close the slide-out section menu; show the current section and a dot when anything is waiting */
@@ -1439,7 +1449,8 @@ const MNAV=[["",[["home","🏠","Home"],["dash","📊","Dashboard"]]],
   ["Sales",[["sales","💬","RFQ & quotations"],["so","📥","Sales orders"],["dc","🚚","Delivery challans"],["inv","🧾","Sales invoices"],["cn","↩️","Credit notes"],["sreg","📑","Sales register"]]],
   ["Purchase",[["req","📝","Purchase requests"],["buy","🧾","Pre-estimate"],["po","🛒","Purchase orders"],["saved","📋","PO list"],["appr","✅","PO approvals"],["rmast","📐","Rates & costing"],["rates","🏷️","Rate list"],["preg","📑","Purchase register"]]],
   ["Stock & accounts",[["grn","📦","Goods receipts (GRN)"],["jw","🔧","Job work desk"],["stock","📊","Stock & issue"],["prod","🏭","Production"],["acct","💰","Accounts"],["tally","🔗","Tally sync"],["fin","📒","Final accounts"],["gstr","🧮","GST & tax"],["rep","📈","Reports"]]],
-  ["Masters",[["mast","🗂️","Masters"],["users","👥","Users & rights"],["imp","📥","Import old data"],["undo","⏪","Restore data"]]]];
+  ["Masters",[["mast","🗂️","Masters"],["users","👥","Users & rights"],["imp","📥","Import old data"],["undo","⏪","Restore data"]]],
+  ["HR",[["hr","💵","HR & cash book"]]]];
 function renderMnav(){const cur=views.find(x=>!$("#view-"+x).hidden);const mn=$("#mnav");mn.innerHTML=MNAV.map(([h,L])=>{const vis=L.filter(([v])=>{if(v==="rgp")return can("grn")&&!$("#tab-grn").hidden;const b=$("#tab-"+v);return b&&!b.hidden&&can(v)});if(!vis.length)return"";
   return (h?`<div class="mh">${esc(h)}</div>`:"")+vis.map(([v,ic,t])=>{const bd=v==="rgp"?null:$("#tab-"+v).querySelector(".badge");return `<button type="button" data-mv="${v}"${v===cur?' aria-current="true"':""}><span class="mi" aria-hidden="true">${ic}</span>${esc(t)}${bd?`<span class="badge">${esc(bd.textContent)}</span>`:""}</button>`}).join("")}).join("");document.body.classList.toggle("has-sb",!!me&&!!mn.children.length)}
 $("#mnav").addEventListener("click",e=>{const b=e.target.closest("[data-mv]");if(b){setMenu(false);if(b.dataset.mv==="rgp"){rgpGoList();return}show(b.dataset.mv)}});
@@ -3631,9 +3642,9 @@ const canUndo=()=>!!me&&(isRole("Admin","Director","Approver")||has("page.users"
 const UNDO_AREAS=[["pur","Purchase","requests, POs, deleted-PO log, rate list, rates & costing",["reqs","saved","deletedPOs","rates","costing"]],
   ["store","Store & production","GRNs, returnable challans, issue slips, stock bins, job work inward, jobs",["grns","rgps","slips","bins","jwins","jobs"]],
   ["sales","Sales","RFQs and quotations, follow-ups, sales orders, delivery challans, invoices, credit notes",["deals","fups","sorders","dchallans","invoices","cnotes"]],
-  ["acct","Accounts","payments, debit notes, opening bills, bank statement lines, Tally ledger links, sent-to-Tally marks",["pays","dnotes","obills","bank","tallymap","tallyout"]],
+  ["acct","Accounts","payments, debit notes, opening bills, bank statement lines, Tally ledger links, sent-to-Tally marks, cash book",["pays","dnotes","obills","bank","tallymap","tallyout","cash"]],
   ["mast","Masters","suppliers, customers, items, departments, plants, projects and settings",["suppliers","customers","items","masters"]]];
-const U_WORDS={reqs:"Purchase requests",saved:"POs",grns:"GRNs",pays:"Payments",rgps:"Returnable challans",slips:"Issue slips",deletedPOs:"Deleted-PO log",suppliers:"Suppliers",rates:"Rate list",bins:"Stock bins",masters:"Masters and settings",costing:"Rates & costing",items:"Items",customers:"Customers",deals:"RFQs and quotations",fups:"Follow-ups",sorders:"Sales orders",dchallans:"Delivery challans",invoices:"Sales invoices",jobs:"Jobs",dnotes:"Debit notes",cnotes:"Credit notes",obills:"Opening bills",bank:"Bank statement lines",jwins:"Job work inward",tallymap:"Tally ledger links",tallyout:"Sent-to-Tally marks"};
+const U_WORDS={reqs:"Purchase requests",saved:"POs",grns:"GRNs",pays:"Payments",rgps:"Returnable challans",slips:"Issue slips",deletedPOs:"Deleted-PO log",suppliers:"Suppliers",rates:"Rate list",bins:"Stock bins",masters:"Masters and settings",costing:"Rates & costing",items:"Items",customers:"Customers",deals:"RFQs and quotations",fups:"Follow-ups",sorders:"Sales orders",dchallans:"Delivery challans",invoices:"Sales invoices",jobs:"Jobs",dnotes:"Debit notes",cnotes:"Credit notes",obills:"Opening bills",bank:"Bank statement lines",jwins:"Job work inward",tallymap:"Tally ledger links",tallyout:"Sent-to-Tally marks",cash:"Cash book"};
 const U={data:null,loading:false,pick:null,all:true,areas:new Set(UNDO_AREAS.map(a=>a[0])),prev:null,ask:false,busy:false,done:null,err:"",more:false};
 try{const d=sessionStorage.getItem("zpo:_rpdone");if(d){U.done=JSON.parse(d);sessionStorage.removeItem("zpo:_rpdone")}}catch(e){}
 const dtIN=t=>new Date(t).toLocaleString("en-IN",{day:"2-digit",month:"short",year:"numeric",hour:"2-digit",minute:"2-digit"});
@@ -3666,6 +3677,50 @@ function uRows(){const D=U.data||{points:[],days:[]};const td=new Date().toLocal
   (D.days||[]).filter(d=>d.day!==td).forEach(d=>R.push({key:"d"+d.day,at:d.last,kind:"day",label:`End of the day ${dmy(d.day)} (${d.n} change${d.n===1?"":"s"} that day)`,by:"",sel:{at:d.last}}));
   return R.sort((a,b)=>String(b.at).localeCompare(String(a.at)))}
 const U_KIND={start:["calc","Start"],auto:["sugg","Automatic"],manual:["man","Made by hand"],"before-restore":["st-Back","Before a restore"],day:["calc","End of day"]};
+/* HR page: placeholder home for HR department features; for now it lists who is in the ERP, by department */
+function renderHr(){const B=$("#hrDepts");if(!B)return;const g={};(M.users||[]).filter(Boolean).forEach(u=>{const d=String(u.dept||"").trim()||"No department";(g[d]=g[d]||[]).push(u.name)});
+  const ks=Object.keys(g).sort((a,b)=>a==="No department"?1:b==="No department"?-1:a.localeCompare(b));
+  B.innerHTML=ks.length?`<table class="mt" style="min-width:0;max-width:820px"><thead><tr><th>Department</th><th class="num">People</th><th>Names</th></tr></thead><tbody>${ks.map(d=>`<tr><td><b>${esc(d)}</b></td><td class="num">${g[d].length}</td><td>${g[d].map(esc).join(", ")}</td></tr>`).join("")}</tbody></table>`:`<div class="note">No users yet.</div>`}
+/* HR cash book: daily cash received and paid, with the running cash in hand. Collection "cash", one row per entry:
+   {id,date,type:"in"|"out",amt,party,head,note,plant,by,at}. View with hr.view; add / change with hr.create / hr.edit; delete with hr.delete. */
+let cash=store.get("cash",[]);const saveCash=()=>store.set("cash",cash);let cashF=null;
+const CASH_HEADS={in:["Cash withdrawn from bank","Cash from office","Advance returned","Refund","Other receipt"],out:["Tea and snacks","Staff welfare","Travel and conveyance","Courier and postage","Petty purchase","Repairs","Staff advance","Wages","Other expense"]};
+const cashAmt=c=>(c.type==="out"?-1:1)*(+c.amt||0);
+const cashSort=(a,b)=>String(a.date).localeCompare(String(b.date))||String(a.at||"").localeCompare(String(b.at||""));
+/* rows of the period with a running balance; opening = cash in hand before the period */
+function cashBook(L,inP){L=L.slice().sort(cashSort);let bal=0,open=0;const rows=[];L.forEach(c=>{bal+=cashAmt(c);if(inP(c))rows.push({c,bal});else if(!rows.length)open=bal});return{open,rows,close:bal}}
+function renderCash(){const K=$("#cashKpi"),B=$("#cashList");if(!K||!B)return;const L=cash.filter(inPlant),bk=cashBook(L,c=>inPer(c.date,"cash"));
+  const rin=bk.rows.reduce((a,r)=>a+(r.c.type==="in"?+r.c.amt||0:0),0),rout=bk.rows.reduce((a,r)=>a+(r.c.type==="out"?+r.c.amt||0:0),0),bal=L.reduce((a,c)=>a+cashAmt(c),0);
+  K.innerHTML=kpi("Cash in hand","₹ "+fmt(bal),curPlant?esc(plantName(curPlant)):"All plants",{tone:bal<-0.005?"warn":""})+kpi("Received","₹ "+fmt(rin),"in this period")+kpi("Paid","₹ "+fmt(rout),"in this period");
+  ["in","out"].forEach(t=>{const b=$("#btn-cash-"+t);if(b)b.hidden=!has("hr.create")});
+  const ed=has("hr.edit"),del=has("hr.delete"),pc=!curPlant&&plants().length>1;
+  B.innerHTML=bk.rows.length||bk.open?`<table class="mt" style="min-width:0"><thead><tr><th>Date</th><th>Particulars</th>${pc?"<th>Plant</th>":""}<th class="num">Received</th><th class="num">Paid</th><th class="num">Balance</th><th></th></tr></thead><tbody>
+    <tr><td></td><td><i>Opening cash in hand</i></td>${pc?"<td></td>":""}<td></td><td></td><td class="num"><b>${fmt(bk.open)}</b></td><td></td></tr>
+    ${bk.rows.slice().reverse().map(({c,bal})=>`<tr><td style="white-space:nowrap">${dmy(c.date)}</td><td><b>${esc(c.head||(c.type==="in"?"Received":"Paid"))}</b>${c.party?` · ${c.type==="in"?"from":"to"} ${esc(c.party)}`:""}${c.note?`<div class="note">${esc(c.note)}</div>`:""}${c.by?`<div class="note">by ${esc(c.by)}</div>`:""}</td>${pc?`<td>${esc(plantName(c.plant||"P1"))}</td>`:""}<td class="num">${c.type==="in"?fmt(c.amt):""}</td><td class="num">${c.type==="out"?fmt(c.amt):""}</td><td class="num">${fmt(bal)}</td><td style="white-space:nowrap">${ed?`<button class="btn" type="button" data-cashed="${esc(c.id)}">Edit</button> `:""}${del?`<button class="btn" type="button" data-cashdel="${esc(c.id)}">Delete</button>`:""}</td></tr>`).join("")}
+    </tbody></table>`:`<div class="note">No cash entries ${perOf("cash")==="all"?"yet":"in this period"}. Use <b>+ Cash received</b> or <b>− Cash paid</b>.</div>`;
+  renderCashForm()}
+function renderCashForm(){const F=$("#cashForm");if(!F)return;F.hidden=!cashF;if(!cashF)return;const c=cashF,t=c.type;
+  F.innerHTML=`<h3 class="sec" style="margin:0">${c.id?"Change":"New"} entry: cash ${t==="in"?"received":"paid"}</h3>
+    <div class="grid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:10px">
+    <label>Date<input type="date" id="cf-date" value="${esc(c.date||today())}"></label>
+    <label>Amount (₹)<input type="number" min="0" step="0.01" inputmode="decimal" id="cf-amt" value="${c.amt!=null?esc(c.amt):""}"></label>
+    <label>${t==="in"?"Received from":"Paid to"}<input id="cf-party" value="${esc(c.party||"")}" list="allusers"></label>
+    <label>${t==="in"?"Type":"Expense head"}<input id="cf-head" value="${esc(c.head||"")}" list="cashHeads"></label>
+    ${plants().length>1?`<label>Plant<select id="cf-plant">${plantOpts(c.plant||defPlant())}</select></label>`:""}
+    <label style="grid-column:1/-1">Note<input id="cf-note" value="${esc(c.note||"")}" placeholder="Bill no., purpose ..."></label></div>
+    <datalist id="cashHeads">${[...new Set([...CASH_HEADS[t],...cash.filter(x=>x.type===t).map(x=>x.head).filter(Boolean)])].map(h=>`<option value="${esc(h)}">`).join("")}</datalist>
+    <div class="row"><button class="btn primary" type="button" id="cf-save">Save</button><button class="btn" type="button" id="cf-cancel">Cancel</button></div>`;
+  $("#cf-cancel").onclick=()=>{cashF=null;renderCashForm()};
+  $("#cf-save").onclick=()=>{const amt=Math.round((+$("#cf-amt").value||0)*100)/100,date=$("#cf-date").value;if(!date){toast("Pick the date");return}if(!(amt>0)){toast("Type the amount");return}
+    const head=$("#cf-head").value.trim();if(!head&&!$("#cf-party").value.trim()){toast(t==="in"?"Type who it was received from or the type":"Type who it was paid to or the expense head");return}
+    const o=Object.assign(c.id?cash.find(x=>x.id===c.id)||{}:{},{type:t,date,amt,party:$("#cf-party").value.trim(),head,note:$("#cf-note").value.trim(),plant:$("#cf-plant")?$("#cf-plant").value:(c.plant||defPlant())});
+    if(!c.id){o.id=itId();o.by=me&&me.name||"";o.at=new Date().toISOString();cash.push(o)}else{o.edBy=me&&me.name||"";o.edAt=new Date().toISOString()}
+    saveCash();cashF=null;renderCash();toast(`Cash ${t==="in"?"received":"paid"} ₹ ${fmt(amt)} saved`)};
+  setTimeout(()=>{const a=$("#cf-amt");if(a&&!c.id)a.focus()},0)}
+["in","out"].forEach(t=>{const b=$("#btn-cash-"+t);if(b)b.onclick=()=>{cashF={type:t,date:today(),plant:defPlant()};renderCashForm();$("#cashForm").scrollIntoView({block:"nearest"})}});
+$("#cashList").addEventListener("click",e=>{const ed=e.target.dataset.cashed,dl=e.target.dataset.cashdel;
+  if(ed){const c=cash.find(x=>x.id===ed);if(c){cashF=Object.assign({},c);renderCashForm();$("#cashForm").scrollIntoView({block:"nearest"})}}
+  if(dl){const c=cash.find(x=>x.id===dl);if(!c||!confirm(`Delete cash ${c.type==="in"?"received":"paid"} ₹ ${fmt(c.amt)} on ${dmy(c.date)}?`))return;cash.splice(cash.indexOf(c),1);saveCash();renderCash()}});
 function renderUndo(){const P=$("#undoPanel");if(!P)return;
   if(!canUndo()){P.innerHTML=`<h2 class="sec">Restore data to an earlier date</h2><div class="note">Only Admin and Director can restore data.</div>`;return}
   if(!U.data&&!U.loading){U.loading=true;U.err="";uApi().then(d=>{U.data=d}).catch(e=>{U.err=e.message||"Could not load restore points";U.data={points:[],days:[]}}).finally(()=>{U.loading=false;if(!$("#view-undo").hidden)renderUndo()})}

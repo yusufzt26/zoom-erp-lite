@@ -1,0 +1,32 @@
+// node test/hr.test.mjs : HR section in the left menu, its page, and the HR right (view / edit) on Users & rights
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+
+const app = readFileSync(new URL("../app.html", import.meta.url), "utf8");
+assert.ok(app.includes('<button id="tab-hr" data-view="hr">HR</button>'), "HR tab");
+assert.ok(app.includes('<section id="view-hr" class="stack" hidden>'), "HR page");
+assert.ok(app.includes('["HR",[["hr","💵","HR & cash book"]]]'), "HR group in the left menu");
+assert.ok(/const views=\[[^\]]*"hr"\]/.test(app), "hr is a view");
+assert.ok(app.includes('["HR","hr","HR and cash book","vced"]'), "HR module on Users & rights");
+// rights: Admin gets it (all keys), Director can view, people in the HR department get view + edit unless Admin set their rights by hand
+const start = app.indexOf("const MODS="), end = app.indexOf("const pRightsOn=");
+const { ROLE_RIGHTS, baseRights, ALL_KEYS } = new Function(`${app.slice(start, end)};return{ROLE_RIGHTS,baseRights,ALL_KEYS}`)();
+assert.ok(ALL_KEYS.includes("hr.view") && ALL_KEYS.includes("hr.edit"));
+assert.ok(ROLE_RIGHTS.Admin.includes("hr.edit"));
+assert.ok(ROLE_RIGHTS.Director.includes("hr.view") && !ROLE_RIGHTS.Director.includes("hr.edit"));
+assert.ok(!ROLE_RIGHTS.Staff.includes("hr.view"));
+assert.ok(baseRights({ role: "Staff", dept: "HR" }).includes("hr.edit"));
+assert.ok(baseRights({ role: "Staff", dept: " Human Resources " }).includes("hr.view"));
+assert.ok(!baseRights({ role: "Staff", dept: "Tool room" }).includes("hr.view"));
+assert.ok(!baseRights({ role: "Staff", dept: "HR", rights: ["v2", "req.view"] }).includes("hr.view"), "hand-set rights win");
+// cash book: synced collection on the server, running balance and opening balance before the period
+assert.ok(app.includes("cash:{id:c=>String(c.id)}"), "cash syncs");
+assert.ok(readFileSync(new URL("../netlify/functions/api.mjs", import.meta.url), "utf8").includes('"tallyout", "cash"]'), "server accepts cash");
+const cs = app.slice(app.indexOf("const cashAmt="), app.indexOf("function renderCash("));
+const { cashBook } = new Function(`${cs};return{cashBook}`)();
+const L = [{ date: "2026-11-30", type: "in", amt: 5000, at: "1" }, { date: "2026-11-30", type: "out", amt: 250, at: "2" }, { date: "2026-12-01", type: "out", amt: 120.5, at: "3" }, { date: "2026-12-01", type: "in", amt: 1000, at: "4" }];
+const bk = cashBook(L, (c) => c.date >= "2026-12-01");
+assert.equal(bk.open, 4750);
+assert.deepEqual(bk.rows.map((r) => r.bal), [4629.5, 5629.5]);
+assert.equal(bk.close, 5629.5);
+console.log("hr ok");
