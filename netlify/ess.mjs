@@ -1,0 +1,267 @@
+// Employee self-service app (/my.html): sign-in with mobile number (or employee code) + PIN, and the employee's own "My" data.
+// An employee session is kept apart from ERP logins (tables emp_logins / emp_sessions) and can reach only /api/ess/*:
+// its own attendance, leave, salary build-up, applications and maintenance requests. It never sees /api/sync.
+// Pure helpers are exported for test/ess.test.mjs; essApi() is called from netlify/functions/api.mjs with its database helpers.
+
+export const KINDS = ["leave", "short", "gate"];
+export const LV_TYPES = ["CL", "SL", "EL", "LWP"];
+const ESS_DAYS = 90;
+const MAX_TRIES = 5, LOCK_MIN = 15;
+
+export const mob10 = (v) => String(v || "").replace(/\D/g, "").slice(-10);
+export const ukey = (s) => String(s || "").toUpperCase().replace(/[^A-Z0-9]+/g, " ").trim();
+export const attId = (code, m) => ukey(code).replace(/ /g, "") + "|" + m;
+export const pinOk = (p) => /^\d{4,6}$/.test(String(p || ""));
+const isDate = (d) => /^\d{4}-\d{2}-\d{2}$/.test(String(d || "")) && !isNaN(new Date(d + "T00:00:00Z"));
+const isTime = (t) => /^([01]\d|2[0-3]):[0-5]\d$/.test(String(t || ""));
+const isUser = (md, n) => !!n && Array.isArray(md?.users) && md.users.some((u) => u && u.name === n);
+const isHrDept = (d) => /^(hr|human resources?)$/i.test(String(d || "").trim());
+const isSecDept = (d) => /^(security|gate|security guard|watchman)$/i.test(String(d || "").trim());
+
+// rights the server needs for HR work, same rules as baseRights() in app.html: Admin all; hand-set v2 rights; else role defaults + HR / Security department
+export function hrRights(u) {
+  if (!u) return [];
+  if (u.role === "Admin") return ["*"];
+  if (Array.isArray(u.rights) && u.rights.includes("v2")) return u.rights.slice();
+  const r = u.role === "Director" || u.role === "Approver" ? ["hr.view", "emp.view", "lv.view", "att.view", "sal.view", "gate.view"] : [];
+  if (Array.isArray(u.rights)) return r;
+  if (isHrDept(u.dept)) r.push("emp.view", "emp.create", "emp.edit", "lv.view", "lv.edit", "att.view", "att.create", "att.edit", "sal.view", "sal.edit", "gate.view", "gate.edit");
+  if (isSecDept(u.dept)) r.push("gate.view", "gate.edit");
+  return r;
+}
+export const hrHas = (u, k) => { const r = hrRights(u); return r.includes("*") || r.includes(k); };
+// plant-wise HR (same as seesBoth / okPlants / rightsIn in app.html): does this user work in that plant, with that right there?
+export function userInPlant(u, pl) {
+  if (!u) return false; if (u.role === "Admin" || u.role === "Director") return true; pl = pl || "P1";
+  const both = (u.plants || (["Accounts", "Purchase"].includes(u.role) || isHrDept(u.dept) ? "both" : "own")) === "both" || !u.plant;
+  if (!both && u.plant !== pl) return false;
+  if (u.prights && typeof u.prights === "object" && Object.values(u.prights).some(Array.isArray)) return Array.isArray(u.prights[pl]) && u.prights[pl].length > 0;
+  return true;
+}
+export function hrHasIn(u, k, pl) {
+  if (!userInPlant(u, pl)) return false; if (u.role === "Admin") return true;
+  if (u.prights && typeof u.prights === "object" && Array.isArray(u.prights[pl || "P1"])) return u.prights[pl || "P1"].includes(k);
+  return hrHas(u, k);
+}
+
+// the employee's HOD: "Reports to" on the Employee master if that person is a user, else the department head (Masters > Departments, or a user whose job is department head in that department)
+export function hodFor(md, emp) {
+  if (!emp) return "";
+  if (isUser(md, emp.rep)) return emp.rep;
+  const d = ukey(emp.dept); if (!d) return "";
+  const dep = (md?.depts || []).find((x) => x && ukey(x.name) === d);
+  if (dep && isUser(md, dep.hod)) return dep.hod;
+  const u = (md?.users || []).find((x) => x && ["Department head", "Checker", "HOD"].includes(x.role) && ukey(x.dept) === d);
+  return u ? u.name : "";
+}
+// HR people (leave right lv.edit): they approve applications; Admins are told about every application
+export const hrUsers = (md, pl) => (md?.users || []).filter((u) => u && u.role !== "Admin" && hrHasIn(u, "lv.edit", pl)).map((u) => u.name);
+export const admins = (md) => (md?.users || []).filter((u) => u && u.role === "Admin").map((u) => u.name);
+
+// salary in force for a month: hist [{ from: "YYYY-MM", type, rate }], latest from <= month
+export function salFor(s, m) {
+  if (!s) return null; const H = (Array.isArray(s.hist) ? s.hist : []).filter((h) => h && +h.rate > 0 && (!h.from || h.from <= m)).sort((a, b) => String(a.from || "").localeCompare(String(b.from || "")));
+  const h = H[H.length - 1]; return h ? { type: h.type === "Daily" ? "Daily" : "Monthly", rate: +h.rate } : null;
+}
+
+// an application typed by the employee, checked and made into the record kept in collection "leaves"
+export function cleanApp(b, emp, today) {
+  const kind = KINDS.includes(b?.kind) ? b.kind : ""; if (!kind) return { error: "Pick leave, short leave or gate pass" };
+  const reason = String(b.reason || "").trim().slice(0, 500); if (!reason) return { error: "Write the reason" };
+  const from = String(b.from || ""); if (!isDate(from)) return { error: "Pick the date" };
+  const back = new Date(today + "T00:00:00Z"); back.setUTCDate(back.getUTCDate() - 7);
+  if (from < back.toISOString().slice(0, 10)) return { error: "The date is more than a week ago. Ask HR to enter it." };
+  const o = { kind, from, to: from, reason };
+  if (kind === "leave") {
+    const to = String(b.to || from); if (!isDate(to) || to < from) return { error: "The 'to' date is before the 'from' date" };
+    const span = (new Date(to + "T00:00:00Z") - new Date(from + "T00:00:00Z")) / 864e5; if (span > 60) return { error: "Leave of more than 60 days: please speak to HR" };
+    if (!LV_TYPES.includes(b.type)) return { error: "Pick the type of leave" };
+    Object.assign(o, { to, type: b.type, half: from === to && b.half ? (b.half === "second" ? "second" : "first") : "" });
+  } else {
+    const tFrom = String(b.tFrom || ""), tTo = String(b.tTo || "");
+    if (!isTime(tFrom) || !isTime(tTo) || tTo <= tFrom) return { error: "Give the time out and the time back" };
+    const mins = (+tTo.slice(0, 2) * 60 + +tTo.slice(3)) - (+tFrom.slice(0, 2) * 60 + +tFrom.slice(3));
+    if (kind === "short" && mins > 180) return { error: "A short leave is up to 3 hours. Apply for half-day leave instead." };
+    Object.assign(o, { tFrom, tTo, mins });
+    if (kind === "gate") o.gpType = b.gpType === "Official" ? "Official" : "Personal";
+  }
+  o.eid = String(emp.id); o.emp = String(emp.code || ""); o.name = String(emp.name || ""); o.dept = String(emp.dept || ""); o.plant = String(emp.plant || "P1");
+  return { app: o };
+}
+const KL = { leave: "Leave", short: "Short leave", gate: "Gate pass" };
+const dm = (d) => { const [y, m, dd] = String(d).split("-"); return `${dd}/${m}`; };
+export const appWhat = (a) => a.kind === "leave" ? `${a.type} ${dm(a.from)}${a.to !== a.from ? " to " + dm(a.to) : a.half ? " (half day)" : ""}${a.days != null ? ` · ${a.days} day${a.days === 1 ? "" : "s"}` : ""}` : `${dm(a.from)} ${a.tFrom} to ${a.tTo}${a.gpType ? " · " + a.gpType : ""}`;
+export const appTitle = (a) => `${KL[a.kind] || "Application"} LV-${a.no}`;
+
+export function essApi(ctx) {
+  const { q, HIST, json, body, hashPass, checkPass, sha, randomBytes, randomInt, mastersDoc, notify, todayIST } = ctx;
+  const put = async (coll, id, data, by) => (await q(HIST("INSERT INTO records(coll,id,data,deleted,rev,created_rev,updated_by) VALUES($1,$2,$3,FALSE,nextval('rev_seq'),currval('rev_seq'),$4) ON CONFLICT (coll,id) DO UPDATE SET data=EXCLUDED.data,deleted=FALSE,rev=EXCLUDED.rev,updated_at=NOW(),updated_by=EXCLUDED.updated_by"), [coll, id, JSON.stringify(data), by]))[0];
+  const one = async (coll, id) => { const r = await q("SELECT data FROM records WHERE coll=$1 AND id=$2 AND NOT deleted", [coll, id]); return r[0] ? r[0].data : null; };
+  const empById = async (id) => { const r = await q("SELECT id,data FROM records WHERE coll='emps' AND id=$1 AND NOT deleted", [String(id)]); return r[0] ? { ...r[0].data, id: r[0].id } : null; };
+  const working = (e) => e && (e.status || "Active") !== "Left";
+  const label = (e) => `${e.name || ""} (${e.code || ""})`;
+
+  async function empAuth(req) {
+    const h = req.headers.get("authorization") || ""; const t = h.startsWith("Bearer ") ? h.slice(7) : ""; if (!t) return null;
+    const r = await q("SELECT s.emp_id FROM emp_sessions s JOIN emp_logins l ON l.emp_id=s.emp_id WHERE s.token_hash=$1 AND s.expires_at>NOW() AND l.active", [sha(t)]);
+    if (!r[0]) return null; const e = await empById(r[0].emp_id); return working(e) ? e : null;
+  }
+  // next number for an application or a maintenance request, under a lock so two people never get the same one
+  // next number for an application or a maintenance request; if two people take the same number at once, the insert below tries the next one
+  async function nextNo(coll) { const r = await q("SELECT COALESCE(MAX(CASE WHEN data->>'no' ~ '^[0-9]+$' THEN (data->>'no')::bigint END),0)::bigint AS n FROM records WHERE coll=$1", [coll]); return Number(r[0].n) + 1; }
+  async function insertNew(coll, data, by) {
+    for (let i = 0; i < 8; i++) {
+      const no = await nextNo(coll); const d = { ...data, no };
+      const r = await q(HIST("INSERT INTO records(coll,id,data,deleted,rev,created_rev,updated_by) VALUES($1,$2,$3,FALSE,nextval('rev_seq'),currval('rev_seq'),$4) ON CONFLICT (coll,id) DO NOTHING"), [coll, String(no), JSON.stringify(d), by]);
+      if (r[0]) return d;
+    }
+    throw new Error("Could not number it. Try again.");
+  }
+
+  async function me(e, m) {
+    const md = await mastersDoc(); const y = m.slice(0, 4);
+    const [set, att, lv, bal, hols, sal, macs, mr] = await Promise.all([
+      one("hrset", "_"), one("att", attId(e.code, m)),
+      q("SELECT data FROM records WHERE coll='leaves' AND NOT deleted AND data->>'eid'=$1 ORDER BY (data->>'from') DESC LIMIT 400", [String(e.id)]),
+      one("lvbal", ukey(e.code).replace(/ /g, "") + "|" + y),
+      q("SELECT data FROM records WHERE coll='hols' AND NOT deleted AND left(data->>'date',4) IN ($1,$2)", [y, String(+y + 1)]),
+      one("sal", String(e.id)),
+      q("SELECT data FROM records WHERE coll='macs' AND NOT deleted"),
+      q("SELECT data FROM records WHERE coll='mreqs' AND NOT deleted AND data->>'eid'=$1 ORDER BY (data->>'at') DESC LIMIT 30", [String(e.id)]),
+    ]);
+    const pl = e.plant || "P1";
+    return {
+      emp: { id: e.id, code: e.code, name: e.name, dept: e.dept, desig: e.desig, plant: pl, photo: e.photo || "", doj: e.doj || "", dol: e.dol || "", shift: e.shift || "", etype: e.etype || "" },
+      hod: hodFor(md, e), plantName: ((md?.plants || []).find((p) => p && p.id === pl) || {}).name || "",
+      month: m, today: todayIST(), set: set || {}, att: att || null, leaves: lv.map((x) => x.data), bal: bal || null,
+      hols: hols.map((x) => x.data).filter((h) => h && (!h.plant || h.plant === pl)).sort((a, b) => String(a.date).localeCompare(String(b.date))),
+      sal: salFor(sal, m),
+      macs: macs.map((x) => x.data).filter((x) => x && (x.plant || "P1") === pl && x.status !== "Scrapped").map((x) => ({ id: x.id, code: x.code || "", name: x.name || "" })).sort((a, b) => String(a.code).localeCompare(String(b.code), undefined, { numeric: true })),
+      mreqs: mr.map((x) => x.data).map((r) => ({ no: r.no, at: r.at, what: r.macName || r.area || "", prob: r.prob, type: r.type, status: r.status, who: r.who || "", action: r.action || "" })),
+    };
+  }
+
+  // ---------- employee side: /api/ess/* ----------
+  async function emp(path, m, req, url) {
+    if (path === "ess/login" && m === "POST") {
+      const b = await body(req); const id = String(b.id || "").trim(), pin = String(b.pin || "");
+      const bad = async (msg = "Wrong mobile number / code or PIN") => { await new Promise((s) => setTimeout(s, 600)); return json({ error: msg }, 401); };
+      if (!id || !pin) return bad("Enter your mobile number (or employee code) and PIN");
+      const mob = mob10(id), code = ukey(id);
+      const E = (await q("SELECT r.id,r.data FROM records r JOIN emp_logins l ON l.emp_id=r.id WHERE r.coll='emps' AND NOT r.deleted AND l.active AND (upper(regexp_replace(coalesce(r.data->>'code',''),'[^A-Za-z0-9]','','g'))=$1 OR ($2<>'' AND length($2)=10 AND right(regexp_replace(coalesce(r.data->>'mobile',''),'[^0-9]','','g'),10)=$2))", [code.replace(/ /g, ""), mob]))
+        .map((r) => ({ ...r.data, id: r.id })).filter(working);
+      if (!E.length) return bad();
+      for (const e of E) {
+        const l = (await q("SELECT pin_hash,tries,must_change,locked_until>NOW() AS locked FROM emp_logins WHERE emp_id=$1", [e.id]))[0];
+        if (!l) continue;
+        if (l.locked) return json({ error: `Too many wrong PINs. Try again after ${LOCK_MIN} minutes, or ask HR to reset your PIN.` }, 429);
+        if (checkPass(pin, l.pin_hash)) {
+          await q("UPDATE emp_logins SET tries=0,locked_until=NULL,last_login=NOW() WHERE emp_id=$1", [e.id]);
+          const t = randomBytes(32).toString("base64url");
+          await q("INSERT INTO emp_sessions(token_hash,emp_id,expires_at) VALUES($1,$2,NOW()+($3||' days')::interval)", [sha(t), e.id, String(ESS_DAYS)]);
+          return json({ token: t, name: e.name, mustChange: !!l.must_change });
+        }
+      }
+      if (E.length === 1) await q(`UPDATE emp_logins SET tries=tries+1,locked_until=CASE WHEN tries+1>=${MAX_TRIES} THEN NOW()+interval '${LOCK_MIN} minutes' ELSE locked_until END WHERE emp_id=$1`, [E[0].id]);
+      return bad();
+    }
+    const e = await empAuth(req);
+    if (!e) return json({ error: "Please sign in" }, 401);
+    const by = label(e);
+    if (path === "ess/logout" && m === "POST") { const t = (req.headers.get("authorization") || "").slice(7); await q("DELETE FROM emp_sessions WHERE token_hash=$1", [sha(t)]); return json({ ok: true }); }
+    if (path === "ess/pin" && m === "POST") {
+      const { current, pin } = await body(req); const l = (await q("SELECT pin_hash FROM emp_logins WHERE emp_id=$1", [e.id]))[0];
+      if (!l || !checkPass(String(current || ""), l.pin_hash)) { await new Promise((s) => setTimeout(s, 600)); return json({ error: "Your current PIN is wrong" }, 400); }
+      if (!pinOk(pin)) return json({ error: "The new PIN must be 4 to 6 digits" }, 400);
+      if (/^(\d)\1+$/.test(pin) || "0123456789".includes(pin) || "9876543210".includes(pin)) return json({ error: "Pick a PIN that is harder to guess (not 1111 or 1234)" }, 400);
+      if (String(current) === String(pin)) return json({ error: "Pick a new PIN, different from the one HR gave you" }, 400);
+      await q("UPDATE emp_logins SET pin_hash=$2,must_change=FALSE,updated_at=NOW() WHERE emp_id=$1", [e.id, hashPass(String(pin))]);
+      return json({ ok: true });
+    }
+    if (path === "ess/me" && m === "GET") {
+      let mo = String(url.searchParams.get("m") || ""); if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(mo)) mo = todayIST().slice(0, 7);
+      return json(await me(e, mo));
+    }
+    if (path === "ess/apply" && m === "POST") {
+      const b = await body(req); const r = cleanApp(b, e, todayIST()); if (r.error) return json({ error: r.error }, 400);
+      const md = await mastersDoc(); const a = r.app;
+      if (a.kind === "leave") { const set = (await one("hrset", "_")) || {}; const H = await q("SELECT data->>'date' AS d FROM records WHERE coll='hols' AND NOT deleted AND (coalesce(data->>'plant','')='' OR data->>'plant'=$1)", [a.plant]); a.days = leaveDaysSrv(a.from, a.to, a.half, set, new Set(H.map((x) => x.d))); if (!a.days) return json({ error: "Those days are all weekly offs or holidays" }, 400); }
+      const clash = await q("SELECT data FROM records WHERE coll='leaves' AND NOT deleted AND data->>'eid'=$1 AND data->>'kind'=$2 AND data->>'status' IN ('Pending','Approved') AND data->>'from'<=$4 AND coalesce(data->>'to',data->>'from')>=$3", [a.eid, a.kind, a.from, a.to]);
+      if (clash.length && a.kind === "leave") return json({ error: `You already have leave LV-${clash[0].data.no} on those days` }, 409);
+      const at = new Date().toISOString();
+      Object.assign(a, { hod: hodFor(md, e), status: "Pending", at, by: "self", hodOk: null, hrOk: null, log: [{ st: "Applied", by, at }] });
+      const saved = await insertNew("leaves", a, by);
+      await notify("leaves", null, saved, md, by).catch(() => {});
+      return json({ ok: true, app: saved });
+    }
+    if (path === "ess/cancel" && m === "POST") {
+      const { no } = await body(req); const a = await one("leaves", String(no || ""));
+      if (!a || a.eid !== String(e.id)) return json({ error: "Not found" }, 404);
+      if (a.status !== "Pending" && !(a.status === "Approved" && a.from > todayIST())) return json({ error: "Only a waiting application, or an approved one for a later date, can be cancelled. Speak to HR." }, 400);
+      const at = new Date().toISOString(); const was = a.status;
+      Object.assign(a, { status: "Cancelled", log: [...(a.log || []), { st: "Cancelled by employee", by, at }] }); await put("leaves", String(a.no), a, by);
+      if (was === "Approved") await notify("leaves", { ...a, status: was }, a, await mastersDoc(), by).catch(() => {});
+      return json({ ok: true });
+    }
+    if (path === "ess/mr" && m === "POST") {
+      const b = await body(req); const prob = String(b.prob || "").trim().slice(0, 1000), area = String(b.area || "").trim().slice(0, 200);
+      const macs = (await q("SELECT data FROM records WHERE coll='macs' AND NOT deleted AND data->>'id'=$1", [String(b.mac || "")])).map((x) => x.data); const mac = macs[0] || null;
+      if (!mac && !area) return json({ error: "Pick the machine, or write where the problem is" }, 400);
+      if (!prob) return json({ error: "Write what the problem is" }, 400);
+      const at = new Date().toISOString(), stop = !!b.stop, md = await mastersDoc();
+      const x = { at, by, eid: String(e.id), dept: e.dept || "", plant: e.plant || "P1", mac: mac ? mac.id : "", macName: mac ? [mac.code, mac.name].filter(Boolean).join(" · ") : "", mdept: mac ? mac.dept || "" : "", area: mac ? "" : area, prob,
+        type: stop ? "Breakdown" : (["Problem / complaint", "Electrical", "Utility (air, water, power)", "Building / other"].includes(b.type) ? b.type : "Problem / complaint"), urg: stop ? "Urgent" : "Normal", downFrom: stop ? istLocal() : "", status: "Open", log: [{ st: "Open", by, at }] };
+      const saved = await insertNew("mreqs", x, by);
+      await notify("mreqs", null, saved, md, by).catch(() => {});
+      return json({ ok: true, no: saved.no });
+    }
+    return json({ error: "Not found" }, 404);
+  }
+
+  // ---------- HR side (ERP login): /api/esslogins ----------
+  async function logins(me, m, req) {
+    const md = await mastersDoc(); const u = (md?.users || []).find((x) => x && x.name === me);
+    if (!hrHas(u, "emp.edit") && !["P1", "P2", "P3"].some((pl) => hrHasIn(u, "emp.edit", pl))) return json({ error: "Only HR or the Admin can manage employee app logins" }, 403);
+    if (m === "GET") { const r = await q("SELECT emp_id,active,must_change,last_login,locked_until>NOW() AS locked,created_by,created_at FROM emp_logins"); return json({ logins: r }); }
+    const b = await body(req); const ids = (Array.isArray(b.ids) ? b.ids : []).map(String).slice(0, 2000); const action = String(b.action || "");
+    if (!ids.length) return json({ error: "Pick the employees" }, 400);
+    if (action === "make" || action === "reset") {
+      const out = [], skip = [];
+      const E = (await q("SELECT id,data FROM records WHERE coll='emps' AND NOT deleted AND id=ANY($1)", [ids])).map((r) => ({ ...r.data, id: r.id }));
+      const all = (await q("SELECT id,data->>'mobile' AS mob FROM records WHERE coll='emps' AND NOT deleted AND coalesce(data->>'status','Active')<>'Left'")).map((r) => ({ id: r.id, mob: mob10(r.mob) }));
+      const have = new Set((await q("SELECT emp_id FROM emp_logins")).map((r) => r.emp_id));
+      for (const e of E) {
+        if (!working(e)) { skip.push({ id: e.id, why: "has left" }); continue; }
+        if (!hrHasIn(u, "emp.edit", e.plant || "P1")) { skip.push({ id: e.id, why: "is in a plant you do not look after" }); continue; }
+        if (!e.code) { skip.push({ id: e.id, why: "no employee code" }); continue; }
+        if (action === "make" && have.has(e.id)) { skip.push({ id: e.id, why: "already has a login" }); continue; }
+        const mob = mob10(e.mobile); const shared = mob.length === 10 && all.some((x) => x.id !== e.id && x.mob === mob);
+        const pin = String(randomInt(0, 10000)).padStart(4, "0").replace(/^(\d)\1{3}$/, (s) => String((+s[0] + 1) % 10) + s.slice(1));
+        await q("INSERT INTO emp_logins(emp_id,pin_hash,active,must_change,tries,locked_until,created_by) VALUES($1,$2,TRUE,TRUE,0,NULL,$3) ON CONFLICT (emp_id) DO UPDATE SET pin_hash=EXCLUDED.pin_hash,active=TRUE,must_change=TRUE,tries=0,locked_until=NULL,updated_at=NOW()", [e.id, hashPass(pin), me]);
+        await q("DELETE FROM emp_sessions WHERE emp_id=$1", [e.id]);
+        out.push({ id: e.id, code: e.code, name: e.name, mobile: mob.length === 10 && !shared ? mob : "", pin, shared });
+      }
+      return json({ ok: true, made: out, skipped: skip });
+    }
+    if (action === "stop" || action === "start") {
+      const ok = (await q("SELECT id,data->>'plant' AS pl FROM records WHERE coll='emps' AND NOT deleted AND id=ANY($1)", [ids])).filter((r) => hrHasIn(u, "emp.edit", r.pl || "P1")).map((r) => r.id);
+      if (ok.length < ids.length) return json({ error: "Some of these employees are in a plant you do not look after" }, 403);
+      await q("UPDATE emp_logins SET active=$2,updated_at=NOW() WHERE emp_id=ANY($1)", [ids, action === "start"]);
+      if (action === "stop") await q("DELETE FROM emp_sessions WHERE emp_id=ANY($1)", [ids]);
+      return json({ ok: true });
+    }
+    return json({ error: "Unknown action" }, 400);
+  }
+  return { emp, logins };
+}
+
+// working days a leave takes (same rule as HRC.leaveDays in public/hr-calc.js): weekly offs and holidays inside it are not counted
+export function leaveDaysSrv(from, to, half, set, hols) {
+  const wo = Array.isArray(set?.wo) ? set.wo : [0]; const off = (d) => wo.includes(new Date(d + "T00:00:00Z").getUTCDay()) || hols.has(d);
+  if (half && from === to) return off(from) ? 0 : 0.5;
+  let n = 0; for (let d = from; d <= to;) { if (!off(d)) n++; const x = new Date(d + "T00:00:00Z"); x.setUTCDate(x.getUTCDate() + 1); d = x.toISOString().slice(0, 10); }
+  return n;
+}
+// India time, for "today" and "down since"
+export const todayIST = () => new Date(Date.now() + 330 * 60000).toISOString().slice(0, 10);
+const istLocal = () => new Date(Date.now() + 330 * 60000).toISOString().slice(0, 16);

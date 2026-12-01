@@ -13,8 +13,11 @@ import { pushService } from "../pushsend.mjs";
 import { subOk, deviceName, pushPayload } from "../push.mjs";
 import { guessService, smtpCandidates, savesSent, sealer, cleanSend, fromLine, smtpWhy, EMAIL_RE, SERVICE_LIST } from "../mail.mjs";
 import { promises as dns } from "node:dns";
+import { essApi, hrHas, hrHasIn, todayIST } from "../ess.mjs";
 
-const COLLS = new Set(["reqs", "saved", "grns", "pays", "rgps", "slips", "deletedPOs", "suppliers", "rates", "bins", "masters", "costing", "items", "customers", "deals", "fups", "sorders", "dchallans", "invoices", "jobs", "dnotes", "cnotes", "obills", "bank", "jwins", "tallymap", "tallyout", "cash", "emps", "macs", "mreqs", "pms", "capa"]);
+const COLLS = new Set(["reqs", "saved", "grns", "pays", "rgps", "slips", "deletedPOs", "suppliers", "rates", "bins", "masters", "costing", "items", "customers", "deals", "fups", "sorders", "dchallans", "invoices", "jobs", "dnotes", "cnotes", "obills", "bank", "jwins", "tallymap", "tallyout", "cash", "emps", "macs", "mreqs", "pms", "capa", "att", "leaves", "lvbal", "hols", "hrset", "sal"]);
+// salary rates: sent to and saved by HR / Admin / Director only (sal.view / sal.edit), never to everyone's browser
+const PRIVATE = { sal: { view: "sal.view", edit: "sal.edit" } };
 const SESSION_DAYS = 30;
 let db;
 const pool = () => (db = db || getDatabase(process.env.ZPO_DB_URL ? { connectionString: process.env.ZPO_DB_URL } : {})).pool;
@@ -416,6 +419,9 @@ async function telegramApi(me, m, req, url) {
 
 // ---------- Phone pop-up notifications (free Web Push from the installed app; same alerts as Telegram) ----------
 const PUSH = () => pushService(q);
+// alerts for a document written outside /api/sync (employee app): same alerts, same senders
+async function notifyDoc(coll, before, after, md, by) { const al = alertsFor(coll, before, after, md, by); if (al.length) await Promise.all([TG().dispatch(al, md).catch((e) => console.error("telegram", e && e.message)), PUSH().dispatch(al, md).catch((e) => console.error("push", e && e.message))]); }
+let ess; const ESS = () => (ess = ess || essApi({ q, HIST, json, body, hashPass, checkPass, sha, randomBytes, randomInt, mastersDoc, notify: notifyDoc, todayIST }));
 // ---------- email from each person's own mailbox (Users & rights email). One-time setup: their app password ----------
 let mailSeal = null;
 async function mailSealer() {
@@ -608,8 +614,12 @@ export default async (req, context) => {
     // Telegram calls this with its own secret header (set when the Admin saved the bot token)
     if (path === "telegram/hook" && m === "POST" && telegramOn()) { try { return await tgHook(req); } catch (e) { console.error("tg hook", e && e.message); return json({ ok: true }); } }
 
+    // employee self-service app: its own sign-in (mobile / code + PIN) and only the employee's own data
+    if (path.startsWith("ess/")) return await ESS().emp(path, m, req, url);
+
     const me = await auth(req);
     if (!me) return json({ error: "Please log in" }, 401);
+    if (path === "esslogins" && (m === "GET" || m === "POST")) return await ESS().logins(me, m, req);
 
     if (path === "logout" && m === "POST") { const t = (req.headers.get("authorization") || "").slice(7); await q("DELETE FROM sessions WHERE token_hash=$1", [sha(t)]); return json({ ok: true }); }
 
@@ -618,7 +628,8 @@ export default async (req, context) => {
       const since = Math.max(0, parseInt(url.searchParams.get("since") || "0", 10) || 0);
       // limit: the browser loads everything in pages (a few MB each), so the answer never grows past the size and time limits of a function
       const limit = Math.min(20000, Math.max(0, parseInt(url.searchParams.get("limit") || "0", 10) || 0));
-      const rows = await q("SELECT coll,id,data,deleted,rev,created_rev FROM records WHERE rev>$1 ORDER BY rev" + (limit ? " LIMIT " + limit : ""), [since]);
+      let rows = await q("SELECT coll,id,data,deleted,rev,created_rev FROM records WHERE rev>$1 ORDER BY rev" + (limit ? " LIMIT " + limit : ""), [since]);
+      if (rows.some((r) => PRIVATE[r.coll])) { const u = await profile(me); const pl = (r) => (r.data && r.data.plant) || "P1"; rows = rows.map((r) => (PRIVATE[r.coll] && !hrHasIn(u, PRIVATE[r.coll].view, pl(r)) && !hrHasIn(u, PRIVATE[r.coll].edit, pl(r)) ? { ...r, data: null, deleted: true } : r)); }
       const top = await q("SELECT COALESCE(MAX(rev),0)::bigint AS r FROM records");
       const logins = await q("SELECT name,active FROM logins");
       const out = { me, rev: Number(top[0].r), records: rows.map((r) => ({ ...r, rev: Number(r.rev), created_rev: Number(r.created_rev) })), logins };
@@ -635,12 +646,13 @@ export default async (req, context) => {
       // a purchase request may be deleted by the admin, or by its requester or department head before any PO is made from it
       const reqDelOK = new Set();
       if (!admin) for (const c of list) if (c && c.coll === "reqs" && c.deleted && c.id && (await canDelReq(me, String(c.id)))) reqDelOK.add(String(c.id));
-      const reqDelBlocked = (c) => !admin && c.coll === "reqs" && c.deleted && !reqDelOK.has(String(c.id));
+      const privOK = new Set(); if (!admin && list.some((c) => c && PRIVATE[c.coll])) { const u = await profile(me); list.forEach((c) => { if (c && PRIVATE[c.coll] && hrHasIn(u, PRIVATE[c.coll].edit, (c.data && c.data.plant) || "P1")) privOK.add(c.coll + "\u0001" + c.id); }); }
+      const reqDelBlocked = (c) => (!admin && c.coll === "reqs" && c.deleted && !reqDelOK.has(String(c.id))) || (!admin && !!PRIVATE[c.coll] && !privOK.has(c.coll + "\u0001" + c.id));
       const plain = list.filter((c) => COLLS.has(String(c.coll || "")) && c.id && String(c.id).length <= 200 && !c.isNew && c.coll !== "masters" && !reqDelBlocked(c));
       // Telegram alerts: note the status of requests and POs before this save, to see what changed
-      const watch = list.filter((c) => c && (c.coll === "reqs" || c.coll === "saved" || c.coll === "mreqs") && c.id && !c.deleted && c.data && typeof c.data === "object");
+      const watch = list.filter((c) => c && (c.coll === "reqs" || c.coll === "saved" || c.coll === "mreqs" || c.coll === "leaves") && c.id && !c.deleted && c.data && typeof c.data === "object");
       const before = new Map();
-      if (watch.length && watch.length <= 100) (await q("SELECT coll,id,data FROM records WHERE coll IN ('reqs','saved','mreqs') AND id=ANY($1) AND NOT deleted", [watch.map((c) => String(c.id))])).forEach((x) => before.set(x.coll + "\u0001" + x.id, x.data));
+      if (watch.length && watch.length <= 100) (await q("SELECT coll,id,data FROM records WHERE coll IN ('reqs','saved','mreqs','leaves') AND id=ANY($1) AND NOT deleted", [watch.map((c) => String(c.id))])).forEach((x) => before.set(x.coll + "\u0001" + x.id, x.data));
       const done = new Map();
       if (plain.length) {
         const seen = new Set(); const rows = [];
@@ -655,6 +667,7 @@ export default async (req, context) => {
         if (done.has(dk)) { results.push(done.get(dk)); continue; }
         const coll = String(c.coll || ""), id = String(c.id || "");
         if (!COLLS.has(coll) || !id || id.length > 200) { results.push({ coll, id, error: "bad" }); continue; }
+        if (PRIVATE[coll] && reqDelBlocked(c)) { results.push({ coll, id, error: "Only HR or the Admin can change salaries" }); continue; }
         if (reqDelBlocked(c)) { results.push({ coll, id, error: "Only the requester or department head (before a PO is made) or the admin can delete a purchase request" }); continue; }
         if (coll === "masters" && !admin) {
           // Non-admins with project rights may change only the projects (Job Nos.) list; everything else is kept as stored.

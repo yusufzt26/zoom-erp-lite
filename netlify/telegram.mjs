@@ -14,6 +14,8 @@ export const ALERTS = [
   { k: "pay_due", label: "Supplier payments due (daily, 9:30 AM)", who: "right:acct.view", def: true, group: true },
   { k: "mnt_new", label: "New breakdown or maintenance request", who: "right:mnt.edit", def: true, group: true },
   { k: "my_mnt", label: "My maintenance request taken up or done", who: "named", def: true, group: false },
+  { k: "lv_new", label: "Leave, short leave or gate pass applied (employee's HOD, HR and Admin)", who: "named", def: true, group: true },
+  { k: "gp_gate", label: "Gate pass approved: let the employee out", who: "right:gate.edit", def: true, group: true },
 ];
 // Telegram sending is switched off until the owner asks for it (set TELEGRAM_ALERTS=on on Netlify and TG_ON in app.html).
 // Phone pop-ups use the same alert list and work either way.
@@ -34,7 +36,12 @@ export function userRights(u) {
   if (Array.isArray(u.rights)) return u.rights.includes("v2") ? u.rights.slice() : [...new Set(u.rights.flatMap((k) => LEG[k] || [k]))];
   const r = ROLE[u.role] || [];
   // people in the Maintenance department work on maintenance requests unless the admin set their rights by hand (same as baseRights in app.html)
-  return /^(maint|maintenance|maintenance dept\.?|maintenance department)$/i.test(String(u.dept || "").trim()) ? [...r, "mnt.view", "mnt.edit"] : r;
+  const d = String(u.dept || "").trim();
+  if (/^(maint|maintenance|maintenance dept\.?|maintenance department)$/i.test(d)) return [...r, "mnt.view", "mnt.edit"];
+  // HR approves leave and gate passes; Security / gate lets people out on an approved gate pass (same as baseRights in app.html)
+  if (/^(hr|human resources?)$/i.test(d)) return [...r, "lv.view", "lv.edit", "gate.view", "gate.edit"];
+  if (/^(security|gate|security guard|watchman)$/i.test(d)) return [...r, "gate.view", "gate.edit"];
+  return r;
 }
 export const userHas = (u, k) => { const r = userRights(u); return r.includes("*") || r.includes(k); };
 
@@ -47,7 +54,7 @@ export function wants(u, prefs, k) {
   if (!eligible(u).includes(k)) return false;
   const p = prefs && typeof prefs === "object" ? prefs[k] : undefined;
   if (typeof p === "boolean") return p;
-  if (u && u.role === "Admin" && !["po_approval", "pay_due", "my_req", "my_po", "mnt_new", "my_mnt"].includes(k)) return false;
+  if (u && u.role === "Admin" && !["po_approval", "pay_due", "my_req", "my_po", "mnt_new", "my_mnt", "lv_new"].includes(k)) return false;
   return !!AL[k].def;
 }
 
@@ -61,6 +68,7 @@ const poMaker = (p) => lastBy(p, /approval|pre-estimate|draft/i) || ((p.history 
 // Returns alerts: { k, to: [names] (users), text }. Groups get every alert whose key they are set up for.
 export function alertsFor(coll, before, after, masters, me) {
   if (!after || after.old) return [];
+  if (coll === "leaves") return leaveAlerts(before, after, masters, me);
   const was = before ? String(before.status || "") : "", st = String(after.status || "");
   if (was === st) return [];
   const users = (masters && Array.isArray(masters.users) ? masters.users : []).filter(Boolean);
@@ -94,6 +102,32 @@ export function alertsFor(coll, before, after, masters, me) {
   }
   // nobody is told about what they did themselves
   return out.map((a) => ({ ...a, to: [...new Set(a.to.filter((n) => n && n !== me))] })).filter((a) => a.to.length || !["my_req", "my_po", "my_mnt"].includes(a.k));
+}
+
+// Employee applications (leave, short leave, gate pass) from the employee app or HR:
+// a new one goes to the employee's HOD, HR (leave right lv.edit) and every Admin; HOD's approval tells HR; an approved gate pass tells the gate.
+const KIND = { leave: "Leave", short: "Short leave", gate: "Gate pass" };
+const dmy = (d) => { const [y, m, dd] = String(d || "").split("-"); return dd ? `${dd}/${m}` : ""; };
+// plant-wise HR: a user who works only in the other plant (or has no rights there) is not told
+function worksIn(u, pl) {
+  if (u.role === "Admin" || u.role === "Director") return true; pl = pl || "P1";
+  const both = (u.plants || (["Accounts", "Purchase"].includes(u.role) || /^(hr|human resources?)$/i.test(String(u.dept || "").trim()) ? "both" : "own")) === "both" || !u.plant;
+  if (!both && u.plant !== pl) return false;
+  if (u.prights && typeof u.prights === "object" && Object.values(u.prights).some(Array.isArray)) return Array.isArray(u.prights[pl]) && u.prights[pl].length > 0;
+  return true;
+}
+const hasIn = (u, k, pl) => worksIn(u, pl) && (u.prights && Array.isArray(u.prights[pl || "P1"]) ? u.prights[pl || "P1"].includes(k) : userHas(u, k));
+function leaveAlerts(before, a, masters, me) {
+  const users = (masters && Array.isArray(masters.users) ? masters.users : []).filter(Boolean);
+  const hr = users.filter((u) => u.role !== "Admin" && hasIn(u, "lv.edit", a.plant)).map((u) => u.name), adm = users.filter((u) => u.role === "Admin").map((u) => u.name);
+  const what = a.kind === "leave" ? `${esc(a.type || "")} ${dmy(a.from)}${a.to && a.to !== a.from ? " to " + dmy(a.to) : a.half ? " (half day)" : ""}${a.days != null ? ` · ${a.days} day${+a.days === 1 ? "" : "s"}` : ""}` : `${dmy(a.from)} ${esc(a.tFrom || "")} to ${esc(a.tTo || "")}${a.gpType ? " · " + esc(a.gpType) : ""}`;
+  const head = `<b>${KIND[a.kind] || "Application"} LV-${esc(a.no)}</b>\n${esc(a.name || "")} (${esc(a.emp || "")})${a.dept ? ", " + esc(a.dept) : ""}\n${what}${a.reason ? "\n" + esc(String(a.reason).slice(0, 140)) : ""}`;
+  const out = [], st = String(a.status || ""), was = before ? String(before.status || "") : "";
+  if (!before && st === "Pending") out.push({ k: "lv_new", to: [a.hod, ...hr, ...adm], text: `🟡 ${head}\nWaiting for ${a.kind === "gate" ? "HOD or HR" : [a.hod ? "HOD (" + esc(a.hod) + ")" : "", "HR"].filter(Boolean).join(" and ")}.` });
+  else if (before && st === "Pending" && a.hodOk && !before.hodOk) out.push({ k: "lv_new", to: hr, text: `🟡 ${head}\nApproved by HOD ${esc(a.hodOk.by || "")}. Waiting for HR.` });
+  if (st === "Approved" && was !== "Approved" && a.kind === "gate") out.push({ k: "gp_gate", to: users.filter((u) => u.role !== "Admin" && hasIn(u, "gate.edit", a.plant)).map((u) => u.name), text: `🟢 ${head}\nApproved. Let them out and note the time.` });
+  if (was === "Approved" && st === "Cancelled") out.push({ k: "lv_new", to: [a.hod, ...hr], text: `⚪ ${head}\nCancelled by the employee.` });
+  return out.map((x) => ({ ...x, to: [...new Set(x.to.filter((n) => n && n !== me))] })).filter((x) => x.to.length);
 }
 
 // Daily payments digest from the open supplier bills the app last sent (each: sup, ref, due YYYY-MM-DD, bal, plant).

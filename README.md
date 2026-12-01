@@ -84,6 +84,17 @@ The same alerts also pop up on the phone like a WhatsApp or SMS message, from th
 - Admin sees who has turned them on in **Users & rights > Phone pop-up alerts**.
 - Tapping a pop-up opens the ERP on the page it is about (`/#go=appr` etc., handled in `public/sw.js`).
 
+## HR: employee app (ZT My Work), attendance, leave and gate pass, salary
+
+**Employee app:** `public/my.html` (open `/my` on a phone; installs as "ZT My Work"). Each employee signs in with their **mobile number or employee code and a PIN** and sees only their own data: attendance calendar with late marks, leave left, salary for the month building up day by day (earned, lost and why), and their applications. They apply for **leave, short leave and gate pass** and report **machine problems** (a normal maintenance request).
+- Logins: HR > Employee master > **📱 Employee app logins** (right `emp.edit`, plant-wise). "Make login" / "Make logins for everyone without one" gives a 4-digit PIN shown once (PIN slips to print); the employee must set their own PIN on first sign-in. 5 wrong PINs lock for 15 minutes; Stop signs them out at once. Tables `emp_logins` / `emp_sessions`, kept apart from ERP logins: an employee token works only on `/api/ess/*` (code `netlify/ess.mjs`), never on `/api/sync`.
+- Approvals: an application goes to the employee's **HOD** (Employee master "Reports to", else the department head) and **HR of the employee's plant** together; the Admin is told (alert `lv_new`). Leave and short leave need both (HR alone when there is no HOD); a gate pass needs either. HR > **Leave & gate pass**: To approve, Gate today (the gate marks time out and back, right `gate.edit`; Security department by default; alert `gp_gate`), All applications, Leave balances. HR can enter one for an employee (saved as approved).
+- **Attendance** (HR > Attendance, collection `att`, one record per employee per month): import the biometric or register Excel / CSV, either one row per employee per day (code, date, in, out, status) or a monthly sheet with day columns 1-31. A preview shows new, changed and same days and rows not understood; days already in are never added twice. Click a day to change it. **Rules** (doc `hrset`): shift start, grace minutes, weekly off days, late marks per half-day cut, short leaves a month that cover a late mark. Holidays (collection `hols`) per plant or both.
+- **Salary** (HR > Salary, collection `sal`, right `sal.view` / `sal.edit`): monthly gross or daily wage per employee from a month. The server sends salary records only to Admin, Director and HR of that employee's plant, and only they can change them. Month view: full, earned, lost (absent, half day, unpaid leave, late cut), not marked, will get.
+- Day and pay rules (`public/hr-calc.js`, used by both the ERP and the phone app): monthly salary: each calendar day is worth salary ÷ days in the month; weekly offs, holidays and approved paid leave earn; absent days, unpaid leave and the missing half of a half day are lost; every N late marks cut half a day. Daily wage: paid for working days present and paid leave. A past working day with nothing marked is "not marked", neither earned nor lost.
+- Imports also on Import old data: Attendance, Leave balances (code, year, CL, SL, EL), Salary rates (code, type, rate, from month), Holidays.
+- Tests: `test/hrcalc.test.mjs`, `test/ess.test.mjs` (API, needs `ZPO_DB_URL`).
+
 ## QC > CAPA (customer complaints and internal reworks)
 
 Replaces the CAPA Google Form. Works like an FIR: whoever finds the problem raises it, QC acts on it.

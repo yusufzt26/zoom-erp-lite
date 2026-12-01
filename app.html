@@ -2,6 +2,7 @@
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="/hr-calc.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
@@ -455,6 +456,9 @@ table.fin .fli td{font-size:13px;color:var(--ink2,inherit)}table.fin tfoot th{bo
 .qact b i{font-style:normal;font-size:17px;line-height:1.1}
 .qact span{font-size:12.5px;line-height:1.35;color:var(--muted)}
 .kpis{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px}
+table.att th,table.att td{padding:4px 3px}table.att td.att-c{text-align:center;font-weight:700;font-size:12px;min-width:26px;cursor:pointer}
+.att-p{background:rgba(22,121,74,.13);color:var(--ok)}.att-a{background:rgba(179,38,30,.14);color:var(--danger)}.att-h{background:rgba(181,71,8,.15);color:var(--warn)}.att-l{background:rgba(31,102,168,.14);color:var(--link)}.att-o{background:rgba(110,120,128,.12);color:var(--muted)}.att-hol{background:rgba(98,80,214,.14);color:#6250d6}
+td.att-late{box-shadow:inset 0 -3px 0 var(--warn)}th.att-offh{color:var(--muted);background:rgba(110,120,128,.08)}
 .kpi{display:flex;flex-direction:column;gap:6px;text-align:left;font:inherit;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-left:4px solid var(--link);border-radius:12px;padding:14px 14px 14px 16px;min-width:0;box-shadow:0 1px 2px rgba(0,0,0,.04)}
 button.kpi{cursor:pointer}button.kpi:hover{background:var(--tint)}
 .kpi .t{font-size:11.5px;font-weight:600;letter-spacing:.07em;text-transform:uppercase;color:var(--muted);line-height:1.3}
@@ -579,6 +583,9 @@ table.lt td.days{text-align:right;white-space:nowrap}table.lt th.days{text-align
     <button id="tab-undo" data-view="undo">Restore data</button>
     <button id="tab-hr" data-view="hr">Cash book</button>
     <button id="tab-emp" data-view="emp">Employees</button>
+    <button id="tab-att" data-view="att">Attendance</button>
+    <button id="tab-lv" data-view="lv">Leave &amp; gate pass</button>
+    <button id="tab-pay" data-view="pay">Salary</button>
     <button id="tab-qc" data-view="qc">CAPA</button>
     <button id="tab-mnt" data-view="mnt">Maintenance</button>
   </nav>
@@ -970,10 +977,33 @@ setTimeout(function(){var b=document.body;if(b&&!b.classList.contains("ready")&&
 </section>
 <section id="view-emp" class="stack" hidden>
   <div class="panel stack" id="empForm" hidden></div>
-  <div class="panel stack"><div class="row"><h2 class="sec">Employee master</h2><input id="emp-q" placeholder="Search code, name, department, mobile" style="max-width:280px"><select id="emp-st" aria-label="Status" style="width:auto"><option value="Active">Working</option><option value="Left">Left</option><option value="">All</option></select><span style="flex:1"></span><button class="btn primary" type="button" id="btn-emp-new">+ New employee</button></div>
+  <div class="panel stack"><div class="row"><h2 class="sec">Employee master</h2><input id="emp-q" placeholder="Search code, name, department, mobile" style="max-width:280px"><select id="emp-st" aria-label="Status" style="width:auto"><option value="Active">Working</option><option value="Left">Left</option><option value="">All</option></select><span style="flex:1"></span><button class="btn" type="button" id="btn-emp-ess" title="Logins for the employee phone app (ZT My Work)">📱 Employee app logins</button><button class="btn primary" type="button" id="btn-emp-new">+ New employee</button></div>
+    <div class="panel stack" id="essPanel" hidden style="background:var(--sb-hover,transparent)"></div>
     <div class="tablebox" id="empList"></div>
     <div class="note" style="white-space:normal">One row per employee (staff, operators, contract workers). Filled by Admin or HR. Someone who leaves is marked <b>Left</b> with the leaving date, so their record stays.</div></div>
 </section>
+<section id="view-att" class="stack" hidden>
+  <div class="panel stack"><div class="row"><h2 class="sec">Attendance</h2><input type="month" id="att-mon" aria-label="Month" style="width:auto"><select id="att-dept" aria-label="Department" style="width:auto"></select><input id="att-q" placeholder="Search code, name" style="max-width:200px"><span style="flex:1"></span><button class="btn primary" type="button" id="btn-att-imp">Import attendance</button><button class="btn" type="button" id="btn-att-tpl">Template</button><button class="btn" type="button" id="btn-att-hol">Holidays</button><button class="btn" type="button" id="btn-att-set">Rules</button></div>
+    <div class="kpis" id="attKpi"></div>
+    <div class="panel stack" id="attSide" hidden style="background:var(--sb-hover,transparent)"></div>
+    <div class="tablebox" id="attGrid"></div>
+    <div class="note" style="white-space:normal">P present · ½ half day · A absent · CL / SL / EL leave · LWP unpaid leave · WO weekly off · H holiday · orange line: late. Import the biometric or register Excel (one row per employee per day, or the monthly sheet with day columns 1 to 31 for the month picked here); days already in are shown before saving and never added twice. Click a day to change it.</div></div>
+</section>
+<section id="view-lv" class="stack" hidden>
+  <div class="panel stack" id="lvForm" hidden></div>
+  <div class="panel stack"><div class="row"><h2 class="sec">Leave, short leave and gate pass</h2><div class="dseg" id="lvTabs"></div><span style="flex:1"></span><button class="btn" type="button" id="btn-lv-new">+ Enter for an employee</button></div>
+    <div class="row" id="lvFilt" hidden><input id="lv-q" placeholder="Search name, code, department, reason" style="max-width:280px"><select id="lv-st" aria-label="Status" style="width:auto"><option value="">All</option><option>Pending</option><option>Approved</option><option>Rejected</option><option>Cancelled</option></select></div>
+    <div id="lvBody"></div>
+    <div class="note" style="white-space:normal">Employees apply from the <b>ZT My Work</b> app on their phone. Each application goes to their HOD (Reports to, on the Employee master, else the department head) and to HR at the same time; the Admin is told too. Leave and short leave need both (HR alone when there is no HOD); a gate pass needs either. The gate marks the time out and back on approved gate passes.</div></div>
+</section>
+<section id="view-pay" class="stack" hidden>
+  <div class="panel stack" id="salForm" hidden></div>
+  <div class="panel stack"><div class="row"><h2 class="sec">Salary: full, earned and lost</h2><input type="month" id="sal-mon" aria-label="Month" style="width:auto"><input id="sal-q" placeholder="Search code, name" style="max-width:200px"><span style="flex:1"></span><button class="btn" type="button" id="btn-sal-imp">Import salaries</button><button class="btn" type="button" id="btn-sal-tpl">Template</button></div>
+    <div class="kpis" id="salKpi"></div>
+    <div class="tablebox" id="salList"></div>
+    <div class="note" style="white-space:normal">Worked out from attendance, approved leave and holidays, by the rules on Attendance &gt; Rules: the same figures each employee sees on their phone, building up day by day. Salaries are sent only to HR, the Admin and the Director. Advances, PF, ESIC and the salary slip come next.</div></div>
+</section>
+<input type="file" id="hr-file" accept=".xlsx,.xls,.csv" hidden>
 <section id="view-qc" class="stack" hidden>
   <div class="panel stack" id="capaForm" hidden></div>
   <div class="panel stack"><div class="row"><h2 class="sec">CAPA: customer complaints and internal reworks</h2><div class="dseg" id="capaTabs"><button type="button" data-ct="list" aria-pressed="true">List</button><button type="button" data-ct="dash" aria-pressed="false">Dashboard</button></div><select class="per" id="per-capa" aria-label="Period" style="width:auto"></select><span style="flex:1"></span><button class="btn primary" type="button" id="btn-capa-new">+ Raise CAPA</button><button class="btn" type="button" id="btn-capa-imp" title="Bring in the old CAPA Google Form responses (.xlsx)">Import old sheet</button><input type="file" id="capa-file" accept=".xlsx,.xls,.csv" hidden></div>
@@ -1116,7 +1146,7 @@ const CLOUD=!!BOOT;const LP=CLOUD?"zpo:"+BOOT.me+":":"zpo:";
 const local={get(k,d){try{const v=localStorage.getItem(LP+k);return v?JSON.parse(v):d}catch(e){return d}},set(k,v){try{localStorage.setItem(LP+k,JSON.stringify(v))}catch(e){}}};
 /* ---------- cloud sync (shared data for all users) ---------- */
 const SYNC={reqs:{id:r=>String(r.no),newest:1,renum:1},saved:{id:p=>String(p.no),newest:1,renum:1},grns:{id:g=>String(g.no),newest:1,renum:1},pays:{id:p=>String(p.no),renum:1},rgps:{id:c=>String(c.no),newest:1,renum:1},jwins:{id:c=>String(c.no),newest:1,renum:1},slips:{id:s=>s.type+"-"+s.no,newest:1,renum:1},
-  deletedPOs:{id:d=>String(d.no)+"@"+(d.at||"")},suppliers:{id:s=>String(s.name||"").toUpperCase().replace(/[^A-Z0-9]+/g," ").trim()},rates:{map:1},bins:{map:1},masters:{doc:1},costing:{doc:1},items:{id:i=>String(i.id)},customers:{id:c=>String(c.id)},deals:{id:d=>d.ps&&d.plant&&d.plant!=="P1"?d.plant+"-"+d.no:String(d.no),newest:1,renum:1},fups:{id:f=>String(f.id)},sorders:{id:x=>String(x.no),newest:1,renum:1},dchallans:{id:x=>String(x.no),newest:1,renum:1},invoices:{id:x=>(x.plant&&x.plant!=="P1"?x.plant+"-":"")+x.fy+"-"+x.no,newest:1,renum:1},jobs:{id:j=>String(j.no)},dnotes:{id:x=>String(x.no),newest:1,renum:1},cnotes:{id:x=>x.fy+"-"+x.no,newest:1,renum:1},obills:{id:o=>String(o.id)},bank:{id:l=>String(l.id)},cash:{id:c=>String(c.id)},capa:{id:x=>String(x.no),newest:1,renum:1},emps:{id:e=>String(e.id)},macs:{id:m=>String(m.id)},pms:{id:x=>String(x.id)},mreqs:{id:r=>String(r.no),newest:1,renum:1},tally:{id:x=>String(x.id),ro:1},tallymap:{doc:1},tallyout:{map:1},gsheet:{id:x=>String(x.id),ro:1}};
+  deletedPOs:{id:d=>String(d.no)+"@"+(d.at||"")},suppliers:{id:s=>String(s.name||"").toUpperCase().replace(/[^A-Z0-9]+/g," ").trim()},rates:{map:1},bins:{map:1},masters:{doc:1},costing:{doc:1},items:{id:i=>String(i.id)},customers:{id:c=>String(c.id)},deals:{id:d=>d.ps&&d.plant&&d.plant!=="P1"?d.plant+"-"+d.no:String(d.no),newest:1,renum:1},fups:{id:f=>String(f.id)},sorders:{id:x=>String(x.no),newest:1,renum:1},dchallans:{id:x=>String(x.no),newest:1,renum:1},invoices:{id:x=>(x.plant&&x.plant!=="P1"?x.plant+"-":"")+x.fy+"-"+x.no,newest:1,renum:1},jobs:{id:j=>String(j.no)},dnotes:{id:x=>String(x.no),newest:1,renum:1},cnotes:{id:x=>x.fy+"-"+x.no,newest:1,renum:1},obills:{id:o=>String(o.id)},bank:{id:l=>String(l.id)},cash:{id:c=>String(c.id)},capa:{id:x=>String(x.no),newest:1,renum:1},emps:{id:e=>String(e.id)},att:{id:a=>String(a.id)},leaves:{id:x=>String(x.no),newest:1,renum:1},lvbal:{id:b=>String(b.id)},hols:{id:h=>h.date+"|"+(h.plant||"")},hrset:{doc:1},sal:{id:x=>String(x.id)},macs:{id:m=>String(m.id)},pms:{id:x=>String(x.id)},mreqs:{id:r=>String(r.no),newest:1,renum:1},tally:{id:x=>String(x.id),ro:1},tallymap:{doc:1},tallyout:{map:1},gsheet:{id:x=>String(x.id),ro:1}};
 const cloud={cache:{},shadow:{},pending:new Map(),rev:0,logins:[],timer:null,busy:false,status:"ok"};
 function cloudFlat(k,v){const S=SYNC[k],o={};if(S.doc){o._=v}else if(S.map){Object.keys(v||{}).forEach(x=>o[x]=v[x])}else(v||[]).forEach(r=>{if(r)o[S.id(r)]=r});return o}
 function cloudLoad(d){cloud.rev=d.rev;cloud.logins=d.logins||[];const by={};(d.records||[]).forEach(r=>{if(r.deleted||!SYNC[r.coll])return;(by[r.coll]=by[r.coll]||[]).push(r)});
@@ -1143,7 +1173,7 @@ async function cloudFlush(){if(cloud.busy){cloudSoon(500);return}if(!cloud.pendi
     await cloudPull();cloudBadge(cloud.pending.size?"saving":errs.length?"error":"ok");if(cloud.pending.size)cloudSoon(200);
   }catch(e){cloud.busy=false;if(e.auth)return;batch.forEach(c=>{const kk=c.coll+"\u0001"+c.id;if(!cloud.pending.has(kk))cloud.pending.set(kk,c)});cloudBadge("offline");cloudSoon(15000)}}
 async function cloudRenumber(list){
-  const nexts={saved:()=>nextPONo(),reqs:()=>nextReqNo(),grns:()=>nextGRN(),rgps:()=>Math.max(300,...rgps.map(c=>+c.no||0))+1,jwins:()=>0,pays:()=>Math.max(500,...pays.map(p=>+p.no||0))+1,deals:()=>0,sorders:()=>nextSO(),dchallans:()=>nextDC(),dnotes:()=>nextDN(),mreqs:()=>mrNext(),capa:()=>capaNext()};
+  const nexts={saved:()=>nextPONo(),reqs:()=>nextReqNo(),grns:()=>nextGRN(),rgps:()=>Math.max(300,...rgps.map(c=>+c.no||0))+1,jwins:()=>0,pays:()=>Math.max(500,...pays.map(p=>+p.no||0))+1,deals:()=>0,sorders:()=>nextSO(),dchallans:()=>nextDC(),dnotes:()=>nextDN(),mreqs:()=>mrNext(),capa:()=>capaNext(),leaves:()=>lvNext()};
   for(const c of list){const k=c.coll,arr=cloud.cache[k];const obj=arr.find(r=>SYNC[k].id(r)===c.id);if(!obj)continue;const old=obj.no;
     delete cloud.shadow[k][c.id];obj.no=k==="saved"?nextPONo(obj.plant,fyOf(obj.date||today())):k==="grns"?nextGRN(obj.plant,fyOf(obj.date||today())):k==="sorders"?nextSO(obj.plant,fyOf(obj.date||today())):k==="dchallans"?nextDC(obj.plant,fyOf(obj.date||today())):k==="slips"?nextSlip(obj.type):k==="invoices"?nextInvNo(obj.fy,obj.plant):k==="cnotes"?nextCN(obj.fy):k==="deals"?nextDealNo(obj.plant):k==="jwins"?(/\//.test(String(old))?nextJW(obj.plant,fyOf(obj.date||today())):Math.max(400,...jwins.map(c=>+c.no||0))+1):nexts[k]();
     if(k==="saved"&&po&&String(po.no)===String(old)){po.no=obj.no;store.set("po",po)}
@@ -1170,7 +1200,7 @@ function cloudRefresh(){PCX=null;
   if(me){const nm=me.name;const u=M.users.find(x=>x.name===nm);if(u&&u!==me){me=u;plantFix();views.forEach(v=>$("#tab-"+v).hidden=!can(v))}}
   renderBadges();const v=views.find(x=>!$("#view-"+x).hidden);const a=document.activeElement;
   const busy=a&&a!==document.body&&a.matches&&a.matches("input,select,textarea")&&a.closest("main");
-  const forms=["#grnForm","#rgpForm","#slipForm","#acctDetail","#vendDetail","#dealForm","#jobForm","#dnForm","#cnForm","#so-form","#dc-form","#inv-form","#mrForm","#macForm","#capaForm"].some(s=>$(s)&&!$(s).hidden);
+  const forms=["#grnForm","#rgpForm","#slipForm","#acctDetail","#vendDetail","#dealForm","#jobForm","#dnForm","#cnForm","#so-form","#dc-form","#inv-form","#mrForm","#macForm","#capaForm","#lvForm","#salForm","#attSide"].some(s=>$(s)&&!$(s).hidden);
   if(busy||forms||["est","po"].includes(v)||(v==="req"&&cur&&["Draft","Sent back"].includes(cur.status)))return;
   const y=window.scrollY;show(v);window.scrollTo(0,y)}
 function cloudStart(){if(!CLOUD)return;cloudLoad(BOOT.data);
@@ -1431,7 +1461,7 @@ const rkey=(i,sp)=>key(i+" "+(sp||""));
 function suggest(item,spec){const r=rates[rkey(item,spec)];if(r)return r.rate;const it=typeof itemByName==="function"&&itemByName(item);return it&&+it.rate?+it.rate:null}
 
 /* ---------- views ---------- */
-const views=["home","dash","req","buy","est","po","saved","appr","grn","jw","stock","prod","acct","sales","so","dc","inv","cn","rep","rates","rmast","mast","users","imp","undo","tally","fin","gstr","sreg","preg","hr","emp","qc","mnt"];
+const views=["home","dash","req","buy","est","po","saved","appr","grn","jw","stock","prod","acct","sales","so","dc","inv","cn","rep","rates","rmast","mast","users","imp","undo","tally","fin","gstr","sreg","preg","hr","emp","qc","mnt","att","lv","pay"];
 const RIGHTS=[
  ["Pages","page.req","Purchase request"],["Pages","page.est","Old pre-estimate (direct PO)"],["Pages","page.po","Purchase order"],["Pages","page.saved","PO list"],["Pages","page.appr","PO approvals"],["Pages","page.grn","Store / GRN"],["Pages","page.stock","Stock & issue"],["Pages","page.acct","Accounts"],["Pages","page.sales","Sales & CRM"],["Pages","page.prod","Production"],["Pages","page.rep","Reports"],["Pages","page.rates","Rate list"],["Pages","page.mast","Masters"],["Pages","page.users","Users & rights"],
  ["Actions","req.create","Raise purchase requests","Own requests only"],["Actions","req.check","Approve or send back requests (department head)","For their own department"],["Actions","req.approve","Approve or send back checked requests (approver)","Any department"],["Actions","req.all","See all departments' requests","Check any department if also allowed to check"],
@@ -1442,7 +1472,7 @@ const MODS=[["Purchase","req","Purchase requests","vced"],["Purchase","est","Pre
   ["Store","grn","GRN (material receipt)","vce"],["Store","rgp","Returnable challans","vce"],["Store","stock","Stock issue and return","vce"],
   ["Accounts","acct","GRN booking and vendor payments","vce"],["Accounts","dn","Debit notes","vced"],["Accounts","fin","Final accounts (Trial Balance, P&L, Balance Sheet, closing stock)","ve"],["Accounts","gst","GST and tax reports (GSTR-1, GSTR-3B, TDS)","v"],
   ["Sales","sales","RFQs, quotations and customers","vced"],["Sales","so","Sales orders","vced"],["Sales","dc","Delivery challans","vced"],["Sales","inv","Tax invoices","vced"],["Sales","cn","Credit notes","vced"],["Sales","proj","Projects (Job Nos.)","vced"],
-  ["Production","prod","Production and job cards","vce"],["HR","hr","Cash book","vced"],["HR","emp","Employee master","vced"],["QC","qc","QC: CAPA (complaints and reworks)","vced"],["Maintenance","mnt","Maintenance (machines; see and work on all requests)","vced"],["Admin","rep","Reports","v"],["Admin","mast","Masters (items, suppliers, plants)","ve"],["Admin","users","Users and rights","ve"]];
+  ["Production","prod","Production and job cards","vce"],["HR","hr","Cash book","vced"],["HR","emp","Employee master","vced"],["HR","att","Attendance, holidays and attendance rules","vced"],["HR","lv","Leave and gate pass (HR approval, leave balances)","vce"],["HR","sal","Salary rates and pay (private)","vce"],["HR","gate","Gate: let people out on a gate pass","ve"],["QC","qc","QC: CAPA (complaints and reworks)","vced"],["Maintenance","mnt","Maintenance (machines; see and work on all requests)","vced"],["Admin","rep","Reports","v"],["Admin","mast","Masters (items, suppliers, plants)","ve"],["Admin","users","Users and rights","ve"]];
 const ACTS=[["v","view","View"],["c","create","Create"],["e","edit","Edit"],["d","delete","Delete"]];
 const APPROVALS=[["req.check","Approve or send back purchase requests (department head)","For their own department"],["req.approve","Approve requests left from the older two-step flow (director)","Any department"],["req.all","See all departments' requests","Check any department if also allowed to check"],["po.approve","Approve and sign POs","Their signature goes on the PO"],["sales.all","See all salespeople's enquiries","Otherwise only their own"]];
 const ALL_KEYS=[...MODS.flatMap(([,m,,a])=>ACTS.filter(([c])=>a.includes(c)).map(([,x])=>m+"."+x)),...APPROVALS.map(a=>a[0])];
@@ -1453,12 +1483,13 @@ const LEG2NEW={"page.req":["req.view"],"req.create":["req.create","req.edit"],"p
   "page.prod":["prod.view"],"prod.edit":["prod.create","prod.edit"],"page.rep":["rep.view"],"page.mast":["mast.view","mast.edit"],"page.users":["users.view","users.edit"],"page.hr":["hr.view"],"page.qc":["qc.view"],"page.mnt":["mnt.view"],"page.emp":["emp.view"],"page.appr":[]};
 const legToNew=arr=>[...new Set(arr.flatMap(k=>LEG2NEW[k]||[k]))].filter(k=>ALL_KEYS.includes(k));
 const ROLE_RIGHTS_OLD={Staff:["qc.create","page.req","req.create"],"Department head":["qc.create","page.req","req.create","req.check"],Purchase:["qc.create","page.req","req.create","page.est","page.po","page.saved","page.rates","po.create"],
- Director:["qc.create","page.req","req.create","req.approve","proj.view","page.po","page.saved","page.appr","page.rep","page.stock","page.sales","sales.all","page.prod","po.approve","po.delete","fin.view","gst.view","hr.view","qc.view","emp.view","mnt.view"],Store:["qc.create","page.req","req.create","page.grn","page.stock","grn.create","rgp.manage","stock.issue"],Accounts:["qc.create","page.req","req.create","page.acct","acct.book","fin.view","fin.edit","gst.view"],Sales:["qc.create","page.req","req.create","page.sales","sales.edit","proj.view","proj.create","proj.edit","proj.delete"],Production:["qc.create","page.req","req.create","page.prod","prod.edit","page.stock","proj.view"]};
+ Director:["qc.create","page.req","req.create","req.approve","proj.view","page.po","page.saved","page.appr","page.rep","page.stock","page.sales","sales.all","page.prod","po.approve","po.delete","fin.view","gst.view","hr.view","qc.view","emp.view","mnt.view","att.view","lv.view","sal.view","gate.view"],Store:["qc.create","page.req","req.create","page.grn","page.stock","grn.create","rgp.manage","stock.issue"],Accounts:["qc.create","page.req","req.create","page.acct","acct.book","fin.view","fin.edit","gst.view"],Sales:["qc.create","page.req","req.create","page.sales","sales.edit","proj.view","proj.create","proj.edit","proj.delete"],Production:["qc.create","page.req","req.create","page.prod","prod.edit","page.stock","proj.view"]};
 const ROLE_RIGHTS=Object.fromEntries(Object.entries(ROLE_RIGHTS_OLD).map(([r,a])=>[r,legToNew(a)]));ROLE_RIGHTS.Admin=ALL_KEYS.slice();ROLE_RIGHTS.Maker=ROLE_RIGHTS.Requester=ROLE_RIGHTS.Staff;ROLE_RIGHTS.Checker=ROLE_RIGHTS.HOD=ROLE_RIGHTS["Department head"];ROLE_RIGHTS.Approver=ROLE_RIGHTS.Director;ROLE_RIGHTS.Purchaser=ROLE_RIGHTS.Purchase;
-const baseRights=u=>{if(!u)return[];if(Array.isArray(u.rights))return u.rights.includes("v2")?u.rights.filter(k=>ALL_KEYS.includes(k)):legToNew(u.rights);const r=ROLE_RIGHTS[u.role]||[];const x=isHrDept(u)?["hr.view","hr.create","hr.edit","emp.view","emp.create","emp.edit"]:isQcDept(u)?["qc.view","qc.create","qc.edit"]:isMntDept(u)?["mnt.view","mnt.create","mnt.edit"]:[];return x.length?[...new Set([...r,...x])]:r};
+const baseRights=u=>{if(!u)return[];if(Array.isArray(u.rights))return u.rights.includes("v2")?u.rights.filter(k=>ALL_KEYS.includes(k)):legToNew(u.rights);const r=ROLE_RIGHTS[u.role]||[];const x=isHrDept(u)?["hr.view","hr.create","hr.edit","emp.view","emp.create","emp.edit","att.view","att.create","att.edit","lv.view","lv.create","lv.edit","sal.view","sal.create","sal.edit","gate.view","gate.edit"]:isQcDept(u)?["qc.view","qc.create","qc.edit"]:isMntDept(u)?["mnt.view","mnt.create","mnt.edit"]:isSecDept(u)?["gate.view","gate.edit"]:[];return x.length?[...new Set([...r,...x])]:r};
 const isQcDept=u=>/^(qc|qa|quality( control| assurance)?)$/i.test(String(u&&u.dept||"").trim());
 const isMntDept=u=>/^(maint|maintenance|maintenance dept\.?|maintenance department)$/i.test(String(u&&u.dept||"").trim());
 const isHrDept=u=>/^(hr|human resources?)$/i.test(String(u&&u.dept||"").trim());
+const isSecDept=u=>/^(security|gate|security guard|watchman)$/i.test(String(u&&u.dept||"").trim());
 /* rights per plant (Users & rights > Rights for > Plant): u.prights={P1:[...],P2:[...]} when the Admin gives someone different rights in each plant.
    Without it the same rights apply in both plants, as before. A plant with no rights ticked is closed to them. Admin always has every right in both plants.
    Someone with rights per plant works in one plant at a time (Plant at the top), and their rights are that plant's. */
@@ -1468,18 +1499,18 @@ const rightsOf=(u,pl)=>{if(!pRightsOn(u))return baseRights(u);if(pl)return right
 /* plants this person may work in: those they can see, less any plant where they have no rights at all */
 const okPlants=u=>{const all=plants().map(p=>p.id);if(!u)return all;const see=seesBoth(u)?all:[u.plant];return pRightsOn(u)?see.filter(id=>rightsIn(u,id).length>0):see};
 const ALIAS={"page.req":["req.view"],"page.est":["est.view"],"page.po":["po.view"],"page.saved":["po.view"],"page.appr":["po.approve"],"page.rates":["rates.view"],"page.grn":["grn.view","rgp.view"],"page.stock":["stock.view"],"page.acct":["acct.view","dn.view"],
-  "page.sales":["sales.view","so.view","dc.view","inv.view","cn.view"],"page.prod":["prod.view"],"page.rep":["rep.view"],"page.mast":["mast.view","proj.view"],"page.users":["users.view"],"page.hr":["hr.view"],"page.qc":["qc.view","qc.create"],"page.mnt":["mnt.view"],"page.emp":["emp.view"],
+  "page.sales":["sales.view","so.view","dc.view","inv.view","cn.view"],"page.prod":["prod.view"],"page.rep":["rep.view"],"page.mast":["mast.view","proj.view"],"page.users":["users.view"],"page.hr":["hr.view"],"page.qc":["qc.view","qc.create"],"page.mnt":["mnt.view"],"page.emp":["emp.view"],"page.att":["att.view"],"page.pay":["sal.view"],
   "req.create":["req.create"],"po.create":["po.create","po.edit","est.create"],"grn.create":["grn.create"],"rgp.manage":["rgp.create","rgp.edit"],"stock.issue":["stock.create","stock.edit"],"acct.book":["acct.create","acct.edit"],
   "sales.edit":["sales.create","sales.edit"],"prod.edit":["prod.create","prod.edit"]};
 const has=r=>{const s=rightsOf(me);if(s.includes(r))return true;const a=ALIAS[r];return!!a&&a.some(x=>s.includes(x))};
 const TABS={req:["Staff","Department head","Director","Purchase","Admin"],est:["Purchase","Admin"],po:["Purchase","Director","Admin"],saved:["Purchase","Director","Admin"],appr:["Director","Admin"],grn:["Store","Admin"],acct:["Accounts","Admin"],rates:["Purchase","Admin"],mast:["Admin"]};
-const can=v=>v==="home"||v==="dash"||(v==="mnt"&&!!me)||(v==="sreg"?regCan("sales"):false)||(v==="preg"?regCan("pur"):false)||(v==="fin"?finCan():false)||(v==="gstr"?gstCan():false)||(v==="jw"?(has("page.grn")||has("rgp.manage")||has("inv.view")):false)||(v==="undo"?canUndo():false)||(v==="tally"?tlCan():false)||(v==="imp"?(()=>{try{return impRows().length>0}catch(e){return isRole("Admin")}})():false)||(v==="buy"?has("po.create"):v==="rmast"?(has("po.create")||isRole("Admin")||has("page.rates")):false)||(["so","dc","inv","cn"].includes(v)?has(v+".view"):has("page."+v));
+const can=v=>v==="home"||v==="dash"||(v==="mnt"&&!!me)||(v==="lv"?lvCan():false)||(v==="sreg"?regCan("sales"):false)||(v==="preg"?regCan("pur"):false)||(v==="fin"?finCan():false)||(v==="gstr"?gstCan():false)||(v==="jw"?(has("page.grn")||has("rgp.manage")||has("inv.view")):false)||(v==="undo"?canUndo():false)||(v==="tally"?tlCan():false)||(v==="imp"?(()=>{try{return impRows().length>0}catch(e){return isRole("Admin")}})():false)||(v==="buy"?has("po.create"):v==="rmast"?(has("po.create")||isRole("Admin")||has("page.rates")):false)||(["so","dc","inv","cn"].includes(v)?has(v+".view"):has("page."+v));
 const isRole=(...r)=>!!me&&r.includes(me.role);
 const LAND={Director:"appr",Store:"grn",Accounts:"acct"};
 const landing=()=>"home";
 /* forms opened with scrollIntoView stop below the sticky header instead of under it */
 const hdrPad=()=>{const h=document.querySelector("header.bar");if(h)document.documentElement.style.scrollPaddingTop=(h.offsetHeight+8)+"px"};addEventListener("resize",hdrPad);
-function show(v){hdrPad();if(!can(v))v=landing();if(!show.gs){show.gs=1;setTimeout(gsAuto,2500)}if(isRole("Admin","Director")&&v!=="imp"&&v!=="mast"){let jf=null;try{jf=oldJobFix()}catch(e){}if(jf)setTimeout(()=>toast(`Project numbers cleaned on ${[jf.po&&jf.po+" old POs",jf.grn&&jf.grn+" old GRNs",jf.inv&&jf.inv+" old invoices"].filter(Boolean).join(", ")}: only ZT numbers stay as the project, other old ERP text is kept under it`),400)}fillPlantSels();setTimeout(renderBadges,0);views.forEach(x=>{$("#view-"+x).hidden=x!==v;$("#tab-"+x).setAttribute("aria-current",x===v?"true":"false")});if(v==="po")renderPO();if(v==="req"){if(cur&&cur.status!=="Draft")cur=null;renderReq()}if(v==="mast"||v==="users"){renderMasters();renderPlants()}if(v==="users"){renderRights();renderLogins();renderPush();renderTg()}if(v==="est")renderEstReq();if(v==="buy")renderBuy();if(v==="saved")renderSaved();if(v==="appr")renderAppr();if(v==="home")renderHome();if(v==="dash")renderDash();if(v==="rep")renderRep();if(v==="grn"){jwFormHome("grn");renderGRN();renderRgp();renderJwin();grnTab()}if(v==="jw"){jwFormHome("jw");renderJwin()}if(v==="acct")renderAcct();if(v==="stock")renderStock();if(v==="rates")renderRates();if(v==="rmast")renderCost();if(v==="tally")renderTally();if(v==="fin")renderFin();if(v==="gstr")renderGstr();if(v==="sreg")renderReg("sales");if(v==="preg")renderReg("pur");if(v==="imp"){renderImportHub();renderOpening()}if(v==="undo")renderUndo();if(v==="hr")renderCash();if(v==="emp")renderEmp();if(v==="mnt")renderMnt();if(v==="qc")renderCapa();if(v==="sales")renderSales();if(v==="prod")renderProd();if(["so","dc","inv"].includes(v))renderSD(v);if(v==="cn")renderNotes("cn");if(v==="stock")renderReorder();if(v==="inv")renderAgeing();if(v==="rep"){renderJobCost();renderGstReg()}if(v==="home")renderOwner();if(v==="acct")renderNotes("dn");syncGroups(v);setHdrCur(v);renderMnav();window.scrollTo(0,0)}
+function show(v){hdrPad();if(!can(v))v=landing();if(!show.gs){show.gs=1;setTimeout(gsAuto,2500)}if(isRole("Admin","Director")&&v!=="imp"&&v!=="mast"){let jf=null;try{jf=oldJobFix()}catch(e){}if(jf)setTimeout(()=>toast(`Project numbers cleaned on ${[jf.po&&jf.po+" old POs",jf.grn&&jf.grn+" old GRNs",jf.inv&&jf.inv+" old invoices"].filter(Boolean).join(", ")}: only ZT numbers stay as the project, other old ERP text is kept under it`),400)}fillPlantSels();setTimeout(renderBadges,0);views.forEach(x=>{$("#view-"+x).hidden=x!==v;$("#tab-"+x).setAttribute("aria-current",x===v?"true":"false")});if(v==="po")renderPO();if(v==="req"){if(cur&&cur.status!=="Draft")cur=null;renderReq()}if(v==="mast"||v==="users"){renderMasters();renderPlants()}if(v==="users"){renderRights();renderLogins();renderPush();renderTg()}if(v==="est")renderEstReq();if(v==="buy")renderBuy();if(v==="saved")renderSaved();if(v==="appr")renderAppr();if(v==="home")renderHome();if(v==="dash")renderDash();if(v==="rep")renderRep();if(v==="grn"){jwFormHome("grn");renderGRN();renderRgp();renderJwin();grnTab()}if(v==="jw"){jwFormHome("jw");renderJwin()}if(v==="acct")renderAcct();if(v==="stock")renderStock();if(v==="rates")renderRates();if(v==="rmast")renderCost();if(v==="tally")renderTally();if(v==="fin")renderFin();if(v==="gstr")renderGstr();if(v==="sreg")renderReg("sales");if(v==="preg")renderReg("pur");if(v==="imp"){renderImportHub();renderOpening()}if(v==="undo")renderUndo();if(v==="hr")renderCash();if(v==="emp"){renderEmp();renderEss()}if(v==="att")renderAtt();if(v==="lv")renderLv();if(v==="pay")renderSal();if(v==="mnt")renderMnt();if(v==="qc")renderCapa();if(v==="sales")renderSales();if(v==="prod")renderProd();if(["so","dc","inv"].includes(v))renderSD(v);if(v==="cn")renderNotes("cn");if(v==="stock")renderReorder();if(v==="inv")renderAgeing();if(v==="rep"){renderJobCost();renderGstReg()}if(v==="home")renderOwner();if(v==="acct")renderNotes("dn");syncGroups(v);setHdrCur(v);renderMnav();window.scrollTo(0,0)}
 const GROUPS={pur:["buy","po","saved","rmast","rates","preg"],sal:["sales","so","dc","inv","cn","sreg"]};
 document.querySelectorAll("nav button").forEach(b=>b.onclick=()=>{if(b.dataset.group){const v=GROUPS[b.dataset.group].find(x=>can(x));if(v)show(v);return}show(b.dataset.view)});
 /* phone menu: open/close the slide-out section menu; show the current section and a dot when anything is waiting */
@@ -1489,7 +1520,7 @@ const MNAV=[["",[["home","🏠","Home"],["dash","📊","Dashboard"]]],
   ["Purchase",[["req","📝","Purchase requests"],["buy","🧾","Pre-estimate"],["po","🛒","Purchase orders"],["saved","📋","PO list"],["appr","✅","PO approvals"],["rmast","📐","Rates & costing"],["rates","🏷️","Rate list"],["preg","📑","Purchase register"]]],
   ["Stock & accounts",[["grn","📦","Goods receipts (GRN)"],["jw","🔧","Job work desk"],["stock","📊","Stock & issue"],["prod","🏭","Production"],["acct","💰","Accounts"],["tally","🔗","Tally sync"],["fin","📒","Final accounts"],["gstr","🧮","GST & tax"],["rep","📈","Reports"]]],
   ["Masters",[["mast","🗂️","Masters"],["users","👥","Users & rights"],["imp","📥","Import old data"],["undo","⏪","Restore data"]]],
-  ["HR",[["hr","💵","Cash book"],["emp","🪪","Employee master"]]],
+  ["HR",[["hr","💵","Cash book"],["emp","🪪","Employee master"],["att","🕘","Attendance"],["lv","🌴","Leave & gate pass"],["pay","💰","Salary"]]],
   ["QC",[["qc","🔍","CAPA"]]],
   ["Maintenance",[["mnt","🛠️","Maintenance"]]]];
 function renderMnav(){const cur=views.find(x=>!$("#view-"+x).hidden);const mn=$("#mnav");mn.innerHTML=MNAV.map(([h,L])=>{const vis=L.filter(([v])=>{if(v==="rgp")return can("grn")&&!$("#tab-grn").hidden;const b=$("#tab-"+v);return b&&!b.hidden&&can(v)});if(!vis.length)return"";
@@ -3761,7 +3792,7 @@ $("#cashList").addEventListener("click",e=>{const ed=e.target.dataset.cashed,dl=
   if(dl){const c=cash.find(x=>x.id===dl);if(!c||!confirm(`Delete cash ${c.type==="in"?"received":"paid"} ₹ ${fmt(c.amt)} on ${dmy(c.date)}?`))return;cash.splice(cash.indexOf(c),1);saveCash();renderCash()}});
 /* Employee master (HR): collection "emps", one row per employee. View with emp.view; add with emp.create; change with emp.edit; delete with emp.delete. */
 let emps=store.get("emps",[]);const saveEmps=()=>store.set("emps",emps);let empF=null;
-const EMP_FIELDS=[["code","Employee code"],["name","Full name"],["father","Father's / husband's name"],["dept","Department","depts"],["desig","Designation"],["plant","Plant","plant"],["etype","Employment type","etype"],["doj","Date of joining","date"],["dob","Date of birth","date"],["gender","Gender","gender"],["mobile","Mobile","tel"],["email","Email","email"],["addr","Address","wide"],["emerg","Emergency contact (name and mobile)","wide"],["pan","PAN"],["aadhaar","Aadhaar No."],["uan","PF UAN"],["esic","ESIC No."],["bank","Bank account No."],["ifsc","IFSC"],["status","Status","status"],["dol","Date of leaving","date"],["note","Note","wide"]];
+const EMP_FIELDS=[["code","Employee code"],["name","Full name"],["father","Father's / husband's name"],["dept","Department","depts"],["desig","Designation"],["rep","Reports to (HOD)","users"],["plant","Plant","plant"],["etype","Employment type","etype"],["shift","Shift start (if not the usual)","time"],["doj","Date of joining","date"],["dob","Date of birth","date"],["gender","Gender","gender"],["mobile","Mobile","tel"],["email","Email","email"],["addr","Address","wide"],["emerg","Emergency contact (name and mobile)","wide"],["pan","PAN"],["aadhaar","Aadhaar No."],["uan","PF UAN"],["esic","ESIC No."],["bank","Bank account No."],["ifsc","IFSC"],["status","Status","status"],["dol","Date of leaving","date"],["note","Note","wide"]];
 const EMP_TYPES=["Permanent","Probation","Contract","Trainee / apprentice","Casual"];
 /* photo: cropped to passport size (35 x 45 mm, portrait), centred across and kept nearer the top (faces), saved as a 140 x 180 px JPEG (about 6-10 KB) on the employee record */
 const PP_W=140,PP_H=180;
@@ -3780,6 +3811,8 @@ function renderEmpForm(){const F=$("#empForm");if(!F)return;F.hidden=!empF;if(!e
     if(t==="plant")c=`<select id="${id}"${dis}>${plantOpts(v||defPlant())}</select>`;
     else if(t==="etype")c=`<select id="${id}"${dis}>${EMP_TYPES.map(x=>`<option${x===(v||"Permanent")?" selected":""}>${esc(x)}</option>`).join("")}</select>`;
     else if(t==="gender")c=`<select id="${id}"${dis}>${["","Male","Female","Other"].map(x=>`<option value="${x}"${x===v?" selected":""}>${x||"Choose"}</option>`).join("")}</select>`;
+    else if(t==="users")c=`<select id="${id}"${dis}><option value="">Department head (automatic)</option>${M.users.filter(u=>u&&u.name).map(u=>`<option${u.name===v?" selected":""}>${esc(u.name)}</option>`).join("")}${v&&!isUser(v)?`<option selected>${esc(v)}</option>`:""}</select>`;
+    else if(t==="time")c=`<input id="${id}" type="time" value="${esc(v)}"${dis}>`;
     else if(t==="status")c=`<select id="${id}"${dis}><option value="Active"${v!=="Left"?" selected":""}>Working</option><option value="Left"${v==="Left"?" selected":""}>Left</option></select>`;
     else c=`<input id="${id}" value="${esc(v)}"${t==="date"?' type="date"':t==="tel"?' type="tel" inputmode="tel"':t==="email"?' type="email"':""}${t==="depts"?' list="empDepts"':""}${dis}>`;
     return`<label${t==="wide"?' style="grid-column:1/-1"':""}>${esc(l)}${k==="code"||k==="name"?" *":""}${c}</label>`};
@@ -3807,6 +3840,281 @@ $("#emp-q").addEventListener("input",()=>renderEmp());$("#emp-st").onchange=()=>
 $("#empList").addEventListener("click",ev=>{const op=ev.target.dataset.empop,dl=ev.target.dataset.empdel;
   if(op){const e=emps.find(x=>x.id===op);if(e){empF=Object.assign({},e);renderEmpForm();$("#empForm").scrollIntoView({block:"nearest"})}}
   if(dl){const e=emps.find(x=>x.id===dl);if(!e||!confirm(`Delete employee ${e.code} ${e.name}? To keep the record, mark them Left instead.`))return;emps.splice(emps.indexOf(e),1);saveEmps();renderEmp()}});
+/* ---------- HR: employee app logins, attendance, leave and gate passes, salary (ZT My Work, /my.html) ----------
+   Collections: att (one record per employee per month: id "E001|2026-12", d: { "05": { st, in, out } }), leaves (leave, short leave and gate pass
+   applications, numbered LV-n; from the employee app or entered by HR), lvbal (leave opening per employee per year: id "E001|2026", CL SL EL),
+   hols (holidays: date, name, plant or blank for both), hrset (settings doc: shift, grace, weekly off, late rule), sal (salary per employee,
+   id = employee id, hist [{ from: "YYYY-MM", type: Monthly|Daily, rate }]; the server sends it only to people with sal.view / sal.edit).
+   Rules for days and pay are in public/hr-calc.js (HRC), shared with the employee app so both show the same figures.
+   Approvals: an application goes to the employee's HOD ("Reports to" on the Employee master, else the department head) and HR together;
+   leave and short leave need both (HR only if there is no HOD), a gate pass needs either. The Admin is told about every one. */
+const HC=()=>typeof HRC!=="undefined"?HRC:null;
+let atts=store.get("att",[]);const saveAtt=()=>store.set("att",atts);
+let lvs=store.get("leaves",[]);const saveLv=()=>store.set("leaves",lvs);
+let lvbals=store.get("lvbal",[]);const saveLvb=()=>store.set("lvbal",lvbals);
+let hols=store.get("hols",[]);const saveHols=()=>store.set("hols",hols);
+let sals=store.get("sal",[]);const saveSal=()=>store.set("sal",sals);
+const hrSet=()=>store.get("hrset",null)||{};
+const ekey=c=>key(c).replace(/ /g,"");
+const attIdOf=(code,m)=>ekey(code)+"|"+m;
+const empByCode=c=>{const k=ekey(c);return k?emps.find(e=>ekey(e.code)===k)||null:null};
+const empById=id=>emps.find(e=>e.id===id)||null;
+const attRec=(code,m)=>atts.find(a=>a.id===attIdOf(code,m))||null;
+const holDates=pl=>hols.filter(h=>h&&h.date&&(!h.plant||!pl||h.plant===pl)).map(h=>h.date);
+const salRec=e=>e?sals.find(s=>s.id===e.id)||null:null;
+const salFor=(e,m)=>{const s=salRec(e);if(!s)return null;const H=(s.hist||[]).filter(h=>h&&+h.rate>0&&(!h.from||h.from<=m)).sort((a,b)=>String(a.from||"").localeCompare(String(b.from||"")));const h=H[H.length-1];return h?{type:h.type==="Daily"?"Daily":"Monthly",rate:+h.rate,from:h.from||""}:null};
+const empWorkingIn=(e,m)=>{const a=m+"-01",z=m+"-31";return(!e.doj||e.doj<=z)&&(!e.dol||e.dol>=a)&&((e.status||"Active")!=="Left"||(e.dol&&e.dol>=a))};
+const lvNext=()=>Math.max(0,...lvs.map(a=>+a.no||0))+1;
+/* the employee's HOD: "Reports to" on the Employee master if that person is a user, else the department head (same as hodFor() in netlify/ess.mjs) */
+const empHod=e=>{if(!e)return"";if(isUser(e.rep))return e.rep;const d=(M.depts||[]).find(x=>x&&key(x.name)===key(e.dept));if(d&&isUser(d.hod))return d.hod;const u=M.users.find(x=>["Department head","Checker","HOD"].includes(x.role)&&key(x.dept)===key(e.dept));return u?u.name:""};
+const empMonth=(e,m)=>{const H=HC();if(!H)return null;return H.month(m,{emp:e,rec:attRec(e.code,m),leaves:lvs.filter(a=>a.eid===e.id),hols:holDates(e.plant||"P1"),sal:salFor(e,m),set:hrSet(),upto:today()})};
+/* who may see the Leave & gate pass page: HR (lv.view), the gate (gate.view), Admin / Director, and anyone who is an employee's HOD */
+const lvHodOf=a=>!!me&&(a.hod===me.name||(!isUser(a.hod)&&empHod(empById(a.eid))===me.name));
+const lvAmHod=()=>!!me&&(lvs.some(a=>a.hod===me.name)||emps.some(e=>(e.status||"Active")!=="Left"&&empHod(e)===me.name));
+const lvCan=()=>!!me&&(has("lv.view")||has("lv.edit")||has("gate.view")||isRole("Admin","Director")||lvAmHod());
+/* plant-wise HR: HR and the gate work on the plants they look after (Users & rights: plant, and rights per plant) */
+const hasIn=(k,pl)=>!!me&&(isRole("Admin")||(okPlants(me).includes(pl||"P1")&&rightsIn(me,pl||"P1").includes(k)));
+const lvSees=a=>(inPlant(a)&&(hasIn("lv.view",a.plant)||hasIn("lv.edit",a.plant)||isRole("Director")||(a.kind==="gate"&&a.status==="Approved"&&hasIn("gate.view",a.plant))))||lvHodOf(a);
+/* what this person can do on a waiting application: approve as HOD, as HR, or both (Admin) */
+const lvAs=a=>{if(!me||!a||a.status!=="Pending")return[];const H=HC();const w=H?H.waitingOn(a):[];if(!w.length)return[];const r=[];
+  if(a.kind==="gate"){if(lvHodOf(a)||hasIn("lv.edit",a.plant))r.push(lvHodOf(a)?"HOD":"HR");return r}
+  if(a.hod&&!a.hodOk&&(lvHodOf(a)||isRole("Admin")))r.push("HOD");if(!a.hrOk&&hasIn("lv.edit",a.plant))r.push("HR");return r};
+const lvToMe=()=>lvs.filter(a=>lvAs(a).length&&(inPlant(a)||lvHodOf(a)));
+const gateToday=()=>lvs.filter(a=>a.kind==="gate"&&a.status==="Approved"&&a.from===today()&&inPlant(a)&&(hasIn("gate.view",a.plant)||hasIn("lv.view",a.plant)||lvHodOf(a)));
+const KINDL={leave:"Leave",short:"Short leave",gate:"Gate pass"};
+const lvWhat=a=>a.kind==="leave"?`${esc(a.type||"")} · ${dmy(a.from)}${a.to&&a.to!==a.from?" to "+dmy(a.to):a.half?" (half day)":""} · ${a.days} day${+a.days===1?"":"s"}`:`${dmy(a.from)} · ${esc(a.tFrom||"")} to ${esc(a.tTo||"")}${a.gpType?" · "+esc(a.gpType):""}`;
+const lvStChip=a=>{const H=HC(),w=H?H.waitingOn(a):[];return a.status==="Pending"?`<span class="chip sugg">Waiting: ${esc(w.join(" and "))}</span>`:`<span class="chip ${a.status==="Approved"?"calc":"st-Back"}">${esc(a.status)}</span>`};
+
+/* ---------- Employee master: app logins (mobile / code + PIN) ---------- */
+let essL=null,essMade=null,essOpen=false;
+async function essLoad(){if(!CLOUD){essL={};return}try{const j=await api("esslogins");essL={};(j.logins||[]).forEach(r=>essL[r.emp_id]=r)}catch(e){essL={};if(!e.auth)toast(e.message)}}
+const essSt=e=>{if(!essL)return"";const l=essL[e.id];if(!l)return"none";if(!l.active)return"stopped";if(l.locked)return"locked";return l.must_change?"new":"on"};
+const essChip=e=>({none:`<span class="note">No login</span>`,stopped:`<span class="chip st-Back">Stopped</span>`,locked:`<span class="chip st-Back">Locked (wrong PINs)</span>`,new:`<span class="chip sugg">PIN given, not used</span>`,on:`<span class="chip calc">Using the app</span>`}[essSt(e)]||"");
+async function essAct(action,ids){if(!CLOUD){toast("Employee logins work on the live ERP, not in this preview");return}
+  try{const j=await api("esslogins",{method:"POST",body:{action,ids}});if(j.made&&j.made.length)essMade=j.made;if(j.skipped&&j.skipped.length)toast(`${j.skipped.length} skipped: ${j.skipped.slice(0,3).map(s=>{const e=empById(s.id);return(e?e.code:"")+" "+s.why}).join(", ")}`);else if(action==="stop")toast("Login stopped");else if(action==="start")toast("Login started again");
+    await essLoad();renderEss()}catch(e){if(!e.auth)toast(e.message)}}
+function renderEss(){const P=$("#essPanel");if(!P)return;P.hidden=!essOpen;if(!essOpen)return;if(!essL){P.innerHTML=`<div class="note">Loading…</div>`;essLoad().then(renderEss);return}
+  const ed=has("emp.edit"),L=emps.filter(inPlant).filter(e=>(e.status||"Active")!=="Left").sort((a,b)=>String(a.code||"").localeCompare(String(b.code||""),undefined,{numeric:true}));
+  const none=L.filter(e=>essSt(e)==="none"),url=location.origin+"/my";
+  P.innerHTML=`<div class="row"><h2 class="sec">📱 Employee app (ZT My Work)</h2><span style="flex:1"></span><button class="btn" type="button" data-ess="close">Close</button></div>
+    <div class="note" style="white-space:normal">Each employee opens <b>${esc(url)}</b> on their phone and signs in with their <b>mobile number</b> (or employee code) and a <b>PIN</b>. They see only their own attendance, leave, salary building up day by day, and their applications; nothing else in the ERP. The PIN made here works once: the app then asks them to set their own. 5 wrong PINs lock the login for 15 minutes.</div>
+    ${ed&&none.length?`<div class="row"><button class="btn primary" type="button" data-ess="all">Make logins for ${none.length} employee${none.length>1?"s":""} without one</button><span class="note">A PIN slip for each is shown once, to print or send.</span></div>`:""}
+    ${essMade?`<div class="panel stack" id="essSlips" style="background:var(--sb-hover,transparent)"><div class="row"><b>New PINs: give each slip to the employee (shown only now)</b><span style="flex:1"></span><button class="btn" type="button" data-ess="print">🖨️ Print slips</button><button class="btn" type="button" data-ess="done">Done</button></div>
+      <div class="tablebox"><table class="mt" style="min-width:0"><thead><tr><th>Code</th><th>Name</th><th>Sign in with</th><th>PIN</th></tr></thead><tbody>${essMade.map(x=>`<tr><td><b>${esc(x.code)}</b></td><td>${esc(x.name)}</td><td>${esc(x.mobile||x.code)}${x.shared?`<div class="note">Mobile shared with another employee: use the code</div>`:""}</td><td style="font-size:18px;letter-spacing:2px"><b>${esc(x.pin)}</b></td></tr>`).join("")}</tbody></table></div></div>`:""}
+    <div class="tablebox"><table class="mt" style="min-width:0"><thead><tr><th>Code</th><th>Name</th><th>Mobile</th><th>Reports to</th><th>App login</th><th></th></tr></thead><tbody>${L.map(e=>{const s=essSt(e);return`<tr><td><b>${esc(e.code||"")}</b></td><td>${esc(e.name||"")}</td><td>${esc(e.mobile||"")}</td><td>${esc(empHod(e)||"")}${e.rep?"":`<div class="note">${empHod(e)?"department head":"none: HR only"}</div>`}</td><td>${essChip(e)}</td>
+      <td style="white-space:nowrap">${ed?(s==="none"?`<button class="btn" type="button" data-essmk="${esc(e.id)}">Make login</button>`:`<button class="btn" type="button" data-essrs="${esc(e.id)}">New PIN</button> ${s==="stopped"?`<button class="btn" type="button" data-essgo="${esc(e.id)}">Start</button>`:`<button class="btn" type="button" data-essst="${esc(e.id)}">Stop</button>`}`):""}</td></tr>`}).join("")}</tbody></table></div>`}
+$("#essPanel").addEventListener("click",ev=>{const t=ev.target,d=t.dataset;
+  if(d.ess==="close"){essOpen=false;renderEss();return}
+  if(d.ess==="done"){essMade=null;renderEss();return}
+  if(d.ess==="print"){const w=window.open("","_blank");if(!w){toast("Allow pop-ups to print");return}
+    w.document.write(`<!doctype html><meta charset="utf-8"><title>ZT My Work PIN slips</title><style>body{font:14px system-ui,sans-serif;margin:12mm}.s{display:inline-block;width:88mm;border:1px dashed #555;padding:5mm;margin:0 3mm 4mm 0;vertical-align:top;page-break-inside:avoid}b{font-size:16px}.p{font-size:22px;letter-spacing:3px}</style>${essMade.map(x=>`<div class="s"><b>ZT My Work</b> · ${esc(x.code)} ${esc(x.name)}<br>Open <b>${esc(location.origin)}/my</b> on your phone<br>Sign in with: <b>${esc(x.mobile||x.code)}</b><br>PIN: <span class="p"><b>${esc(x.pin)}</b></span><br><small>The app will ask you to set your own PIN. Keep it secret.</small></div>`).join("")}<script>print()<\/script>`);w.document.close();return}
+  if(d.ess==="all"){const ids=emps.filter(inPlant).filter(e=>(e.status||"Active")!=="Left"&&essSt(e)==="none").map(e=>e.id);if(confirm(`Make app logins for ${ids.length} employees? A new PIN is made for each.`))essAct("make",ids);return}
+  if(d.essmk){essAct("make",[d.essmk]);return}
+  if(d.essrs){const e=empById(d.essrs);if(e&&confirm(`Make a new PIN for ${e.code} ${e.name}? The old PIN stops working and they are signed out.`))essAct("reset",[d.essrs]);return}
+  if(d.essst){const e=empById(d.essst);if(e&&confirm(`Stop ${e.code} ${e.name}'s app login?`))essAct("stop",[d.essst]);return}
+  if(d.essgo){essAct("start",[d.essgo]);return}});
+$("#btn-emp-ess").onclick=()=>{essOpen=!essOpen;if(essOpen)essL=null;renderEss();if(essOpen)$("#essPanel").scrollIntoView({block:"nearest"})};
+
+/* ---------- Attendance (view "att") ---------- */
+let attMon=today().slice(0,7),attPv=null,attCellF=null,attPanel="";
+const ATT_CLS={P:"att-p",HD:"att-h",A:"att-a",L:"att-l",LWP:"att-a",WO:"att-o",H:"att-hol",NM:"",NA:"",coming:""};
+const attChar=x=>x.st==="L"?(x.lv&&x.lv!=="L"?x.lv:"L"):x.st==="HD"?"½":x.st==="NM"||x.st==="coming"||x.st==="NA"?"":x.st==="P"&&x.off?"P":x.st;
+function attRows(){const q=key($("#att-q").value||""),dp=$("#att-dept").value;return emps.filter(inPlant).filter(e=>empWorkingIn(e,attMon)&&(!dp||key(e.dept)===dp)&&(!q||key([e.code,e.name,e.dept].join(" ")).includes(q))).sort((a,b)=>String(a.code||"").localeCompare(String(b.code||""),undefined,{numeric:true}))}
+function renderAtt(){const B=$("#attGrid");if(!B)return;const H=HC();if(!H){B.innerHTML=`<div class="empty">The attendance rules did not load. Reload the page.</div>`;return}
+  $("#att-mon").value=attMon;const ed=has("att.edit")||has("att.create");["btn-att-imp","btn-att-tpl"].forEach(i=>$("#"+i).hidden=!has("att.create"));$("#btn-att-set").hidden=!has("att.edit");
+  const ds=$("#att-dept"),dv=ds.value;ds.innerHTML=`<option value="">All departments</option>`+[...new Set(emps.map(e=>e.dept).filter(Boolean))].sort().map(d=>`<option value="${esc(key(d))}"${key(d)===dv?" selected":""}>${esc(d)}</option>`).join("");
+  const L=attRows(),t=today(),R=L.map(e=>({e,r:empMonth(e,attMon)})),N=H.dim(attMon),D=H.days(attMon);
+  if(attMon===t.slice(0,7)){const td=R.map(x=>x.r.days[+t.slice(8)-1]);const c=s=>td.filter(x=>x&&x.st===s).length;
+    $("#attKpi").innerHTML=kpi("On the rolls",L.length,"this month")+kpi("Present today",c("P")+c("HD"),c("HD")?c("HD")+" half day":"")+kpi("Absent today",c("A"),"",{tone:c("A")?"warn":""})+kpi("Late today",td.filter(x=>x&&x.late).length,"after shift start + grace")+kpi("On leave today",c("L")+c("LWP"),"")+kpi("Not marked today",c("NM"),"attendance not in yet")}else $("#attKpi").innerHTML="";
+  B.innerHTML=L.length?`<table class="mt att" style="min-width:0"><thead><tr><th style="position:sticky;left:0;z-index:1;background:var(--panel)">Employee</th>${D.map(d=>`<th class="num${H.isOff(d,H.settings(hrSet()),holDates(""))?" att-offh":""}" title="${dmy(d)}">${+d.slice(8)}<div class="note">${"SMTWTFS"[H.dow(d)]}</div></th>`).join("")}<th class="num" title="Present days">P</th><th class="num" title="Absent days">A</th><th class="num" title="Late marks">Late</th><th class="num" title="Leave days">Leave</th><th class="num" title="Not marked">?</th></tr></thead><tbody>${R.map(({e,r})=>`<tr><td style="position:sticky;left:0;background:var(--panel);white-space:nowrap"><b>${esc(e.code||"")}</b> ${esc(e.name||"")}<div class="note">${esc(e.dept||"")}</div></td>${r.days.map((x,i)=>`<td class="att-c ${ATT_CLS[x.st]||""}${x.late?" att-late":""}"${ed&&x.st!=="NA"?` data-attc="${esc(e.id)}|${i+1}" tabindex="0" role="button"`:""} title="${esc(dmy(x.date)+" · "+(H.ST_LABEL[x.st]||"")+(x.in?" · in "+x.in:"")+(x.out?" out "+x.out:"")+(x.late?" · late "+x.lateMin+" min":""))}">${esc(attChar(x))}</td>`).join("")}<td class="num"><b>${fmt0(r.sum.present+r.sum.half/2)}</b></td><td class="num">${r.sum.absent?`<b style="color:var(--danger)">${fmt0(r.sum.absent)}</b>`:"0"}</td><td class="num">${r.sum.late||""}</td><td class="num">${fmt0(r.sum.leave+r.sum.lwp)||""}</td><td class="num">${r.sum.notMarked||""}</td></tr>`).join("")}</tbody></table>`
+    :`<div class="empty">${emps.length?"No employees match.":"Add employees in HR > Employee master first."}</div>`;
+  renderAttPanels()}
+function renderAttPanels(){const P=$("#attSide");if(!P)return;const H=HC(),s=H?H.settings(hrSet()):{};
+  if(attCellF){const{e,d}=attCellF,r=attRec(e.code,attMon),x=r&&r.d&&r.d[d]||{};P.hidden=false;
+    P.innerHTML=`<div class="row"><h2 class="sec">${esc(e.code)} ${esc(e.name)} · ${dmy(attMon+"-"+d)}</h2></div><div class="row" style="gap:10px;flex-wrap:wrap"><label>Status<select id="ac-st">${[["","Not marked"],["P","Present"],["HD","Half day"],["A","Absent"],["OD","On duty"],["CL","Casual leave"],["SL","Sick leave"],["EL","Earned leave"],["LWP","Leave without pay"],["WO","Weekly off"],["H","Holiday"]].map(([k,l])=>`<option value="${k}"${(x.st||"")===k?" selected":""}>${l}</option>`).join("")}</select></label><label>In<input type="time" id="ac-in" value="${esc(x.in||"")}"></label><label>Out<input type="time" id="ac-out" value="${esc(x.out||"")}"></label></div>
+      <div class="row"><button class="btn primary" type="button" id="ac-save">Save</button><button class="btn" type="button" id="ac-x">Cancel</button></div>`;
+    $("#ac-x").onclick=()=>{attCellF=null;renderAttPanels()};
+    $("#ac-save").onclick=()=>{const st=$("#ac-st").value,tin=$("#ac-in").value,tout=$("#ac-out").value;attPut(e,attMon,d,st||tin?{st:st||"P",in:tin,out:tout,src:"hand",by:me.name}:null);saveAtt();attCellF=null;renderAtt();toast("Saved")};return}
+  if(attPanel==="set"){P.hidden=false;
+    P.innerHTML=`<div class="row"><h2 class="sec">Attendance and pay rules</h2></div><div class="row" style="gap:10px;flex-wrap:wrap"><label>Shift starts<input type="time" id="as-shift" value="${esc(s.shift)}"></label><label>Grace (minutes)<input type="number" min="0" id="as-grace" value="${esc(s.grace)}" style="width:90px"></label><label>Late marks for half a day's pay cut (0 = no cut)<input type="number" min="0" id="as-cut" value="${esc(s.lateCut)}" style="width:90px"></label><label>Short leaves a month that cover a late mark<input type="number" min="0" id="as-sh" value="${esc(s.shortFree)}" style="width:90px"></label></div>
+      <div class="row" style="gap:12px;flex-wrap:wrap"><span>Weekly off:</span>${["Sun","Mon","Tue","Wed","Thu","Fri","Sat"].map((n,i)=>`<label class="row" style="gap:4px"><input type="checkbox" data-aswo="${i}"${s.wo.includes(i)?" checked":""}>${n}</label>`).join("")}</div>
+      <div class="note" style="white-space:normal">Monthly salary: each calendar day is worth salary ÷ days in the month; weekly offs, holidays and approved paid leave are paid; an absent day, unpaid leave or the missing half of a half day is cut. Daily wage: paid for working days present and paid leave. An employee's own shift time (Employee master) wins over the one here.</div>
+      <div class="row"><button class="btn primary" type="button" id="as-save">Save</button><button class="btn" type="button" id="as-x">Close</button></div>`;
+    $("#as-x").onclick=()=>{attPanel="";renderAttPanels()};
+    $("#as-save").onclick=()=>{const wo=[...document.querySelectorAll("[data-aswo]")].filter(c=>c.checked).map(c=>+c.dataset.aswo);store.set("hrset",Object.assign({},hrSet(),{shift:$("#as-shift").value||"09:00",grace:Math.max(0,+$("#as-grace").value||0),lateCut:Math.max(0,+$("#as-cut").value||0),shortFree:Math.max(0,+$("#as-sh").value||0),wo,by:me.name,at:new Date().toISOString()}));attPanel="";renderAtt();toast("Rules saved")};return}
+  if(attPanel==="hol"){P.hidden=false;const y=attMon.slice(0,4),L=hols.filter(h=>h.date&&h.date.slice(0,4)===y).sort((a,b)=>a.date.localeCompare(b.date)),ed=has("att.edit")||has("att.create");
+    P.innerHTML=`<div class="row"><h2 class="sec">Holidays ${y}</h2><span style="flex:1"></span>${ed?`<button class="btn" type="button" data-imp2="hols">Import Excel</button>`:""}<button class="btn" type="button" id="ah-x">Close</button></div>
+      ${ed?`<div class="row" style="gap:8px;flex-wrap:wrap"><input type="date" id="ah-d" style="width:auto"><input id="ah-n" placeholder="Holiday name (Diwali, Republic Day…)" style="max-width:260px">${plants().length>1?`<select id="ah-p" style="width:auto"><option value="">Both plants</option>${plants().map(p=>`<option value="${p.id}">${esc(p.name)}</option>`).join("")}</select>`:""}<button class="btn primary" type="button" id="ah-add">+ Add</button></div>`:""}
+      <div class="tablebox"><table class="mt" style="min-width:0"><tbody>${L.map(h=>`<tr><td style="white-space:nowrap"><b>${dmy(h.date)}</b></td><td>${["Sun","Mon","Tue","Wed","Thu","Fri","Sat"][new Date(h.date+"T00:00:00Z").getUTCDay()]}</td><td>${esc(h.name||"")}</td><td>${h.plant?esc(plantName(h.plant)):"Both plants"}</td><td>${ed?`<button class="btn" type="button" data-holdel="${esc(h.date+"|"+(h.plant||""))}">Delete</button>`:""}</td></tr>`).join("")||`<tr><td class="note">No holidays for ${y} yet.</td></tr>`}</tbody></table></div>`;
+    $("#ah-x").onclick=()=>{attPanel="";renderAttPanels()};
+    if($("#ah-add"))$("#ah-add").onclick=()=>{const d=$("#ah-d").value,n=$("#ah-n").value.trim(),p=$("#ah-p")?$("#ah-p").value:"";if(!d){toast("Pick the date");return}if(!n){toast("Type the holiday name");return}
+      const o=hols.find(h=>h.date===d&&(h.plant||"")===p);if(o)o.name=n;else hols.push({date:d,name:n,plant:p,by:me.name});saveHols();renderAtt();toast("Holiday saved")};return}
+  if(attPv){P.hidden=false;const v=attPv,c=v.count;
+    P.innerHTML=`<div class="row"><h2 class="sec">Attendance import: check before saving</h2></div><div class="note">${esc(v.file)} · ${v.grid?"monthly sheet":"one row per day"} · ${v.rows.length} day entries for ${new Set(v.rows.map(r=>r.e.id)).size} employees</div>
+      <div class="kpis">${kpi("New days",c.add,"not in yet")}${kpi("Changed days",c.upd,attPv.keep?"kept as they are":"will be updated",{tone:c.upd&&!attPv.keep?"warn":""})}${kpi("Same as already in",c.same,"skipped")}${kpi("Not understood",v.bad.length,"skipped",{tone:v.bad.length?"warn":""})}${kpi("Repeated in the file",v.dup,"last one used")}</div>
+      ${c.upd?`<label class="row" style="gap:6px"><input type="checkbox" id="ai-keep"${attPv.keep?" checked":""}> Keep days already entered (only add new days)</label>`:""}
+      ${v.bad.length?`<details><summary>${v.bad.length} rows skipped</summary><div class="note">${v.bad.slice(0,40).map(b=>esc(b)).join("<br>")}${v.bad.length>40?"<br>…":""}</div></details>`:""}
+      <div class="tablebox"><table class="mt" style="min-width:0"><thead><tr><th>Code</th><th>Name</th><th>Date</th><th>Status</th><th>In</th><th>Out</th><th></th></tr></thead><tbody>${v.rows.slice(0,60).map(r=>`<tr><td>${esc(r.e.code)}</td><td>${esc(r.e.name)}</td><td>${dmy(r.date)}</td><td>${esc(r.st)}</td><td>${esc(r.in||"")}</td><td>${esc(r.out||"")}</td><td class="note">${r.how==="same"?"same, skipped":r.how==="upd"?"changes "+esc(r.was):"new"}</td></tr>`).join("")}${v.rows.length>60?`<tr><td colspan="7" class="note">… and ${v.rows.length-60} more</td></tr>`:""}</tbody></table></div>
+      <div class="row"><button class="btn primary" type="button" id="ai-go"${c.add+(attPv.keep?0:c.upd)?"":" disabled"}>${c.add+(attPv.keep?0:c.upd)?`Save ${c.add+(attPv.keep?0:c.upd)} days`:"Nothing new to save"}</button><button class="btn" type="button" id="ai-x">Cancel</button></div>`;
+    if($("#ai-keep"))$("#ai-keep").onchange=e=>{attPv.keep=e.target.checked;renderAttPanels()};
+    $("#ai-x").onclick=()=>{attPv=null;renderAttPanels()};$("#ai-go").onclick=attImpSave;return}
+  P.hidden=true;P.innerHTML=""}
+/* set one day: null clears it */
+function attPut(e,m,d,v){const id=attIdOf(e.code,m);let r=atts.find(a=>a.id===id);if(!r){if(!v)return;r={id,emp:e.code,eid:e.id,m,d:{}};atts.push(r)}r.d=r.d||{};if(v)r.d[d]=v;else delete r.d[d];r.at=new Date().toISOString()}
+$("#attGrid").addEventListener("click",ev=>{const c=ev.target.closest("[data-attc]");if(!c)return;const[id,d]=c.dataset.attc.split("|"),e=empById(id);if(!e)return;attCellF={e,d:String(d).padStart(2,"0")};attPv=null;attPanel="";renderAttPanels();$("#attSide").scrollIntoView({block:"nearest"})});
+$("#attGrid").addEventListener("keydown",ev=>{if(ev.key==="Enter"&&ev.target.dataset.attc)ev.target.click()});
+$("#attSide").addEventListener("click",ev=>{const h=ev.target.dataset.holdel;if(h){const[d,p]=h.split("|");const i=hols.findIndex(x=>x.date===d&&(x.plant||"")===p);if(i>=0&&confirm(`Delete holiday ${dmy(d)}?`)){hols.splice(i,1);saveHols();renderAtt()}}
+  const k=ev.target.dataset.imp2;if(k){hrFileKind=k;$("#hr-file").click()}});
+$("#att-mon").onchange=e=>{if(/^\d{4}-\d{2}$/.test(e.target.value)){attMon=e.target.value;attCellF=null;renderAtt()}};
+$("#att-q").addEventListener("input",()=>renderAtt());$("#att-dept").onchange=()=>renderAtt();
+$("#btn-att-set").onclick=()=>{attPanel=attPanel==="set"?"":"set";attCellF=null;renderAttPanels()};
+$("#btn-att-hol").onclick=()=>{attPanel=attPanel==="hol"?"":"hol";attCellF=null;renderAttPanels()};
+$("#btn-att-imp").onclick=()=>{hrFileKind="att";$("#hr-file").click()};
+$("#btn-att-tpl").onclick=()=>HR_TPL.att();
+
+/* ---------- HR Excel imports: attendance, leave balances, salary rates, holidays. Preview first; duplicates by employee code + date (or year / month) ---------- */
+let hrFileKind="";
+const HR_TPL={att:()=>tplBook("Attendance-template.xlsx",[["Emp code","Name","Date","In time","Out time","Status"],["E001","Suresh Patil","01/12/2026","08:58","17:35","P"],["E001","Suresh Patil","02/12/2026","09:24","17:40",""],["E002","Ravi Jadhav","01/12/2026","","","A"],["E002","Ravi Jadhav","02/12/2026","","","CL"]]),
+  attGrid:()=>tplBook("Attendance-monthly-sheet.xlsx",[["Emp code","Name",...Array.from({length:31},(_,i)=>String(i+1))],["E001","Suresh Patil","P","09:20","P","HD","A","WO","P","CL","P"],["E002","Ravi Jadhav","P","P","A","P","P","WO","LWP","P","P"]]),
+  lvbal:()=>tplBook("Leave-balances-template.xlsx",[["Emp code","Name","Year","CL","SL","EL"],["E001","Suresh Patil",today().slice(0,4),"8","7","12"]]),
+  sal:()=>tplBook("Salary-rates-template.xlsx",[["Emp code","Name","Pay type","Salary or day rate","From month"],["E001","Suresh Patil","Monthly","24000",today().slice(0,7)],["E014","Kiran More","Daily","650",today().slice(0,7)]]),
+  hols:()=>tplBook("Holidays-template.xlsx",[["Date","Holiday","Plant"],[today().slice(0,4)+"-01-26","Republic Day",""],[today().slice(0,4)+"-08-15","Independence Day",""]])};
+/* Excel cell to YYYY-MM-DD / HH:MM */
+const hrDate=v=>{if(v instanceof Date&&!isNaN(v)){const d=new Date(v.getTime()+12*36e5);return d.toISOString().slice(0,10)}if(typeof v==="number"&&v>20000&&v<80000){const d=new Date(Math.round((v-25569)*864e5));return d.toISOString().slice(0,10)}
+  const s=String(v||"").trim();let m=/^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})/.exec(s);if(m)return`${m[1]}-${m[2].padStart(2,"0")}-${m[3].padStart(2,"0")}`;
+  m=/^(\d{1,2})[-/. ](\d{1,2}|[A-Za-z]{3,9})[-/. ,]+(\d{2,4})$/.exec(s);if(m){const mo=/\d/.test(m[2])?+m[2]:"janfebmaraprmayjunjulaugsepoctnovdec".indexOf(m[2].slice(0,3).toLowerCase())/3+1;const y=m[3].length===2?"20"+m[3]:m[3];if(mo>=1&&mo<=12&&+m[1]>=1&&+m[1]<=31)return`${y}-${String(mo).padStart(2,"0")}-${m[1].padStart(2,"0")}`}return""};
+const hrTime=v=>{if(v instanceof Date&&!isNaN(v))return String(v.getHours()).padStart(2,"0")+":"+String(v.getMinutes()).padStart(2,"0");if(typeof v==="number"&&v>=0&&v<1){const t=Math.round(v*1440);return String(Math.floor(t/60)%24).padStart(2,"0")+":"+String(t%60).padStart(2,"0")}
+  const m=/^(\d{1,2})[:.](\d{2})(?::\d{2})?\s*([AaPp][Mm])?$/.exec(String(v||"").trim());if(!m)return"";let h=+m[1];if(m[3]){const pm=/p/i.test(m[3]);if(pm&&h<12)h+=12;if(!pm&&h===12)h=0}return h<24&&+m[2]<60?String(h).padStart(2,"0")+":"+m[2]:""};
+/* find the heading row and the column of each field (names matched loosely) */
+function hrHead(rows,want){for(let i=0;i<Math.min(rows.length,20);i++){const H=rows[i].map(c=>key(c));const col={};Object.entries(want).forEach(([f,re])=>{const j=H.findIndex(h=>h&&re.test(h));if(j>=0&&!Object.values(col).includes(j))col[f]=j});if(col.code!=null&&(Object.keys(col).length>=2||H.filter(h=>/^\d{1,2}$/.test(h)).length>=7))return{i,col,H}}return null}
+const CODE_RE=/^(EMP(LOYEE)? ?(CODE|NO|ID|NUMBER)?|E ?CODE|CODE|CARD ?(NO)?|TOKEN ?(NO)?|PAYROLL ?(NO|CODE)|ID|STAFF ?(CODE|NO))$/;
+async function hrRead(f){if(!window.XLSX)throw userErr("Excel tools did not load. Check the connection and reload.");if(!/\.(xlsx|xls|csv)$/i.test(f.name||""))throw userErr("Use an Excel (.xlsx, .xls) or CSV file");const wb=await readBook(f,null,/\.csv$/i.test(f.name||"")?"csv":undefined);const ws=wb.Sheets[wb.SheetNames[0]];return XLSX.utils.sheet_to_json(ws,{header:1,raw:true,defval:""})}
+async function attImport(f){try{const rows=await hrRead(f);const H=HC();const bad=[];let grid=false,out=[];
+    const h=hrHead(rows,{code:CODE_RE,date:/^(ATT(ENDANCE)? ?)?DATE$|^DAY ?DATE$|^PUNCH ?DATE$/,tin:/^(IN|IN ?TIME|TIME ?IN|FIRST ?(IN|PUNCH)|CHECK ?IN|PUNCH ?IN|ARRIVAL)$/,tout:/^(OUT|OUT ?TIME|TIME ?OUT|LAST ?(OUT|PUNCH)|CHECK ?OUT|PUNCH ?OUT|DEPARTURE)$/,st:/^(STATUS|ATTENDANCE|ATT|REMARK|REMARKS|P ?A)$/});
+    if(!h)throw userErr("Could not find an employee code column (Emp code, Code, Card no.). Use the template.");
+    if(h.col.date==null){/* monthly sheet: day columns 1..31 (or dates) for the month picked on the page */
+      const dc=[];h.H.forEach((c,j)=>{const raw=rows[h.i][j];let d="";if(/^\d{1,2}$/.test(c)&&+c>=1&&+c<=31)d=attMon+"-"+c.padStart(2,"0");else{const x=hrDate(raw);if(x&&!/^\d{1,2}$/.test(c))d=x}if(d&&d.slice(0,7)===attMon&&+d.slice(8)<=H.dim(attMon))dc.push([j,d])});
+      if(dc.length<7)throw userErr("No Date column, and no day columns 1 to 31 either. Use one of the templates.");grid=true;
+      rows.slice(h.i+1).forEach((r,k)=>{const c=String(r[h.col.code]??"").trim();if(!c)return;const e=empByCode(c);if(!e){bad.push(`Row ${h.i+k+2}: code ${c} is not in the Employee master`);return}
+        dc.forEach(([j,d])=>{const v=r[j];if(v===""||v==null)return;const s=String(v).trim();const t2=/^(\d{1,2}[:.]\d{2})\s*(?:-|to|\s)\s*(\d{1,2}[:.]\d{2})$/i.exec(s);
+          if(t2){out.push({e,date:d,st:"P",in:hrTime(t2[1]),out:hrTime(t2[2])});return}const tm=hrTime(v);if(tm&&!H.code(s)){out.push({e,date:d,st:"P",in:tm,out:""});return}
+          const st=H.code(s);if(st)out.push({e,date:d,st,in:"",out:""});else bad.push(`${c} ${dmy(d)}: "${s}" not understood`)})})}
+    else rows.slice(h.i+1).forEach((r,k)=>{const c=String(r[h.col.code]??"").trim();if(!c)return;const e=empByCode(c);if(!e){bad.push(`Row ${h.i+k+2}: code ${c} is not in the Employee master`);return}
+      const d=hrDate(r[h.col.date]);if(!d){bad.push(`Row ${h.i+k+2}: date "${r[h.col.date]}" not understood`);return}
+      const tin=h.col.tin!=null?hrTime(r[h.col.tin]):"",tout=h.col.tout!=null?hrTime(r[h.col.tout]):"",sv=h.col.st!=null?String(r[h.col.st]??"").trim():"";
+      if(!tin&&!sv&&H.isOff(d,H.settings(hrSet()),holDates(e.plant||"P1")))return;const st=H.code(sv)||(tin?"P":sv?"":"A");
+      if(!st){bad.push(`Row ${h.i+k+2}: status "${sv}" not understood`);return}out.push({e,date:d,st,in:tin,out:tout})});
+    /* repeated in the file: the last one wins */
+    const by=new Map();out.forEach(x=>by.set(x.e.id+"|"+x.date,x));const dup=out.length-by.size;out=[...by.values()];
+    const count={add:0,upd:0,same:0};out.forEach(x=>{const r=attRec(x.e.code,x.date.slice(0,7)),o=r&&r.d&&r.d[x.date.slice(8)];
+      if(!o){x.how="add";count.add++}else if((o.st||"")===x.st&&(o.in||"")===(x.in||"")&&(o.out||"")===(x.out||"")){x.how="same";count.same++}else{x.how="upd";x.was=[o.st,o.in,o.out].filter(Boolean).join(" ");count.upd++}});
+    if(!out.length&&!bad.length)throw userErr("No attendance rows found in this file.");
+    attPv={file:f.name,grid,rows:out.sort((a,b)=>String(a.e.code).localeCompare(String(b.e.code),undefined,{numeric:true})||a.date.localeCompare(b.date)),bad,dup,count,keep:false};
+    if(out.length&&!grid){const ms=[...new Set(out.map(x=>x.date.slice(0,7)))].sort();if(!ms.includes(attMon))attMon=ms[ms.length-1]}
+    attCellF=null;attPanel="";show("att");setTimeout(()=>$("#attSide").scrollIntoView({block:"nearest"}),50)}catch(e){toast(e.user||e.message||"Could not read the file")}}
+function attImpSave(){const v=attPv;if(!v)return;let n=0;const by=me.name;v.rows.forEach(x=>{if(x.how==="same"||(x.how==="upd"&&v.keep))return;attPut(x.e,x.date.slice(0,7),x.date.slice(8),{st:x.st,in:x.in||"",out:x.out||"",src:"import",by});n++});saveAtt();attPv=null;renderAtt();toast(`${n} attendance days saved`)}
+async function lvbImport(f){try{const rows=await hrRead(f);const h=hrHead(rows,{code:CODE_RE,year:/^(YEAR|LEAVE ?YEAR|CAL(ENDAR)? ?YEAR)$/,CL:/^(CL|CASUAL( LEAVE)?)$/,SL:/^(SL|SICK( LEAVE)?)$/,EL:/^(EL|PL|EARNED( LEAVE)?|PRIVILEGE( LEAVE)?)$/});
+    if(!h)throw userErr("Need columns: Emp code, Year, CL, SL, EL. Use the template.");const bad=[],L=new Map();
+    rows.slice(h.i+1).forEach((r,k)=>{const c=String(r[h.col.code]??"").trim();if(!c)return;const e=empByCode(c);if(!e){bad.push(`Row ${h.i+k+2}: ${c} not in the Employee master`);return}
+      const y=String(h.col.year!=null?r[h.col.year]:"").trim()||lvYear;if(!/^\d{4}$/.test(y)){bad.push(`Row ${h.i+k+2}: year "${y}"`);return}
+      const o={id:ekey(e.code)+"|"+y,emp:e.code,eid:e.id,y};["CL","SL","EL"].forEach(t=>{if(h.col[t]!=null)o[t]=+r[h.col[t]]||0});L.set(o.id,o)});
+    let add=0,upd=0,same=0;const list=[...L.values()];list.forEach(o=>{const x=lvbals.find(b=>b.id===o.id);if(!x)add++;else if(["CL","SL","EL"].every(t=>o[t]==null||+x[t]===+o[t]))same++;else upd++});
+    if(!list.length)throw userErr(bad[0]||"No rows found.");
+    if(!confirm(`Leave balances: ${add} new, ${upd} changed, ${same} same (skipped)${bad.length?`, ${bad.length} rows not understood (${bad.slice(0,2).join("; ")})`:""}. Save?`))return;
+    list.forEach(o=>{const x=lvbals.find(b=>b.id===o.id);if(x)Object.assign(x,o,{by:me.name});else lvbals.push(Object.assign(o,{by:me.name}))});saveLvb();lvTab="bal";lvYear=list[0].y;show("lv");toast("Leave balances saved")}catch(e){toast(e.user||e.message||"Could not read the file")}}
+async function salImport(f){try{const rows=await hrRead(f);const h=hrHead(rows,{code:CODE_RE,type:/^(PAY ?TYPE|TYPE|SALARY ?TYPE|WAGE ?TYPE|MONTHLY ?DAILY)$/,rate:/^(SALARY|GROSS|GROSS ?SALARY|RATE|DAY ?RATE|DAILY ?RATE|SALARY ?OR ?DAY ?RATE|MONTHLY ?SALARY|WAGES?|CTC)$/,from:/^(FROM|FROM ?MONTH|W ?E ?F|EFFECTIVE( FROM)?|MONTH)$/});
+    if(!h||h.col.rate==null)throw userErr("Need columns: Emp code, Pay type, Salary or day rate, From month. Use the template.");const bad=[],L=new Map();
+    rows.slice(h.i+1).forEach((r,k)=>{const c=String(r[h.col.code]??"").trim();if(!c)return;const e=empByCode(c);if(!e){bad.push(`${c} not in the Employee master`);return}
+      const rate=+String(r[h.col.rate]).replace(/[^\d.]/g,"");if(!(rate>0)){bad.push(`${c}: rate "${r[h.col.rate]}"`);return}
+      const ty=/daily|day|wage/i.test(String(h.col.type!=null?r[h.col.type]:""))?"Daily":"Monthly";let fr=h.col.from!=null?r[h.col.from]:"";fr=/^\d{4}-\d{2}$/.test(String(fr).trim())?String(fr).trim():(hrDate(fr)||"").slice(0,7)||today().slice(0,7);
+      L.set(e.id,{e,type:ty,rate,from:fr})});
+    let add=0,upd=0,same=0;const list=[...L.values()];list.forEach(o=>{const s=salRec(o.e),h0=s&&(s.hist||[]).find(x=>x.from===o.from);if(!s)add++;else if(h0&&+h0.rate===o.rate&&h0.type===o.type)same++;else upd++});
+    if(!list.length)throw userErr(bad[0]||"No rows found.");
+    if(!confirm(`Salary rates: ${add} new employees, ${upd} changed, ${same} same (skipped)${bad.length?`, ${bad.length} rows not understood`:""}. Save?`))return;
+    list.forEach(o=>salSet(o.e,o.type,o.rate,o.from));saveSal();show("pay");toast("Salary rates saved")}catch(e){toast(e.user||e.message||"Could not read the file")}}
+async function holImport(f){try{const rows=await hrRead(f);let i=rows.findIndex(r=>r.some(c=>/^(DATE|HOLIDAY DATE)$/.test(key(c))));if(i<0)throw userErr("Need columns: Date, Holiday, Plant (optional)");const H=rows[i].map(key),cd=H.findIndex(c=>/DATE/.test(c)),cn=H.findIndex((c,j)=>j!==cd&&/HOLIDAY|NAME|OCCASION|FESTIVAL|DESCRIPTION/.test(c)),cp=H.findIndex(c=>/PLANT|UNIT|LOCATION/.test(c));
+    let add=0,same=0,upd=0;const L=[];rows.slice(i+1).forEach(r=>{const d=hrDate(r[cd]);if(!d)return;const n=String(cn>=0?r[cn]:"").trim()||"Holiday";const pv=cp>=0?String(r[cp]||"").trim():"";const p=pv?(plants().find(x=>key(x.name).includes(key(pv))||key(x.short||"")===key(pv)||x.id===pv.toUpperCase())||{}).id||"":"";L.push({date:d,name:n,plant:p})});
+    L.forEach(o=>{const x=hols.find(h=>h.date===o.date&&(h.plant||"")===o.plant);if(!x)add++;else if(x.name===o.name)same++;else upd++});if(!L.length)throw userErr("No dates found.");
+    if(!confirm(`Holidays: ${add} new, ${upd} renamed, ${same} same (skipped). Save?`))return;
+    L.forEach(o=>{const x=hols.find(h=>h.date===o.date&&(h.plant||"")===o.plant);if(x)x.name=o.name;else hols.push(Object.assign(o,{by:me.name}))});saveHols();attPanel="hol";attMon=L[0].date.slice(0,7);show("att");toast("Holidays saved")}catch(e){toast(e.user||e.message||"Could not read the file")}}
+$("#hr-file").onchange=e=>{const f=e.target.files[0];e.target.value="";if(!f)return;const k=hrFileKind;if(k==="att")attImport(f);else if(k==="lvbal")lvbImport(f);else if(k==="sal")salImport(f);else if(k==="hols")holImport(f)};
+
+/* ---------- Leave & gate pass (view "lv") ---------- */
+let lvTab="me",lvYear=today().slice(0,4),lvF=null;
+function lvDo(a,as,ok,note){const H=HC();if(!H||!a)return;const at=new Date().toISOString(),was=a.status;
+  if(ok){as.forEach(x=>H.approve(a,x,me.name,at));toast(a.status==="Approved"?`${KINDL[a.kind]} LV-${a.no} approved`:`Approved as ${as.join(" and ")}; now waiting for ${H.waitingOn(a).join(" and ")}`)}
+  else{a.status="Rejected";a.note=note||"";a.log=(a.log||[]).concat([{st:"Rejected",by:me.name,at,note:note||""}]);toast(`${KINDL[a.kind]} LV-${a.no} rejected`)}
+  saveLv();renderLv();renderBadges()}
+function renderLv(){const B=$("#lvBody");if(!B)return;const H=HC();if(!H){B.innerHTML=`<div class="empty">Reload the page.</div>`;return}
+  const hr=has("lv.edit")||isRole("Admin"),gate=has("gate.edit")||isRole("Admin"),mine=lvToMe(),gt=gateToday();
+  const tabs=[["me",`To approve${mine.length?` (${mine.length})`:""}`],["gate",`Gate today${gt.filter(a=>!a.gIn).length?` (${gt.filter(a=>!a.gIn).length})`:""}`],["all","All applications"],["bal","Leave balances"]].filter(([k])=>k!=="bal"||has("lv.view")||hr);
+  if(!tabs.some(x=>x[0]===lvTab))lvTab=tabs[0][0];
+  $("#lvTabs").innerHTML=tabs.map(([k,l])=>`<button type="button" data-lvt="${k}" aria-pressed="${k===lvTab}">${esc(l)}</button>`).join("");$("#btn-lv-new").hidden=!hr;
+  const row=(a,act)=>{const e=empById(a.eid);return`<tr><td style="white-space:nowrap"><b>LV-${esc(a.no)}</b><div class="note">${esc(KINDL[a.kind]||"")}</div></td><td>${e?empPic(e,34):""}</td><td><b>${esc(a.name||"")}</b> <span class="note">${esc(a.emp||"")}</span><div class="note">${esc(a.dept||"")}${a.hod?" · HOD "+esc(a.hod):""}</div></td><td>${lvWhat(a)}<div class="note">${esc(a.reason||"")}</div>${a.by&&a.by!=="self"?`<div class="note">Entered by ${esc(a.by)}</div>`:""}</td><td>${lvStChip(a)}${a.hodOk?`<div class="note">HOD ✓ ${esc(a.hodOk.by)}</div>`:""}${a.hrOk?`<div class="note">HR ✓ ${esc(a.hrOk.by)}</div>`:""}${a.note?`<div class="note">${esc(a.note)}</div>`:""}${a.gOut?`<div class="note">Out ${esc(a.gOut)}${a.gIn?" · in "+esc(a.gIn):""}</div>`:""}</td><td style="white-space:nowrap">${act||""}</td></tr>`};
+  const acts=a=>{const as=lvAs(a);let s=as.length?`<button class="btn primary" type="button" data-lvok="${esc(a.no)}">✓ Approve${as.length===1&&a.kind!=="gate"?" as "+as[0]:""}</button> <button class="btn" type="button" data-lvno="${esc(a.no)}">✗ Reject</button>`:"";
+    if(a.kind==="gate"&&a.status==="Approved"&&hasIn("gate.edit",a.plant)){if(!a.gOut)s+=`<button class="btn primary" type="button" data-gout="${esc(a.no)}">Went out now</button>`;else if(!a.gIn)s+=`<button class="btn" type="button" data-gin="${esc(a.no)}">Came back now</button>`}
+    if(hr&&a.status==="Approved"&&a.from>=today())s+=` <button class="btn" type="button" data-lvcx="${esc(a.no)}">Cancel</button>`;return s};
+  const tbl=L=>L.length?`<div class="tablebox"><table class="mt" style="min-width:0"><thead><tr><th>No.</th><th></th><th>Employee</th><th>What</th><th>Status</th><th></th></tr></thead><tbody>${L.map(a=>row(a,acts(a))).join("")}</tbody></table></div>`:"";
+  if(lvTab==="me")B.innerHTML=tbl(mine.sort((a,b)=>String(a.from).localeCompare(String(b.from))))||`<div class="empty">Nothing waiting for you. 👍</div>`;
+  else if(lvTab==="gate")B.innerHTML=tbl(gt.concat(lvs.filter(a=>a.kind==="gate"&&a.status==="Pending"&&a.from===today()&&lvSees(a))))||`<div class="empty">No gate passes for today.</div>`;
+  else if(lvTab==="all"){const q=key($("#lv-q").value||""),st=$("#lv-st").value;const L=lvs.filter(lvSees).filter(a=>(!st||a.status===st)&&(!q||key([a.no,a.name,a.emp,a.dept,a.type,a.reason,KINDL[a.kind]].join(" ")).includes(q))).sort((a,b)=>String(b.from).localeCompare(String(a.from))||(+b.no-+a.no));B.innerHTML=tbl(L.slice(0,300))||`<div class="empty">No applications yet. Employees apply from the ZT My Work app on their phone.</div>`}
+  else{const ed=hr;const E=emps.filter(inPlant).filter(e=>(e.status||"Active")!=="Left").sort((a,b)=>String(a.code||"").localeCompare(String(b.code||""),undefined,{numeric:true}));
+    B.innerHTML=`<div class="row"><label class="row" style="gap:6px">Year<input id="lv-year" type="number" value="${esc(lvYear)}" style="width:90px"></label><span style="flex:1"></span>${ed?`<button class="btn" type="button" data-imp2="lvbal">Import Excel</button><button class="btn" type="button" id="lv-btpl">Template</button>`:""}</div>
+      <div class="tablebox"><table class="mt" style="min-width:0"><thead><tr><th>Employee</th>${["CL","SL","EL"].map(t=>`<th class="num">${t} given</th><th class="num">${t} taken</th><th class="num">${t} left</th>`).join("")}<th class="num">Unpaid</th></tr></thead><tbody>${E.map(e=>{const ob=lvbals.find(b=>b.id===ekey(e.code)+"|"+lvYear),Bl=H.balance(lvYear,ob,lvs.filter(a=>a.eid===e.id),hrSet(),holDates(e.plant||"P1")),lwp=lvs.filter(a=>a.eid===e.id&&a.kind==="leave"&&a.type==="LWP"&&a.status==="Approved"&&String(a.from).slice(0,4)===lvYear).reduce((s,a)=>s+(+a.days||0),0);
+        return`<tr><td style="white-space:nowrap"><b>${esc(e.code||"")}</b> ${esc(e.name||"")}</td>${["CL","SL","EL"].map(t=>`<td class="num">${ed?`<input type="number" step="0.5" min="0" data-lvb="${esc(e.id)}|${t}" value="${ob&&ob[t]!=null?esc(ob[t]):""}" style="width:64px;text-align:right">`:fmt(Bl[t].open)}</td><td class="num">${fmt0(Bl[t].used)||""}${Bl[t].pend?`<div class="note">+${Bl[t].pend} waiting</div>`:""}</td><td class="num"><b${Bl[t].left<0?' style="color:var(--danger)"':""}>${fmt0(Bl[t].left)}</b></td>`).join("")}<td class="num">${fmt0(lwp)||""}</td></tr>`}).join("")}</tbody></table></div>
+      <div class="note" style="white-space:normal">Leave given for the year (opening), less approved leave taken in that year. Weekly offs and holidays inside a leave are not counted.</div>`;
+    $("#lv-year").onchange=e=>{if(/^\d{4}$/.test(e.target.value)){lvYear=e.target.value;renderLv()}};if($("#lv-btpl"))$("#lv-btpl").onclick=()=>HR_TPL.lvbal()}
+  $("#lvFilt").hidden=lvTab!=="all";renderLvForm()}
+function renderLvForm(){const F=$("#lvForm");if(!F)return;F.hidden=!lvF;if(!lvF)return;const f=lvF,E=emps.filter(inPlant).filter(e=>(e.status||"Active")!=="Left");
+  F.innerHTML=`<h2 class="sec" style="margin:0">Enter for an employee (approved by HR)</h2><div class="note">For an employee without the app, or a leave already agreed. It is saved as approved.</div>
+    <div class="row" style="gap:10px;flex-wrap:wrap"><label>Employee<select id="lf-e"><option value="">Choose</option>${E.map(e=>`<option value="${esc(e.id)}"${e.id===f.eid?" selected":""}>${esc(e.code+" "+e.name)}</option>`).join("")}</select></label>
+    <label>What<select id="lf-k">${Object.entries(KINDL).map(([k,l])=>`<option value="${k}"${k===f.kind?" selected":""}>${l}</option>`).join("")}</select></label>
+    ${f.kind==="leave"?`<label>Type<select id="lf-t">${HC().LEAVE_TYPES.map(([k,l])=>`<option value="${k}"${k===f.type?" selected":""}>${esc(l)}</option>`).join("")}</select></label><label>From<input type="date" id="lf-f" value="${esc(f.from)}"></label><label>To<input type="date" id="lf-to" value="${esc(f.to||f.from)}"></label><label>Half day<select id="lf-h"><option value="">No</option><option value="first"${f.half==="first"?" selected":""}>First half</option><option value="second"${f.half==="second"?" selected":""}>Second half</option></select></label>`
+      :`<label>Date<input type="date" id="lf-f" value="${esc(f.from)}"></label><label>From<input type="time" id="lf-tf" value="${esc(f.tFrom||"")}"></label><label>To<input type="time" id="lf-tt" value="${esc(f.tTo||"")}"></label>${f.kind==="gate"?`<label>Why<select id="lf-gp"><option>Personal</option><option${f.gpType==="Official"?" selected":""}>Official</option></select></label>`:""}`}
+    <label style="flex:1;min-width:200px">Reason<input id="lf-r" value="${esc(f.reason||"")}"></label></div>
+    <div class="row"><button class="btn primary" type="button" id="lf-save">Save as approved</button><button class="btn" type="button" id="lf-x">Cancel</button></div>`;
+  const keep=()=>{f.eid=$("#lf-e").value;f.from=$("#lf-f").value;f.reason=$("#lf-r").value;if($("#lf-t"))f.type=$("#lf-t").value;if($("#lf-to"))f.to=$("#lf-to").value;if($("#lf-h"))f.half=$("#lf-h").value;if($("#lf-tf"))f.tFrom=$("#lf-tf").value;if($("#lf-tt"))f.tTo=$("#lf-tt").value;if($("#lf-gp"))f.gpType=$("#lf-gp").value};
+  $("#lf-k").onchange=e=>{keep();f.kind=e.target.value;renderLvForm()};$("#lf-x").onclick=()=>{lvF=null;renderLvForm()};
+  $("#lf-save").onclick=()=>{keep();const e=empById(f.eid);if(!e){toast("Pick the employee");return}if(!f.from){toast("Pick the date");return}if(!f.reason.trim()){toast("Write the reason");return}
+    const at=new Date().toISOString(),a={no:lvNext(),kind:f.kind,from:f.from,to:f.from,reason:f.reason.trim(),eid:e.id,emp:e.code,name:e.name,dept:e.dept||"",plant:e.plant||"P1",hod:empHod(e),status:"Approved",at,by:me.name,hodOk:null,hrOk:{by:me.name,at},log:[{st:"Entered and approved by HR",by:me.name,at}]};
+    if(f.kind==="leave"){if(f.to&&f.to<f.from){toast("The 'to' date is before the 'from' date");return}Object.assign(a,{type:f.type||"CL",to:f.to||f.from,half:f.half&&(f.to||f.from)===f.from?f.half:""});a.days=HC().leaveDays(a.from,a.to,a.half,hrSet(),holDates(a.plant));if(!a.days){toast("Those days are all weekly offs or holidays");return}}
+    else{if(!f.tFrom||!f.tTo||f.tTo<=f.tFrom){toast("Give the time out and the time back");return}Object.assign(a,{tFrom:f.tFrom,tTo:f.tTo});if(f.kind==="gate")a.gpType=f.gpType||"Personal"}
+    lvs.unshift(a);saveLv();lvF=null;lvTab="all";renderLv();toast(`${KINDL[a.kind]} LV-${a.no} saved`)}}
+$("#lvBody").addEventListener("click",ev=>{const d=ev.target.dataset,a=x=>lvs.find(r=>String(r.no)===String(x)),now=()=>{const t=new Date();return String(t.getHours()).padStart(2,"0")+":"+String(t.getMinutes()).padStart(2,"0")};
+  if(d.lvok){const r=a(d.lvok);if(r)lvDo(r,lvAs(r),true);return}
+  if(d.lvno){const r=a(d.lvno);if(!r)return;const n=prompt(`Reject ${KINDL[r.kind]} LV-${r.no} of ${r.name}? Reason (the employee sees it):`,"");if(n===null)return;lvDo(r,[],false,n.trim());return}
+  if(d.gout){const r=a(d.gout);if(r){r.gOut=now();r.gBy=me.name;saveLv();renderLv();toast(`${r.name} went out at ${r.gOut}`)}return}
+  if(d.gin){const r=a(d.gin);if(r){r.gIn=now();saveLv();renderLv();toast(`${r.name} came back at ${r.gIn}`)}return}
+  if(d.lvcx){const r=a(d.lvcx);if(r&&confirm(`Cancel approved ${KINDL[r.kind]} LV-${r.no} of ${r.name}?`)){r.status="Cancelled";r.log=(r.log||[]).concat([{st:"Cancelled by HR",by:me.name,at:new Date().toISOString()}]);saveLv();renderLv()}return}
+  if(d.imp2){hrFileKind=d.imp2;$("#hr-file").click()}});
+$("#lvBody").addEventListener("change",ev=>{const k=ev.target.dataset.lvb;if(!k)return;const[id,t]=k.split("|"),e=empById(id);if(!e)return;const bid=ekey(e.code)+"|"+lvYear;let b=lvbals.find(x=>x.id===bid);if(!b){b={id:bid,emp:e.code,eid:e.id,y:lvYear};lvbals.push(b)}b[t]=ev.target.value===""?0:Math.max(0,+ev.target.value||0);b.by=me.name;saveLvb();renderLv()});
+$("#lvTabs").addEventListener("click",ev=>{const t=ev.target.closest("[data-lvt]");if(t){lvTab=t.dataset.lvt;renderLv()}});
+$("#lv-q").addEventListener("input",()=>renderLv());$("#lv-st").onchange=()=>renderLv();
+$("#btn-lv-new").onclick=()=>{lvF={kind:"leave",type:"CL",from:today(),to:today(),eid:""};renderLvForm();$("#lvForm").scrollIntoView({block:"nearest"})};
+
+/* ---------- Salary (view "pay"): full vs earned vs lost, by the same day rules the employee sees ---------- */
+let salMon=today().slice(0,7),salF=null;
+function salSet(e,type,rate,from){let s=salRec(e);if(!s){s={id:e.id,emp:e.code,hist:[]};sals.push(s)}s.emp=e.code;s.plant=e.plant||"P1";s.hist=(s.hist||[]).filter(h=>h.from!==from).concat([{from,type,rate:+rate,by:me.name,at:new Date().toISOString()}]).sort((a,b)=>String(a.from).localeCompare(String(b.from)))}
+function renderSal(){const B=$("#salList");if(!B)return;const H=HC();if(!H){B.innerHTML=`<div class="empty">Reload the page.</div>`;return}
+  $("#sal-mon").value=salMon;const ed=has("sal.edit")||isRole("Admin");["btn-sal-imp","btn-sal-tpl"].forEach(i=>$("#"+i).hidden=!ed);
+  const q=key($("#sal-q").value||"");const L=emps.filter(inPlant).filter(e=>empWorkingIn(e,salMon)&&(!q||key([e.code,e.name,e.dept].join(" ")).includes(q))).sort((a,b)=>String(a.code||"").localeCompare(String(b.code||""),undefined,{numeric:true}));
+  const R=L.map(e=>({e,s:salFor(e,salMon),r:empMonth(e,salMon)}));const T=R.reduce((t,x)=>{const m=x.r&&x.r.money;if(m){t.full+=m.full;t.earned+=m.earned;t.lost+=m.lost;t.will+=m.willGet}return t},{full:0,earned:0,lost:0,will:0});
+  $("#salKpi").innerHTML=kpi("Full salaries",`₹${fmt0(T.full)}`,`${R.filter(x=>x.s).length} of ${R.length} employees have a salary`)+kpi("Earned so far",`₹${fmt0(T.earned)}`,"days present, paid leave, offs")+kpi("Lost so far",`₹${fmt0(T.lost)}`,"absent, unpaid leave, half days, late cuts",{tone:T.lost?"warn":""})+kpi("To pay if no more absence",`₹${fmt0(T.will)}`,"before advances, PF and ESIC");
+  B.innerHTML=R.length?`<table class="mt" style="min-width:0"><thead><tr><th>Employee</th><th>Pay</th><th class="num">Full</th><th class="num">Earned</th><th class="num">Lost</th><th>Why lost</th><th class="num">Not marked</th><th class="num">Will get</th><th></th></tr></thead><tbody>${R.map(({e,s,r})=>{const m=r&&r.money,c=m&&m.cut,S=r&&r.sum;
+    const why=m?[[S.absent,"absent",c.absent],[S.half,"half day",c.half],[S.lwp,"unpaid leave",c.lwp],[S.lateCutDays*2,"late cut",c.late]].filter(x=>x[2]>0.5).map(([n,t,a])=>`${fmt0(n)} ${t} ₹${fmt0(a)}`).join("<br>"):"";
+    return`<tr><td style="white-space:nowrap"><b>${esc(e.code||"")}</b> ${esc(e.name||"")}<div class="note">${esc(e.dept||"")}</div></td><td style="white-space:nowrap">${s?`${s.type==="Daily"?"₹"+fmt0(s.rate)+" / day":"₹"+fmt0(s.rate)+" / month"}`:`<span class="note">Not set</span>`}</td>
+      <td class="num">${m?fmt0(m.full):""}</td><td class="num" style="color:var(--ok)">${m?fmt0(m.earned):""}</td><td class="num">${m&&m.lost>0.5?`<b style="color:var(--danger)">${fmt0(m.lost)}</b>`:m?"0":""}</td><td class="note">${why}</td><td class="num">${m&&m.notMarked>0.5?fmt0(m.notMarked):""}</td><td class="num"><b>${m?fmt0(m.willGet):""}</b></td>
+      <td>${ed?`<button class="btn" type="button" data-salset="${esc(e.id)}">${s?"Change":"Set salary"}</button>`:""}</td></tr>`}).join("")}</tbody></table>`:`<div class="empty">${emps.length?"No employees match.":"Add employees in HR > Employee master first."}</div>`;
+  renderSalForm()}
+function renderSalForm(){const F=$("#salForm");if(!F)return;F.hidden=!salF;if(!salF)return;const e=empById(salF.id),s=salFor(e,salMon)||{type:"Monthly",rate:""},h=(salRec(e)||{}).hist||[];
+  F.innerHTML=`<h2 class="sec" style="margin:0">Salary: ${esc(e.code)} ${esc(e.name)}</h2><div class="row" style="gap:10px;flex-wrap:wrap"><label>Pay type<select id="sf-t"><option${s.type==="Monthly"?" selected":""}>Monthly</option><option value="Daily"${s.type==="Daily"?" selected":""}>Daily wage</option></select></label><label>Gross salary a month, or rate a day (₹)<input type="number" min="0" id="sf-r" value="${esc(s.rate)}" style="width:140px"></label><label>From month<input type="month" id="sf-f" value="${esc(salMon)}"></label></div>
+    ${h.length?`<div class="note">History: ${h.map(x=>`${esc(x.from)}: ₹${fmt0(x.rate)} ${x.type==="Daily"?"a day":"a month"}`).join(" · ")}</div>`:""}
+    <div class="row"><button class="btn primary" type="button" id="sf-save">Save</button><button class="btn" type="button" id="sf-x">Cancel</button></div>`;
+  $("#sf-x").onclick=()=>{salF=null;renderSalForm()};
+  $("#sf-save").onclick=()=>{const r=+$("#sf-r").value,f=$("#sf-f").value;if(!(r>0)){toast("Type the salary");return}if(!/^\d{4}-\d{2}$/.test(f)){toast("Pick the month it starts from");return}salSet(e,$("#sf-t").value==="Daily"?"Daily":"Monthly",r,f);saveSal();salF=null;renderSal();toast("Salary saved")}}
+$("#salList").addEventListener("click",ev=>{const id=ev.target.dataset.salset;if(id){salF={id};renderSalForm();$("#salForm").scrollIntoView({block:"nearest"})}});
+$("#sal-mon").onchange=e=>{if(/^\d{4}-\d{2}$/.test(e.target.value)){salMon=e.target.value;renderSal()}};$("#sal-q").addEventListener("input",()=>renderSal());
+$("#btn-sal-imp").onclick=()=>{hrFileKind="sal";$("#hr-file").click()};$("#btn-sal-tpl").onclick=()=>HR_TPL.sal();
 /* ---------- Maintenance: machine master (collection "macs") and maintenance requests (collection "mreqs") ----------
    Anyone signed in can report a breakdown or a problem. The maintenance team (right mnt.edit) gets a pop-up, a count on the menu,
    a box on Home and a phone alert, takes it up (Working) and closes it (Done) with the cause, action, spares used and downtime.
@@ -4477,6 +4785,8 @@ function workItems(){
     add(saved.filter(p=>!p.closed&&p.needBy&&p.needBy<today()&&p.status!=="Draft").length,"POs past required date","Material is late, follow up with the supplier","saved",true)}
   if(has("mnt.edit")){const P=mreqs.filter(mrInMy).filter(mrOpen);add(P.filter(r=>r.type==="Breakdown").length,"Open breakdowns","Machines down: take up and repair","mnt",true);add(P.filter(r=>r.type!=="Breakdown"&&r.status==="Open").length,"Maintenance requests to take up","Problems reported, not taken up yet","mnt",true);add(pmDueList().filter(o=>o.left<=0).length,"PM due today or overdue","Preventive maintenance: tick Done when finished","mnt",true)}
   else{add(mreqs.filter(r=>mrMine(r)&&mrOpen(r)).length,"My maintenance requests","Reported to maintenance, not done yet","mnt");if(mrSeesAll()){const O=mreqs.filter(mntIn).filter(mrOpen);W.push({n:O.filter(r=>r.type==="Breakdown").length,t:"Machines down (maintenance)",d:"Open breakdowns, both plants",v:"mnt"});W.push({n:O.length,t:"Maintenance requests open",d:"Reported or being worked on",v:"mnt"});W.push({n:pmDueList().filter(o=>o.left<0).length,t:"PM overdue",d:"Preventive maintenance past its date",v:"mnt"})}}
+  if(lvCan()){const n=lvToMe().length;if(n||has("lv.edit"))add(n,"Leave and gate passes to approve","Employees' applications waiting for you","lv",true)}
+  if(has("gate.edit")){const g=gateToday();if(g.length)add(g.filter(a=>!a.gOut).length,"Gate passes to let out","Approved for today: note the time out and back","lv",true)}
   if(has("po.approve"))add(saved.filter(p=>p.status==="Pending approval").length,"POs to approve","Review, approve and sign","appr",true);
   if(can("jw")){const A=jwins.filter(inPlant);add(A.filter(c=>jwOutPend(c).some(x=>x>0.0001)).length,"Customer material with us","Job work to finish, send back and bill","jw");add(A.filter(c=>jwSentUnbilled(c)>0.0001).length,"Job work sent back, not billed","Make the invoice","jw",true)}
   if(has("rgp.manage")){add(rgps.filter(c=>c.status!=="Closed").length,"Returnable challans open","Material out, not yet back","grn");
@@ -4496,7 +4806,7 @@ function workItems(){
 }
 function renderBadges(){
   if(!me)return;const W=workItems().filter(w=>w.warn&&typeof w.n==="number");const cnt={};W.forEach(w=>cnt[w.v]=(cnt[w.v]||0)+w.n);
-  ["req","buy","saved","appr","grn","acct","mnt"].forEach(v=>{const b=$("#tab-"+v);const old=b.querySelector(".badge");if(old)old.remove();if(cnt[v])b.insertAdjacentHTML("beforeend",`<span class="badge">${cnt[v]}</span>`)});
+  ["req","buy","saved","appr","grn","acct","mnt","lv"].forEach(v=>{const b=$("#tab-"+v);const old=b.querySelector(".badge");if(old)old.remove();if(cnt[v])b.insertAdjacentHTML("beforeend",`<span class="badge">${cnt[v]}</span>`)});
   syncGroups(views.find(x=>!$("#view-"+x).hidden));renderMnav();setTimeout(mntPop,300);
 }
 
@@ -6817,6 +7127,10 @@ const IMP_LIST=[
   ["oqt","Old quotations","One row per quotation line: quotation no. (e.g. ZQ/0012/26-27, Z = Plant 1, J = Plant 2), date, customer, customer ref, revision, item, qty, unit, rate, GST %. A Sales order No column marks the quotation Won and links it to that order.","Excel (.xlsx, .xls), CSV, PDF","PO"],
   ["oso","Old sales orders","One row per order line: sales order no. (e.g. J/SO/0245/26-27), date, customer, customer PO no. and date, job no., quotation no., item, qty, unit, rate, qty sent and qty billed in the old ERP. Linked to its quotation; only the balance stays open to dispatch or bill.","Excel (.xlsx, .xls), CSV, PDF","PO"],
   ["emp","Employee master","One row per employee: code, name, department, designation, plant, joining date, mobile; PAN, Aadhaar, PF UAN, ESIC, bank and the other Employee master columns if you have them. Codes already in the app are skipped; rows without a code get the next E-number.","Excel (.xlsx, .xls), CSV, PDF","Emp"],
+  ["att","Attendance","Biometric or register export: one row per employee per day (code, date, in time, out time, status), or the monthly sheet with day columns 1 to 31. Days already in are shown first and never added twice.","Excel (.xlsx, .xls), CSV","Att"],
+  ["lvbal","Leave balances","Leave given for the year per employee: code, year, CL, SL, EL. Same code and year are updated, not added again.","Excel (.xlsx, .xls), CSV","Lv"],
+  ["sal","Salary rates","Per employee: code, pay type (Monthly or Daily), salary or day rate, from month. Seen only by HR, Admin and Director.","Excel (.xlsx, .xls), CSV","Sal"],
+  ["hols","Holidays","Date, holiday name, plant (blank = both plants).","Excel (.xlsx, .xls), CSV","Att"],
   ["bank","Bank statement","Statement downloaded from net banking. Lines are matched to the bills above in Accounts.","Excel (.xlsx), CSV","Acct"],
   ["restore","Full backup","A ZT-ERP LITE backup file (Home > Backup). Replaces everything.","Backup file (.xlsx)","Admin"]];
 const IMP_TPL={party:()=>tplBook("Parties-template.xlsx",[["Name","Group","GSTIN","PAN","Address","City","PIN","State code","Contact person","Phone","Email"],["ABC Engineering Pvt Ltd","Sundry Debtors","27ABCDE1234F1Z5","ABCDE1234F","Plot 12, MIDC","Pune","411019","27","Mr. Patil","9800000000","accounts@abc.in"],["Shree Steels","Sundry Creditors","27AAAAA0000A1Z5","","Bhosari","Pune","411026","27","","",""]]),
@@ -6827,13 +7141,14 @@ const IMP_TPL={party:()=>tplBook("Parties-template.xlsx",[["Name","Group","GSTIN
   oinv:()=>tplBook("Old-invoice-template.xlsx",[OINV_FIELDS.map(f=>f[1]),["Z0001/26-27","01/04/2026","P1","KRAFTSMAN TOOLING PRIVATE LIMITED","27AACCK4322L1ZI","","","","","Gun drilling of WO-391 cavity","998898","1","NOS","1000","","18"]]),
   oqt:()=>tplBook("Old-quotations-template.xlsx",[OQT_FIELDS.map(f=>f[1]),["JQ/0950/26-27","20/11/2026","P2","KRAFTSMAN TOOLING PRIVATE LIMITED","27AACCK4322L1ZI","Mr. Patil","KM276","0","J/SO/0245/26-27","4501501890","26/11/2026","ZT2381","KM276 MOULD BASE WITH CHILDPARTS","84807100","1","NOS","182000","18"]]),
   emp:()=>tplBook("Employee-master-template.xlsx",[EMPI_FIELDS.map(f=>f[1]),["E001","Suresh Patil","Ramesh Patil","Tool room","CNC operator","Plant 1","Permanent","14/06/2021","02/03/1994","Male","9822012345","","Talwade, Pune","Sunita Patil 9822000000","ABCPP1234K","123412341234","100123456789","3100123456","123456789012","SBIN0001234","Working","",""]]),
+  att:()=>HR_TPL.att(),lvbal:()=>HR_TPL.lvbal(),sal:()=>HR_TPL.sal(),hols:()=>HR_TPL.hols(),
   oso:()=>tplBook("Old-sales-orders-template.xlsx",[OSO_FIELDS.map(f=>f[1]),["J/SO/0245/26-27","26/11/2026","P2","KRAFTSMAN TOOLING PRIVATE LIMITED","27AACCK4322L1ZI","4501501890","26/11/2026","ZT2381","JQ/0950/26-27","KM276 MOULD BASE WITH CHILDPARTS","84807100","1","NOS","182000","","18","0","0"]])};
 async function tplBook(fn,rows){if(!window.XLSX){toast("Excel tools did not load. Check the connection and reload.");return}
   const wb=XLSX.utils.book_new(),ws=XLSX.utils.aoa_to_sheet(rows);ws["!cols"]=rows[0].map((h,k)=>({wch:Math.max(10,...rows.map(r=>String(r[k]||"").length))+2}));XLSX.utils.book_append_sheet(wb,ws,"Sheet1");
   const blob=new Blob([XLSX.write(wb,{bookType:"xlsx",type:"array"})],{type:"application/octet-stream"});
   if(await deliver(blob,fn))toast("Template downloaded")}
 /* who may use each import: Admin all; Masters editors parties and items; Admin and Director old POs; Accounts bills and bank */
-function impRows(){const ad=isRole("Admin"),ok={Admin:ad,Mast:ad||has("mast.edit"),PO:ad||isRole("Director"),Acct:ad||has("acct.book"),Emp:ad||has("emp.create")};return IMP_LIST.filter(x=>ok[x[4]])}
+function impRows(){const ad=isRole("Admin"),ok={Admin:ad,Mast:ad||has("mast.edit"),PO:ad||isRole("Director"),Acct:ad||has("acct.book"),Emp:ad||has("emp.create"),Att:ad||has("att.create"),Lv:ad||has("lv.edit"),Sal:ad||has("sal.edit")};return IMP_LIST.filter(x=>ok[x[4]])}
 function renderImportHub(){const P=$("#importPanel");if(!P)return;
   if(isRole("Admin","Director")){oldPoRecalc();const jf=oldJobFix();if(jf)setTimeout(()=>toast(`Project numbers cleaned on ${[jf.po&&jf.po+" old POs",jf.grn&&jf.grn+" old GRNs",jf.inv&&jf.inv+" old invoices"].filter(Boolean).join(", ")}: item and department text from the old ERP moved to "Old ERP ref"`),2600);const f=oldPlantFix();if(f)toast(`Plant set from the number (Z = Plant 1, J = Plant 2) on ${[f.po&&f.po+" old POs",f.grn&&f.grn+" old GRNs",f.inv&&f.inv+" old invoices"].filter(Boolean).join(", ")}`)}
   const L=impRows();
@@ -6858,6 +7173,7 @@ $("#importPanel").addEventListener("click",e=>{const k=e.target.dataset.imp;if(!
   if(k==="emp-cancel"){empPv=null;renderEmpImp();return}
   if(k==="restore"){show("home");return}
   if(k==="bank"){show("acct");setTimeout(()=>{const i=$("#bks-file");if(i)i.click()},50);return}
+  if(["att","lvbal","sal","hols"].includes(k)){hrFileKind=k;$("#hr-file").click();return}
   if(k==="party"){$("#sup-file").click();return}
   if(k==="items"){$("#it-file").click();return}
   const i=$("#imp-file");i.dataset.kind=k;i.click()});
@@ -7522,7 +7838,7 @@ function renderLogins(){const P=$("#loginPanel");if(!P)return;if(!CLOUD){P.hidde
   ${M.users.map((u,i)=>`<div class="listrow"><b>${esc(u.name)}</b><span class="wide">${esc(u.role)}${u.dept?" · "+esc(u.dept):""}</span><span>${L[u.name]===true?`<span class="chip st-PO">Can log in</span>`:L[u.name]===false?`<span class="chip st-Back">Disabled</span>`:`<span class="chip st-Draft">No password</span>`}</span><span></span><span class="row" style="gap:6px;flex-wrap:nowrap"><button class="btn" data-lpw="${i}">${L[u.name]==null?"Set password":"Reset password"}</button>${L[u.name]===true&&u.name!==me.name?`<button class="btn" data-loff="${i}">Disable</button>`:""}</span></div>`).join("")}`}
 async function loginAction(body,ok){try{await api("logins",{method:"POST",body});await cloudPull();renderLogins();if(ok)toast(ok)}catch(e){if(!e.auth)toast(e.message)}}
 /* ---------- Telegram alerts (free bot): each user links their own Telegram, the Admin adds the bot token and picks alerts for groups ---------- */
-const TG_ALERTS=[["req_check","Purchase request waiting for my approval",1],["req_approve","Purchase request waiting for director approval",1],["req_ready","Approved purchase request ready for PO",1],["po_approval","PO waiting for approval",1],["my_req","My purchase request approved or sent back",0],["my_po","My PO approved or sent back",0],["pay_due","Supplier payments due (daily, 9:30 AM)",1],["mnt_new","New breakdown or maintenance request",1],["my_mnt","My maintenance request taken up or done",0]];
+const TG_ALERTS=[["req_check","Purchase request waiting for my approval",1],["req_approve","Purchase request waiting for director approval",1],["req_ready","Approved purchase request ready for PO",1],["po_approval","PO waiting for approval",1],["my_req","My purchase request approved or sent back",0],["my_po","My PO approved or sent back",0],["pay_due","Supplier payments due (daily, 9:30 AM)",1],["mnt_new","New breakdown or maintenance request",1],["my_mnt","My maintenance request taken up or done",0],["lv_new","Leave, short leave or gate pass applied (employee's HOD, HR and Admin)",1],["gp_gate","Gate pass approved: let the employee out",1]];
 /* Telegram is built but switched off until the owner asks for it (server: TELEGRAM_ALERTS=on). While off, nothing about Telegram shows. */
 const TG_ON=false;
 let tgS=null,tgErr="",tgBusy=false;
@@ -7981,6 +8297,7 @@ function clearItems0(){const U=me.name,t=today(),on=[],wait=[],pl=x=>inPlant(x);
     A(on,"POs sent back to me","saved",saved.filter(p=>pl(p)&&p.status==="Sent back"),p=>hAt(p,"Sent back")||p.date);
     A(on,"Draft POs not sent","saved",saved.filter(p=>pl(p)&&p.status==="Draft"),p=>p.date);
     A(on,"POs to send to vendor","saved",saved.filter(p=>pl(p)&&p.status==="Approved"&&!p.sentAt&&!p.closed&&!p.recv),p=>p.approvedAt||p.date)}
+  if(typeof lvToMe==="function"){A(on,"Leave and gate passes to approve","lv",lvToMe(),a=>String(a.at||a.from).slice(0,10));if(has("gate.edit"))A(on,"Gate passes to let out","lv",gateToday().filter(a=>!a.gOut),a=>a.from)}
   if(has("po.approve"))A(on,"POs to approve","appr",saved.filter(p=>pl(p)&&p.status==="Pending approval"),p=>hAt(p,"Sent for approval")||p.date);
   if(has("grn.create"))A(on,"POs: material to receive","grn",saved.filter(p=>pl(p)&&p.status==="Approved"&&!p.closed&&pendingLines(p).length),p=>p.needBy||p.approvedAt||p.date);
   if(has("rgp.manage"))A(on,"Challans not back yet","grn",rgps.filter(c=>pl(c)&&c.status!=="Closed"),c=>c.expected&&c.expected<t?c.expected:c.date);
@@ -8432,7 +8749,7 @@ bindHeader();renderEst();setMe(store.get("me","Admin"));renderMasters();
     <label class="f">Name<input id="g-name" autocomplete="username" required></label>
     <label class="f">Password<input id="g-pass" type="password" autocomplete="${setup?"new-password":"current-password"}" required minlength="${setup?6:1}"></label>
     ${setup?`<label class="f">Password again<input id="g-pass2" type="password" autocomplete="new-password" required></label><div class="note">This person becomes the Admin. The Admin adds the other users and sets their passwords on the Users &amp; rights page.</div>`:`<div class="note"><a href="#" id="g-forgot">Forgot password?</a> We email you a code. No email on file? Ask the Admin to reset it.</div>`}
-    <button class="btn primary" id="g-go">${setup?"Create Admin and start":"Log in"}</button>
+    <button class="btn primary" id="g-go">${setup?"Create Admin and start":"Log in"}</button>${setup?"":`<div class="note">Employee? Open <a href="/my">ZT My Work</a> for your attendance, leave and salary.</div>`}
     <button type="button" class="btn installbtn" data-install>Install ZT-ERP LITE on this device</button></form>`;
     $("#g-name").focus();
     const fg=$("#g-forgot");if(fg)fg.onclick=e=>{e.preventDefault();forgot($("#g-name").value.trim())};
