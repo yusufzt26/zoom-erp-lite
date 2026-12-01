@@ -390,7 +390,7 @@ export function essApi(ctx) {
   // score of every working employee of the same plant for a month, worked out on the server; only this employee's own rank and parts go back
   async function rankFor(e, mo) {
     const pl = e.plant || "P1", end = mo + "-31", start = mo + "-01", y = mo.slice(0, 4), today = todayIST();
-    const [emps, att, lv, hols, set, kz, cp] = await Promise.all([
+    const [emps, att, lv, hols, set, kz, cp, stp] = await Promise.all([
       q("SELECT id,data FROM records WHERE coll='emps' AND NOT deleted AND coalesce(data->>'plant','P1')=$1 AND coalesce(data->>'status','Active')<>'Left'", [pl]),
       q("SELECT id,data FROM records WHERE coll='att' AND NOT deleted AND id LIKE $1", ["%|" + mo]),
       q("SELECT data FROM records WHERE coll='leaves' AND NOT deleted AND coalesce(data->>'plant','P1')=$1 AND data->>'from'<=$2 AND coalesce(data->>'to',data->>'from')>=$3", [pl, end, start]),
@@ -398,7 +398,9 @@ export function essApi(ctx) {
       one("hrset", "_"),
       q("SELECT data->>'eid' AS eid, count(*)::int AS n FROM records WHERE coll='kz' AND NOT deleted AND data->>'status'='Approved' AND left(coalesce(data->'fin'->>'at',data->>'at'),4)=$1 GROUP BY 1", [y]),
       q("SELECT data FROM records WHERE coll='capa' AND NOT deleted AND coalesce(data->>'rcaEid','')<>'' AND coalesce(data->>'allotAt','')<>''"),
+      q("SELECT id,data FROM records WHERE coll='steps' AND NOT deleted AND id LIKE $1", ["%|" + mo]),
     ]);
+    const ST = new Map(stp.map((r) => [String(r.id).split("|")[0], r.data]));
     const CP = new Map(); cp.forEach((r) => { const k = String(r.data.rcaEid); if (!CP.has(k)) CP.set(k, []); CP.get(k).push(r.data); });
     const A = new Map(att.map((r) => [r.id.split("|")[0], r.data])), K = new Map(kz.map((r) => [r.eid, r.n]));
     const LV = new Map(); lv.forEach((r) => { const k = String(r.data.eid || ""); if (!LV.has(k)) LV.set(k, []); LV.get(k).push(r.data); });
@@ -407,7 +409,7 @@ export function essApi(ctx) {
     for (const r of emps) {
       const x = { ...r.data, id: r.id }; const rec = A.get(ukey(x.code).replace(/ /g, "")); if (!rec && x.id !== String(e.id)) continue;
       const R = HRC.month(mo, { emp: x, rec, leaves: LV.get(String(x.id)) || [], hols: H, set: set || {}, upto: today });
-      const s = scoreOf(R, K.get(String(x.id)) || 0, rcaPart(CP.get(String(x.id)) || [], mo, today)); if (!s) continue;
+      const s = scoreOf(R, K.get(String(x.id)) || 0, rcaPart(CP.get(String(x.id)) || [], mo, today), stepsPart(ST.get(String(x.id)), mo, today)); if (!s) continue;
       L.push({ id: x.id, dept: ukey(x.dept), score: s.score }); if (x.id === String(e.id)) mine = s;
     }
     if (!mine) return null;
@@ -506,20 +508,33 @@ export const stepsMap = (rows) => { const o = {}; for (const r of rows || []) { 
 
 // ---------- MY ZT dashboard: the employee's own score and rank ----------
 // Score out of 100 for a month, from HRC.month() of that employee and their approved kaizens this year:
-//   Attendance 35 (days at work ÷ working days marked; a leave applied for counts half), On time 20 (days not late ÷ days at work),
+//   Attendance 30 (days at work ÷ working days marked; a leave applied for counts half), On time 20 (days not late ÷ days at work),
 //   No absence without information 15 (7.5 off per such day), Kaizen 15 (5 per approved kaizen this year), RCA on time 10 (rcaPart), Extra effort 5 (½ point per hour of extra working).
 //   Weights set by the owner 2026-12-01 (RCA added: attendance 40 -> 35, on time 25 -> 20).
-export const SCORE_PARTS = [["att", "Attendance", 35], ["time", "On time", 20], ["info", "No absence without information", 15], ["kz", "Kaizen ideas", 15], ["rca", "RCA on time", 10], ["extra", "Extra effort", 5]];
-export function scoreOf(R, kzN, rca) {
+//   Steps 5 (owner 2026-12-01: "minor points for the steps ... getting automatically without manual entry"): only days filled by the MY ZT
+//   Android app from Health Connect count (stepsPart); typed steps give nothing. Attendance 35 -> 30 to keep the total at 100.
+export const SCORE_PARTS = [["att", "Attendance", 30], ["time", "On time", 20], ["info", "No absence without information", 15], ["kz", "Kaizen ideas", 15], ["rca", "RCA on time", 10], ["steps", "Steps (phone app)", 5], ["extra", "Extra effort", 5]];
+export const STEP_GOAL = 8000;
+// steps record of one employee for month mo ({ d: { "05": 8234 }, ph: { "05": 1 } }): each phone day gives steps/8,000 (at most 1) of a day;
+// points = 5 x those day credits / days of the month so far (whole month once it is over). Typed days (not in ph) count nothing.
+export function stepsPart(rec, mo, today) {
+  const end = new Date(Date.UTC(+mo.slice(0, 4), +mo.slice(5, 7), 0)).getUTCDate();
+  const so = mo < today.slice(0, 7) ? end : mo === today.slice(0, 7) ? +today.slice(8, 10) : 0;
+  const ph = (rec && rec.ph) || {}, d = (rec && rec.d) || {}; let cr = 0, days = 0, goal = 0;
+  for (const k of Object.keys(ph)) { if (+k > so) continue; const n = +d[k] || 0; if (!(n > 0)) continue; days++; if (n >= STEP_GOAL) goal++; cr += Math.min(1, n / STEP_GOAL); }
+  return { pts: so ? Math.min(5, 5 * cr / so) : 0, days, goal, so };
+}
+export function scoreOf(R, kzN, rca, stp) {
   const S = R && R.sum; if (!S) return null;
   const base = S.workDays - S.coming - S.notMarked; if (!(base > 0)) return null;
   const atWork = S.present + S.half * 0.5, came = S.present + S.half;
   const att = Math.min(1, (atWork + 0.5 * (S.leave + S.lwp)) / base), time = came ? Math.max(0, 1 - S.late / came) : 0;
   const rc = rca || { pts: 10, late: 0, over: 0, back: 0, given: 0, onTime: 0 };
-  const p = { att: 35 * att, time: 20 * time, info: Math.max(0, 15 - 7.5 * S.awi), kz: Math.min(15, 5 * (+kzN || 0)), rca: rc.pts, extra: Math.min(5, S.otMin / 120) };
+  const st = stp || { pts: 0, days: 0, goal: 0, so: 0 };
+  const p = { att: 30 * att, time: 20 * time, info: Math.max(0, 15 - 7.5 * S.awi), kz: Math.min(15, 5 * (+kzN || 0)), rca: rc.pts, steps: st.pts, extra: Math.min(5, S.otMin / 120) };
   const r1 = (x) => Math.round(x * 10) / 10;
   return { score: r1(Object.values(p).reduce((a, b) => a + b, 0)), parts: SCORE_PARTS.map(([k, label, max]) => ({ k, label, max, pts: r1(p[k]) })),
-    days: base, atWork, came, late: S.late, awi: S.awi, leave: S.leave + S.lwp, otMin: S.otMin, kz: +kzN || 0, attPct: Math.round(att * 100), timePct: came ? Math.round(time * 100) : 0, coming: S.coming, attCredit: atWork + 0.5 * (S.leave + S.lwp), rca: rc };
+    days: base, atWork, came, late: S.late, awi: S.awi, leave: S.leave + S.lwp, otMin: S.otMin, kz: +kzN || 0, attPct: Math.round(att * 100), timePct: came ? Math.round(time * 100) : 0, coming: S.coming, attCredit: atWork + 0.5 * (S.leave + S.lwp), rca: rc, steps: st };
 }
 // rank of one employee in a list of { id, dept, score }: same score = same rank; only numbers about others go back, never names or their data
 export function rankIn(L, id) {

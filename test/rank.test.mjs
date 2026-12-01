@@ -3,13 +3,13 @@ import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import { createHash } from "node:crypto";
 import pg from "pg";
-import { scoreOf, rankIn, cleanSteps, rcaPart, rcaDue, rcaSubmit } from "../netlify/ess.mjs";
+import { scoreOf, rankIn, cleanSteps, rcaPart, rcaDue, rcaSubmit, stepsPart } from "../netlify/ess.mjs";
 const HRC = globalThis.HRC;
 // pure parts: full marks for a perfect month; late marks, absence without information and kaizens move it
 const rec = (f) => { const d = {}; for (let k = 1; k <= 20; k++) { const dt = "2026-11-" + String(k).padStart(2, "0"); if (new Date(dt + "T00:00:00Z").getUTCDay() === 0) continue; d[String(k).padStart(2, "0")] = f(k); } return { d }; };
 const M = (r, leaves = []) => HRC.month("2026-11", { emp: {}, rec: r, leaves, hols: [], set: {}, upto: "2026-11-20" });
 const perfect = scoreOf(M(rec(() => ({ st: "P", in: "08:55", out: "17:30" }))), 3);
-assert.equal(perfect.score, 95, "40 + 25 + 15 + 15, no extra working");
+assert.equal(perfect.score, 90, "30 + 20 + 15 + 15 + 10 RCA, no steps from the phone, no extra working");
 const late = scoreOf(M(rec((k) => ({ st: "P", in: k % 2 ? "09:30" : "08:55", out: "19:30" }))), 0);
 assert.ok(late.parts.find((p) => p.k === "time").pts < 15 && late.parts.find((p) => p.k === "extra").pts === 5);
 const awi = scoreOf(M(rec((k) => k === 3 ? { st: "A" } : { st: "P", in: "08:55" })), 0);
@@ -17,6 +17,15 @@ assert.equal(awi.parts.find((p) => p.k === "info").pts, 7.5);
 const told = scoreOf(M(rec((k) => k === 3 ? { st: "A" } : { st: "P", in: "08:55" }), [{ kind: "leave", status: "Approved", from: "2026-11-03", to: "2026-11-03", type: "L" }]), 0);
 assert.ok(told.score > awi.score, "leave applied for scores better than absent without information");
 assert.equal(scoreOf(M(null), 0), null, "nothing marked: no score");
+// Steps 5: only days the MY ZT Android app filled (ph) count; steps/8,000 per day, over the days of the month so far
+assert.deepEqual(stepsPart(null, "2026-11", "2026-11-20"), { pts: 0, days: 0, goal: 0, so: 20 });
+assert.equal(stepsPart({ d: { "01": 9000, "02": 9000 } }, "2026-11", "2026-11-02").pts, 0, "typed steps give nothing");
+assert.equal(stepsPart({ d: { "01": 9000, "02": 4000 }, ph: { "01": 1, "02": 1 } }, "2026-11", "2026-11-02").pts, 3.75, "1 + 0.5 day of 2 days");
+assert.equal(stepsPart({ d: { "01": 8000 }, ph: { "01": 1 } }, "2026-11", "2026-12-05").pts, 5 / 30, "a past month counts all 30 days");
+assert.equal(stepsPart({ d: { "25": 8000 }, ph: { "25": 1 } }, "2026-11", "2026-11-20").pts, 0, "days after today are ignored");
+const walker = scoreOf(M(rec(() => ({ st: "P", in: "08:55", out: "17:30" }))), 3, undefined, stepsPart({ d: Object.fromEntries(Array.from({ length: 20 }, (_, i) => [String(i + 1).padStart(2, "0"), 10000])), ph: Object.fromEntries(Array.from({ length: 20 }, (_, i) => [String(i + 1).padStart(2, "0"), 1])) }, "2026-11", "2026-11-20"));
+assert.equal(walker.score, 95, "8,000+ steps from the phone every day adds the full 5");
+assert.equal(walker.parts.find((p) => p.k === "steps").pts, 5);
 assert.deepEqual(rankIn([{ id: "a", score: 90 }, { id: "b", score: 80 }, { id: "c", score: 80 }, { id: "d", score: 50 }], "c"), { rank: 2, of: 4, gap: 10, top: 50, avg: 75 });
 assert.equal(rankIn([{ id: "a", score: 90 }], "a").gap, 0);
 // RCA on time (10): full with no RCA; −3 sent late, −5 overdue not sent, −1 per send-back; due = QC date or 3 days after allotting
