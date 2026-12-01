@@ -85,4 +85,6 @@ assert.equal(S.mon.length, 6); assert.equal(S.mon[5].m, "2026-11"); assert.equal
 assert.ok(app.includes("const mrCanSee=r=>mrSeesAll()||mrMine(r)||mrMyDept(r);") && app.includes('["dept","Department (uses the machine)","depts"]') && app.includes('mdept:m?m.dept||"":""'));
 // maintenance people add a missing machine from the picker
 assert.ok(app.includes('<option value="__new">+ Add a machine not in the list</option>') && app.includes("function macQuick(pl){if(!has(\"mnt.create\"))return null;"));
+// HR department, HODs, Admin and Director see all maintenance, both plants, with a Home summary
+assert.ok(app.includes('const mrSeesAll=()=>has("mnt.view")||has("mnt.edit")||(!!me&&isHrDept(me))||mntIsHod();') && app.includes('"Machines down (maintenance)"'));
 console.log("mnt ok");
