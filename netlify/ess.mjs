@@ -3,8 +3,6 @@
 // its own attendance, leave, salary build-up, applications and maintenance requests. It never sees /api/sync.
 // Pure helpers are exported for test/ess.test.mjs; essApi() is called from netlify/functions/api.mjs with its database helpers.
 
-import { randomBytes as cryptoRandom } from "node:crypto";
-
 export const KINDS = ["leave", "short", "gate"];
 export const LV_TYPES = ["CL", "SL", "EL", "LWP"];
 const ESS_DAYS = 90;
@@ -109,6 +107,7 @@ export function cleanAdv(b, emp) {
 }
 // a photo from the phone: a JPEG or PNG data URL, already made small by the app (about 100 KB)
 export const imgOk = (v) => typeof v === "string" && /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(v) && v.length <= 600000;
+import { randomBytes as cryptoRandom } from "node:crypto";
 // maintenance request photos (collection mrimg): a random key, so a request that is renumbered keeps its photo
 export const MRIMG_RE = /^m[A-Za-z0-9_-]{10,20}$/;
 export const mrImgId = () => "m" + cryptoRandom(9).toString("base64url");
