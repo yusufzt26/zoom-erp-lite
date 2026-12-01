@@ -58,14 +58,20 @@
   function workMin(a, b) { var i = toMin(a), o = toMin(b); if (i == null || o == null) return 0; if (o < i) o += 1440; return o - i; }
   function covers(lv, d) { return lv && lv.status === "Approved" && lv.from && d >= lv.from && d <= (lv.to || lv.from); }
   /* working days a leave takes from the balance: weekly offs and holidays inside it are not counted; half day = 0.5 */
-  function leaveDays(from, to, half, set, hols) {
+  function leaveDays(from, to, half, set, hols, plant) {
     set = settings(set); if (!from) return 0; to = to && to >= from ? to : from;
-    if (half && from === to) return isOff(from, set, hols) ? 0 : 0.5;
-    var n = 0; for (var d = from; d <= to; d = addDays(d, 1)) if (!isOff(d, set, hols)) n++;
+    if (half && from === to) return isOff(from, set, hols, plant) ? 0 : 0.5;
+    var n = 0; for (var d = from; d <= to; d = addDays(d, 1)) if (!isOff(d, set, hols, plant)) n++;
     return n;
   }
   function isHol(d, hols) { if (!hols) return false; if (typeof hols.has === "function") return hols.has(d); return Array.isArray(hols) ? hols.some(function (h) { return (h && h.date) === d || h === d; }) : !!hols[d]; }
-  function isOff(d, set, hols) { return set.wo.indexOf(dow(d)) >= 0 || isHol(d, hols); }
+  /* weekly off days on a date: the latest change on or before that date (set.wop: [{plant, from, wo}], plant "" = all plants; a plant's own change wins on the same date), else the usual weekly off */
+  function woOn(set, d, plant) {
+    var best = null; (set && set.wop || []).forEach(function (x) { if (!x || !x.from || x.from > d || (x.plant && x.plant !== plant) || !Array.isArray(x.wo)) return;
+      if (!best || x.from > best.from || (x.from === best.from && x.plant && !best.plant)) best = x; });
+    return best ? best.wo : (set && set.wo) || [0];
+  }
+  function isOff(d, set, hols, plant) { return woOn(set, d, plant).indexOf(dow(d)) >= 0 || isHol(d, hols); }
 
   /* one employee, one month.
      emp: { code, doj, dol, shift }  rec: attendance record { d: { "01": { st, in, out } } } (or null)
@@ -80,7 +86,7 @@
     var SH = shiftOf(emp, set), shift = toMin(SH.s), shEnd = toMin(SH.e), N = dim(m), D = days(m), out = [], shortUsed = 0, lateN = 0;
     var sum = { present: 0, half: 0, absent: 0, leave: 0, lwp: 0, late: 0, lateExcused: 0, awi: 0, lateMin: 0, otMin: 0, otDays: 0, wo: 0, hol: 0, notMarked: 0, coming: 0, workDays: 0, short: 0, gate: 0, lateCutDays: 0, offShifts: 0 };
     D.forEach(function (d) {
-      var r = rec[d.slice(8)] || null, st = r ? code(r.st) || (r.in ? "P" : "") : "", off = isOff(d, set, hols), hol = isHol(d, hols);
+      var r = rec[d.slice(8)] || null, st = r ? code(r.st) || (r.in ? "P" : "") : "", off = isOff(d, set, hols, emp.plant), hol = isHol(d, hols);
       var x = { date: d, st: "", pres: 0, paidLv: 0, unpaid: 0, off: false, late: 0, lv: "", note: "", in: r && r.in || "", out: r && r.out || "" };
       if ((emp.doj && d < emp.doj) || (emp.dol && d > emp.dol)) { x.st = "NA"; x.note = "Not on the rolls"; out.push(x); return; }
       if (!off) sum.workDays++;
@@ -160,11 +166,11 @@
     return { month: m, days: out, sum: sum, money: money, set: set, shift: SH };
   }
   /* leave balance for a year: opening (lvbal record) less approved leave taken in that year; pending shown apart */
-  function balance(year, open, leaves, set, hols) {
+  function balance(year, open, leaves, set, hols, plant) {
     var o = {}; LEAVE_TYPES.forEach(function (t) { if (t[0] !== "LWP") o[t[0]] = { open: +(open && open[t[0]]) || 0, used: 0, pend: 0 }; });
     (leaves || []).forEach(function (a) {
       if (!a || a.kind === "short" || a.kind === "gate" || !o[a.type] || String(a.from || "").slice(0, 4) !== String(year)) return;
-      var n = a.days != null ? +a.days : leaveDays(a.from, a.to, a.half, set, hols);
+      var n = a.days != null ? +a.days : leaveDays(a.from, a.to, a.half, set, hols, a.plant || plant);
       if (a.status === "Approved") o[a.type].used += n; else if (a.status === "Pending") o[a.type].pend += n;
     });
     Object.keys(o).forEach(function (k) { o[k].left = o[k].open - o[k].used; });
@@ -268,6 +274,6 @@
   var KZ_CATS = ["Safety", "Quality", "Productivity", "Cost saving", "5S / workplace", "Machine / tool", "Other"];
   var ST_LABEL = { P: "Present", HD: "Half day", A: "Absent", L: "Leave", LWP: "Unpaid leave", WO: "Weekly off", H: "Holiday", NM: "Not marked", NA: "Not on rolls", coming: "" };
   var KIND_LABEL = { leave: "Leave", short: "Short leave", gate: "Gate pass" };
-  var H = { DEF: DEF, LEAVE_TYPES: LEAVE_TYPES, ST_LABEL: ST_LABEL, KIND_LABEL: KIND_LABEL, settings: settings, addMon: addMon, advPlan: advPlan, advDue: advDue, slip: slip, oldSlip: oldSlip, slipDoc: slipDoc, words: words, kzWaiting: kzWaiting, KZ_CATS: KZ_CATS, shiftOf: shiftOf, pkey: pkey, dur: dur, dim: dim, dow: dow, days: days, addDays: addDays, toMin: toMin, hm: hm, code: code, leaveDays: leaveDays, isOff: isOff, month: month, balance: balance, waitingOn: waitingOn, approve: approve };
+  var H = { DEF: DEF, LEAVE_TYPES: LEAVE_TYPES, ST_LABEL: ST_LABEL, KIND_LABEL: KIND_LABEL, settings: settings, addMon: addMon, advPlan: advPlan, advDue: advDue, slip: slip, oldSlip: oldSlip, slipDoc: slipDoc, words: words, kzWaiting: kzWaiting, KZ_CATS: KZ_CATS, shiftOf: shiftOf, pkey: pkey, dur: dur, dim: dim, dow: dow, days: days, addDays: addDays, toMin: toMin, hm: hm, code: code, leaveDays: leaveDays, isOff: isOff, woOn: woOn, month: month, balance: balance, waitingOn: waitingOn, approve: approve };
   G.HRC = H;
 })(typeof window !== "undefined" ? window : globalThis);
