@@ -7,7 +7,7 @@ assert.ok(app.includes('<button id="tab-hr" data-view="hr">Cash book</button>'),
 assert.ok(app.includes('<section id="view-hr" class="stack" hidden>'), "HR page");
 assert.ok(app.includes('["HR",[["hr","💵","Cash book"],["emp","🪪","Employee master"],'), "HR group in the left menu");
 assert.ok(/const views=\[[^\]]*"hr","emp","qc","mnt",/.test(app), "hr is a view");
-assert.ok(app.includes('["HR","hr","Cash book","vced"]'), "HR module on Users & rights");
+assert.ok(app.includes('["HR","hr","Cash book","vce"],["HR","emp","Employee master","vce"]'), "HR module on Users & rights (no Delete tick: only the Admin deletes HR records)");
 // rights: Admin gets it (all keys), Director can view, people in the HR department get view + edit unless Admin set their rights by hand
 const start = app.indexOf("const MODS="), end = app.indexOf("const pRightsOn=");
 const { ROLE_RIGHTS, baseRights, ALL_KEYS } = new Function(`${app.slice(start, end)};return{ROLE_RIGHTS,baseRights,ALL_KEYS}`)();
