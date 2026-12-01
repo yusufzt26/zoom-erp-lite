@@ -20,6 +20,8 @@ const COLLS = new Set(["reqs", "saved", "grns", "pays", "rgps", "slips", "delete
 // collections only some people may read or change (by right, in the record's plant). adv: the employee's HOD also sees it and may approve it.
 // kzimg: kaizen photos are never sent in /api/sync (too big); the page fetches each one from /api/kzimg.
 const PRIVATE = { sal: { view: "sal.view", edit: "sal.edit", msg: "Only HR or the Admin can change salaries" }, adv: { view: "adv.view", edit: "adv.edit", hod: true, msg: "Only HR, the Admin or the employee's HOD can change a salary advance" }, fb: { view: "fb.view", edit: "fb.edit", msg: "Only HR, the Director or the Admin can see feedback" } };
+// HR records (employees, cash book, attendance, leave, salary, advances, kaizen, feedback, notices, holidays): only the Admin may delete them
+const HR_NODEL = new Set(["cash", "emps", "att", "leaves", "lvbal", "hols", "hrset", "sal", "adv", "kz", "fb", "ntc"]);
 const NOSYNC = ["kzimg"];
 const SESSION_DAYS = 30;
 let db;
@@ -658,7 +660,8 @@ export default async (req, context) => {
           // the HOD may record their own approval on an advance of someone who reports to them; nothing else on it may change
           if (P.hod && !c.deleted && c.data && c.data.hod === me) { const ex = (await q("SELECT data FROM records WHERE coll=$1 AND id=$2 AND NOT deleted", [c.coll, String(c.id)]))[0];
             if (ex && ex.data.hod === me && ["eid", "amt", "months", "plant", "admOk", "paidOn"].every((k) => JSON.stringify(ex.data[k] ?? null) === JSON.stringify(c.data[k] ?? null)) && ["Pending", "Rejected"].includes(c.data.status)) privOK.add(c.coll + "\u0001" + c.id); } } }
-      const reqDelBlocked = (c) => (!admin && c.coll === "reqs" && c.deleted && !reqDelOK.has(String(c.id))) || (!admin && !!PRIVATE[c.coll] && !privOK.has(c.coll + "\u0001" + c.id));
+      const hrDelBlocked = (c) => !admin && !!c && !!c.deleted && HR_NODEL.has(String(c.coll || ""));
+      const reqDelBlocked = (c) => (hrDelBlocked(c) || !admin && c.coll === "reqs" && c.deleted && !reqDelOK.has(String(c.id))) || (!admin && !!PRIVATE[c.coll] && !privOK.has(c.coll + "\u0001" + c.id));
       const plain = list.filter((c) => COLLS.has(String(c.coll || "")) && c.id && String(c.id).length <= 200 && !c.isNew && c.coll !== "masters" && !reqDelBlocked(c));
       // Telegram alerts: note the status of requests and POs before this save, to see what changed
       const watch = list.filter((c) => c && ["reqs", "saved", "mreqs", "leaves", "adv", "kz"].includes(c.coll) && c.id && !c.deleted && c.data && typeof c.data === "object");
@@ -678,6 +681,7 @@ export default async (req, context) => {
         if (done.has(dk)) { results.push(done.get(dk)); continue; }
         const coll = String(c.coll || ""), id = String(c.id || "");
         if (!COLLS.has(coll) || !id || id.length > 200) { results.push({ coll, id, error: "bad" }); continue; }
+        if (hrDelBlocked(c)) { results.push({ coll, id, error: "Only the Admin can delete HR records" }); continue; }
         if (PRIVATE[coll] && reqDelBlocked(c)) { results.push({ coll, id, error: PRIVATE[coll].msg }); continue; }
         if (reqDelBlocked(c)) { results.push({ coll, id, error: "Only the requester or department head (before a PO is made) or the admin can delete a purchase request" }); continue; }
         if (coll === "masters" && !admin) {

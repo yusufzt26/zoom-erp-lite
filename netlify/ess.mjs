@@ -81,8 +81,9 @@ export function cleanApp(b, emp, today) {
   if (kind === "leave") {
     const to = String(b.to || from); if (!isDate(to) || to < from) return { error: "The 'to' date is before the 'from' date" };
     const span = (new Date(to + "T00:00:00Z") - new Date(from + "T00:00:00Z")) / 864e5; if (span > 60) return { error: "Leave of more than 60 days: please speak to HR" };
-    if (!LV_TYPES.includes(b.type)) return { error: "Pick the type of leave" };
-    Object.assign(o, { to, type: b.type, half: from === to && b.half ? (b.half === "second" ? "second" : "first") : "" });
+    // the phone sends a plain leave application (type "L"); HR can still enter CL / SL / EL / LWP from the ERP
+    const type = b.type == null || b.type === "" || b.type === "L" ? "L" : b.type; if (type !== "L" && !LV_TYPES.includes(type)) return { error: "Pick the type of leave" };
+    Object.assign(o, { to, type, half: from === to && b.half ? (b.half === "second" ? "second" : "first") : "" });
   } else {
     const tFrom = String(b.tFrom || ""), tTo = String(b.tTo || "");
     if (!isTime(tFrom) || !isTime(tTo) || tTo <= tFrom) return { error: "Give the time out and the time back" };
@@ -122,7 +123,7 @@ export function cleanFb(b, emp, today) {
 }
 const KL = { leave: "Leave", short: "Short leave", gate: "Gate pass" };
 const dm = (d) => { const [y, m, dd] = String(d).split("-"); return `${dd}/${m}`; };
-export const appWhat = (a) => a.kind === "leave" ? `${a.type} ${dm(a.from)}${a.to !== a.from ? " to " + dm(a.to) : a.half ? " (half day)" : ""}${a.days != null ? ` · ${a.days} day${a.days === 1 ? "" : "s"}` : ""}` : `${dm(a.from)} ${a.tFrom} to ${a.tTo}${a.gpType ? " · " + a.gpType : ""}`;
+export const appWhat = (a) => a.kind === "leave" ? `${a.type === "L" ? "Leave" : a.type} ${dm(a.from)}${a.to !== a.from ? " to " + dm(a.to) : a.half ? " (half day)" : ""}${a.days != null ? ` · ${a.days} day${a.days === 1 ? "" : "s"}` : ""}` : `${dm(a.from)} ${a.tFrom} to ${a.tTo}${a.gpType ? " · " + a.gpType : ""}`;
 export const appTitle = (a) => `${KL[a.kind] || "Application"} LV-${a.no}`;
 
 export function essApi(ctx) {
@@ -222,7 +223,7 @@ export function essApi(ctx) {
     if (path === "ess/apply" && m === "POST") {
       const b = await body(req); const r = cleanApp(b, e, todayIST()); if (r.error) return json({ error: r.error }, 400);
       const md = await mastersDoc(); const a = r.app;
-      if (a.kind === "leave") { const set = (await one("hrset", "_")) || {}; const H = await q("SELECT data->>'date' AS d FROM records WHERE coll='hols' AND NOT deleted AND (coalesce(data->>'plant','')='' OR data->>'plant'=$1)", [a.plant]); a.days = leaveDaysSrv(a.from, a.to, a.half, set, new Set(H.map((x) => x.d))); if (!a.days) return json({ error: "Those days are all weekly offs or holidays" }, 400); }
+      if (a.kind === "leave") { const set = (await one("hrset", "_")) || {}; const H = await q("SELECT data->>'date' AS d FROM records WHERE coll='hols' AND NOT deleted AND (coalesce(data->>'plant','')='' OR data->>'plant'=$1)", [a.plant]); a.days = leaveDaysSrv(a.from, a.to, a.half, set, new Set(H.map((x) => x.d)), a.plant); if (!a.days) return json({ error: "Those days are all weekly offs or holidays" }, 400); }
       const clash = await q("SELECT data FROM records WHERE coll='leaves' AND NOT deleted AND data->>'eid'=$1 AND data->>'kind'=$2 AND data->>'status' IN ('Pending','Approved') AND data->>'from'<=$4 AND coalesce(data->>'to',data->>'from')>=$3", [a.eid, a.kind, a.from, a.to]);
       if (clash.length && a.kind === "leave") return json({ error: `You already have leave LV-${clash[0].data.no} on those days` }, 409);
       const at = new Date().toISOString();
@@ -361,8 +362,10 @@ export function essApi(ctx) {
 }
 
 // working days a leave takes (same rule as HRC.leaveDays in public/hr-calc.js): weekly offs and holidays inside it are not counted
-export function leaveDaysSrv(from, to, half, set, hols) {
-  const wo = Array.isArray(set?.wo) ? set.wo : [0]; const off = (d) => wo.includes(new Date(d + "T00:00:00Z").getUTCDay()) || hols.has(d);
+export function leaveDaysSrv(from, to, half, set, hols, plant) {
+  // weekly off on a date: latest change by plant from that date (set.wop, same as HRC.woOn), else the usual one
+  const woOn = (d) => { let b = null; for (const x of Array.isArray(set?.wop) ? set.wop : []) { if (!x || !x.from || x.from > d || (x.plant && x.plant !== plant) || !Array.isArray(x.wo)) continue; if (!b || x.from > b.from || (x.from === b.from && x.plant && !b.plant)) b = x; } return b ? b.wo : Array.isArray(set?.wo) ? set.wo : [0]; };
+  const off = (d) => woOn(d).includes(new Date(d + "T00:00:00Z").getUTCDay()) || hols.has(d);
   if (half && from === to) return off(from) ? 0 : 0.5;
   let n = 0; for (let d = from; d <= to;) { if (!off(d)) n++; const x = new Date(d + "T00:00:00Z"); x.setUTCDate(x.getUTCDate() + 1); d = x.toISOString().slice(0, 10); }
   return n;
