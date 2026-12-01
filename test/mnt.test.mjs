@@ -14,7 +14,7 @@ assert.ok(app.includes('["mnt","Maintenance","machines, maintenance requests and
 assert.ok(app.includes('(v==="mnt"&&!!me)'));
 assert.ok(app.includes('["Maintenance","mnt","Maintenance (machines; see and work on all requests)","vced"]'));
 // menu count and Home boxes
-assert.ok(app.includes('"acct","mnt","lv","adv","kz","fb"].forEach(v=>{const b=$("#tab-"+v)') && app.includes('"Open breakdowns","Machines down: take up and repair","mnt",true'));
+assert.ok(app.includes('"acct","mnt","lv","adv","kz","fb","qc"].forEach(v=>{const b=$("#tab-"+v)') && app.includes('"Open breakdowns","Machines down: take up and repair","mnt",true'));
 
 // downtime hours and numbering (pure helpers)
 const h = app.slice(app.indexOf("const mrNo="), app.indexOf("const mrOpen="));
