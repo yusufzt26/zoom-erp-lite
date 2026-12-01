@@ -28,7 +28,7 @@ textarea{min-height:70px;resize:vertical}
 .btn.pri{background:var(--accent);border-color:var(--accent);color:#fff}.btn.red{background:var(--bad);border-color:var(--bad);color:#fff}.btn.wide{width:100%;margin-top:14px}.btn.sm{min-height:34px;padding:6px 10px;font-size:13px}
 .err{color:var(--bad);font-size:14px;margin-top:8px;min-height:1em}
 .pic{width:56px;height:72px;border-radius:8px;object-fit:cover;border:1px solid var(--line);background:var(--off-bg);display:flex;align-items:center;justify-content:center;font-size:26px;flex:none}
-.mon{display:flex;align-items:center;gap:8px;justify-content:space-between;margin-bottom:10px}.mon b{font-size:16px}.mon button{width:44px;height:40px;border-radius:10px;border:1px solid var(--line);background:var(--panel);color:var(--ink);font-size:20px}
+.mon{display:flex;align-items:center;gap:8px;justify-content:space-between;margin-bottom:10px}.mon b{font-size:16px}.mon.busy .mname{opacity:.55}.mon .mname{flex:1;width:auto;font-size:16px;font-weight:700;border-color:transparent;background:none}.mon .mname span{font-size:12px;color:var(--muted)}.mon button{width:44px;height:40px;border-radius:10px;border:1px solid var(--line);background:var(--panel);color:var(--ink);font-size:20px}
 .tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}.tile{border-radius:10px;padding:8px 6px;text-align:center;background:var(--off-bg)}.tile .n{font-size:20px;font-weight:700;display:block}.tile .t{font-size:11px;color:var(--muted)}
 .tile.ok{background:var(--ok-bg)}.tile.ok .n{color:var(--ok)}.tile.bad{background:var(--bad-bg)}.tile.bad .n{color:var(--bad)}.tile.warn{background:var(--warn-bg)}.tile.warn .n{color:var(--warn)}.tile.lv{background:var(--lv-bg)}.tile.lv .n{color:var(--lv)}
 .cal{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;margin-top:6px}.cal .h{font-size:11px;color:var(--muted);text-align:center}
@@ -83,6 +83,11 @@ nav.tabs button{flex:1;border:0;background:none;color:var(--muted);font:inherit;
 .wk{display:grid;grid-template-columns:repeat(7,1fr);gap:6px;align-items:end;height:92px;margin-top:12px}.wk div{display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;font-size:11px;color:var(--muted)}.wk i{display:block;width:100%;max-width:26px;border-radius:6px 6px 2px 2px;background:var(--line);min-height:3px}.wk i.ok{background:linear-gradient(180deg,#16a37a,#0b6e8a)}.wk i.some{background:#7fc8d9}.wk b{font-size:10px;color:var(--ink);font-weight:600}
 .sin{display:grid;grid-template-columns:1fr 1.3fr auto;gap:8px;margin-top:12px}.sin select,.sin input{padding:9px 10px}
 .rca{border:2px solid var(--warn);background:var(--warn-bg)}.rca .it{border-top:1px solid var(--line);padding:10px 0}.rca .it:first-of-type{border-top:0}
+.msh{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:30;display:flex;align-items:flex-end;justify-content:center}
+.mshb{background:var(--panel);color:var(--ink);width:100%;max-width:560px;border-radius:22px 22px 0 0;padding:14px 18px calc(22px + env(safe-area-inset-bottom))}
+.mshy{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}.mshy b{font-size:22px}.mshy button{width:48px;height:44px;border:0;background:none;color:var(--ink);font-size:26px}.mshy button:disabled{opacity:.25}
+.mshg{display:grid;grid-template-columns:repeat(4,1fr);gap:14px 10px;justify-items:center}.mshg button{width:66px;height:66px;border-radius:50%;border:1.5px solid var(--line);background:none;color:var(--ink);font:inherit;font-weight:800;font-size:15px}
+.mshg button[aria-current=true]{background:var(--accent);border-color:var(--accent);color:#fff}.mshg button:disabled{opacity:.3}
 [hidden]{display:none!important}
 </style>
 <body>
@@ -143,15 +148,40 @@ function newPin(cur,back){$("#tabs").hidden=!back;
     try{await api("pin",{current:c,pin:a});toast("PIN saved");await load()}catch(e){$("#np-err").textContent=e.message}}}
 
 /* ---------- data ---------- */
-async function load(m){for(const k in RK)delete RK[k];try{D=await api("me"+(m?"?m="+m:""));mon=D.month;$("#hOut").hidden=false;$("#tabs").hidden=false;show(tab)}catch(e){if(TOK)$("#app").innerHTML=`<div class="card"><div class="err">${esc(e.message)}</div><button class="btn wide" type="button" onclick="load()">Try again</button></div>`}}
+/* o.hold: keep the screen where it is (a selector to hold on screen, or true for what is in view); o.rank: keep the rank already fetched */
+let LDN=0;
+async function load(m,o={}){const n=++LDN;if(!o.rank)for(const k in RK)delete RK[k];try{const d=await api("me"+(m?"?m="+m:""));if(n!==LDN)return;D=d;mon=D.month;$("#hOut").hidden=false;$("#tabs").hidden=false;show(tab,o.hold)}catch(e){if(n!==LDN)return;if(o.hold){document.querySelectorAll(".mon.busy").forEach(x=>x.classList.remove("busy"));toast(e.message);return}if(TOK)$("#app").innerHTML=`<div class="card"><div class="err">${esc(e.message)}</div><button class="btn wide" type="button" onclick="load()">Try again</button></div>`}}
 const calc=()=>HRC.month(mon,{emp:D.emp,rec:D.att,leaves:D.leaves,hols:D.hols.map(h=>h.date),sal:D.sal,set:D.set,upto:D.today});
-function show(t){tab=t;try{sessionStorage.setItem("zt-ess-tab",t)}catch(e){}document.querySelectorAll("#tabs [data-t]").forEach(b=>b.setAttribute("aria-current",String(b.dataset.t===t)));
-  ({home,pay,apply,kz,mnt,more}[t]||home)();window.scrollTo(0,0)}
+/* keep the screen still: when the page is redrawn, the part the user is looking at stays in the same place on screen
+   sel: hold this element (the month bar); otherwise hold the first block that starts below the header */
+function still(fn,sel){const kids=()=>[...document.querySelectorAll("#app > *")],hb=()=>{const h=document.querySelector("header");return h?h.getBoundingClientRect().bottom:0};
+  let key=null,y=0;const el=sel&&$(sel);
+  if(el){key=sel;y=el.getBoundingClientRect().top}else if(window.scrollY>2){const h=hb(),i=kids().findIndex(c=>c.getBoundingClientRect().top>=h-1);if(i>=0){key=i;y=kids()[i].getBoundingClientRect().top}}
+  const r=fn();
+  if(key!=null){const a=typeof key==="number"?kids()[key]:$(key);if(a){const d=a.getBoundingClientRect().top-y;if(Math.abs(d)>1)window.scrollBy(0,d)}}
+  return r}
+function show(t,hold){tab=t;try{sessionStorage.setItem("zt-ess-tab",t)}catch(e){}document.querySelectorAll("#tabs [data-t]").forEach(b=>b.setAttribute("aria-current",String(b.dataset.t===t)));
+  const draw=()=>({home,pay,apply,kz,mnt,more}[t]||home)();if(hold)still(draw,hold===true?null:hold);else{draw();window.scrollTo(0,0)}}
 $("#tabs").onclick=e=>{const b=e.target.closest("[data-t]");if(b)show(b.dataset.t)};
 $("#hOut").onclick=async()=>{if(!confirm("Sign out of MY ZT on this phone?"))return;try{await api("logout",{})}catch(e){}setTok("");D=null;login()};
-const monBar=()=>`<div class="mon"><button type="button" data-mon="-1" aria-label="Previous month">‹</button><b>${monName(mon)}</b><button type="button" data-mon="1" aria-label="Next month"${mon>=D.today.slice(0,7)?" disabled":""}>›</button></div>`;
+const monBar=()=>`<div class="mon"><button type="button" data-mon="-1" aria-label="Previous month">‹</button><button type="button" class="mname" data-mpick aria-haspopup="dialog" aria-label="Pick a month">${monName(mon)} <span aria-hidden="true">▾</span></button><button type="button" data-mon="1" aria-label="Next month"${mon>=D.today.slice(0,7)?" disabled":""}>›</button></div>`;
 document.addEventListener("click",e=>{if(e.target.closest("[data-goapply]")){const t=document.querySelector('[data-t="apply"]');if(t)t.click();return}});
-document.addEventListener("click",e=>{const b=e.target.closest("[data-mon]");if(b&&D){load(addMon(mon,+b.dataset.mon))}});
+document.addEventListener("click",e=>{const b=e.target.closest("[data-mon]");if(!b||!D||b.disabled)return;const bar=b.closest(".mon");
+  /* show the new month name at once; quick taps keep counting from the month asked for last */
+  goMon(addMon((bar&&bar.dataset.to)||mon,+b.dataset.mon),bar)});
+function goMon(to,bar){const now=D.today.slice(0,7);if(to>now||to===((bar&&bar.dataset.to)||mon))return;
+  if(bar){bar.dataset.to=to;bar.classList.add("busy");const t=bar.querySelector(".mname");if(t)t.firstChild.textContent=monName(to)+" ";const nx=bar.querySelector('[data-mon="1"]');if(nx)nx.disabled=to>=now}
+  load(to,{hold:".mon",rank:true})}
+/* month picker: a sheet from the bottom with the year and 12 round month buttons (like the phone calendar) */
+const MPK=["JAN","FEB","MAR","APR","MAY","JUN","JUL","AUG","SEPT","OCT","NOV","DEC"];
+function monPick(bar){const now=D.today.slice(0,7),cur=(bar&&bar.dataset.to)||mon,minY=Math.min(+cur.slice(0,4),+now.slice(0,4)-5);let y=+cur.slice(0,4);
+  const ov=document.createElement("div");ov.className="msh";ov.setAttribute("role","dialog");ov.setAttribute("aria-label","Pick a month");
+  const draw=()=>{ov.innerHTML=`<div class="mshb"><div class="mshy"><button type="button" data-my="-1" aria-label="Previous year"${y<=minY?" disabled":""}>‹</button><b>${y}</b><button type="button" data-my="1" aria-label="Next year"${y>=+now.slice(0,4)?" disabled":""}>›</button></div>
+    <div class="mshg">${MPK.map((n,i)=>{const m=y+"-"+pad(i+1);return`<button type="button" data-mp="${m}"${m===cur?' aria-current="true"':""}${m>now?" disabled":""}>${n}</button>`}).join("")}</div></div>`};
+  draw();document.body.appendChild(ov);
+  ov.onclick=e=>{if(e.target===ov){ov.remove();return}const yb=e.target.closest("[data-my]");if(yb){y+=+yb.dataset.my;draw();return}
+    const mb=e.target.closest("[data-mp]");if(mb){ov.remove();goMon(mb.dataset.mp,bar)}}}
+document.addEventListener("click",e=>{const b=e.target.closest("[data-mpick]");if(b&&D)monPick(b.closest(".mon"))});
 const head=()=>{const e=D.emp;return`<div class="card row">${/^data:image\//.test(e.photo||"")?`<img class="pic" src="${e.photo}" alt="">`:`<span class="pic" aria-hidden="true">👤</span>`}<div class="grow"><b style="font-size:17px">${esc(e.name)}</b><div class="muted">${esc([e.code,e.desig].filter(Boolean).join(" · "))}</div><div class="muted">${esc([e.dept,D.plantName].filter(Boolean).join(" · "))}</div>${D.hod?`<div class="muted">Reports to ${esc(D.hod)}</div>`:""}</div></div>`};
 
 /* ---------- Home: attendance calendar ---------- */
@@ -181,6 +211,8 @@ async function rankFill(){const m=mon;let r=RK[m];if(!r){try{r=RK[m]=await api("
   /* first days of a month: show last month's final rank until this month has a few days marked */
   let c=r&&r.cur,p=r&&r.prev,m2=m,lastNote="";
   if(r&&(!c||c.days<3)&&p&&p.of&&m===D.today.slice(0,7)){let q=RK[p.m];if(!q){try{q=RK[p.m]=await api("rank?m="+p.m)}catch(e){q=null}}if(tab!=="home"||m!==mon)return;if(q&&q.cur){c=q.cur;p=q.prev;m2=p?HRC.addMon(p.m,1):q.m;lastNote=`Final for ${MON[+m2.slice(5)-1]}. Your ${MON[+m.slice(5)-1]} rank starts after a few days are marked. `}}
+  still(()=>rankPaint(c,p,m,m2,lastNote))}
+function rankPaint(c,p,m,m2,lastNote){const el=$("#rk"),sc=$("#score"),bd=$("#badges");if(!el)return;
   const plant=D.plantName||"your plant";
   if(!c){el.innerHTML=`<div class="rt"><div class="r1">My rank</div><div class="r2" style="font-size:18px">Shows once HR marks your attendance</div></div>`;sc.innerHTML=`<h2>⭐ My score</h2><div class="muted">Your score is worked out from your attendance, coming on time, kaizen ideas and extra working. It shows here once HR marks this month's attendance.</div>`;bd.innerHTML=badgeHtml(null);return}
   const moved=p&&p.of?p.rank-c.rank:0,early=!lastNote&&c.days<5&&mon===D.today.slice(0,7);
@@ -193,6 +225,7 @@ async function rankFill(){const m=mon;let r=RK[m];if(!r){try{r=RK[m]=await api("
     ${c.rank>1&&c.gap>0?`<div class="tip">🚀 Only <b>${c.gap} point${c.gap===1?"":"s"}</b> more to move up to <b>#${c.rank-1}</b>. ${tipFor(room,c)}</div>`:room&&room.room>0.5?`<div class="tip">💡 ${tipFor(room,c)}</div>`:""}
     <div class="muted" style="margin-top:8px">${lastNote}${early?"Early in the month: your rank settles as more days are marked. ":""}Plant average: ${c.avg}. Everyone sees only their own rank and score.</div>`;
   bd.innerHTML=badgeHtml(lastNote?{...c,lbl:MON[+m2.slice(5)-1]}:c)}
+const scoreWait=()=>`<h2>⭐ My score</h2>${["Attendance","On time","No absence without information","Kaizen ideas","Extra effort"].map(l=>`<div class="spt"><span class="sl">${l}</span><span class="sv">…</span><span class="sb"></span></div>`).join("")}<div class="muted" style="margin-top:8px">Loading…</div>`;
 function ring(v){const r=30,C=2*Math.PI*r,f=Math.max(0,Math.min(100,v))/100;return`<svg width="76" height="76" viewBox="0 0 76 76" role="img" aria-label="Score ${Math.round(v)} out of 100"><circle cx="38" cy="38" r="${r}" fill="none" stroke="#ffffff30" stroke-width="8"/><circle cx="38" cy="38" r="${r}" fill="none" stroke="#ffd27a" stroke-width="8" stroke-linecap="round" stroke-dasharray="${(C*f).toFixed(1)} ${C.toFixed(1)}" transform="rotate(-90 38 38)"/><text x="38" y="38" text-anchor="middle" fill="#fff" font-size="20" font-weight="800" font-family="system-ui,sans-serif">${Math.round(v)}</text><text x="38" y="53" text-anchor="middle" fill="#ffffffbb" font-size="10" font-family="system-ui,sans-serif">score</text></svg>`}
 function cheer(c,early){const n=D.emp.name.split(" ")[0];
   if(early)return`New month, fresh start, ${n}! Every day on time counts. 💪`;
@@ -216,7 +249,7 @@ function stepsCard(){const S=D.steps||{},L=last7(),t=S[D.today]||0,mx=Math.max(S
 function ringS(p){const r=24,C=2*Math.PI*r;return`<svg width="60" height="60" viewBox="0 0 60 60" aria-hidden="true"><circle cx="30" cy="30" r="${r}" fill="none" stroke="var(--off-bg)" stroke-width="7"/><circle cx="30" cy="30" r="${r}" fill="none" stroke="#16a37a" stroke-width="7" stroke-linecap="round" stroke-dasharray="${(C*p/100).toFixed(1)} ${C.toFixed(1)}" transform="rotate(-90 30 30)"/><text x="30" y="35" text-anchor="middle" font-size="16" fill="currentColor">🚶</text></svg>`}
 document.addEventListener("change",e=>{if(e.target.id==="st-d"){const v=(D.steps||{})[e.target.value];$("#st-n").value=v||""}});
 document.addEventListener("click",async e=>{if(e.target.id!=="st-go")return;const d=$("#st-d").value,n=$("#st-n").value.trim();if(n===""){toast("Type the steps");return}
-  e.target.disabled=true;try{const j=await api("steps",{date:d,n});D.steps={...(D.steps||{})};Object.keys(D.steps).filter(k=>k.slice(0,7)===d.slice(0,7)).forEach(k=>delete D.steps[k]);Object.assign(D.steps,j.steps);$("#steps").innerHTML=stepsCard();toast(+n>=STEP_GOAL?"Saved. Goal reached, well done! 🎉":"Steps saved")}catch(err){toast(err.message);e.target.disabled=false}});
+  e.target.disabled=true;try{const j=await api("steps",{date:d,n});D.steps={...(D.steps||{})};Object.keys(D.steps).filter(k=>k.slice(0,7)===d.slice(0,7)).forEach(k=>delete D.steps[k]);Object.assign(D.steps,j.steps);still(()=>{$("#steps").innerHTML=stepsCard()});toast(+n>=STEP_GOAL?"Saved. Goal reached, well done! 🎉":"Steps saved")}catch(err){toast(err.message);e.target.disabled=false}});
 /* days in a row at work and on time, counting back from the latest marked day */
 function streak(R){let n=0;for(const x of R.days.slice().reverse()){if(x.st==="coming"||x.st==="NM"||x.off||x.st==="NA")continue;if(x.st==="P"&&!x.late)n++;else break}return n}
 function dash(R){const e=D.emp,S=R.sum,M=R.money,h=new Date().getHours(),first=(e.name||"").split(" ")[0];
@@ -224,7 +257,7 @@ function dash(R){const e=D.emp,S=R.sum,M=R.money,h=new Date().getHours(),first=(
   const B=HRC.balance(mon.slice(0,4),D.bal,D.leaves,D.set,D.hols.map(x=>x.date),e.plant),lvLeft=Object.values(B).reduce((a,x)=>a+(+x.left||0),0);
   const st=STREAK=streak(R),kzOk=(D.kz||[]).filter(k=>k.status==="Approved").length;
   return`<div class="hero"><div class="hi">${/^data:image\//.test(e.photo||"")?`<img class="pic" src="${e.photo}" alt="">`:`<span class="pic" aria-hidden="true">👤</span>`}<div class="grow"><div class="hn">${h<12?"Good morning":h<17?"Good afternoon":"Good evening"}, ${esc(first)} 👋</div><div class="hs">${esc([e.code,e.desig].filter(Boolean).join(" · "))}</div><div class="hs">${esc([e.dept,D.plantName].filter(Boolean).join(" · "))}${D.hod?` · Reports to ${esc(D.hod)}`:""}</div></div></div>
-    <div class="rk" id="rk"><div class="rt"><div class="r1">My rank</div><div class="r2" style="font-size:18px">Working it out…</div></div></div><div class="cheer" id="cheer"></div></div>${capaCard()}
+    <div class="rk" id="rk">${ring(0)}<div class="rt"><div class="r1">My rank</div><div class="r2" style="font-size:18px">Working it out…</div><div class="mv">&nbsp;</div><div class="mv">&nbsp;</div></div></div><div class="cheer" id="cheer">&nbsp;</div></div>${capaCard()}
     <div class="glance" style="margin-bottom:12px">
       <div class="gl"><span class="ic">✅</span><span><span class="gv">${attP==null?"–":attP+"%"}</span><span class="gt">Attendance${base>0?` · ${S.present+S.half/2} of ${base} days`:" · not marked yet"}</span></span></div>
       <div class="gl"><span class="ic">⏰</span><span><span class="gv">${onT==null?"–":onT+"%"}</span><span class="gt">On time${came?` · ${S.late} late`:""}</span></span></div>
@@ -233,7 +266,7 @@ function dash(R){const e=D.emp,S=R.sum,M=R.money,h=new Date().getHours(),first=(
       <div class="gl"><span class="ic">🔥</span><span><span class="gv">${st} day${st===1?"":"s"}</span><span class="gt">On time in a row</span></span></div>
       <div class="gl"><span class="ic">💡</span><span><span class="gv">${kzOk}</span><span class="gt">Kaizens approved</span></span></div></div>
     <div class="card" id="steps">${stepsCard()}</div>
-    <div class="card" id="score"><h2>⭐ My score</h2><div class="muted">Loading…</div></div>
+    <div class="card" id="score">${scoreWait()}</div>
     <div class="card" id="badges">${badgeHtml(null)}</div>
     <div class="card"><h2>Quick actions</h2><div class="qa"><button type="button" data-qa="apply"><span>📝</span>Apply leave</button><button type="button" data-qa="kz"><span>💡</span>New kaizen</button><button type="button" data-qa="mnt"><span>🛠️</span>Machine problem</button><button type="button" data-qa="pay"><span>📄</span>Salary slip</button></div></div>`}
 document.addEventListener("click",e=>{const b=e.target.closest("[data-qa]");if(!b)return;if(b.dataset.qa==="apply")kind="leave";if(b.dataset.qa==="kz")kzNew=true;show(b.dataset.qa)});
@@ -284,7 +317,7 @@ function appRow(a){const w=HRC.waitingOn(a),what=a.kind==="leave"?`${esc(a.type=
   const steps=a.status==="Pending"?`<div class="steps">${a.kind==="gate"?`<span>HOD or HR</span>`:`${a.hod?`<span class="${a.hodOk?"ok":""}">${a.hodOk?"✓ ":""}HOD ${esc(a.hod)}</span>`:""}<span class="${a.hrOk?"ok":""}">${a.hrOk?"✓ ":""}HR</span>`}</div>`:"";
   const canX=a.status==="Pending"||(a.status==="Approved"&&a.from>D.today);
   return`<div><div class="row"><b class="grow">${KL[a.kind]||""} LV-${esc(a.no)}</b><span class="st ${esc(a.status)}">${esc(a.status==="Pending"?"Waiting":a.status)}</span></div><div class="muted">${what}</div><div class="muted">${esc(a.reason||"")}</div>${a.status==="Rejected"&&a.note?`<div class="muted">Reason: ${esc(a.note)}</div>`:""}${a.gOut?`<div class="muted">Went out ${esc(a.gOut)}${a.gIn?" · back "+esc(a.gIn):""}</div>`:""}${steps}${canX?`<button class="btn sm" type="button" data-cx="${esc(a.no)}" style="margin-top:6px">Cancel</button>`:""}</div>`}
-document.addEventListener("click",async e=>{const b=e.target.closest("[data-cx]");if(!b)return;if(!confirm("Cancel this application?"))return;try{await api("cancel",{no:b.dataset.cx});toast("Cancelled");await load(mon)}catch(err){toast(err.message)}});
+document.addEventListener("click",async e=>{const b=e.target.closest("[data-cx]");if(!b)return;if(!confirm("Cancel this application?"))return;try{await api("cancel",{no:b.dataset.cx});toast("Cancelled");await load(mon,{hold:true})}catch(err){toast(err.message)}});
 function apply(){const t=D.today;if(kind==="adv")return advForm();
   const f=kind==="leave"?`<div class="two"><div><label for="ap-from">From</label><input type="date" id="ap-from" value="${t}"></div><div><label for="ap-to">To</label><input type="date" id="ap-to" value="${t}"></div></div>
       <label for="ap-half">Half day?</label><select id="ap-half"><option value="">No, full day(s)</option><option value="first">First half (morning off)</option><option value="second">Second half (afternoon off)</option></select>
@@ -322,7 +355,7 @@ function advForm(){const s=D.sal,A=D.advs||[];
   const per=()=>{const a=+$("#av-a").value||0,n=+$("#av-n").value;$("#av-per").textContent=a>0?`${rs(Math.ceil(a/n))} a month cut from salary${s&&s.type==="Monthly"&&Math.ceil(a/n)>s.rate/2?" (more than half your salary)":""}`:""};$("#av-a").oninput=per;$("#av-n").onchange=per;
   const ok=()=>+$("#av-a").value>=100&&((($("#av-why").value||"").match(/\p{L}/gu))||[]).length>=4,chk=()=>{$("#av-go").disabled=!ok()};$("#av-a").addEventListener("input",chk);$("#av-why").addEventListener("input",chk);chk();
   $("#av-go").onclick=async()=>{$("#av-go").disabled=true;$("#av-err").textContent="";try{const j=await api("adv",{amt:+$("#av-a").value,months:+$("#av-n").value,reason:$("#av-why").value.trim()});toast(`Advance ADV-${j.adv.no} sent`);await load(mon)}catch(e){$("#av-err").textContent=e.message;$("#av-go").disabled=false}}}
-document.addEventListener("click",async e=>{const b=e.target.closest("[data-advx]");if(!b)return;if(!confirm("Cancel this advance request?"))return;try{await api("advcancel",{no:b.dataset.advx});toast("Cancelled");await load(mon)}catch(err){toast(err.message)}});
+document.addEventListener("click",async e=>{const b=e.target.closest("[data-advx]");if(!b)return;if(!confirm("Cancel this advance request?"))return;try{await api("advcancel",{no:b.dataset.advx});toast("Cancelled");await load(mon,{hold:true})}catch(err){toast(err.message)}});
 
 /* ---------- Kaizen: my kaizens, send a new one, and the board for everyone ---------- */
 let KZD=null,kzNew=false;const KZI={};
@@ -440,7 +473,7 @@ if("serviceWorker" in navigator)navigator.serviceWorker.register("/sw.js").catch
   hb.onclick=go;
   addEventListener("beforeinstallprompt",e=>{e.preventDefault();ev=e;const b=$("#instBar [data-inst=go]");if(b)b.textContent="Install";else bar()});
   addEventListener("appinstalled",()=>{hb.hidden=true;const b=$("#instBar");if(b)b.remove()});
-  setTimeout(bar,ios?600:2500)})();
+  bar()})();
 </script>
 </body>
 </html>
