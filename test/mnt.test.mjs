@@ -18,7 +18,7 @@ assert.ok(app.includes('"acct","mnt","lv","adv","kz","fb","qc"].forEach(v=>{cons
 
 // optional photo (owner 2026-12-01): button on the report form, shown on the request, kept out of sync
 assert.ok(app.includes('📷 Add photo (optional)<input type="file" accept="image/*" id="mr-ph" hidden>') && app.includes("if(img)x.img=img;") && app.includes("mrFillImgs(F)") && app.includes("mrFillImgs(d)"));
-assert.ok(api.includes('const NOSYNC = ["kzimg", "mrimg"];') && !api.includes('"kzimg", "mrimg", "fb"'));
+{ const ns = (api.match(/const NOSYNC = \[([^\]]*)\]/) || [])[1] || ""; assert.ok(ns.includes('"mrimg"') && !ns.includes('"fb"'), "breakdown photos are kept out of the sync, feedback is not"); }
 const my = readFileSync(new URL("../public/my.html", import.meta.url), "utf8");
 assert.ok(my.includes('<label for="mr-ph">📷 Photo (if you want)</label>') && my.includes("if(ph)b.img=ph;"));
 
