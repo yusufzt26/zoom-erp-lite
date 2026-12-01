@@ -1052,9 +1052,10 @@ setTimeout(function(){var b=document.body;if(b&&!b.classList.contains("ready")&&
     <div class="tablebox" id="mrList"></div>
     <div class="note" style="white-space:normal" id="mrNote"></div></div>
   <div class="panel stack" id="macForm" hidden></div>
-  <div class="panel stack" id="macPanel"><div class="row"><h2 class="sec">Machine master</h2><input id="mac-q" placeholder="Search code, name, type, make" style="max-width:260px"><span style="flex:1"></span><button class="btn" type="button" id="btn-mac-new">+ New machine</button></div>
+  <div class="panel stack" id="macPanel"><div class="row"><h2 class="sec">Machine master</h2><input id="mac-q" placeholder="Search code, name, type, make" style="max-width:260px"><span style="flex:1"></span><button class="btn" type="button" id="btn-mac-imp" title="Upload your machine / asset list (Excel) as it is: Asset ID, name, make, model, location, department, criticality ...">⬆ Upload machine list (Excel)</button><input type="file" id="mac-imp-file" accept=".xlsx,.xls,.xlsm,.csv" hidden><button class="btn" type="button" id="btn-mac-new">+ New machine</button></div>
+    <div id="macImpPrev"></div>
     <div class="tablebox" id="macList"></div>
-    <div class="note" style="white-space:normal">One row per machine or utility (VMC, wire cut, EDM, lathe, grinder, compressor, crane, DG set ...) in each plant. A machine with an open breakdown shows <b>Down</b>.</div></div>
+    <div class="note" style="white-space:normal">One row per machine or utility (VMC, wire cut, EDM, lathe, grinder, compressor, crane, DG set ...) in each plant. A machine with an open breakdown shows <b>Down</b>. <b>Upload machine list</b> takes your machine asset list as it is (columns are found by their headings); uploading it again adds new machines and fills in what changed in the file, but never undoes a change made here in the app.</div></div>
 </section>
 <!-- MASTERS -->
 <section id="view-undo" class="stack" hidden>
@@ -1114,7 +1115,7 @@ setTimeout(function(){var b=document.body;if(b&&!b.classList.contains("ready")&&
     <div class="panel stack" data-mp="plants" id="plantPanel" style="grid-column:1/-1"></div>
     <div class="panel stack" data-mp="salescfg" id="salesCfgPanel" style="grid-column:1/-1"></div>
     <div class="panel stack" data-mp="mach" id="machPanel"></div>
-    <div class="panel stack" data-mp="mmac"><h2 class="sec">Machine master (maintenance)</h2><div class="note" style="white-space:normal">Every machine and utility in both plants (No., name, type, plant, location, make, in-charge), used when reporting breakdowns. It is kept on the <b>Maintenance</b> page so the maintenance team can add and change machines there.</div><div class="row"><button class="btn primary" type="button" id="btn-mast-mmac">Open machine master</button></div></div>
+    <div class="panel stack" data-mp="mmac"><h2 class="sec">Machine master (maintenance)</h2><div class="note" style="white-space:normal">Every machine and utility in both plants (No., name, type, plant, location, make, in-charge), used when reporting breakdowns. It is kept on the <b>Maintenance</b> page so the maintenance team can add and change machines there, or upload the whole machine asset list from Excel.</div><div class="row"><button class="btn primary" type="button" id="btn-mast-mmac">Open machine master</button></div></div>
   </div>
 </section>
 
@@ -4428,9 +4429,11 @@ function slipPrint(list,m){const w=window.open("","_blank");if(!w){toast("Allow 
    mnt.view: see every request and the machine list. mnt.create: add machines. mnt.edit: work on requests, change machines. mnt.delete: delete. */
 let macs=store.get("macs",[]);const saveMacs=()=>store.set("macs",macs);let macF=null;
 let mreqs=store.get("mreqs",[]);const saveMr=()=>store.set("mreqs",mreqs);let mrF=null;
-const MAC_TYPES=["VMC","CNC lathe","Wire cut","EDM / spark erosion","Surface grinder","Cylindrical grinder","Milling","Radial drill","Gun drilling","Lathe","Hacksaw / bandsaw","Compressor","Crane / hoist","DG set","Injection moulding","Other"];
+const MAC_TYPES=["VMC","CNC lathe","Wire cut","EDM / spark erosion","Surface grinder","Cylindrical grinder","Bench grinder","Milling","Radial drill","Tapping","Gun drilling","Lathe","Hacksaw / bandsaw","Deburring","Compressor","Crane / hoist","DG set","Injection moulding","Measuring / QC instrument","Electrical (UPS, stabiliser, transformer)","Oil cooler / chiller","Other"];
 /* the first four are all that is needed; the rest sit under "More details" */
-const MAC_FIELDS=[["code","Machine No."],["name","Machine name"],["type","Type","types"],["plant","Plant","plant"],["dept","Department (uses the machine)","depts"],["loc","Location / bay","",1],["make","Make","",1],["model","Model","",1],["serial","Serial No.","",1],["inst","Installed on","date",1],["incharge","Maintenance in-charge","users",1],["status","Status","mstatus",1],["note","Note","wide",1]];
+const MAC_FIELDS=[["code","Machine No."],["name","Machine name"],["type","Type","types"],["plant","Plant","plant"],["dept","Department (uses the machine)","depts"],["loc","Location / bay","",1],["make","Make","",1],["model","Model","",1],["serial","Serial No.","",1],["inst","Installed on (date or year)","",1],["crit","Criticality","crit",1],["incharge","Maintenance in-charge","users",1],
+  ["width","Width","",1],["length","Length","",1],["cap","Capacity","",1],["travel","Travel","",1],["power","Electrical rating (kW / kVA)","",1],["cond","Condition","",1],["pmf","PM frequency","",1],["status","Status","mstatus",1],["note","Note / remark","wide",1]];
+const MAC_CRIT=["Critical","Key","General"];
 const MR_TYPES=["Breakdown","Problem / complaint","Electrical","Utility (air, water, power)","Building / other"];
 const mrNo=r=>"MR-"+r.no;
 const mrNext=()=>Math.max(0,...mreqs.map(r=>+r.no||0))+1;
@@ -4482,18 +4485,126 @@ function renderMnt(){const B=$("#mrList");if(!B)return;const all=mrSeesAll(),hod
     <td style="white-space:nowrap">${ed&&r.status==="Open"?`<button class="btn primary" type="button" data-mrtake="${esc(r.no)}">Take up</button> `:""}${ed&&r.status==="Working"?`<button class="btn primary" type="button" data-mrdone="${esc(r.no)}">✅ Done</button> `:""}<button class="btn" type="button" data-mrop="${esc(r.no)}">View</button>${del?` <button class="btn" type="button" data-mrdel="${esc(r.no)}">Delete</button>`:""}</td></tr>`}).join("")}</tbody></table>`
     :`<div class="note">${mreqs.some(mrCanSee)?"No requests match.":"No maintenance requests yet. Use <b>+ Report breakdown / problem</b> when a machine stops or something needs repair."}</div>`;
   $("#mrNote").innerHTML=false?`Your own requests and those of your department${mntMyDepts().length>1?"s":""} (${esc(mntMyDepts().join(", "))}): raised by its people or on its machines.`:all?"Requests from everyone. The maintenance team gets a pop-up, a count on the menu and a phone alert (🔔 Alerts) for each new request.":"Only your own requests are shown here. The maintenance team is told straight away, and you can follow the status: <b>Open</b> (reported), <b>Working</b> (taken up), <b>Done</b>.";
-  $("#macPanel").hidden=!all||t!=="mac";if(t!=="mac")macF=null;$("#btn-mac-new").hidden=!has("mnt.create");if(all)renderMacs();
+  $("#macPanel").hidden=!all||t!=="mac";if(t!=="mac")macF=null;$("#btn-mac-new").hidden=!has("mnt.create");$("#btn-mac-imp").hidden=!has("mnt.create")&&!has("mnt.edit");if(t!=="mac")maciPv=null;if(all){renderMacs();renderMaci()}
   renderMrForm();renderMacForm()}
 function renderMacs(){const B=$("#macList");const q=key($("#mac-q").value||""),ed=has("mnt.edit"),del=has("mnt.delete");
-  const L=macs.filter(mntIn).filter(m=>!q||key([m.code,m.name,m.type,m.make,m.model,m.loc].join(" ")).includes(q)).sort((a,b)=>String(a.code||"").localeCompare(String(b.code||""),undefined,{numeric:true}));
+  const L=macs.filter(mntIn).filter(m=>!q||key([m.code,m.name,m.type,m.make,m.model,m.serial,m.loc,m.dept,m.crit].join(" ")).includes(q)).sort((a,b)=>String(a.code||"").localeCompare(String(b.code||""),undefined,{numeric:true}));
   B.innerHTML=L.length?`<table class="mt" style="min-width:0"><thead><tr><th>No.</th><th>Machine</th><th>Type</th><th>Make / model</th><th>Plant</th><th>Department</th><th>Location</th><th>In-charge</th><th>Breakdowns</th><th>Status</th><th></th></tr></thead><tbody>${L.map(m=>{const R=mreqs.filter(r=>r.mac===m.id&&r.type==="Breakdown"),dn=macDown(m);
-    return`<tr><td style="white-space:nowrap"><b>${esc(m.code||"")}</b></td><td>${esc(m.name||"")}</td><td>${esc(m.type||"")}</td><td>${esc([m.make,m.model].filter(Boolean).join(" "))}</td><td>${esc(plantName(m.plant||"P1"))}</td><td>${esc(m.dept||"")}</td><td>${esc(m.loc||"")}</td><td>${esc(m.incharge||"")}</td><td class="num">${R.length||""}${(()=>{const t=R.reduce((a,r)=>a+(+r.downHrs||0),0);return t>0?`<div class="note">${fmt0(t)} hrs down</div>`:""})()}</td>
+    return`<tr><td style="white-space:nowrap"><b>${esc(m.code||"")}</b></td><td>${esc(m.name||"")}${m.crit?` <span class="chip" title="Criticality">${esc(m.crit)}</span>`:""}</td><td>${esc(m.type||"")}</td><td>${esc([m.make,m.model].filter(Boolean).join(" "))}</td><td>${esc(plantName(m.plant||"P1"))}</td><td>${esc(m.dept||"")}</td><td>${esc(m.loc||"")}</td><td>${esc(m.incharge||"")}</td><td class="num">${R.length||""}${(()=>{const t=R.reduce((a,r)=>a+(+r.downHrs||0),0);return t>0?`<div class="note">${fmt0(t)} hrs down</div>`:""})()}</td>
     <td>${dn?`<span class="chip st-Back">Down</span>`:m.status==="Scrapped"?`<span class="chip">Scrapped</span>`:`<span class="chip calc">Working</span>`}</td><td style="white-space:nowrap"><button class="btn" type="button" data-macop="${esc(m.id)}">${ed?"Edit":"View"}</button>${del?` <button class="btn" type="button" data-macdel="${esc(m.id)}">Delete</button>`:""}</td></tr>`}).join("")}</tbody></table>`
     :`<div class="note">${macs.length?"No machines match.":"No machines yet. Use <b>+ New machine</b> to add each machine once; requests can then pick it."}</div>`}
 /* maintenance people add a missing machine straight from the machine picker: name (and type) is enough; No. is given automatically */
 function macQuick(pl){if(!has("mnt.create"))return null;const name=(prompt("Machine name (e.g. VMC 3 Haas, Radial drill)")||"").trim();if(!name)return null;
   const type=(prompt("Type (e.g. VMC, Wire cut, Lathe). Leave empty if not sure.")||"").trim();const m={id:itId(),code:macNext(),name,type,plant:pl||defPlant(),status:"Working",by:me.name,at:new Date().toISOString()};
   macs.push(m);saveMacs();toast(`Machine ${m.code} ${m.name} added to the machine master`);return m}
+/* ---------- machine list upload (Excel, as it is) ----------
+   Takes the maintenance team's own MACHINE ASSET LIST: header row anywhere in the first 25 rows of any sheet, columns found by their headings
+   (typos like "L0CATION", "DEPARMENT", "INSTALATION DATE", "TRAVALING" included). The first "SL NO" column is only a row count; "SL NO MACHINE MAKE" is the serial No.
+   Uploading again never undoes a change made in the app: each machine remembers what the file said last time (src), and a field is only
+   updated when the app still has the old file value (or nothing). Nothing is deleted; machines added in the app stay. MACI_START */
+const MACI_FIELDS=[["code","Asset ID / machine No.",["assetid","assetno","assetcode","assetnumber","machineno","machinecode","machinenumber","mcno","mccode","equipmentid","equipmentno","code","id"]],
+  ["name","Machine / equipment name",["assetequipmentnames","assetequipmentname","equipmentnames","equipmentname","machinename","machinenames","assetname","assetnames","nameofmachine","nameofequipment","machine","equipment","name","description","particulars"]],
+  ["type","Type",["machinetype","assettype","type","category"]],["make","Make",["assetmake","machinemake","make","manufacturer","brand","makebrand"]],
+  ["model","Model",["model","modelno","modelnumber"]],["serial","Serial No.",["slnomachinmake","slnomachinemake","machineslno","machineserialno","mcslno","serialno","serialnumber","srnomachine","machinesrno","slnoofmachine"]],
+  ["loc","Location",["location","l0cation","loc","bay","area","place"]],["dept","Department",["deparment","department","departement","dept","section","usedby"]],
+  ["plant","Plant",["plant","unit","branch","factory"]],["inst","Installed on",["instalationdate","installationdate","installeddate","installedon","installdate","dateofinstallation","yearofinstallation","installationyear","yearofmfg","doi"]],
+  ["crit","Criticality",["criticality","critical","criticalitycriticalkeygeneral"]],["width","Width",["width","tablewidth"]],["length","Length",["length","tablelength"]],
+  ["cap","Capacity",["capacity","loadcapacity","tablecapacity","tableload"]],["travel","Travel",["travaling","traveling","travelling","travel","strokes","stroke"]],
+  ["power","Electrical rating",["electricalratingkwkva","electricalrating","rating","power","powerkw","kw","kva","connectedload"]],["cond","Condition",["assetcondition","machinecondition","condition"]],
+  ["pmf","PM frequency",["pmfrequency","pmfreq","maintenancefrequency","frequency"]],["status","Status",["operationalstatus","operatingstatus","runningstatus","status","machinestatus"]],
+  ["incharge","In-charge",["maintenanceincharge","incharge","responsible","responsibleperson"]],["note","Remark",["remark","remarks","note","notes","comment","comments"]]];
+const MACI_KEYS=MACI_FIELDS.map(f=>f[0]).filter(k=>k!=="plant");
+const maciTxt=v=>v==null?"":v instanceof Date?v:String(v).replace(/\s+/g," ").trim();
+/* installed on: a date (any of 20.07.2004, 20/07/2004, Excel date) becomes DD-MM-YYYY; a year stays a year */
+function maciInst(v){if(v==null||v==="")return"";const p=n=>String(n).padStart(2,"0");
+  if(v instanceof Date&&!isNaN(v)){const d=new Date(Math.round(v.getTime()/6e4)*6e4);return`${p(d.getDate())}-${p(d.getMonth()+1)}-${d.getFullYear()}`}
+  if(typeof v==="number"){if(v>=1900&&v<=2100)return String(v);if(v>20000&&v<80000){const d=new Date(Math.round((v-25569)*864e5));return`${p(d.getUTCDate())}-${p(d.getUTCMonth()+1)}-${d.getUTCFullYear()}`}}
+  const s=String(v).trim();let m;
+  if((m=s.match(/^(\d{1,2})[.\/-](\d{1,2})[.\/-](\d{4})$/)))return`${p(m[1])}-${p(m[2])}-${m[3]}`;
+  if((m=s.match(/^(\d{4})[.\/-](\d{1,2})[.\/-](\d{1,2})/)))return`${p(m[3])}-${p(m[2])}-${m[1]}`;
+  return s}
+const maciCrit=v=>{const s=String(v||"").trim();return!s?"":/^c(r|ritical)?\b|^cr/i.test(s)?"Critical":/^k(ey)?$/i.test(s)||/^key/i.test(s)?"Key":/^g(en|ena)/i.test(s)?"General":s};
+const maciStatus=v=>/scrap|dispos|sold|discard|written\s*off/i.test(String(v||""))?"Scrapped":"Working";
+/* a type for the machine picker, guessed from the name (left empty when not sure) */
+function maciType(name){const s=" "+String(name||"").toUpperCase()+" ";const R=[[/\bVMC\b|VERTICAL MACHINING/,"VMC"],[/WIRE ?CUT/,"Wire cut"],[/\bEDM\b|SPARK/,"EDM / spark erosion"],[/SURFACE GRIND/,"Surface grinder"],[/CYL[A-Z]*CAL GRIND|CYLINDRICAL/,"Cylindrical grinder"],[/BENCH GRIND/,"Bench grinder"],
+    [/MILLING/,"Milling"],[/RADIAL DRILL/,"Radial drill"],[/TAPPING/,"Tapping"],[/GUN DRILL/,"Gun drilling"],[/CNC LATHE|TURNING CENTRE|TURNING CENTER/,"CNC lathe"],[/LATHE/,"Lathe"],[/BAND ?SAW|HACK ?SAW/,"Hacksaw / bandsaw"],[/DEBUR|DEBER/,"Deburring"],
+    [/COMPRESSOR/,"Compressor"],[/HOIST|CRANE/,"Crane / hoist"],[/\bDG\b|GENERATOR/,"DG set"],[/MOULDING MACHINE|INJECTION/,"Injection moulding"],[/\bCMM\b|HEIGHT MASTER|HIGHT MASTER|HARDNESS|MICROSCOPE|PROFILE PROJECTOR/,"Measuring / QC instrument"],
+    [/\bUPS|STABILI[SZ]ER|TRANSFO|\bSTATIC\b/,"Electrical (UPS, stabiliser, transformer)"],[/OIL COOLER|CHILLER/,"Oil cooler / chiller"]];
+  const h=R.find(([r])=>r.test(s));return h?h[1]:""}
+/* sheets: [{sn, rows}] (rows = arrays of cells). Returns the best header row and one record per machine row. */
+function maciParse(sheets){let best=null;
+  sheets.forEach(({sn,rows})=>{for(let r=0;r<Math.min(25,rows.length);r++){const m=itGuess(rows[r],MACI_FIELDS),sc=Object.keys(m).length;if((m.code!=null||m.name!=null)&&sc>=3&&(!best||sc>best.sc))best={sc,rows,hr:r,map:m,sn}}});
+  if(!best)return null;const M=best.map,recs=[],bad=[];
+  best.rows.slice(best.hr+1).forEach((r,i)=>{const g=k=>M[k]==null?"":maciTxt(r[M[k]]),row=best.hr+i+2;
+    const o={};MACI_KEYS.concat("plant").forEach(k=>{if(M[k]!=null)o[k]=k==="inst"?maciInst(r[M[k]]):String(g(k)instanceof Date?maciInst(g(k)):g(k))});
+    if(!o.code&&!o.name&&!o.make&&!o.model&&!o.serial)return;
+    if(/^(grand\s*)?total\b/i.test(o.code||o.name||""))return;
+    if(!o.name)o.name=[o.make,o.model].filter(Boolean).join(" ")||o.type||"";
+    if(!o.name){bad.push(`Row ${row}${o.code?" ("+o.code+")":""}: no machine name`);return}
+    if(o.crit!=null)o.crit=maciCrit(o.crit);if(o.status!=null)o.status=maciStatus(o.status);
+    if(!o.type)o.type=maciType(o.name);
+    o.row=row;recs.push(o)});
+  const seen=new Map();recs.forEach(o=>{if(!o.code)return;const k=key(o.code);seen.set(k,(seen.get(k)||[]).concat(o))});
+  const dups=[...seen.values()].filter(a=>a.length>1).map(a=>({code:a[0].code,names:a.map(o=>o.name)}));
+  return{sn:best.sn,map:M,hr:best.hr,recs,bad,dups}}
+/* list = the machine master (changed only when apply is true). Returns what each file row does: new / update (fields) / same, and app changes kept. */
+function maciMerge(list,recs,o){const {apply,plant,who,at,fname,deptFix,nextNo,canUpd=true}=o||{};const used=new Set(),out=[];let next=nextNo||(()=>"M01");
+  const nm=x=>key(x||"");
+  const find=r=>{const c=nm(r.code),n=nm(r.name),free=x=>!used.has(x.id);
+    let x=list.find(x=>free(x)&&x.src&&nm(x.src.code)===c&&nm(x.src.name)===n);
+    if(!x)x=list.find(x=>free(x)&&nm(x.code)===c&&nm(x.name)===n);
+    if(!x&&c){const C=list.filter(x=>free(x)&&nm(x.code)===c);if(C.length===1)x=C[0]}
+    if(!x&&c){const C=list.filter(x=>free(x)&&x.src&&nm(x.src.code)===c);if(C.length===1)x=C[0]}
+    return x||null};
+  recs.forEach(r0=>{const r=Object.assign({},r0);delete r.row;if(r.dept&&deptFix)r.dept=deptFix(r.dept);const x=find(r);
+    if(!x){const m={id:itId(),code:r.code||"",plant:r.plant||plant||"P1",status:"Working"};MACI_KEYS.forEach(k=>{if(r[k]!=null&&r[k]!=="")m[k]=r[k]});
+      const auto=!m.code;if(auto)m.code=next();m.src=Object.assign({},r,{code:r.code||""});delete m.src.plant;m.by=who||"";m.at=at||"";if(fname)m.importFile=fname;
+      out.push({act:"new",r:r0,m,auto});if(apply)list.push(m);used.add(m.id);return}
+    used.add(x.id);const ch=[],kept=[],src=Object.assign({},x.src||{}),y=apply?x:Object.assign({},x);
+    MACI_KEYS.forEach(k=>{const nv=r[k];if(nv==null||nv==="")return;const cur=y[k]==null?"":String(y[k]);
+      if(cur===nv){src[k]=nv;return}
+      if(canUpd&&(cur===""||(src[k]!=null&&cur===src[k]))){y[k]=nv;src[k]=nv;ch.push(k);return}
+      kept.push(k);if(src[k]==null)src[k]=nv});
+    if(apply){x.src=src;if(ch.length){x.edBy=who||"";x.edAt=at||""}}
+    out.push({act:ch.length?"upd":"same",r:r0,m:y,ch,kept})});
+  return out}
+/* MACI_END */
+let maciPv=null;
+async function maciImport(f){if(!window.XLSX){toast("Excel tools did not load. Check the connection and reload.");return}
+  if(!/\.(xlsx|xlsm|xls|csv)$/i.test(f.name||"")){toast("Pick the Excel file (.xlsx or .xls) of the machine list");return}
+  try{toast("Reading the machine list…");const wb=await readBook(f,null,"csv");
+    const P=maciParse(wb.SheetNames.map(sn=>({sn,rows:XLSX.utils.sheet_to_json(wb.Sheets[sn],{header:1,blankrows:true,defval:"",raw:true})})));
+    if(!P||!P.recs.length){toast("Could not find the machine list in this file. It needs a heading row with Asset ID (or Machine No.) and the machine name.");return}
+    /* a Plant column (Talwade / Jadhavwadi / P1 / Plant 2) is used when it names one of our plants; otherwise the plant picked below */
+    P.recs.forEach(r=>{if(r.plant==null)return;const t=key(r.plant),p=plants().find(x=>[x.id,x.short,x.name,x.name.replace(/\s*-.*$/,"")].some(y=>key(y)===t));if(p)r.plant=p.id;else delete r.plant});
+    maciPv=Object.assign(P,{fname:f.name,plant:defPlant()});renderMaci();const el=$("#macImpPrev");if(el)el.scrollIntoView({block:"start"})}
+  catch(err){console.error(err);toast(err&&err.user?err.user:"Could not read that file. Save it again in Excel as .xlsx and try once more.")}}
+const maciDept=d=>{const D=(M.depts||[]).map(x=>x&&x.name).filter(Boolean);return D.find(x=>key(x)===key(d))||d};
+const maciNext=()=>{let n=Math.max(0,...macs.map(m=>{const x=/^M(\d+)$/i.exec(String(m.code||"").trim());return x?+x[1]:0}));return()=>"M"+String(++n).padStart(2,"0")};
+function maciRun(apply){return maciMerge(macs,maciPv.recs,{apply,plant:maciPv.plant,who:me&&me.name||"",at:new Date().toISOString(),fname:maciPv.fname,deptFix:maciDept,nextNo:maciNext(),canUpd:has("mnt.edit")})}
+function renderMaci(){const P=$("#macImpPrev");if(!P)return;if(!maciPv){P.innerHTML="";return}const v=maciPv,R=maciRun(false);
+  const nNew=R.filter(x=>x.act==="new").length,nUpd=R.filter(x=>x.act==="upd").length,nSame=R.filter(x=>x.act==="same").length,nKept=R.filter(x=>x.kept&&x.kept.length).length;
+  const lbl=k=>(MAC_FIELDS.find(f=>f[0]===k)||MACI_FIELDS.find(f=>f[0]===k)||[k,k])[1];
+  const D=(M.depts||[]).map(x=>x&&x.name).filter(Boolean),unkD=[...new Set(v.recs.map(r=>r.dept).filter(d=>d&&!D.some(x=>key(x)===key(d))))];
+  const multi=plants().length>1;
+  P.innerHTML=`<div class="panel stack" style="border:2px solid var(--accent,#0e6e8c);margin:4px 0 10px"><h3 class="rg" style="margin:0">Check before saving: machine list from ${esc(v.fname)}</h3>
+  <div class="note">Sheet "${esc(v.sn)}", heading row ${v.hr+1}. Columns found: ${MACI_FIELDS.filter(([f])=>v.map[f]!=null).map(([,l])=>esc(l)).join(", ")}.</div>
+  <div class="row" style="gap:8px;flex-wrap:wrap"><span class="chip calc">${v.recs.length} machines in the file</span>${nNew?`<span class="chip sugg">${nNew} new</span>`:""}${nUpd?`<span class="chip sugg">${nUpd} to update</span>`:""}${nSame?`<span class="chip">${nSame} already the same</span>`:""}${nKept?`<span class="chip">${nKept} with changes made in the app: kept</span>`:""}${v.bad.length?`<span class="chip st-Draft">${v.bad.length} rows skipped</span>`:""}</div>
+  ${multi&&nNew?`<label class="row" style="gap:8px;max-width:420px">New machines go to<select id="maci-plant">${plantOpts(v.plant)}</select></label>`:""}
+  ${v.dups.length?`<div class="note" style="color:var(--danger);white-space:normal">The same Asset ID is used twice in the file: ${v.dups.map(d=>`<b>${esc(d.code)}</b> (${d.names.map(esc).join(", ")})`).join("; ")}. Both are added; give one of them its own No. here after saving (Edit).</div>`:""}
+  ${R.some(x=>x.auto)?`<div class="note" style="white-space:normal">No Asset ID in the file for ${R.filter(x=>x.auto).map(x=>`<b>${esc(x.r.name)}</b> (gets ${esc(x.m.code)})`).join(", ")}.</div>`:""}
+  ${unkD.length?`<div class="note" style="white-space:normal">Departments not in Masters > Departments, kept as written: ${unkD.map(esc).join(", ")}. Department heads see the machines of their own department, so add these there (or change them here) if they should.</div>`:""}
+  ${v.bad.length?`<div class="note" style="color:var(--danger)">${v.bad.slice(0,8).map(esc).join("<br>")}</div>`:""}
+  <div class="tablebox"><table class="mt" style="min-width:820px"><thead><tr><th>Row</th><th>Asset ID</th><th>Machine</th><th>Make / model</th><th>Department</th><th>Location</th><th>Criticality</th><th>What happens</th></tr></thead><tbody>${R.map(x=>`<tr><td class="num">${x.r.row}</td><td style="white-space:nowrap"><b>${esc(x.m.code||"")}</b></td><td>${esc(x.r.name)}${x.m.type?`<div class="note">${esc(x.m.type)}</div>`:""}</td><td>${esc([x.r.make,x.r.model].filter(Boolean).join(" "))}</td><td>${esc(x.r.dept||"")}</td><td>${esc(x.r.loc||"")}</td><td>${esc(x.r.crit||"")}</td>
+    <td>${x.act==="new"?`<span class="chip sugg">New</span>`:x.act==="upd"?`<span class="chip sugg">Update</span><div class="note">${x.ch.map(lbl).map(esc).join(", ")}</div>`:`<span class="chip">Same</span>`}${x.kept&&x.kept.length?`<div class="note">Kept as changed in the app: ${x.kept.map(lbl).map(esc).join(", ")}</div>`:""}</td></tr>`).join("")}</tbody></table></div>
+  <div class="row"><span style="flex:1"></span><button class="btn" type="button" data-macimp="x">Cancel</button>${nNew||nUpd||R.some(x=>x.act==="same")?`<button class="btn primary" type="button" data-macimp="go">${nNew||nUpd?`Save ${[nNew?nNew+" new":"",nUpd?nUpd+" updated":""].filter(Boolean).join(" and ")} machine${nNew+nUpd===1?"":"s"}`:"Nothing new: close"}</button>`:""}</div></div>`}
+function maciSave(){if(!maciPv)return;if(!has("mnt.create")&&!has("mnt.edit")){toast("Only Admin and the maintenance team can upload the machine list");return}
+  const R=maciRun(true),n=R.filter(x=>x.act==="new").length,u=R.filter(x=>x.act==="upd").length;saveMacs();maciPv=null;renderMnt();
+  toast(n||u?`${n} machines added${u?`, ${u} updated`:""}. Each one can be changed with Edit.`:"The machine master already has everything in this file")}
+$("#btn-mac-imp").onclick=()=>{const i=$("#mac-imp-file");i.value="";i.click()};
+$("#mac-imp-file").onchange=e=>{const f=e.target.files&&e.target.files[0];if(f)maciImport(f)};
+$("#macImpPrev").addEventListener("click",e=>{const b=e.target.closest("[data-macimp]");if(!b)return;if(b.dataset.macimp==="go")maciSave();else{maciPv=null;renderMaci()}});
+$("#macImpPrev").addEventListener("change",e=>{if(e.target.id==="maci-plant"&&maciPv){maciPv.plant=e.target.value;renderMaci()}});
 const mrMacOpts=(sel,pl)=>`<option value="">No machine: general / building / utility</option>${has("mnt.create")?`<option value="__new">+ Add a machine not in the list</option>`:""}${macs.filter(m=>m.status!=="Scrapped"&&(!pl||(m.plant||"P1")===pl)).sort((a,b)=>String(a.code||"").localeCompare(String(b.code||""),undefined,{numeric:true})).map(m=>`<option value="${esc(m.id)}"${m.id===sel?" selected":""}>${esc(macLbl(m))}${m.loc?" ("+esc(m.loc)+")":""}</option>`).join("")}`;
 /* three small forms, kept to as few taps as possible:
    new  (anyone): pick the machine, write the problem, tap "Machine stopped" or "Not urgent". Everything else is filled in by itself.
@@ -4561,6 +4672,7 @@ function mrTake(r){if(!r||r.status!=="Open")return;const now=new Date().toISOStr
 function renderMacForm(){const F=$("#macForm");if(!F)return;F.hidden=!macF;if(!macF)return;const m=macF,ro=m.id?!has("mnt.edit"):!has("mnt.create"),dis=ro?" disabled":"";
   const inp=([k,l,t])=>{const v=m[k]==null?"":String(m[k]),id="mf-"+k;let c;
     if(t==="plant")c=`<select id="${id}"${dis}>${plantOpts(v||defPlant())}</select>`;
+    else if(t==="crit")c=`<select id="${id}"${dis}><option value="">Not set</option>${[...new Set([...MAC_CRIT,v].filter(Boolean))].map(x=>`<option${x===v?" selected":""}>${esc(x)}</option>`).join("")}</select>`;
     else if(t==="mstatus")c=`<select id="${id}"${dis}>${["Working","Scrapped"].map(x=>`<option${x===(v||"Working")?" selected":""}>${x}</option>`).join("")}</select>`;
     else if(t==="depts")c=`<select id="${id}"${dis}><option value="">Not set</option>${[...new Set([...(M.depts||[]).map(d=>d.name),v].filter(Boolean))].map(d=>`<option${d===v?" selected":""}>${esc(d)}</option>`).join("")}</select>`;
     else c=`<input id="${id}" value="${esc(v)}"${t==="date"?' type="date"':""}${t==="types"?' list="macTypes"':t==="users"?' list="allusers"':""}${dis}>`;
@@ -4573,7 +4685,8 @@ function renderMacForm(){const F=$("#macForm");if(!F)return;F.hidden=!macF;if(!m
   $("#mf-x").onclick=()=>{macF=null;renderMacForm()};
   if(!ro)$("#mf-save").onclick=()=>{const o={};MAC_FIELDS.forEach(([k])=>{const el=$("#mf-"+k);if(el)o[k]=String(el.value||"").trim()});
     if(!o.plant)o.plant=m.plant||defPlant();if(!o.code){toast("Type the machine No.");return}if(!o.name){toast("Type the machine name");return}
-    if(macs.some(x=>x.id!==m.id&&key(x.code||"")===key(o.code))){toast(`Machine No. ${o.code} is already used`);return}
+    /* a list uploaded from Excel can carry the same Asset ID twice: those still save as long as the No. is not changed to another used one */
+    if((!m.id||key(o.code)!==key(m.code||""))&&macs.some(x=>x.id!==m.id&&key(x.code||"")===key(o.code))){toast(`Machine No. ${o.code} is already used`);return}
     if(m.id){const x=macById(m.id);if(!x){toast("This machine was deleted meanwhile");macF=null;renderMnt();return}Object.assign(x,o,{edBy:me.name,edAt:new Date().toISOString()})}
     else macs.push(Object.assign(o,{id:itId(),by:me.name,at:new Date().toISOString()}));
     saveMacs();macF=null;renderMnt();toast(`Machine ${o.code} ${o.name} saved`)};
