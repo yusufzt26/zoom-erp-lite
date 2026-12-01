@@ -6,9 +6,9 @@ const app = readFileSync(new URL("../app.html", import.meta.url), "utf8");
 const line = (s) => { const i = app.indexOf(s); assert.ok(i >= 0, s); return app.slice(i, app.indexOf("\n", i)); };
 const blk = (a, b) => { const i = app.indexOf(a), j = app.indexOf(b, i); assert.ok(i >= 0 && j > i, a); return app.slice(i, j); };
 const want = (fn) => { const i = app.indexOf("async function " + fn + "("), j = app.indexOf("hrHead(rows,", i); let k = j + 12, d = 0; for (;; k++) { if (app[k] === "{") d++; if (app[k] === "}" && !--d) break; } return app.slice(j + 12, k + 1); };
-const code = [line("const KEYM"), line("const key=s=>"), line("const itNorm"), blk("function itGuess", "function itParse"), line("const EMP_TYPES"), blk("const EMPI_FIELDS", "let empPv"), blk("function empParse", "async function empImport"),
+const code = [line("const KEYM"), line("const key=s=>"), line("const itNorm"), blk("function itGuess", "function itParse"), line("const EMP_TYPES"), blk("const EMPI_FIELDS", "let empPv"), blk("function empCodeCol", "let empPv"), blk("function empParse", "async function empImport"),
   line("const MON="), blk("function obDate", '\n  return""}') + '\n  return""}', blk("const hrDate", "/* an old register"), line("function hrHead"), line("const CODE_RE")].join("\n");
-const X = new Function("IT_FIELDS", "plants", "curPlant", "userPlant", `${code};return{EMPI_ALL,itGuess,empParse,obDate,hrHead,W:{sal:${want("salImport")},paid:${want("salPaidImport")},att:${want("attImport")}}}`)(
+const X = new Function("IT_FIELDS", "plants", "curPlant", "userPlant", `${code};return{EMPI_ALL,itGuess,empParse,empCodeCol,obDate,hrHead,W:{sal:${want("salImport")},paid:${want("salPaidImport")},att:${want("attImport")}}}`)(
   [], () => [{ id: "P1", name: "Plant 1", short: "P1" }, { id: "P2", name: "Plant 2", short: "P2" }], null, () => null);
 
 // Excel date cells read by SheetJS in India time come in at 23:59:50 the day before: still the right day
@@ -54,3 +54,27 @@ await import("../public/hr-calc.js");
 const C = globalThis.HRC.code;
 assert.deepEqual(["P", "WO", "A", "HO", "HD", "WP", "2WP", "L"].map(C), ["P", "WO", "A", "H", "HD", "P", "P", "L"]);
 console.log("hrsheet ok");
+
+// 2WP = two shifts worked on the weekly off: kept as sh: 2, counted as 2 shifts on offs; WP = 1
+{
+  const HRC = globalThis.HRC, m = "2026-11";
+  const set = { wo: [4] };
+  const offs = HRC.days(m).filter((d) => HRC.dow(d) === 4);
+  const rec = { d: { [offs[0].slice(8)]: { st: "P", sh: 2 }, [offs[1].slice(8)]: { st: "P" } } };
+  const R = HRC.month(m, { set, emp: { code: "1" }, rec, hols: [], upto: "2026-11-30" });
+  const a = R.days.find((x) => x.date === offs[0]), b = R.days.find((x) => x.date === offs[1]);
+  assert.deepEqual([a.st, a.off, a.shifts, b.shifts, R.sum.offShifts], ["P", true, 2, 1, 3]);
+  assert.match(a.note, /2 shifts worked on weekly off/);
+}
+assert.ok(app.includes('/^2(WP|HP)$/i.test(') && app.includes("x.sh?{sh:x.sh}:{}"), "the import keeps the 2 shifts mark");
+console.log("2WP ok");
+// Plant 1 workbook: the code column is headed "L"
+{
+  const P1 = [["L", "Full Name of the Employee", "Plant", "Status"], [26, "Asha", "P1", "Active"], [33, "Ravi", "P1", "Left"], ["", "", "", ""]];
+  const mp = X.empCodeCol(P1, 0, X.itGuess(P1[0], X.EMPI_ALL));
+  assert.equal(mp.code, 0);
+  const R1 = X.empParse(P1, 0, mp, new Set(), []);
+  assert.deepEqual(R1.recs.map((x) => [x.code, x.plant, x.status]), [["26", "P1", "Active"], ["33", "P1", "Left"]]);
+  const notCodes = [["", "Name", "Plant"], ["Pune", "Asha", "P1"], ["Pune", "Ravi", "P1"]];
+  assert.equal(X.empCodeCol(notCodes, 0, X.itGuess(notCodes[0], X.EMPI_ALL)).code, undefined, "a column of words is not a code");
+}
