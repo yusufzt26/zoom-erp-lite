@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#1d3346">
-<meta name="zt-build" content="fd0dd12bbb01">
+<meta name="zt-build" content="8cf8767136a0">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/favicon.png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
@@ -1708,7 +1708,9 @@ function parseBOM(wb){
     return m};
   let job="",lines=[],found=false;
   const sheets=wb.SheetNames.map(sn=>XLSX.utils.sheet_to_json(wb.Sheets[sn],{header:1,blankrows:false,defval:null}));
-  sheets.forEach(rows=>rows.forEach(r=>{if(!job){const j=r.find(c=>typeof c==="string"&&/ZT[-\s]?\d{3,5}/i.test(c));if(j)job=j.match(/ZT[-\s]?\d{3,5}/i)[0].replace(/[\s-]/g,"").toUpperCase()}}));
+  /* project No.: the one written on most sheets (a copied sheet can still carry an old number at the top) */
+  {const C=new Map();sheets.forEach(rows=>{const seen=new Set();rows.forEach(r=>r.forEach(c=>{if(typeof c==="string"){const m=c.match(/ZT[-\s]?\d{3,5}/i);if(m)seen.add(m[0].replace(/[\s-]/g,"").toUpperCase())}}));seen.forEach(j=>C.set(j,(C.get(j)||0)+1))});
+    let n=0;C.forEach((v,j)=>{if(v>n){n=v;job=j}})}
   const stop=d=>/^(prepared|checked|approved|total|sub ?total|signature)\b/i.test(d);
   sheets.forEach(rows=>{
     for(let ri=0;ri<rows.length;ri++){const hd=headOf(rows[ri]);if(!hd)continue;found=true;
@@ -1718,8 +1720,10 @@ function parseBOM(wb){
         const qv=m.q>=0?r[m.q]:null,qn=typeof qv==="number"?qv:parseFloat(String(qv??"").replace(/[^\d.]/g,""));
         let size=[...m.size.map(i=>val(r[i])),...m.dims.map(i=>val(r[i]))].filter(Boolean).join("x").replace(/\s*[×X*]\s*/g,"x").replace(/\s*x\s*/g,"x").replace(/^(?:Ø|ø|ф|φ|dia)x/i,"Ø");
         if(!size){const s=d.match(SIZE);if(s&&/[a-z]{2,}/i.test(d.replace(s[1],""))){size=s[1].replace(/\s*[x×X*]\s*/g,"x");d=d.replace(s[1],"").replace(/\s+/g," ").replace(/[\s,\-–]+$/,"").trim()}}
+        /* no size yet: a text column holding a part with its size ("SHCS M5X12" under a "Type" heading, "Ø20X215") is the size */
+        let skip=-1;if(!size){const c=[...m.pre,...m.post].find(c=>!c.num&&/(?:^|\s)(?:m|ø|⌀|dia\.? ?)?\d+(?:\.\d+)?\s*[x×*]\s*\d+/i.test(val(r[c.i])));if(c){size=val(r[c.i]);skip=c.i}}
         /* text columns (material, make...) follow the size as before; numeric extras keep their heading, e.g. "Wt 1960.2" */
-        const all=[...m.pre,...m.post],plain=all.filter(c=>!(c.num&&c.h)).map(c=>val(r[c.i])).filter(Boolean),tagged=all.filter(c=>c.num&&c.h).map(c=>{const v=val(r[c.i]);return v?`${label(c.h)} ${v}`:""}).filter(Boolean);
+        const all=[...m.pre,...m.post].filter(c=>c.i!==skip),plain=all.filter(c=>!(c.num&&c.h)).map(c=>val(r[c.i])).filter(Boolean),tagged=all.filter(c=>c.num&&c.h).map(c=>{const v=val(r[c.i]);return v?`${label(c.h)} ${v}`:""}).filter(Boolean);
         const rem=m.rem.map(i=>val(r[i])).filter(Boolean);
         const spec=[[size,...plain].filter(Boolean).join(" "),...tagged,rem.join(", ")].filter(Boolean).join(" · ");
         /* the same specs, one named column each (Size, B / ø, Block Vol cm³, Material...) for the purchase request grid */
@@ -2559,14 +2563,20 @@ const szN=s=>(String(s||"").replace(/,/g,".").match(/\d+(?:\.\d+)?/g)||[]).map(N
 function bopParts(b){if(b._bp)return b._bp;const l=b.x.l,nm0=String(b.x.name||"").replace(/\s+/g," ").trim();let size=lineX(l,"Size"),len=lineX(l,"L"),item=nm0,spec=String(l.spec||"").trim();
   const tok=t=>{const m=String(t||"").match(BOP_SZ);return m&&(/[x×*]/i.test(m[1])||/^(Ø|ø|⌀|dia|d|m)/i.test(m[1]))?m:null};
   const strip=(t,m)=>(t.slice(0,m.index)+" "+t.slice(m.index+m[0].length)).replace(/\s+/g," ").replace(/^[\s,\-–]+|[\s,\-–]+$/g,"").trim();
-  const m=tok(nm0);
+  /* ZT BOM sheets: the BOP description is where the part goes ("LOCATING RING") and the Size / Type column holds the
+     part itself ("SHCS M6X25"): then the item is SHCS, the size M6X25, and the description is kept as "For: LOCATING RING" */
+  let used="";const typ=size||String(Object.entries(l.x||{}).find(([k,v])=>/^type$/i.test(k)&&String(v||"").trim())?.[1]||"").trim(),
+    wm=typ.match(/^\s*([A-Za-z][A-Za-z.\/&\- ]*?)\s+((?:Ø|ø|⌀|dia\.?\s*|m(?=\d)|d(?=\d))?\d.*)$/i);
+  if(wm&&tok(wm[2])){used=nm0;item=wm[1].trim();size=wm[2].trim()}else if(!size&&typ&&tok(typ))size=typ;
+  const m=used?null:tok(nm0);
   if(!size){if(m){size=m[1].trim();item=strip(nm0,m)}else{const ms=tok(spec);if(ms){size=ms[1].trim();spec=strip(spec,ms)}}}
   else if(m){const a=szN(m[1]).join(" "),z=szN(size),zl=[...z,...szN(len)];if(a===z.join(" ")||a===zl.join(" "))item=strip(nm0,m)}
-  return b._bp={item:item||nm0,size,len,spec}}
+  size=size.replace(/(\d\s*)[X×*](?=\s*\d)/g,"$1x");return b._bp={item:item||nm0,size,len,spec,used}}
 const bopSize=b=>bopParts(b).size,bopLen=b=>bopParts(b).len,bopItem=b=>bopParts(b).item;
 /* "Ejector pin - Ø6 x 200" on the Pre-estimate; the other spec of the request line (make, material...) goes under it */
 const bopText=b=>{const p=bopParts(b);return[p.item,[p.size,p.len].filter(Boolean).join(" x ")].filter(Boolean).join(" - ")};
-const bopNote=b=>{const l=b.x.l;return rqSpec({x:Object.fromEntries(Object.entries(l.x||{}).filter(([k])=>!/size|dimen|^l$|^len/i.test(k))),spec:bopParts(b).spec},b.x.r)};
+/* make / brand / STD columns show just their value ("Tvs"), other columns "Heading value" */
+const bopNote=b=>{const l=b.x.l,x=l.x||{};return[...new Set([...rqCols(b.x.r).filter(c=>!/size|dimen|^l$|^len|^type$/i.test(c)).map(c=>{const v=String(x[c]||"").trim();return !v?"":/^(std|make|brand|make ?\/ ?brand)$/i.test(c)?v:`${c} ${v}`}),bopParts(b).spec].map(v=>String(v||"").trim()).filter(Boolean))].join(" · ")};
 /* size order: by the numbers in it (M6 < M8 < M10, Ø6 x 200 < Ø6 x 250), then as text */
 const szCmp=(a,b)=>{const A=szN(a),B=szN(b);
   if(!A.length!==!B.length)return A.length?-1:1;for(let i=0;i<Math.max(A.length,B.length);i++){const x=A[i]??-1,y=B[i]??-1;if(x!==y)return x-y}return key(a).localeCompare(key(b))};
@@ -2642,7 +2652,7 @@ function renderBuy(){
     note=`Estimate / pc comes from the operation rates in Rates &amp; costing, as a guide. Rate and supplier come from the last PO for the same part.`}
   else{const pl=buyTab==="BOP"||buyTab==="Tools & cutters",jw=buyTab==="Job work",bop=buyTab==="BOP",jsp=b=>rqSpec({x:Object.fromEntries(Object.entries(b.x.l.x||{}).filter(([k])=>k!=="Process")),spec:b.x.l.spec},b.x.r);
     head=bop?`<th></th>${RQH}<th>Item</th><th>Price</th>`:`<th></th>${RQH}<th>${jw?"Part / material sent":"Description"}</th>${jw?"<th>Process</th>":""}${pl?`<th>Dia / size</th><th>Length</th><th>Price</th>`:""}`;head+=`<th class="num">Qty</th><th>Unit</th><th>Supplier</th><th class="num">Rate</th>${jw?"":`<th class="num" title="Discount %, filled in from the item master. Change it if this supplier gives a different discount.">Dis %</th>`}<th class="num">Amount</th>`;
-    nc=bop?10:pl?12:9;row=b=>{const c=b.c,lst=buyTab==="BOP"?"bop":"tool",sp=jw?jsp(b):b.spec;return`<tr data-bk="${esc(b.k)}"${b.on?"":' style="opacity:.55"'}>${ck(b)}${rq(b)}${bop?`<td>${esc(bopText(b))}${bopSize(b)?"":' <span style="color:var(--danger)">no size</span>'}${bopNote(b)?`<br><span class="note">${esc(bopNote(b))}</span>`:""}${byReq?bal(b):""}${bRem(b)}</td>`:`<td>${nm(b)}${!pl&&sp?`<br><span class="note">${esc(sp)}</span>`:""}</td>${jw?`<td>${c.proc?esc(c.proc):'<span style="color:var(--danger)">no process</span>'}</td>`:""}`}
+    nc=bop?10:pl?12:9;row=b=>{const c=b.c,lst=buyTab==="BOP"?"bop":"tool",sp=jw?jsp(b):b.spec;return`<tr data-bk="${esc(b.k)}"${b.on?"":' style="opacity:.55"'}>${ck(b)}${rq(b)}${bop?`<td>${esc(bopText(b))}${bopSize(b)?"":' <span style="color:var(--danger)">no size</span>'}${bopNote(b)||bopParts(b).used?`<br><span class="note">${esc([bopParts(b).used?"For: "+bopParts(b).used:"",bopNote(b)].filter(Boolean).join(" · "))}</span>`:""}${byReq?bal(b):""}${bRem(b)}</td>`:`<td>${nm(b)}${!pl&&sp?`<br><span class="note">${esc(sp)}</span>`:""}</td>${jw?`<td>${c.proc?esc(c.proc):'<span style="color:var(--danger)">no process</span>'}</td>`:""}`}
       ${pl?`${bop?"":`<td>${esc(lineX(b.x.l,"Size"))}</td><td>${esc(lineX(b.x.l,"L"))}</td>`}<td>${c.m?`<span class="chip st-Approved">Price list${c.m.brand?" · "+esc(c.m.brand):""}</span>`:`<span class="chip st-Back">Not in list</span>${+c.rate>0&&canCost()?` <button class="linkbtn" type="button" data-bsave="${lst}">Save to list</button>`:""}`}</td>`:""}
       <td class="num">${inp("qty",c.qty,"70px",false)}</td><td>${esc(b.x.unit)}</td><td>${inp("sup",c.sup,"100%",c.auto.sup&&!!c.sup,"text","Pick supplier")}</td><td class="num">${inp("rate",c.rate,"90px",c.auto.rate&&c.rate!=="")}</td>${jw?"":`<td class="num">${inp("dis",c.dis||"","60px",c.auto.dis&&c.dis>0,"number","0")}</td>`}${amt(c.amt)}</tr>`};
     note=jw?`Outside job work, one service PO per supplier. Rate is the cost typed on the request, else the process rate in Masters &gt; Outside job work processes, else the last PO. Supplier is the usual supplier of the process, else the last PO. The PO line reads "Process of part" with SAC 998898 unless the process has its own SAC.`:pl?`${bop?"Lines are grouped by item and sorted by size, then length. ":""}Lines are matched on ${bop?"item":"description"} (type) + ${buyTab==="BOP"?"size":"dia / size"} + length against the ${buyTab==="BOP"?"BOP price list":"tool catalogue"} in Rates &amp; costing. A price typed for an unmatched line can be saved to the list for next time.`:`Rate and supplier come from the last PO for the same item${buyTab==="Consumables"?", or from the consumables list in Rates &amp; costing":""}.`;
@@ -2663,9 +2673,9 @@ function bProjQ(B){const M=new Map();B.forEach(b=>{const j=String(b.x.r.job||"")
 function buyGroups(L,row,nc,t){const gp=bG();if(gp==="none")return L.map(row).join("");
   const M=new Map();L.forEach(b=>{const k=buyGKey(b);if(!M.has(k))M.set(k,[]);M.get(k).push(b)});
   const need=B=>B.map(b=>b.x.r.need).filter(Boolean).sort()[0]||"9999";
-  const G=[...M.entries()].sort((a,b)=>gp==="item"?(a[0]==="i:~")-(b[0]==="i:~")||key(a[1][0].x.name).localeCompare(key(b[1][0].x.name)):gp==="sup"?(a[0]==="s:~")-(b[0]==="s:~")||key(a[1][0].c.sup).localeCompare(key(b[1][0].c.sup)):need(a[1]).localeCompare(need(b[1]))||String(a[1][0].x.r.no).localeCompare(String(b[1][0].x.r.no),undefined,{numeric:true}));
+  const G=[...M.entries()].sort((a,b)=>gp==="item"?(a[0]==="i:~")-(b[0]==="i:~")||key(bopItem(a[1][0])).localeCompare(key(bopItem(b[1][0]))):gp==="sup"?(a[0]==="s:~")-(b[0]==="s:~")||key(a[1][0].c.sup).localeCompare(key(b[1][0].c.sup)):need(a[1]).localeCompare(need(b[1]))||String(a[1][0].x.r.no).localeCompare(String(b[1][0].x.r.no),undefined,{numeric:true}));
   return G.map(([k,B])=>{const open=buyGOpen(k,G.length),on=B.filter(b=>b.on).length,ready=B.filter(b=>b.on&&b.c.ok).length,sum=B.reduce((a,b)=>a+(+b.c.amt||0),0),r=B[0].x.r,n=B.length;
-    let who;if(gp==="item"){const nms=B.map(bopItem),nm=nms.find(n=>/[a-z]/.test(n)&&/[A-Z]/.test(n))||String(nms[0]||"").toLowerCase().replace(/\b[a-z]/g,c=>c.toUpperCase()),rq=new Set(B.map(b=>b.x.r.no)).size,nd=need(B),qt=B.reduce((a,b)=>a+(+b.c.qty||0),0),u=[...new Set(B.map(b=>b.x.unit||"NOS"))],sz=new Set(B.map(b=>szN(bopSize(b)+" x "+bopLen(b)).join("x")||key(bopSize(b)))).size;
+    let who;if(gp==="item"){const nms=B.map(bopItem),nm=nms.find(n=>/[a-z]/.test(n)&&/[A-Z]/.test(n))||nms[0],rq=new Set(B.map(b=>b.x.r.no)).size,nd=need(B),qt=B.reduce((a,b)=>a+(+b.c.qty||0),0),u=[...new Set(B.map(b=>b.x.unit||"NOS"))],sz=new Set(B.map(b=>szN(bopSize(b)+" x "+bopLen(b)).join("x")||key(bopSize(b)))).size;
       who=`<b>${nm?esc(nm):'<span style="color:var(--danger)">No item name</span>'}</b><span class="note">${u.length===1?`${q3(qt)} ${esc(u[0])} · `:""}${sz} size${sz>1?"s":""} · ${rq} request${rq>1?"s":""}${nd!=="9999"?` · first need by <span${nd<t?' style="color:var(--danger)"':""}>${dmy(nd)}</span>`:""}${bProjQ(B)}</span>`}
     else if(gp==="sup"){const s=String(B[0].c.sup||"").trim(),rq=new Set(B.map(b=>b.x.r.no)).size,nd=need(B);
       who=`<b>${s?esc(s):'<span style="color:var(--danger)">No supplier yet</span>'}</b><span class="note">${rq} request${rq>1?"s":""}${nd!=="9999"?` · first need by <span${nd<t?' style="color:var(--danger)"':""}>${dmy(nd)}</span>`:""}</span>`}
