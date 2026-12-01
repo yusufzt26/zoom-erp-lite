@@ -50,7 +50,7 @@
     var s = String(v == null ? "" : v).trim().toUpperCase().replace(/\s+/g, "");
     if (!s) return "";
     var map = { P: "P", PR: "P", PRESENT: "P", "1": "P", X: "P", "✓": "P", OD: "OD", ONDUTY: "OD", HD: "HD", "½": "HD", "P/2": "HD", "0.5": "HD", HALF: "HD", HALFDAY: "HD", A: "A", AB: "A", ABSENT: "A", "0": "A",
-      WO: "WO", W: "WO", OFF: "WO", WEEKLYOFF: "WO", SUN: "WO", H: "H", PH: "H", HOL: "H", HOLIDAY: "H", L: "L", LEAVE: "L", CL: "CL", SL: "SL", EL: "EL", PL: "EL", ML: "ML", CO: "CO", COFF: "CO", LWP: "LWP", LOP: "LWP", UL: "LWP" };
+      WO: "WO", W: "WO", OFF: "WO", WEEKLYOFF: "WO", SUN: "WO", H: "H", HO: "H", PH: "H", HOL: "H", HOLIDAY: "H", WP: "P", "2WP": "P", HP: "P", "2HP": "P", L: "L", LEAVE: "L", CL: "CL", SL: "SL", EL: "EL", PL: "EL", ML: "ML", CO: "CO", COFF: "CO", LWP: "LWP", LOP: "LWP", UL: "LWP" };
     return map[s] || "";
   }
   /* the leave or pass that covers this date for the employee (approved only) */
@@ -78,7 +78,7 @@
     var ASK = (o.leaves || []).filter(function (x) { return x && x.kind !== "gate" && x.status !== "Cancelled" && x.from; });
     var sal = o.sal && +o.sal.rate > 0 ? { type: o.sal.type === "Daily" ? "Daily" : "Monthly", rate: +o.sal.rate } : null;
     var SH = shiftOf(emp, set), shift = toMin(SH.s), shEnd = toMin(SH.e), N = dim(m), D = days(m), out = [], shortUsed = 0, lateN = 0;
-    var sum = { present: 0, half: 0, absent: 0, leave: 0, lwp: 0, late: 0, lateExcused: 0, awi: 0, lateMin: 0, otMin: 0, otDays: 0, wo: 0, hol: 0, notMarked: 0, coming: 0, workDays: 0, short: 0, gate: 0, lateCutDays: 0 };
+    var sum = { present: 0, half: 0, absent: 0, leave: 0, lwp: 0, late: 0, lateExcused: 0, awi: 0, lateMin: 0, otMin: 0, otDays: 0, wo: 0, hol: 0, notMarked: 0, coming: 0, workDays: 0, short: 0, gate: 0, lateCutDays: 0, offShifts: 0 };
     D.forEach(function (d) {
       var r = rec[d.slice(8)] || null, st = r ? code(r.st) || (r.in ? "P" : "") : "", off = isOff(d, set, hols), hol = isHol(d, hols);
       var x = { date: d, st: "", pres: 0, paidLv: 0, unpaid: 0, off: false, late: 0, lv: "", note: "", in: r && r.in || "", out: r && r.out || "" };
@@ -106,7 +106,8 @@
       // nothing worked and no leave on a weekly off or holiday (a register may say A there): just an off day
       if (off && !lv && !x.pres && !x.paidLv && !x.unpaid) st = hol ? "H" : "WO";
       if (st === "WO" || st === "H") { x.st = st; x.off = true; if (st === "H") sum.hol++; else sum.wo++; out.push(x); return; }
-      if (off && !lv && x.pres) { x.st = "P"; x.off = true; x.note = hol ? "Worked on a holiday" : "Worked on weekly off"; if (hol) sum.hol++; else sum.wo++;
+      // a register's 2WP / 2HP: two shifts worked on the off day (kept as sh: 2 on the day)
+      if (off && !lv && x.pres) { x.st = "P"; x.off = true; x.shifts = r && +r.sh === 2 ? 2 : 1; sum.offShifts += x.shifts; x.note = (x.shifts === 2 ? "2 shifts worked on " : "Worked on ") + (hol ? "a holiday" : "weekly off"); if (hol) sum.hol++; else sum.wo++;
         var wm = workMin(x.in, x.out); if (wm > 0) { x.otMin = wm; sum.otMin += wm; sum.otDays++; } out.push(x); return; }
       var absent = Math.max(0, 1 - x.pres - x.paidLv - x.unpaid);
       if (st === "A" && !lv) absent = 1;
