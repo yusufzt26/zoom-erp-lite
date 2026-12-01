@@ -65,9 +65,11 @@ export function salFor(s, m) {
 }
 
 // an application typed by the employee, checked and made into the record kept in collection "leaves"
+/* a real reason: at least 4 letters, not just "." or "ok" */
+export const reasonOk = (s) => (String(s || "").match(/[\p{L}]/gu) || []).length >= 4;
 export function cleanApp(b, emp, today) {
   const kind = KINDS.includes(b?.kind) ? b.kind : ""; if (!kind) return { error: "Pick leave, short leave or gate pass" };
-  const reason = String(b.reason || "").trim().slice(0, 500); if (!reason) return { error: "Write the reason" };
+  const reason = String(b.reason || "").trim().replace(/\s+/g, " ").slice(0, 500); if (!reasonOk(reason)) return { error: "Write the reason (at least a few words)" };
   const from = String(b.from || ""); if (!isDate(from)) return { error: "Pick the date" };
   const back = new Date(today + "T00:00:00Z"); back.setUTCDate(back.getUTCDate() - 7);
   if (from < back.toISOString().slice(0, 10)) return { error: "The date is more than a week ago. Ask HR to enter it." };
@@ -131,7 +133,7 @@ export function essApi(ctx) {
     ]);
     const pl = e.plant || "P1";
     return {
-      emp: { id: e.id, code: e.code, name: e.name, dept: e.dept, desig: e.desig, plant: pl, photo: e.photo || "", doj: e.doj || "", dol: e.dol || "", shift: e.shift || "", etype: e.etype || "" },
+      emp: { id: e.id, code: e.code, name: e.name, dept: e.dept, desig: e.desig, plant: pl, photo: e.photo || "", doj: e.doj || "", dol: e.dol || "", shift: e.shift || "", shiftEnd: e.shiftEnd || "", etype: e.etype || "" },
       hod: hodFor(md, e), plantName: ((md?.plants || []).find((p) => p && p.id === pl) || {}).name || "",
       month: m, today: todayIST(), set: set || {}, att: att || null, leaves: lv.map((x) => x.data), bal: bal || null,
       hols: hols.map((x) => x.data).filter((h) => h && (!h.plant || h.plant === pl)).sort((a, b) => String(a.date).localeCompare(String(b.date))),

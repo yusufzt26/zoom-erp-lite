@@ -44,4 +44,21 @@ const a = { kind: "leave", status: "Pending", hod: "Singh" };
 assert.deepEqual(H.waitingOn(a), ["HOD", "HR"]); H.approve(a, "HR", "Priya", "t"); assert.deepEqual(H.waitingOn(a), ["HOD"]); assert.equal(a.status, "Pending"); H.approve(a, "HOD", "Singh", "t"); assert.equal(a.status, "Approved");
 assert.deepEqual(H.waitingOn({ kind: "leave", status: "Pending", hod: "" }), ["HR"]);
 const g = { kind: "gate", status: "Pending", hod: "Singh" }; H.approve(g, "HOD", "Singh", "t"); assert.equal(g.status, "Approved");
+// working hours: own shift > designation > usual; minutes late and extra working
+const set = { end: "17:30", otMin: 30, hours: { "cnc operator": { s: "08:00", e: "16:30" } } };
+assert.deepEqual(H.shiftOf({ desig: "CNC  Operator" }, set), { s: "08:00", e: "16:30", from: "designation" });
+assert.deepEqual(H.shiftOf({ desig: "CNC operator", shift: "20:00" }, set), { s: "20:00", e: "04:30", from: "own" });
+assert.deepEqual(H.shiftOf({ desig: "Fitter" }, set), { s: "09:00", e: "17:30", from: "usual" });
+R = H.month("2026-11", { emp: { desig: "CNC operator" }, set, rec: { d: { "01": { st: "P", in: "09:00", out: "13:00" }, "02": { st: "P", in: "08:25", out: "18:00" }, "03": { st: "P", in: "07:55", out: "16:50" }, "04": { st: "P", in: "08:05", out: "16:31" } } }, upto: "2026-11-30" });
+assert.equal(R.days[0].otMin, 240, "all time worked on a Sunday is extra");
+assert.equal(R.days[1].lateMin, 25); assert.equal(R.days[1].otMin, 90);
+assert.equal(R.days[2].lateMin, undefined); assert.equal(R.days[2].otMin, undefined, "20 min past end is under the 30 min minimum");
+assert.equal(R.days[3].lateMin, undefined, "inside grace"); assert.equal(R.sum.lateMin, 25); assert.equal(R.sum.otMin, 330); assert.equal(R.sum.otDays, 2);
+assert.equal(H.dur(330), "5h 30m"); assert.equal(H.dur(45), "45m"); assert.equal(H.dur(0), "");
+// night shift: out after midnight
+R = H.month("2026-11", { emp: { shift: "20:00", shiftEnd: "04:30" }, rec: { d: { "02": { st: "P", in: "20:20", out: "06:00" } } }, upto: "2026-11-30" });
+assert.equal(R.days[1].lateMin, 20); assert.equal(R.days[1].otMin, 90);
+// absent without information: no leave application at all for the day (a turned-down one still counts as told)
+R = H.month("2026-11", { rec: { d: { "10": { st: "A" }, "11": { st: "A" }, "12": { st: "A" } } }, leaves: [{ kind: "leave", status: "Rejected", from: "2026-11-11" }, { kind: "leave", status: "Cancelled", from: "2026-11-12" }], upto: "2026-11-30" });
+assert.deepEqual(R.days.filter((x) => x.awi).map((x) => x.date), ["2026-11-10", "2026-11-12"]); assert.equal(R.sum.awi, 2);
 console.log("hrcalc ok");
