@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#1d3346">
-<meta name="zt-build" content="8bfb00609d83">
+<meta name="zt-build" content="fb4cfefa71e9">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/favicon.png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
@@ -589,7 +589,7 @@ table.lt td.days{text-align:right;white-space:nowrap}table.lt th.days{text-align
     <button id="tab-undo" data-view="undo">Restore data</button>
     <button id="tab-hr" data-view="hr">Cash book</button>
     <button id="tab-emp" data-view="emp">Employees</button>
-    <button id="tab-qc" data-view="qc">QC</button>
+    <button id="tab-qc" data-view="qc">CAPA</button>
   </nav>
   <label class="who">Signed in as<select id="who"></select></label><label class="who">Plant<select id="plantSel"></select></label>
   <span class="who" id="cloudUser" hidden><b id="cuName"></b><span id="syncState" class="chip calc">Saved</span><button class="btn" type="button" id="btn-cu-pw">Password</button><button class="btn" type="button" id="btn-cu-out">Log out</button></span>
@@ -984,7 +984,11 @@ setTimeout(function(){var b=document.body;if(b&&!b.classList.contains("ready")&&
     <div class="note" style="white-space:normal">One row per employee (staff, operators, contract workers). Filled by Admin or HR. Someone who leaves is marked <b>Left</b> with the leaving date, so their record stays.</div></div>
 </section>
 <section id="view-qc" class="stack" hidden>
-  <div class="panel stack"><h2 class="sec">QC (quality control)</h2><div class="note" style="white-space:normal">This is the home for quality control work. QC features (for example incoming inspection, in-process and final inspection reports, rejections) will be added here one by one as the QC team asks for them. Admin gives access on <b>Users &amp; rights</b> under <b>QC</b>.</div></div>
+  <div class="panel stack" id="capaForm" hidden></div>
+  <div class="panel stack"><div class="row"><h2 class="sec">CAPA: customer complaints and internal reworks</h2><div class="dseg" id="capaTabs"><button type="button" data-ct="list" aria-pressed="true">List</button><button type="button" data-ct="dash" aria-pressed="false">Dashboard</button></div><select class="per" id="per-capa" aria-label="Period" style="width:auto"></select><span style="flex:1"></span><button class="btn primary" type="button" id="btn-capa-new">+ Raise CAPA</button><button class="btn" type="button" id="btn-capa-imp" title="Bring in the old CAPA Google Form responses (.xlsx)">Import old sheet</button><input type="file" id="capa-file" accept=".xlsx,.xls,.csv" hidden></div>
+    <div class="row" id="capaFilt"><input id="capa-q" placeholder="Search CAPA, project, problem, department, employee" style="max-width:320px"><select id="capa-st" aria-label="Status" style="width:auto"><option value="open">Open and working</option><option value="Closed">Closed</option><option value="">All</option></select><select id="capa-src" aria-label="Internal or customer" style="width:auto"><option value="">Internal and customer</option><option value="Internal">Internal reworks</option><option value="Customer">Customer complaints</option></select></div>
+    <div id="capaBody"></div>
+    <div class="note" style="white-space:normal">How it works: anyone who finds a problem (a customer complaint or an internal rework) raises a CAPA with <b>+ Raise CAPA</b>: what went wrong, the project, and the department and employee responsible. QC then opens it with <b>Action</b>, writes the root cause, the corrective and preventive action and the cost, and closes it. <b>Dashboard</b> counts CAPAs by month, department, employee, type of loss, customer and project for the period chosen.</div></div>
 </section>
 <!-- MASTERS -->
 <section id="view-undo" class="stack" hidden>
@@ -1100,7 +1104,7 @@ const CLOUD=!!BOOT;const LP=CLOUD?"zpo:"+BOOT.me+":":"zpo:";
 const local={get(k,d){try{const v=localStorage.getItem(LP+k);return v?JSON.parse(v):d}catch(e){return d}},set(k,v){try{localStorage.setItem(LP+k,JSON.stringify(v))}catch(e){}}};
 /* ---------- cloud sync (shared data for all users) ---------- */
 const SYNC={reqs:{id:r=>String(r.no),newest:1,renum:1},saved:{id:p=>String(p.no),newest:1,renum:1},grns:{id:g=>String(g.no),newest:1,renum:1},pays:{id:p=>String(p.no),renum:1},rgps:{id:c=>String(c.no),newest:1,renum:1},jwins:{id:c=>String(c.no),newest:1,renum:1},slips:{id:s=>s.type+"-"+s.no,newest:1,renum:1},
-  deletedPOs:{id:d=>String(d.no)+"@"+(d.at||"")},suppliers:{id:s=>String(s.name||"").toUpperCase().replace(/[^A-Z0-9]+/g," ").trim()},rates:{map:1},bins:{map:1},masters:{doc:1},costing:{doc:1},items:{id:i=>String(i.id)},customers:{id:c=>String(c.id)},deals:{id:d=>d.ps&&d.plant&&d.plant!=="P1"?d.plant+"-"+d.no:String(d.no),newest:1,renum:1},fups:{id:f=>String(f.id)},sorders:{id:x=>String(x.no),newest:1,renum:1},dchallans:{id:x=>String(x.no),newest:1,renum:1},invoices:{id:x=>(x.plant&&x.plant!=="P1"?x.plant+"-":"")+x.fy+"-"+x.no,newest:1,renum:1},jobs:{id:j=>String(j.no)},dnotes:{id:x=>String(x.no),newest:1,renum:1},cnotes:{id:x=>x.fy+"-"+x.no,newest:1,renum:1},obills:{id:o=>String(o.id)},bank:{id:l=>String(l.id)},cash:{id:c=>String(c.id)},emps:{id:e=>String(e.id)},tally:{id:x=>String(x.id),ro:1},tallymap:{doc:1},tallyout:{map:1},gsheet:{id:x=>String(x.id),ro:1}};
+  deletedPOs:{id:d=>String(d.no)+"@"+(d.at||"")},suppliers:{id:s=>String(s.name||"").toUpperCase().replace(/[^A-Z0-9]+/g," ").trim()},rates:{map:1},bins:{map:1},masters:{doc:1},costing:{doc:1},items:{id:i=>String(i.id)},customers:{id:c=>String(c.id)},deals:{id:d=>d.ps&&d.plant&&d.plant!=="P1"?d.plant+"-"+d.no:String(d.no),newest:1,renum:1},fups:{id:f=>String(f.id)},sorders:{id:x=>String(x.no),newest:1,renum:1},dchallans:{id:x=>String(x.no),newest:1,renum:1},invoices:{id:x=>(x.plant&&x.plant!=="P1"?x.plant+"-":"")+x.fy+"-"+x.no,newest:1,renum:1},jobs:{id:j=>String(j.no)},dnotes:{id:x=>String(x.no),newest:1,renum:1},cnotes:{id:x=>x.fy+"-"+x.no,newest:1,renum:1},obills:{id:o=>String(o.id)},bank:{id:l=>String(l.id)},cash:{id:c=>String(c.id)},capa:{id:x=>String(x.no),newest:1,renum:1},emps:{id:e=>String(e.id)},tally:{id:x=>String(x.id),ro:1},tallymap:{doc:1},tallyout:{map:1},gsheet:{id:x=>String(x.id),ro:1}};
 const cloud={cache:{},shadow:{},pending:new Map(),rev:0,logins:[],timer:null,busy:false,status:"ok"};
 function cloudFlat(k,v){const S=SYNC[k],o={};if(S.doc){o._=v}else if(S.map){Object.keys(v||{}).forEach(x=>o[x]=v[x])}else(v||[]).forEach(r=>{if(r)o[S.id(r)]=r});return o}
 function cloudLoad(d){cloud.rev=d.rev;cloud.logins=d.logins||[];const by={};(d.records||[]).forEach(r=>{if(r.deleted||!SYNC[r.coll])return;(by[r.coll]=by[r.coll]||[]).push(r)});
@@ -1127,7 +1131,7 @@ async function cloudFlush(){if(cloud.busy){cloudSoon(500);return}if(!cloud.pendi
     await cloudPull();cloudBadge(cloud.pending.size?"saving":errs.length?"error":"ok");if(cloud.pending.size)cloudSoon(200);
   }catch(e){cloud.busy=false;if(e.auth)return;batch.forEach(c=>{const kk=c.coll+"\u0001"+c.id;if(!cloud.pending.has(kk))cloud.pending.set(kk,c)});cloudBadge("offline");cloudSoon(15000)}}
 async function cloudRenumber(list){
-  const nexts={saved:()=>nextPONo(),reqs:()=>nextReqNo(),grns:()=>nextGRN(),rgps:()=>Math.max(300,...rgps.map(c=>+c.no||0))+1,jwins:()=>0,pays:()=>Math.max(500,...pays.map(p=>+p.no||0))+1,deals:()=>0,sorders:()=>nextSO(),dchallans:()=>nextDC(),dnotes:()=>nextDN()};
+  const nexts={saved:()=>nextPONo(),reqs:()=>nextReqNo(),grns:()=>nextGRN(),rgps:()=>Math.max(300,...rgps.map(c=>+c.no||0))+1,jwins:()=>0,pays:()=>Math.max(500,...pays.map(p=>+p.no||0))+1,deals:()=>0,sorders:()=>nextSO(),dchallans:()=>nextDC(),dnotes:()=>nextDN(),capa:()=>capaNext()};
   for(const c of list){const k=c.coll,arr=cloud.cache[k];const obj=arr.find(r=>SYNC[k].id(r)===c.id);if(!obj)continue;const old=obj.no;
     delete cloud.shadow[k][c.id];obj.no=k==="saved"?nextPONo(obj.plant,fyOf(obj.date||today())):k==="grns"?nextGRN(obj.plant,fyOf(obj.date||today())):k==="sorders"?nextSO(obj.plant,fyOf(obj.date||today())):k==="dchallans"?nextDC(obj.plant,fyOf(obj.date||today())):k==="slips"?nextSlip(obj.type):k==="invoices"?nextInvNo(obj.fy,obj.plant):k==="cnotes"?nextCN(obj.fy):k==="deals"?nextDealNo(obj.plant):k==="jwins"?(/\//.test(String(old))?nextJW(obj.plant,fyOf(obj.date||today())):Math.max(400,...jwins.map(c=>+c.no||0))+1):nexts[k]();
     if(k==="saved"&&po&&String(po.no)===String(old)){po.no=obj.no;store.set("po",po)}
@@ -1154,7 +1158,7 @@ function cloudRefresh(){PCX=null;
   if(me){const nm=me.name;const u=M.users.find(x=>x.name===nm);if(u&&u!==me){me=u;plantFix();views.forEach(v=>$("#tab-"+v).hidden=!can(v))}}
   renderBadges();const v=views.find(x=>!$("#view-"+x).hidden);const a=document.activeElement;
   const busy=a&&a!==document.body&&a.matches&&a.matches("input,select,textarea")&&a.closest("main");
-  const forms=["#grnForm","#rgpForm","#slipForm","#acctDetail","#vendDetail","#dealForm","#jobForm","#dnForm","#cnForm","#so-form","#dc-form","#inv-form"].some(s=>$(s)&&!$(s).hidden);
+  const forms=["#grnForm","#rgpForm","#slipForm","#acctDetail","#vendDetail","#dealForm","#jobForm","#dnForm","#cnForm","#so-form","#dc-form","#inv-form","#capaForm"].some(s=>$(s)&&!$(s).hidden);
   if(busy||forms||["est","po"].includes(v)||(v==="req"&&cur&&["Draft","Sent back"].includes(cur.status)))return;
   const y=window.scrollY;show(v);window.scrollTo(0,y)}
 function cloudStart(){if(!CLOUD)return;cloudLoad(BOOT.data);
@@ -1190,7 +1194,7 @@ function perRange(v){const t=today(),y=+t.slice(0,4),m=+t.slice(5,7),p=n=>String
 const perOf=k=>{const el=$("#per-"+k);return el?el.value:"all"};
 const perDates=k=>{const f=$("#pf-"+k),t=$("#pt-"+k);return[f?f.value:"",t?t.value:""]};
 const inPer=(d,k)=>{const v=perOf(k);if(v==="all")return true;const r=v==="cus"?perDates(k):perRange(v),x=sortDay(d);if(v==="cus"){if(!r[0]&&!r[1])return true;return!!x&&(!r[0]||x>=r[0])&&(!r[1]||x<=r[1])}return!!x&&x>=r[0]&&x<=r[1]};
-const PER_RENDER={cash:()=>renderCash(),saved:()=>renderSaved(),so:()=>renderSDList("so"),dc:()=>renderSDList("dc"),inv:()=>renderSDList("inv"),cn:()=>renderNotes("cn"),dn:()=>renderNotes("dn"),req:()=>renderReqList(),grn:()=>renderGRN(),gpo:()=>renderGRN(),appr:()=>renderAppr()};
+const PER_RENDER={cash:()=>renderCash(),capa:()=>renderCapa(),saved:()=>renderSaved(),so:()=>renderSDList("so"),dc:()=>renderSDList("dc"),inv:()=>renderSDList("inv"),cn:()=>renderNotes("cn"),dn:()=>renderNotes("dn"),req:()=>renderReqList(),grn:()=>renderGRN(),gpo:()=>renderGRN(),appr:()=>renderAppr()};
 /* From / To calendar boxes next to each period filter: picking a date switches the period to "From – To dates"; picking another period clears them */
 document.querySelectorAll("select.per").forEach(el=>{el.innerHTML=PERIODS.map(([v,l])=>`<option value="${v}">${l}</option>`).join("");const k=el.id.slice(4);
   const sp=document.createElement("span");sp.className="perdates";sp.innerHTML=`<label>From<input type="date" id="pf-${k}" aria-label="From date"></label><label>To<input type="date" id="pt-${k}" aria-label="To date"></label>`;
@@ -1426,7 +1430,7 @@ const MODS=[["Purchase","req","Purchase requests","vced"],["Purchase","est","Pre
   ["Store","grn","GRN (material receipt)","vce"],["Store","rgp","Returnable challans","vce"],["Store","stock","Stock issue and return","vce"],
   ["Accounts","acct","GRN booking and vendor payments","vce"],["Accounts","dn","Debit notes","vced"],["Accounts","fin","Final accounts (Trial Balance, P&L, Balance Sheet, closing stock)","ve"],["Accounts","gst","GST and tax reports (GSTR-1, GSTR-3B, TDS)","v"],
   ["Sales","sales","RFQs, quotations and customers","vced"],["Sales","so","Sales orders","vced"],["Sales","dc","Delivery challans","vced"],["Sales","inv","Tax invoices","vced"],["Sales","cn","Credit notes","vced"],["Sales","proj","Projects (Job Nos.)","vced"],
-  ["Production","prod","Production and job cards","vce"],["HR","hr","Cash book","vced"],["HR","emp","Employee master","vced"],["QC","qc","QC (quality control)","ve"],["Admin","rep","Reports","v"],["Admin","mast","Masters (items, suppliers, plants)","ve"],["Admin","users","Users and rights","ve"]];
+  ["Production","prod","Production and job cards","vce"],["HR","hr","Cash book","vced"],["HR","emp","Employee master","vced"],["QC","qc","QC: CAPA (complaints and reworks)","vced"],["Admin","rep","Reports","v"],["Admin","mast","Masters (items, suppliers, plants)","ve"],["Admin","users","Users and rights","ve"]];
 const ACTS=[["v","view","View"],["c","create","Create"],["e","edit","Edit"],["d","delete","Delete"]];
 const APPROVALS=[["req.check","Approve or send back purchase requests (department head)","For their own department"],["req.approve","Approve requests left from the older two-step flow (director)","Any department"],["req.all","See all departments' requests","Check any department if also allowed to check"],["po.approve","Approve and sign POs","Their signature goes on the PO"],["sales.all","See all salespeople's enquiries","Otherwise only their own"]];
 const ALL_KEYS=[...MODS.flatMap(([,m,,a])=>ACTS.filter(([c])=>a.includes(c)).map(([,x])=>m+"."+x)),...APPROVALS.map(a=>a[0])];
@@ -1436,10 +1440,10 @@ const LEG2NEW={"page.req":["req.view"],"req.create":["req.create","req.edit"],"p
   "page.sales":["proj.view","sales.view","so.view","dc.view","inv.view","cn.view"],"sales.edit":["proj.create","proj.edit","sales.create","sales.edit","so.create","so.edit","dc.create","dc.edit","inv.create","inv.edit","cn.create","cn.edit"],
   "page.prod":["prod.view"],"prod.edit":["prod.create","prod.edit"],"page.rep":["rep.view"],"page.mast":["mast.view","mast.edit"],"page.users":["users.view","users.edit"],"page.hr":["hr.view"],"page.qc":["qc.view"],"page.emp":["emp.view"],"page.appr":[]};
 const legToNew=arr=>[...new Set(arr.flatMap(k=>LEG2NEW[k]||[k]))].filter(k=>ALL_KEYS.includes(k));
-const ROLE_RIGHTS_OLD={Staff:["page.req","req.create"],"Department head":["page.req","req.create","req.check"],Purchase:["page.req","req.create","page.est","page.po","page.saved","page.rates","po.create"],
- Director:["page.req","req.create","req.approve","proj.view","page.po","page.saved","page.appr","page.rep","page.stock","page.sales","sales.all","page.prod","po.approve","po.delete","fin.view","gst.view","hr.view","qc.view","emp.view"],Store:["page.req","req.create","page.grn","page.stock","grn.create","rgp.manage","stock.issue"],Accounts:["page.req","req.create","page.acct","acct.book","fin.view","fin.edit","gst.view"],Sales:["page.req","req.create","page.sales","sales.edit","proj.view","proj.create","proj.edit","proj.delete"],Production:["page.req","req.create","page.prod","prod.edit","page.stock","proj.view"]};
+const ROLE_RIGHTS_OLD={Staff:["qc.create","page.req","req.create"],"Department head":["qc.create","page.req","req.create","req.check"],Purchase:["qc.create","page.req","req.create","page.est","page.po","page.saved","page.rates","po.create"],
+ Director:["qc.create","page.req","req.create","req.approve","proj.view","page.po","page.saved","page.appr","page.rep","page.stock","page.sales","sales.all","page.prod","po.approve","po.delete","fin.view","gst.view","hr.view","qc.view","emp.view"],Store:["qc.create","page.req","req.create","page.grn","page.stock","grn.create","rgp.manage","stock.issue"],Accounts:["qc.create","page.req","req.create","page.acct","acct.book","fin.view","fin.edit","gst.view"],Sales:["qc.create","page.req","req.create","page.sales","sales.edit","proj.view","proj.create","proj.edit","proj.delete"],Production:["qc.create","page.req","req.create","page.prod","prod.edit","page.stock","proj.view"]};
 const ROLE_RIGHTS=Object.fromEntries(Object.entries(ROLE_RIGHTS_OLD).map(([r,a])=>[r,legToNew(a)]));ROLE_RIGHTS.Admin=ALL_KEYS.slice();ROLE_RIGHTS.Maker=ROLE_RIGHTS.Requester=ROLE_RIGHTS.Staff;ROLE_RIGHTS.Checker=ROLE_RIGHTS.HOD=ROLE_RIGHTS["Department head"];ROLE_RIGHTS.Approver=ROLE_RIGHTS.Director;ROLE_RIGHTS.Purchaser=ROLE_RIGHTS.Purchase;
-const baseRights=u=>{if(!u)return[];if(Array.isArray(u.rights))return u.rights.includes("v2")?u.rights.filter(k=>ALL_KEYS.includes(k)):legToNew(u.rights);const r=ROLE_RIGHTS[u.role]||[];const x=isHrDept(u)?["hr.view","hr.create","hr.edit","emp.view","emp.create","emp.edit"]:isQcDept(u)?["qc.view","qc.edit"]:[];return x.length?[...new Set([...r,...x])]:r};
+const baseRights=u=>{if(!u)return[];if(Array.isArray(u.rights))return u.rights.includes("v2")?u.rights.filter(k=>ALL_KEYS.includes(k)):legToNew(u.rights);const r=ROLE_RIGHTS[u.role]||[];const x=isHrDept(u)?["hr.view","hr.create","hr.edit","emp.view","emp.create","emp.edit"]:isQcDept(u)?["qc.view","qc.create","qc.edit"]:[];return x.length?[...new Set([...r,...x])]:r};
 const isQcDept=u=>/^(qc|qa|quality( control| assurance)?)$/i.test(String(u&&u.dept||"").trim());
 const isHrDept=u=>/^(hr|human resources?)$/i.test(String(u&&u.dept||"").trim());
 /* rights per plant (Users & rights > Rights for > Plant): u.prights={P1:[...],P2:[...]} when the Admin gives someone different rights in each plant.
@@ -1451,7 +1455,7 @@ const rightsOf=(u,pl)=>{if(!pRightsOn(u))return baseRights(u);if(pl)return right
 /* plants this person may work in: those they can see, less any plant where they have no rights at all */
 const okPlants=u=>{const all=plants().map(p=>p.id);if(!u)return all;const see=seesBoth(u)?all:[u.plant];return pRightsOn(u)?see.filter(id=>rightsIn(u,id).length>0):see};
 const ALIAS={"page.req":["req.view"],"page.est":["est.view"],"page.po":["po.view"],"page.saved":["po.view"],"page.appr":["po.approve"],"page.rates":["rates.view"],"page.grn":["grn.view","rgp.view"],"page.stock":["stock.view"],"page.acct":["acct.view","dn.view"],
-  "page.sales":["sales.view","so.view","dc.view","inv.view","cn.view"],"page.prod":["prod.view"],"page.rep":["rep.view"],"page.mast":["mast.view","proj.view"],"page.users":["users.view"],"page.hr":["hr.view"],"page.qc":["qc.view"],"page.emp":["emp.view"],
+  "page.sales":["sales.view","so.view","dc.view","inv.view","cn.view"],"page.prod":["prod.view"],"page.rep":["rep.view"],"page.mast":["mast.view","proj.view"],"page.users":["users.view"],"page.hr":["hr.view"],"page.qc":["qc.view","qc.create"],"page.emp":["emp.view"],
   "req.create":["req.create"],"po.create":["po.create","po.edit","est.create"],"grn.create":["grn.create"],"rgp.manage":["rgp.create","rgp.edit"],"stock.issue":["stock.create","stock.edit"],"acct.book":["acct.create","acct.edit"],
   "sales.edit":["sales.create","sales.edit"],"prod.edit":["prod.create","prod.edit"]};
 const has=r=>{const s=rightsOf(me);if(s.includes(r))return true;const a=ALIAS[r];return!!a&&a.some(x=>s.includes(x))};
@@ -1462,7 +1466,7 @@ const LAND={Director:"appr",Store:"grn",Accounts:"acct"};
 const landing=()=>"home";
 /* forms opened with scrollIntoView stop below the sticky header instead of under it */
 const hdrPad=()=>{const h=document.querySelector("header.bar");if(h)document.documentElement.style.scrollPaddingTop=(h.offsetHeight+8)+"px"};addEventListener("resize",hdrPad);
-function show(v){hdrPad();if(!can(v))v=landing();if(!show.gs){show.gs=1;setTimeout(gsAuto,2500)}if(isRole("Admin","Director")&&v!=="imp"&&v!=="mast"){let jf=null;try{jf=oldJobFix()}catch(e){}if(jf)setTimeout(()=>toast(`Project numbers cleaned on ${[jf.po&&jf.po+" old POs",jf.grn&&jf.grn+" old GRNs",jf.inv&&jf.inv+" old invoices"].filter(Boolean).join(", ")}: only ZT numbers stay as the project, other old ERP text is kept under it`),400)}fillPlantSels();setTimeout(renderBadges,0);views.forEach(x=>{$("#view-"+x).hidden=x!==v;$("#tab-"+x).setAttribute("aria-current",x===v?"true":"false")});if(v==="po")renderPO();if(v==="req"){if(cur&&cur.status!=="Draft")cur=null;renderReq()}if(v==="mast"||v==="users"){renderMasters();renderPlants()}if(v==="users"){renderRights();renderLogins();renderPush();renderTg()}if(v==="est")renderEstReq();if(v==="buy")renderBuy();if(v==="saved")renderSaved();if(v==="appr")renderAppr();if(v==="home")renderHome();if(v==="dash")renderDash();if(v==="rep")renderRep();if(v==="grn"){jwFormHome("grn");renderGRN();renderRgp();renderJwin();grnTab()}if(v==="jw"){jwFormHome("jw");renderJwin()}if(v==="acct")renderAcct();if(v==="stock")renderStock();if(v==="rates")renderRates();if(v==="rmast")renderCost();if(v==="tally")renderTally();if(v==="fin")renderFin();if(v==="gstr")renderGstr();if(v==="sreg")renderReg("sales");if(v==="preg")renderReg("pur");if(v==="imp"){renderImportHub();renderOpening()}if(v==="undo")renderUndo();if(v==="hr")renderCash();if(v==="emp")renderEmp();if(v==="sales")renderSales();if(v==="prod")renderProd();if(["so","dc","inv"].includes(v))renderSD(v);if(v==="cn")renderNotes("cn");if(v==="stock")renderReorder();if(v==="inv")renderAgeing();if(v==="rep"){renderJobCost();renderGstReg()}if(v==="home")renderOwner();if(v==="acct")renderNotes("dn");syncGroups(v);setHdrCur(v);renderMnav();window.scrollTo(0,0)}
+function show(v){hdrPad();if(!can(v))v=landing();if(!show.gs){show.gs=1;setTimeout(gsAuto,2500)}if(isRole("Admin","Director")&&v!=="imp"&&v!=="mast"){let jf=null;try{jf=oldJobFix()}catch(e){}if(jf)setTimeout(()=>toast(`Project numbers cleaned on ${[jf.po&&jf.po+" old POs",jf.grn&&jf.grn+" old GRNs",jf.inv&&jf.inv+" old invoices"].filter(Boolean).join(", ")}: only ZT numbers stay as the project, other old ERP text is kept under it`),400)}fillPlantSels();setTimeout(renderBadges,0);views.forEach(x=>{$("#view-"+x).hidden=x!==v;$("#tab-"+x).setAttribute("aria-current",x===v?"true":"false")});if(v==="po")renderPO();if(v==="req"){if(cur&&cur.status!=="Draft")cur=null;renderReq()}if(v==="mast"||v==="users"){renderMasters();renderPlants()}if(v==="users"){renderRights();renderLogins();renderPush();renderTg()}if(v==="est")renderEstReq();if(v==="buy")renderBuy();if(v==="saved")renderSaved();if(v==="appr")renderAppr();if(v==="home")renderHome();if(v==="dash")renderDash();if(v==="rep")renderRep();if(v==="grn"){jwFormHome("grn");renderGRN();renderRgp();renderJwin();grnTab()}if(v==="jw"){jwFormHome("jw");renderJwin()}if(v==="acct")renderAcct();if(v==="stock")renderStock();if(v==="rates")renderRates();if(v==="rmast")renderCost();if(v==="tally")renderTally();if(v==="fin")renderFin();if(v==="gstr")renderGstr();if(v==="sreg")renderReg("sales");if(v==="preg")renderReg("pur");if(v==="imp"){renderImportHub();renderOpening()}if(v==="undo")renderUndo();if(v==="hr")renderCash();if(v==="emp")renderEmp();if(v==="qc")renderCapa();if(v==="sales")renderSales();if(v==="prod")renderProd();if(["so","dc","inv"].includes(v))renderSD(v);if(v==="cn")renderNotes("cn");if(v==="stock")renderReorder();if(v==="inv")renderAgeing();if(v==="rep"){renderJobCost();renderGstReg()}if(v==="home")renderOwner();if(v==="acct")renderNotes("dn");syncGroups(v);setHdrCur(v);renderMnav();window.scrollTo(0,0)}
 const GROUPS={pur:["buy","po","saved","rmast","rates","preg"],sal:["sales","so","dc","inv","cn","sreg"]};
 document.querySelectorAll("nav button").forEach(b=>b.onclick=()=>{if(b.dataset.group){const v=GROUPS[b.dataset.group].find(x=>can(x));if(v)show(v);return}show(b.dataset.view)});
 /* phone menu: open/close the slide-out section menu; show the current section and a dot when anything is waiting */
@@ -1473,7 +1477,7 @@ const MNAV=[["",[["home","🏠","Home"],["dash","📊","Dashboard"]]],
   ["Stock & accounts",[["grn","📦","Goods receipts (GRN)"],["jw","🔧","Job work desk"],["stock","📊","Stock & issue"],["prod","🏭","Production"],["acct","💰","Accounts"],["tally","🔗","Tally sync"],["fin","📒","Final accounts"],["gstr","🧮","GST & tax"],["rep","📈","Reports"]]],
   ["Masters",[["mast","🗂️","Masters"],["users","👥","Users & rights"],["imp","📥","Import old data"],["undo","⏪","Restore data"]]],
   ["HR",[["hr","💵","Cash book"],["emp","🪪","Employee master"]]],
-  ["QC",[["qc","🔍","QC"]]]];
+  ["QC",[["qc","🔍","CAPA"]]]];
 function renderMnav(){const cur=views.find(x=>!$("#view-"+x).hidden);const mn=$("#mnav");mn.innerHTML=MNAV.map(([h,L])=>{const vis=L.filter(([v])=>{if(v==="rgp")return can("grn")&&!$("#tab-grn").hidden;const b=$("#tab-"+v);return b&&!b.hidden&&can(v)});if(!vis.length)return"";
   return (h?`<div class="mh">${esc(h)}</div>`:"")+vis.map(([v,ic,t])=>{const bd=v==="rgp"?null:$("#tab-"+v).querySelector(".badge");return `<button type="button" data-mv="${v}"${v===cur?' aria-current="true"':""}><span class="mi" aria-hidden="true">${ic}</span>${esc(t)}${bd?`<span class="badge">${esc(bd.textContent)}</span>`:""}</button>`}).join("")}).join("");document.body.classList.toggle("has-sb",!!me&&!!mn.children.length)}
 $("#mnav").addEventListener("click",e=>{const b=e.target.closest("[data-mv]");if(b){setMenu(false);if(b.dataset.mv==="rgp"){rgpGoList();return}show(b.dataset.mv)}});
@@ -3663,11 +3667,11 @@ async function readRestore(e){const f=e.target.files[0];e.target.value="";if(!f)
    Preview (no server): restore points are copies of this browser's data. */
 const canUndo=()=>!!me&&(isRole("Admin","Director","Approver")||has("page.users"));
 const UNDO_AREAS=[["pur","Purchase","requests, POs, deleted-PO log, rate list, rates & costing",["reqs","saved","deletedPOs","rates","costing"]],
-  ["store","Store & production","GRNs, returnable challans, issue slips, stock bins, job work inward, jobs",["grns","rgps","slips","bins","jwins","jobs"]],
+  ["store","Store & production","GRNs, returnable challans, issue slips, stock bins, job work inward, jobs, QC CAPAs",["grns","rgps","slips","bins","jwins","jobs","capa"]],
   ["sales","Sales","RFQs and quotations, follow-ups, sales orders, delivery challans, invoices, credit notes",["deals","fups","sorders","dchallans","invoices","cnotes"]],
   ["acct","Accounts","payments, debit notes, opening bills, bank statement lines, Tally ledger links, sent-to-Tally marks, cash book",["pays","dnotes","obills","bank","tallymap","tallyout","cash"]],
   ["mast","Masters","suppliers, customers, items, departments, plants, projects, employees and settings",["suppliers","customers","items","masters","emps"]]];
-const U_WORDS={reqs:"Purchase requests",saved:"POs",grns:"GRNs",pays:"Payments",rgps:"Returnable challans",slips:"Issue slips",deletedPOs:"Deleted-PO log",suppliers:"Suppliers",rates:"Rate list",bins:"Stock bins",masters:"Masters and settings",costing:"Rates & costing",items:"Items",customers:"Customers",deals:"RFQs and quotations",fups:"Follow-ups",sorders:"Sales orders",dchallans:"Delivery challans",invoices:"Sales invoices",jobs:"Jobs",dnotes:"Debit notes",cnotes:"Credit notes",obills:"Opening bills",bank:"Bank statement lines",jwins:"Job work inward",tallymap:"Tally ledger links",tallyout:"Sent-to-Tally marks",cash:"Cash book",emps:"Employees"};
+const U_WORDS={reqs:"Purchase requests",saved:"POs",grns:"GRNs",pays:"Payments",rgps:"Returnable challans",slips:"Issue slips",deletedPOs:"Deleted-PO log",suppliers:"Suppliers",rates:"Rate list",bins:"Stock bins",masters:"Masters and settings",costing:"Rates & costing",items:"Items",customers:"Customers",deals:"RFQs and quotations",fups:"Follow-ups",sorders:"Sales orders",dchallans:"Delivery challans",invoices:"Sales invoices",jobs:"Jobs",dnotes:"Debit notes",cnotes:"Credit notes",obills:"Opening bills",bank:"Bank statement lines",jwins:"Job work inward",tallymap:"Tally ledger links",tallyout:"Sent-to-Tally marks",cash:"Cash book",emps:"Employees",capa:"QC CAPAs"};
 const U={data:null,loading:false,pick:null,all:true,areas:new Set(UNDO_AREAS.map(a=>a[0])),prev:null,ask:false,busy:false,done:null,err:"",more:false};
 try{const d=sessionStorage.getItem("zpo:_rpdone");if(d){U.done=JSON.parse(d);sessionStorage.removeItem("zpo:_rpdone")}}catch(e){}
 const dtIN=t=>new Date(t).toLocaleString("en-IN",{day:"2-digit",month:"short",year:"numeric",hour:"2-digit",minute:"2-digit"});
@@ -3778,6 +3782,153 @@ $("#emp-q").addEventListener("input",()=>renderEmp());$("#emp-st").onchange=()=>
 $("#empList").addEventListener("click",ev=>{const op=ev.target.dataset.empop,dl=ev.target.dataset.empdel;
   if(op){const e=emps.find(x=>x.id===op);if(e){empF=Object.assign({},e);renderEmpForm();$("#empForm").scrollIntoView({block:"nearest"})}}
   if(dl){const e=emps.find(x=>x.id===dl);if(!e||!confirm(`Delete employee ${e.code} ${e.name}? To keep the record, mark them Left instead.`))return;emps.splice(emps.indexOf(e),1);saveEmps();renderEmp()}});
+/* QC > CAPA: customer complaints and internal reworks. Collection "capa", one row per CAPA, numbered 1, 2, 3 ... (shown as CAPA-n):
+   {no,date,src:"Internal"|"Customer",job,cust,part,prob,loss:[...],dept,emp,empCode,cost,owner,root,corr,prev,due,status:"Open"|"Working"|"Closed",closed,plant,by,at,edBy,edAt,old}
+   Like an FIR: anyone with qc.create raises it (part 1: what went wrong, which department / employee). QC (qc.edit) then fills part 2
+   (root cause, corrective and preventive action, cost) and closes it. qc.view sees every CAPA and the dashboard; a person with only
+   qc.create sees the CAPAs they raised. Old Google Form responses can be imported (qc.edit). */
+let capa=store.get("capa",[]);const saveCapa=()=>store.set("capa",capa);let capaF=null,capaTab="list";
+const CAPA_LOSS=["Time loss","Rework","Manufacturing","Raw material","Machine breakdown","Logistics","No loss (system bypass)"];
+const CAPA_ST=["Open","Working","Closed"];
+const capaNext=()=>Math.max(0,...capa.map(c=>+c.no||0))+1;
+const capaDays=c=>c.status==="Closed"&&c.closed&&c.date?Math.max(0,Math.round((new Date(c.closed+"T00:00:00Z")-new Date(c.date+"T00:00:00Z"))/864e5)):null;
+const capaOpenDays=c=>c.status!=="Closed"&&c.date?Math.max(0,Math.round((new Date(today()+"T00:00:00Z")-new Date(c.date+"T00:00:00Z"))/864e5)):null;
+/* one name for one department / loss type / person, whatever the case or spelling used in the old sheet */
+const capaLoss=t=>{t=String(t||"").trim();if(!t)return"";const k=key(t);if(/BYPASS|BY PASS/.test(k))return"No loss (system bypass)";const f=CAPA_LOSS.find(x=>key(x)===k);return f||t};
+const capaPick=(v,list,al)=>{v=String(v||"").trim().replace(/\s+/g," ");if(!v||/^(na|n\/a|none|nil|-)$/i.test(v))return"";const k=key(v);const a=al&&al[k];if(a)return a;return list.find(x=>key(x)===k)||v};
+const CAPA_DEPT_AL={PROJECT:"Projects",VMC:"VMC",QC:"Quality",QA:"Quality"};
+const capaJob=v=>{v=String(v||"").trim();if(!v||/^(na|n\/a|none|nil|-)$/i.test(v))return"";const m=/^zt[\s_\-]*(\d{2,6})$/i.exec(v);return m?"ZT"+m[1]:v};
+/* Google Form "CAPA Form Responses" sheet -> CAPA rows. Header names are matched loosely so a re-exported sheet still fits. */
+function capaFromSheet(aoa,depts){const H=(aoa[0]||[]).map(h=>key(String(h||"")));const col=(...w)=>H.findIndex(h=>w.every(x=>h.includes(x)));
+  const C={ts:col("TIMESTAMP"),date:H.findIndex(h=>h==="DATE"),by:col("REGISTERED"),src:col("INTERNAL","CUSTOMER"),job1:col("PROJECT NUMBER","NOT APPLICABLE"),prob:col("PROBLEM"),part:col("MOULD"),loss:col("TYPE OF LOSS"),
+    owner:col("RESPONSIBLE PERSON TO SOLVE"),dept:col("RESPONSIBLE DEPARTMENT"),job2:col("EXACT PROJECT"),cust:col("CUSTOMER NAME"),corr:col("CORRECTIVE"),due:col("DEADINE")>=0?col("DEADINE"):col("DEADLINE"),
+    emp:col("ACTUAL RESPONSIBLE"),root:col("ROOT CAUSE"),prev:col("PREVENTIVE"),cost:col("COST"),status:col("STATUS"),closed:col("DATE OF CLOSURE"),act:col("ACTION TAKEN"),sop:col("SOP")};
+  if(C.prob<0||C.src<0)return null;const g=(r,k)=>C[k]>=0?r[C[k]]:"";const s=v=>v==null?"":String(v).trim();
+  const d=v=>{if(v instanceof Date&&!isNaN(v))return new Date(v.getTime()-v.getTimezoneOffset()*6e4).toISOString().slice(0,10);v=s(v);let m=/^(\d{4})-(\d{2})-(\d{2})/.exec(v);if(m)return m[0];m=/^(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{4})/.exec(v);return m?`${m[3]}-${m[2].padStart(2,"0")}-${m[1].padStart(2,"0")}`:""};
+  const DL=depts.slice();const out=[];
+  aoa.slice(1).forEach(r=>{if(!r||!r.some(x=>s(x)))return;const prob=s(g(r,"prob"))||s(g(r,"part"))||(s(g(r,"src"))||s(g(r,"dept"))?"(no description in the form)":"");if(!prob)return;
+    const date=d(g(r,"date"))||d(g(r,"ts"));const st=key(s(g(r,"status")));
+    const dept=capaPick(g(r,"dept"),DL,CAPA_DEPT_AL);if(dept&&!DL.some(x=>key(x)===key(dept)))DL.push(dept);
+    const corr=s(g(r,"corr")),act=s(g(r,"act")),sop=s(g(r,"sop"));
+    const o={date,src:/CUST/.test(key(s(g(r,"src"))))?"Customer":"Internal",job:capaJob(g(r,"job2"))||capaJob(g(r,"job1")),cust:capaPick(g(r,"cust"),[]),part:capaPick(g(r,"part"),[]),prob,
+      loss:[...new Set(s(g(r,"loss")).split(",").map(capaLoss).filter(Boolean))],dept,emp:capaPick(g(r,"emp"),[]),owner:capaPick(g(r,"owner"),[]),
+      root:s(g(r,"root")),corr:corr+(act&&key(act)!==key(corr)?(corr?"\nAction taken: ":"")+act:""),prev:s(g(r,"prev"))+(sop?"\nSOP change: "+sop:""),
+      cost:Math.max(0,+String(g(r,"cost")||"").replace(/[^\d.]/g,"")||0),due:d(g(r,"due")),
+      status:st==="CLOSED"?"Closed":/WORKING|DISCUSS/.test(st)?"Working":"Open",closed:st==="CLOSED"?d(g(r,"closed")):"",
+      by:capaPick(g(r,"by"),[]),imp:(d(g(r,"ts"))||date)+"|"+key(prob).slice(0,60)};
+    if(/DISCUSS/.test(st))o.root=(o.root?o.root+"\n":"")+"Needs further discussion";
+    out.push(o)});
+  return out}
+/* counts for the dashboard: CAPAs, cost and closing days grouped by any field */
+function capaGroup(L,f){const m=new Map();L.forEach(c=>{const ks=f(c);(Array.isArray(ks)?ks:[ks]).forEach(k=>{k=k||"Not given";const o=m.get(k)||{k,n:0,cost:0,open:0,cust:0};o.n++;o.cost+=+c.cost||0;if(c.status!=="Closed")o.open++;if(c.src==="Customer")o.cust++;m.set(k,o)})});
+  return[...m.values()].sort((a,b)=>b.n-a.n||b.cost-a.cost||String(a.k).localeCompare(String(b.k)))}
+function capaStats(L){const cl=L.filter(c=>c.status==="Closed"),dd=cl.map(capaDays).filter(x=>x!=null);
+  return{n:L.length,open:L.filter(c=>c.status==="Open").length,working:L.filter(c=>c.status==="Working").length,closed:cl.length,cust:L.filter(c=>c.src==="Customer").length,
+    cost:L.reduce((a,c)=>a+(+c.cost||0),0),avgDays:dd.length?Math.round(dd.reduce((a,b)=>a+b,0)/dd.length):null,overdue:L.filter(c=>c.status!=="Closed"&&c.due&&c.due<today()).length}}
+const capaSeen=()=>{const L=capa.filter(inPlant);return has("qc.view")?L:L.filter(c=>me&&c.by===me.name)};
+const capaDepts=()=>[...new Set([...(M.depts||[]).map(d=>d.name),...(typeof emps!=="undefined"?emps:[]).map(e=>e.dept),...capa.map(c=>c.dept)].filter(Boolean).map(x=>String(x).trim()))].sort((a,b)=>a.localeCompare(b));
+function renderCapa(){const B=$("#capaBody");if(!B)return;const all=has("qc.view");
+  $("#btn-capa-new").hidden=!has("qc.create");$("#btn-capa-imp").hidden=!has("qc.edit");$("#capaTabs").hidden=!all;if(!all)capaTab="list";
+  document.querySelectorAll("#capaTabs button").forEach(b=>b.setAttribute("aria-pressed",b.dataset.ct===capaTab?"true":"false"));
+  $("#capaFilt").hidden=capaTab!=="list";
+  const q=key($("#capa-q").value||""),st=$("#capa-st").value,src=$("#capa-src").value;
+  const P=capaSeen().filter(c=>inPer(c.date,"capa")&&(!src||c.src===src));
+  if(capaTab==="dash"){B.innerHTML=capaDash(P);renderCapaForm();return}
+  const L=P.filter(c=>(!st||(st==="open"?c.status!=="Closed":c.status===st))&&(!q||key([("CAPA-"+c.no),c.job,c.cust,c.part,c.prob,c.dept,c.emp,c.owner,c.by,(c.loss||[]).join(" ")].join(" ")).includes(q)))
+    .sort((a,b)=>String(b.date||"").localeCompare(String(a.date||""))||(+b.no||0)-(+a.no||0));
+  const pc=!curPlant&&plants().length>1,stc={Open:"sugg",Working:"man",Closed:"calc"};
+  B.innerHTML=L.length?`<div class="note">${L.length} CAPA${L.length===1?"":"s"}${L.some(c=>+c.cost)?` · cost ₹ ${fmt(L.reduce((a,c)=>a+(+c.cost||0),0))}`:""}</div><div class="tablebox"><table class="mt" style="min-width:0"><thead><tr><th>No.</th><th>Date</th><th>From</th><th>Project</th><th>What went wrong</th><th>Department</th><th>Employee</th>${pc?"<th>Plant</th>":""}<th class="num">Cost ₹</th><th>Status</th><th></th></tr></thead><tbody>
+    ${L.slice(0,500).map(c=>{const od=capaOpenDays(c),late=c.status!=="Closed"&&c.due&&c.due<today();return`<tr><td style="white-space:nowrap"><b>CAPA-${esc(c.no)}</b></td><td style="white-space:nowrap">${dmy(c.date)}</td><td>${c.src==="Customer"?`<span class="chip sugg">Customer</span>`:"Internal"}${c.cust?`<div class="note">${esc(c.cust)}</div>`:""}</td><td style="white-space:nowrap">${esc(c.job||"")}${c.part?`<div class="note">${esc(c.part)}</div>`:""}</td>
+      <td style="min-width:180px">${esc(c.prob||"")}${(c.loss||[]).length?`<div class="note">${esc(c.loss.join(", "))}</div>`:""}</td><td>${esc(c.dept||"")}</td><td>${esc(c.emp||"")}</td>${pc?`<td>${esc(plantName(c.plant||"P1"))}</td>`:""}<td class="num">${+c.cost?fmt(c.cost):""}</td>
+      <td style="white-space:nowrap"><span class="chip ${stc[c.status]||""}">${esc(c.status||"Open")}</span>${c.status==="Closed"?(capaDays(c)!=null?`<div class="note">in ${capaDays(c)} day${capaDays(c)===1?"":"s"}</div>`:""):od!=null?`<div class="note"${late?' style="color:var(--bad,#c62828)"':""}>${late?"past target · ":""}${od} day${od===1?"":"s"} open</div>`:""}</td>
+      <td style="white-space:nowrap"><button class="btn" type="button" data-capaop="${esc(c.no)}">${has("qc.edit")&&c.status!=="Closed"?"Action":"Open"}</button>${has("qc.delete")?` <button class="btn" type="button" data-capadel="${esc(c.no)}" title="Delete">✕</button>`:""}</td></tr>`}).join("")}
+    </tbody></table></div>${L.length>500?`<div class="note">Showing the latest 500. Narrow the period or search.</div>`:""}`
+    :`<div class="note">${capaSeen().length?"No CAPA matches.":"No CAPA yet."}${has("qc.create")?" Use <b>+ Raise CAPA</b> when a customer complains or a job has to be reworked.":""}${has("qc.edit")&&!capa.length?" Old Google Form responses can be brought in with <b>Import old sheet</b>.":""}</div>`;
+  renderCapaForm()}
+function capaDash(L){if(!L.length)return`<div class="dempty">No CAPA in this period.</div>`;const S=capaStats(L);
+  const tiles=[tile(fmt0(S.n),"CAPAs raised",`${S.cust} customer · ${S.n-S.cust} internal`),tile(fmt0(S.open+S.working),"Still open",`${S.open} open · ${S.working} working${S.overdue?` · ${S.overdue} past target`:""}`,S.overdue>0),
+    tile(fmt0(S.closed),"Closed",S.avgDays!=null?`${S.avgDays} days on average to close`:""),tile(amtH(S.cost),"Cost of rework",`${L.filter(c=>+c.cost).length} CAPAs with a cost`)];
+  /* months of the period (at most the last 18 that have CAPAs) */
+  const mk=[...new Set(L.map(c=>String(c.date||"").slice(0,7)).filter(x=>/^\d{4}-\d{2}$/.test(x)))].sort();const MS=[];if(mk.length){let [y,m]=mk[0].split("-").map(Number);const e=mk[mk.length-1];for(;;){const k=`${y}-${String(m).padStart(2,"0")}`;MS.push(k);if(k>=e||MS.length>60)break;m++;if(m>12){m=1;y++}}}
+  const M18=MS.slice(-18),cnt=(s)=>M18.map(k=>L.filter(c=>String(c.date||"").startsWith(k)&&c.src===s).length);
+  const hb=(G,o)=>hBars(G.slice(0,o&&o.n||10).map(g=>({label:g.k,val:o&&o.money?g.cost:g.n,txt:o&&o.money?null:`${g.n}${g.open?` (${g.open} open)`:""}`,c:o&&o.c,tip:o&&o.money?null:`${g.n} CAPA${g.n===1?"":"s"} · ${g.cust} customer · ${g.open} open${g.cost?` · ₹ ${fmt(g.cost)}`:""}`})),o);
+  const byDept=capaGroup(L,c=>c.dept),byEmp=capaGroup(L,c=>c.emp),byLoss=capaGroup(L,c=>(c.loss||[]).length?c.loss:"Not given"),byCust=capaGroup(L.filter(c=>c.src==="Customer"),c=>c.cust),byJob=capaGroup(L,c=>c.job);
+  const ch=[chartBox("CAPAs by month","Internal reworks and customer complaints",`${vBars(M18,[{name:"Internal",c:"var(--s1)",vals:cnt("Internal")},{name:"Customer",c:"var(--s2)",vals:cnt("Customer")}])}`,true),
+    chartBox("By department","Department responsible · open ones in brackets",hb(byDept,{c:"var(--s1)"})),
+    chartBox("By employee","Actual responsible person, top 10",hb(byEmp,{c:"var(--s3)"})),
+    chartBox("By type of loss","One CAPA can have more than one",hb(byLoss,{c:"var(--s4)"})),
+    chartBox("Cost by department","Total cost impact (₹)",hb(byDept.filter(g=>g.cost).sort((a,b)=>b.cost-a.cost),{money:1,c:"var(--s5)",empty:"No cost entered in this period."})),
+    chartBox("Customer complaints by customer","Top 10",hb(byCust,{c:"var(--s2)",empty:"No customer complaints in this period."})),
+    chartBox("By project","Top 10 Job Nos.",hb(byJob,{c:"var(--s7)"}))];
+  return`<div class="cards dtiles">${tiles.join("")}</div><div class="dgrid">${ch.join("")}</div>`}
+function renderCapaForm(){const F=$("#capaForm");if(!F)return;F.hidden=!capaF;if(!capaF)return;const c=capaF,isNew=!c.no,ed=has("qc.edit");
+  const ro1=isNew?!has("qc.create"):!(ed||(me&&c.by===me.name&&c.status==="Open")),ro2=!ed,dis1=ro1?" disabled":"",dis2=ro2?" disabled":"";
+  const D=capaDepts(),E=(typeof emps!=="undefined"?emps:[]).filter(e=>(e.status||"Active")!=="Left");
+  const txt=(id,l,v,d,ph)=>`<label style="grid-column:1/-1">${l}<textarea id="${id}" rows="2"${d}${ph?` placeholder="${esc(ph)}"`:""}>${esc(v||"")}</textarea></label>`;
+  const g='style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));gap:10px"';
+  F.innerHTML=`<div class="row"><h2 class="sec" style="margin:0">${isNew?"Raise a CAPA":"CAPA-"+esc(c.no)}</h2>${isNew?"":`<span class="chip">${esc(c.status||"Open")}</span>`}<span style="flex:1"></span>${c.by?`<span class="note">Raised by ${esc(c.by)}${c.at?" on "+dmy(String(c.at).slice(0,10)):""}</span>`:""}</div>
+    <h3 class="sec" style="margin:0">1. What went wrong</h3>
+    <div class="row" role="radiogroup" aria-label="Internal or customer">${["Internal","Customer"].map(s=>`<label style="display:inline-flex;gap:6px;align-items:center;margin:0;font-weight:600"><input type="radio" name="cp-src" value="${s}" style="width:auto"${(c.src||"Internal")===s?" checked":""}${dis1}> ${s==="Internal"?"Internal rework":"Customer complaint"}</label>`).join("")}</div>
+    <div ${g}>
+    <label>Date<input type="date" id="cp-date" value="${esc(c.date||today())}"${dis1}></label>
+    <label>Project (Job No.)<input id="cp-job" value="${esc(c.job||"")}" list="projects" placeholder="ZT2350 or blank"${dis1}></label>
+    <label>Customer<input id="cp-cust" value="${esc(c.cust||"")}" list="custnames"${dis1}></label>
+    <label>Mould / part<input id="cp-part" value="${esc(c.part||"")}" placeholder="Core plate, slider ..."${dis1}></label>
+    ${txt("cp-prob","What went wrong *",c.prob,dis1,"Describe the problem in one or two lines")}
+    <label>Department responsible *<input id="cp-dept" value="${esc(c.dept||"")}" list="capaDepts"${dis1}></label>
+    <label>Employee responsible<input id="cp-emp" value="${esc(c.emp||"")}" list="capaEmps" placeholder="From Employee master"${dis1}></label>
+    ${plants().length>1?`<label>Plant<select id="cp-plant"${dis1}>${plantOpts(c.plant||defPlant())}</select></label>`:""}
+    </div>
+    <div><div class="note" style="margin-bottom:4px">Type of loss (tick all that apply)</div><div class="row" style="gap:6px 14px">${[...new Set([...CAPA_LOSS,...(c.loss||[])])].map(t=>`<label style="display:inline-flex;gap:6px;align-items:center;margin:0;font-weight:400"><input type="checkbox" data-cploss="${esc(t)}" style="width:auto"${(c.loss||[]).includes(t)?" checked":""}${dis1}> ${esc(t)}</label>`).join("")}</div></div>
+    <datalist id="capaDepts">${D.map(d=>`<option value="${esc(d)}">`).join("")}</datalist><datalist id="capaEmps"></datalist>
+    ${isNew?`<div class="note">After you save, QC finds the root cause, writes the corrective and preventive action and closes it.</div>`:`
+    <h3 class="sec" style="margin:6px 0 0">2. Action by QC</h3>
+    <div ${g}>
+    <label>Person to solve it<input id="cp-owner" value="${esc(c.owner||"")}" list="capaEmps"${dis2}></label>
+    <label>Target date<input type="date" id="cp-due" value="${esc(c.due||"")}"${dis2}></label>
+    <label>Cost impact (₹)<input type="number" min="0" step="1" inputmode="decimal" id="cp-cost" value="${+c.cost?esc(c.cost):""}"${dis2}></label>
+    <label>Status<select id="cp-status"${dis2}>${CAPA_ST.map(s=>`<option${s===(c.status||"Open")?" selected":""}>${s}</option>`).join("")}</select></label>
+    <label>Closed on<input type="date" id="cp-closed" value="${esc(c.closed||"")}"${dis2}></label>
+    ${txt("cp-root","Root cause (why it happened)",c.root,dis2)}
+    ${txt("cp-corr","Corrective action (what was done to fix it)",c.corr,dis2)}
+    ${txt("cp-prev","Preventive action (so it does not happen again)",c.prev,dis2)}
+    </div>`}
+    ${c.edBy?`<div class="note">Last changed by ${esc(c.edBy)}</div>`:""}
+    <div class="row">${ro1&&ro2?"":`<button class="btn primary" type="button" id="cp-save">${isNew?"Raise CAPA":"Save"}</button>`}<button class="btn" type="button" id="cp-cancel">${ro1&&ro2?"Close":"Cancel"}</button></div>`;
+  const fillEmps=()=>{const dp=key($("#cp-dept").value||""),L=dp&&E.some(e=>key(e.dept||"")===dp)?E.filter(e=>key(e.dept||"")===dp).concat(E.filter(e=>key(e.dept||"")!==dp)):E;
+    $("#capaEmps").innerHTML=L.map(e=>`<option value="${esc(e.name||"")}">${esc([e.code,e.dept,e.desig].filter(Boolean).join(" · "))}</option>`).join("")};
+  fillEmps();$("#cp-dept").addEventListener("change",fillEmps);
+  $("#cp-job").addEventListener("change",()=>{const j=capaJob($("#cp-job").value);$("#cp-job").value=j;const p=(M.projects||[]).find(x=>key(x.no)===key(j));if(p&&p.cust&&!$("#cp-cust").value.trim())$("#cp-cust").value=p.cust});
+  const stS=$("#cp-status");if(stS)stS.addEventListener("change",()=>{if(stS.value==="Closed"&&!$("#cp-closed").value)$("#cp-closed").value=today()});
+  $("#cp-cancel").onclick=()=>{capaF=null;renderCapaForm()};
+  const sv=$("#cp-save");if(sv)sv.onclick=()=>{const o={};
+    if(!ro1){o.src=(F.querySelector('input[name="cp-src"]:checked')||{}).value||"Internal";o.date=$("#cp-date").value;o.job=capaJob($("#cp-job").value);o.cust=$("#cp-cust").value.trim();o.part=$("#cp-part").value.trim();
+      o.prob=$("#cp-prob").value.trim();o.dept=capaPick($("#cp-dept").value,D);o.emp=$("#cp-emp").value.trim();o.loss=[...F.querySelectorAll("[data-cploss]:checked")].map(x=>x.dataset.cploss);
+      const em=E.find(e=>key(e.name||"")===key(o.emp));o.empCode=em?em.code||"":"";if($("#cp-plant"))o.plant=$("#cp-plant").value;
+      if(!o.date){toast("Pick the date");return}if(!o.prob){toast("Type what went wrong");return}if(!o.dept){toast("Type the department responsible");return}if(o.src==="Customer"&&!o.cust){toast("Type the customer for a customer complaint");return}}
+    if(!isNew&&!ro2){o.owner=$("#cp-owner").value.trim();o.due=$("#cp-due").value;o.cost=Math.max(0,Math.round((+$("#cp-cost").value||0)*100)/100);o.status=$("#cp-status").value;o.closed=o.status==="Closed"?($("#cp-closed").value||today()):"";
+      o.root=$("#cp-root").value.trim();o.corr=$("#cp-corr").value.trim();o.prev=$("#cp-prev").value.trim();
+      if(o.status==="Closed"&&!o.corr){toast("Write the corrective action before closing");return}}
+    if(isNew){Object.assign(o,{no:capaNext(),status:"Open",cost:0,plant:o.plant||defPlant(),by:me&&me.name||"",at:new Date().toISOString()});capa.unshift(o)}
+    else{const x=capa.find(y=>String(y.no)===String(c.no));if(!x){toast("This CAPA was deleted meanwhile");capaF=null;renderCapa();return}Object.assign(x,o,{edBy:me&&me.name||"",edAt:new Date().toISOString()})}
+    saveCapa();const n=isNew?o.no:c.no;capaF=null;renderCapa();toast(isNew?`CAPA-${n} raised. QC will add the action.`:`CAPA-${n} saved`)};
+  setTimeout(()=>{const p=$("#cp-prob");if(p&&isNew)p.focus()},0)}
+$("#btn-capa-new").onclick=()=>{capaF={date:today(),src:"Internal",plant:defPlant(),loss:[]};renderCapaForm();$("#capaForm").scrollIntoView({block:"nearest"})};
+$("#capaTabs").addEventListener("click",e=>{const b=e.target.closest("[data-ct]");if(b){capaTab=b.dataset.ct;renderCapa()}});
+$("#capa-q").addEventListener("input",()=>renderCapa());$("#capa-st").onchange=()=>renderCapa();$("#capa-src").onchange=()=>renderCapa();
+$("#capaBody").addEventListener("click",ev=>{const op=ev.target.dataset.capaop,dl=ev.target.dataset.capadel;
+  if(op){const c=capa.find(x=>String(x.no)===op);if(c){capaF=JSON.parse(JSON.stringify(c));renderCapaForm();$("#capaForm").scrollIntoView({block:"nearest"})}}
+  if(dl){const c=capa.find(x=>String(x.no)===dl);if(!c||!confirm(`Delete CAPA-${c.no} (${c.prob})?`))return;capa.splice(capa.indexOf(c),1);saveCapa();renderCapa()}});
+$("#btn-capa-imp").onclick=()=>$("#capa-file").click();
+$("#capa-file").onchange=async e=>{const f=e.target.files[0];e.target.value="";if(!f)return;if(!window.XLSX){toast("Excel tools did not load. Check the connection and reload.");return}
+  try{const wb=XLSX.read(await f.arrayBuffer(),{cellDates:true});const nm=wb.SheetNames.find(n=>/response/i.test(n))||wb.SheetNames[0];
+    const rows=capaFromSheet(XLSX.utils.sheet_to_json(wb.Sheets[nm],{header:1,raw:true,defval:""}),capaDepts());
+    if(!rows){toast("This is not the CAPA form sheet: no Problem Description / Internal-Customer columns");return}
+    const seen=new Set(capa.map(c=>c.imp).filter(Boolean)),add=rows.filter(r=>!seen.has(r.imp)).sort((a,b)=>String(a.date).localeCompare(String(b.date)));
+    if(!add.length){toast("All rows of this sheet are already in");return}
+    if(!confirm(`Bring in ${add.length} CAPA${add.length===1?"":"s"} from "${f.name}"?${rows.length>add.length?` ${rows.length-add.length} already in are skipped.`:""}`))return;
+    let n=capaNext();const at=new Date().toISOString();add.forEach(r=>Object.assign(r,{no:n++,plant:defPlant(),old:1,at,by:r.by||"Google Form"}));capa.unshift(...add.reverse());saveCapa();renderCapa();toast(`${add.length} old CAPAs brought in`)}
+  catch(err){toast("Could not read this file: "+(err&&err.message||err))}};
 function renderUndo(){const P=$("#undoPanel");if(!P)return;
   if(!canUndo()){P.innerHTML=`<h2 class="sec">Restore data to an earlier date</h2><div class="note">Only Admin and Director can restore data.</div>`;return}
   if(!U.data&&!U.loading){U.loading=true;U.err="";uApi().then(d=>{U.data=d}).catch(e=>{U.err=e.message||"Could not load restore points";U.data={points:[],days:[]}}).finally(()=>{U.loading=false;if(!$("#view-undo").hidden)renderUndo()})}
@@ -7663,7 +7814,7 @@ function renderDash(){const P=$("#dashBody");if(!P||!me)return;const boss=isBoss
   dashWk=wk;try{P.innerHTML=dashTab==="co"?dashCompany():dashMine(dashUser||me.name)}finally{dashWk=false}}
 (function(){const tip=document.createElement("div");tip.id="dashTip";tip.hidden=true;tip.setAttribute("role","tooltip");document.body.appendChild(tip);
   const showTip=(el,x,y)=>{tip.innerHTML=el.dataset.tip;tip.hidden=false;const r=tip.getBoundingClientRect();let L=x+14,T=y+14;if(L+r.width>innerWidth-8)L=x-r.width-14;if(T+r.height>innerHeight-8)T=y-r.height-14;tip.style.left=Math.max(8,L)+"px";tip.style.top=Math.max(8,T)+"px"};
-  [$("#view-dash"),$("#view-home")].forEach(V=>{V.addEventListener("mousemove",e=>{const el=e.target.closest("[data-tip]");if(el)showTip(el,e.clientX,e.clientY);else tip.hidden=true});
+  [$("#view-dash"),$("#view-home"),$("#view-qc")].forEach(V=>{V.addEventListener("mousemove",e=>{const el=e.target.closest("[data-tip]");if(el)showTip(el,e.clientX,e.clientY);else tip.hidden=true});
   V.addEventListener("mouseleave",()=>tip.hidden=true);
   V.addEventListener("focusin",e=>{const el=e.target.closest("[data-tip]");if(el){const r=el.getBoundingClientRect();showTip(el,r.left+r.width/2,r.top)}});V.addEventListener("focusout",()=>tip.hidden=true)});
   const V=$("#view-dash");

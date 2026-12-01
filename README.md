@@ -84,6 +84,16 @@ The same alerts also pop up on the phone like a WhatsApp or SMS message, from th
 - Admin sees who has turned them on in **Users & rights > Phone pop-up alerts**.
 - Tapping a pop-up opens the ERP on the page it is about (`/#go=appr` etc., handled in `public/sw.js`).
 
+## QC > CAPA (customer complaints and internal reworks)
+
+Replaces the CAPA Google Form. Works like an FIR: whoever finds the problem raises it, QC acts on it.
+
+- **Raise (part 1):** + Raise CAPA: Internal rework or Customer complaint, date, project (Job No.; customer fills from the project), mould/part, what went wrong, department responsible, employee responsible (from HR > Employee master, that department's people first), type of loss (ticks). Everyone can raise (right `qc.create`, given to every role by default); someone with only this right sees the CAPAs they raised.
+- **Action (part 2, `qc.edit`, QC department by default):** person to solve it, target date, cost impact, root cause, corrective action, preventive action, status Open / Working / Closed. Closing needs the corrective action and stamps the closing date.
+- **Dashboard** (`qc.view`): CAPAs raised, still open (past target), closed with average days, cost; charts by month (internal vs customer), department, employee, type of loss, cost by department, customer, project. Period filter at the top.
+- **Import old sheet** (`qc.edit`): the Google Form "CAPA Form Responses" .xlsx. Departments and loss types are merged across spellings, ZT-1619 becomes ZT1619, "NA" is blank, "Needs further discussion" becomes Working. Rows already imported are skipped.
+- Collection `capa` (numbered CAPA-1, 2 ...; renumbered if two people raise at once). Code: search `QC > CAPA` in `app.html`; test `test/capa.test.mjs`.
+
 ## Deploy
 
 Netlify: publish directory `public`, functions from `netlify/functions`, no build command. Link the site to this repository; every merge to `main` deploys.
