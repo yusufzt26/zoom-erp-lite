@@ -156,7 +156,7 @@ export function essApi(ctx) {
 
   async function me(e, m) {
     const md = await mastersDoc(); const y = m.slice(0, 4);
-    const [set, att, lv, bal, hols, sal, macs, mr, adv, kz, ntc] = await Promise.all([
+    const [set, att, lv, bal, hols, sal, macs, mr, adv, kz, ntc, stp] = await Promise.all([
       one("hrset", "_"), one("att", attId(e.code, m)),
       q("SELECT data FROM records WHERE coll='leaves' AND NOT deleted AND data->>'eid'=$1 ORDER BY (data->>'from') DESC LIMIT 400", [String(e.id)]),
       one("lvbal", ukey(e.code).replace(/ /g, "") + "|" + y),
@@ -167,6 +167,7 @@ export function essApi(ctx) {
       q("SELECT data FROM records WHERE coll='adv' AND NOT deleted AND data->>'eid'=$1 ORDER BY (data->>'at') DESC LIMIT 60", [String(e.id)]),
       q("SELECT data FROM records WHERE coll='kz' AND NOT deleted AND data->>'eid'=$1 ORDER BY (data->>'at') DESC LIMIT 100", [String(e.id)]),
       q("SELECT data FROM records WHERE coll='ntc' AND NOT deleted"),
+      q("SELECT id,data FROM records WHERE coll='steps' AND NOT deleted AND id = ANY($1)", [[stepsId(e.id, m), stepsId(e.id, HRC.addMon(m, -1)), stepsId(e.id, todayIST().slice(0, 7)), stepsId(e.id, HRC.addMon(todayIST().slice(0, 7), -1))]]),
     ]);
     const pl = e.plant || "P1";
     return {
@@ -175,7 +176,7 @@ export function essApi(ctx) {
       month: m, today: todayIST(), set: set || {}, att: att || null, leaves: lv.map((x) => x.data), bal: bal || null,
       hols: hols.map((x) => x.data).filter((h) => h && (!h.plant || h.plant === pl)).sort((a, b) => String(a.date).localeCompare(String(b.date))),
       sal: salFor(sal, m), paid: paidOf(sal, m), paidList: Object.keys((sal && sal.paid) || {}).filter((k) => /^\d{4}-\d{2}$/.test(k)).sort().reverse().slice(0, 36).map((k) => ({ m: k, ...paidOf(sal, k) })), ded: sal ? { pf: !!sal.pf, esic: !!sal.esic, pt: !!sal.pt } : null, gender: e.gender || "",
-      advs: adv.map((x) => x.data), kz: kz.map((x) => x.data),
+      advs: adv.map((x) => x.data), kz: kz.map((x) => x.data), steps: stepsMap(stp),
       notices: ntc.map((x) => x.data).filter((n) => n && (!n.plant || n.plant === pl) && (!n.from || n.from <= todayIST()) && (!n.to || n.to >= todayIST())).sort((a, b) => String(b.at || "").localeCompare(String(a.at || ""))).slice(0, 10),
       macs: macs.map((x) => x.data).filter((x) => x && (x.plant || "P1") === pl && x.status !== "Scrapped").map((x) => ({ id: x.id, code: x.code || "", name: x.name || "" })).sort((a, b) => String(a.code).localeCompare(String(b.code), undefined, { numeric: true })),
       mreqs: mr.map((x) => x.data).map((r) => ({ no: r.no, at: r.at, what: r.macName || r.area || "", prob: r.prob, type: r.type, status: r.status, who: r.who || "", action: r.action || "" })),
@@ -268,6 +269,13 @@ export function essApi(ctx) {
       await put("kzimg", saved.no + "|b", { no: saved.no, plant: k.plant, img: r.imgB }, by); await put("kzimg", saved.no + "|a", { no: saved.no, plant: k.plant, img: r.imgA }, by);
       await notify("kz", null, saved, md, by).catch(() => {});
       return json({ ok: true, kz: saved });
+    }
+    if (path === "ess/steps" && m === "POST") {
+      const b = await body(req); const r = cleanSteps(b, todayIST()); if (r.error) return json({ error: r.error }, 400);
+      const id = stepsId(e.id, r.date.slice(0, 7)); const cur = (await one("steps", id)) || { eid: String(e.id), plant: e.plant || "P1", d: {} };
+      const d = { ...(cur.d || {}) }; if (r.n) d[r.date.slice(8)] = r.n; else delete d[r.date.slice(8)];
+      await put("steps", id, { ...cur, d }, by);
+      return json({ ok: true, steps: stepsMap([{ id, data: { d } }]) });
     }
     if (path === "ess/kzdash" && m === "GET") return json(await kzDash(e));
     if (path === "ess/rank" && m === "GET") {
@@ -394,6 +402,18 @@ export function essApi(ctx) {
   }
   return { emp, logins, kzNew };
 }
+
+// ---------- MY ZT steps walked: typed by the employee from their phone's health app (a web page cannot read the step counter) ----------
+// kept per employee per month in collection "steps" (id "<emp id>|YYYY-MM", d: { "05": 8234 }); never sent to the ERP sync, not used for the rank
+export const stepsId = (eid, m) => String(eid) + "|" + m;
+export function cleanSteps(b, today) {
+  const date = String(b?.date || ""); if (!isDate(date)) return { error: "Pick the day" };
+  const back = new Date(today + "T00:00:00Z"); back.setUTCDate(back.getUTCDate() - 6);
+  if (date > today || date < back.toISOString().slice(0, 10)) return { error: "Steps can be entered for the last 7 days only" };
+  const n = Math.round(+String(b.n ?? "").replace(/[, ]/g, "")); if (!(n >= 0 && n <= 100000)) return { error: "Type the steps as a number (up to 1,00,000)" };
+  return { date, n };
+}
+export const stepsMap = (rows) => { const o = {}; for (const r of rows || []) { const m = String(r.id).split("|")[1]; for (const [k, v] of Object.entries((r.data && r.data.d) || {})) if (+v > 0) o[m + "-" + k] = +v; } return o; };
 
 // ---------- MY ZT dashboard: the employee's own score and rank ----------
 // Score out of 100 for a month, from HRC.month() of that employee and their approved kaizens this year:
