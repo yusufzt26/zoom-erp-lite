@@ -99,6 +99,26 @@ assert.equal((await call(t1, "ess/cancel", { no: 1 })).status, 200);
 // maintenance request from the phone: a normal MR, to maintenance
 r = await call(t1, "ess/mr", { mac: "m1", prob: "Spindle noise", stop: true }); assert.equal(r.j.no, 1);
 const mr = (await sql("SELECT data FROM records WHERE coll='mreqs' AND id='1'"))[0].data; assert.equal(mr.by, "Suresh Patil (E001)"); assert.equal(mr.type, "Breakdown"); assert.equal(mr.macName, "M01 · VMC");
+assert.equal(mr.img, undefined, "no photo: nothing extra");
+// with an optional photo: the photo is kept apart (collection mrimg), the request carries only its key; only the reporter sees it in the app
+{ const img = "data:image/jpeg;base64," + "A".repeat(4000);
+  assert.equal((await call(t1, "ess/mr", { mac: "m1", prob: "Oil leak", stop: false, img: "data:text/html;base64,AAAA" })).status, 400, "not a picture");
+  assert.equal((await call(t1, "ess/mr", { mac: "m1", prob: "Oil leak", stop: false, img: "data:image/jpeg;base64," + "A".repeat(700000) })).status, 400, "too big");
+  r = await call(t1, "ess/mr", { mac: "m1", prob: "Oil leak", stop: false, img }); const no = r.j.no;
+  const m2 = (await sql("SELECT data FROM records WHERE coll='mreqs' AND id=$1", [String(no)]))[0].data; assert.match(m2.img, /^m[A-Za-z0-9_-]{10,20}$/); assert.ok(!JSON.stringify(m2).includes("base64"));
+  assert.equal((await call(t1, "ess/mrimg?id=" + m2.img)).j.img, img);
+  assert.equal((await call(t2, "ess/mrimg?id=" + m2.img)).status, 404, "another employee cannot fetch it");
+  assert.equal((await call(t1, "ess/me")).j.mreqs.find((x) => x.no === no).img, m2.img);
+  // ERP: maintenance fetches it; it is never in /api/sync
+  assert.equal((await call(tok.Yusuf, "mrimg?id=" + m2.img)).j.img, img);
+  assert.ok(!(await call(tok.Yusuf, "sync?since=0")).j.records.some((x) => x.coll === "mrimg"));
+  // ERP form: photo saved first, then the request (synced as usual) carries the key
+  assert.equal((await call(tok.Raj, "mrimg", { img: "nope" })).status, 400);
+  r = await call(tok.Raj, "mrimg", { img, plant: "P1" }); assert.match(r.j.id, /^m[A-Za-z0-9_-]{10,20}$/);
+  assert.equal((await call(tok.Singh, "mrimg?id=" + r.j.id)).j.img, img); assert.equal((await call(tok.Singh, "mrimg?id=bad")).status, 404);
+  assert.equal((await call("", "mrimg?id=" + r.j.id)).status, 401, "signed in only");
+  // a photo cannot be written through sync
+  r = await call(tok.Raj, "sync", { changes: [{ coll: "mrimg", id: "mAAAAAAAAAAAA", data: { img } }] }); assert.ok(r.j.results[0].error); }
 // salaries: only HR of that plant, Admin and Director get them, and only they can change them
 const salOf = async (n) => (await call(tok[n], "sync?since=0")).j.records.filter((x) => x.coll === "sal" && !x.deleted).map((x) => x.id).sort();
 assert.deepEqual(await salOf("Yusuf"), ["e1", "e2"]); assert.deepEqual(await salOf("Priya"), ["e1"]); assert.deepEqual(await salOf("Asha"), ["e2"]); assert.deepEqual(await salOf("Raj"), []); assert.deepEqual(await salOf("Singh"), []);
