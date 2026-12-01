@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 const app = readFileSync(new URL("../app.html", import.meta.url), "utf8");
 assert.ok(app.includes('<section id="view-qc"') && app.includes('id="capaBody"') && app.includes('["QC",[["qc","🔍","CAPA"]]]'));
 assert.ok(app.includes("capa:{id:x=>String(x.no),newest:1,renum:1}"), "capa syncs, renumbered on a clash");
-assert.ok(readFileSync(new URL("../netlify/functions/api.mjs", import.meta.url), "utf8").includes('"pms", "capa"]'), "server accepts capa");
+assert.ok(readFileSync(new URL("../netlify/functions/api.mjs", import.meta.url), "utf8").includes('"pms", "capa", '), "server accepts capa");
 assert.ok(app.includes('if(v==="qc")renderCapa();') && app.includes("capa:()=>capaNext()"));
 // rights: everyone can raise (like an FIR); QC department can also see all and fill the action; Director views; Admin all
 const start = app.indexOf("const MODS="), end = app.indexOf("const pRightsOn=");

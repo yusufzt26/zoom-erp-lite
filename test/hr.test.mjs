@@ -5,8 +5,8 @@ import { readFileSync } from "node:fs";
 const app = readFileSync(new URL("../app.html", import.meta.url), "utf8");
 assert.ok(app.includes('<button id="tab-hr" data-view="hr">Cash book</button>'), "HR tab");
 assert.ok(app.includes('<section id="view-hr" class="stack" hidden>'), "HR page");
-assert.ok(app.includes('["HR",[["hr","💵","Cash book"],["emp","🪪","Employee master"]]]'), "HR group in the left menu");
-assert.ok(/const views=\[[^\]]*"hr","emp","qc","mnt"\]/.test(app), "hr is a view");
+assert.ok(app.includes('["HR",[["hr","💵","Cash book"],["emp","🪪","Employee master"],'), "HR group in the left menu");
+assert.ok(/const views=\[[^\]]*"hr","emp","qc","mnt",/.test(app), "hr is a view");
 assert.ok(app.includes('["HR","hr","Cash book","vced"]'), "HR module on Users & rights");
 // rights: Admin gets it (all keys), Director can view, people in the HR department get view + edit unless Admin set their rights by hand
 const start = app.indexOf("const MODS="), end = app.indexOf("const pRightsOn=");
@@ -67,7 +67,7 @@ const k1 = ppCrop(1000, 1000); assert.equal(Math.round(k1.cw), 778); assert.equa
 const k2 = ppCrop(700, 1800); assert.equal(k2.cw, 700); assert.equal(Math.round(k2.ch), 900); assert.equal(Math.round(k2.sy), 225);
 // cash book: synced collection on the server, running balance and opening balance before the period
 assert.ok(app.includes("cash:{id:c=>String(c.id)}"), "cash syncs");
-assert.ok(readFileSync(new URL("../netlify/functions/api.mjs", import.meta.url), "utf8").includes('"tallyout", "cash", "emps", "macs", "mreqs", "pms", "capa"]'), "server accepts cash");
+assert.ok(readFileSync(new URL("../netlify/functions/api.mjs", import.meta.url), "utf8").includes('"tallyout", "cash", "emps", "macs", "mreqs", "pms", "capa", '), "server accepts cash");
 const cs = app.slice(app.indexOf("const cashAmt="), app.indexOf("function renderCash("));
 const { cashBook } = new Function(`${cs};return{cashBook}`)();
 const L = [{ date: "2026-11-30", type: "in", amt: 5000, at: "1" }, { date: "2026-11-30", type: "out", amt: 250, at: "2" }, { date: "2026-12-01", type: "out", amt: 120.5, at: "3" }, { date: "2026-12-01", type: "in", amt: 1000, at: "4" }];
