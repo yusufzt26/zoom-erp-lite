@@ -33,6 +33,32 @@ assert.ok(!baseRights({ role: "Staff", dept: "Store" }).includes("emp.view"));
 const en = app.slice(app.indexOf("const empNext="), app.indexOf("function renderEmp("));
 assert.equal(new Function("emps", `${en};return empNext()`)([]), "E001");
 assert.equal(new Function("emps", `${en};return empNext()`)([{ code: "E009" }, { code: "X5" }, { code: "e012" }]), "E013");
+// Employee import (Import old data): headings found by name, existing codes skipped, missing codes numbered on, Left from status or leaving date
+assert.ok(app.includes('["emp","Employee master",') && app.includes('Emp:ad||has("emp.create")'));
+const ei = app.slice(app.indexOf("const EMPI_FIELDS="), app.indexOf("async function empImport("));
+const key = (x) => String(x || "").toUpperCase().replace(/[^A-Z0-9]+/g, " ").trim();
+const { empParse, EMPI_FIELDS } = new Function("key", "obDate", "plants", "defPlant", "EMP_TYPES", `${ei};return{empParse,EMPI_FIELDS}`)(
+  key, (v) => { const m = /^(\d\d)\/(\d\d)\/(\d{4})$/.exec(String(v)); return m ? `${m[3]}-${m[2]}-${m[1]}` : ""; },
+  () => [{ id: "P1", name: "Plant 1 - Talwade", short: "Talwade" }, { id: "P2", name: "Plant 2 - Jadhavwadi", short: "Jadhavwadi" }], () => "P1",
+  ["Permanent", "Probation", "Contract", "Trainee / apprentice", "Casual"]);
+const rows = [["Sr", "Emp Code", "Employee Name", "Department", "Plant", "Type", "DOJ", "Status", "PAN"],
+  [1, "E005", "Old Person", "Store", "Talwade", "", "01/01/2020", "", ""],
+  [2, "", "Asha More", "HR", "Jadhavwadi", "contract", "15/08/2024", "Working", "abcpm1234k"],
+  [3, "E020", "Raju", "Tool room", "", "", "", "Resigned", ""],
+  [4, "", "", "", "", "", "", "", ""],
+  [5, "E021", "", "Store", "", "", "", "", ""]];
+const hdr = rows[0].map((h) => String(h).toLowerCase().replace(/[^a-z0-9]+/g, ""));
+const map = {}; EMPI_FIELDS.forEach(([f, , syn]) => { const j = hdr.findIndex((h) => syn.includes(h)); if (j >= 0) map[f] = j; });
+const R = empParse(rows, 0, map, new Set(["E005"]));
+assert.deepEqual(R.dup, ["E005"]);
+assert.equal(R.bad.length, 1);
+assert.deepEqual(R.recs.map((x) => [x.code, x.name, x.plant, x.etype, x.status, x.doj]), [["E022", "Asha More", "P2", "Contract", "Active", "2024-08-15"], ["E020", "Raju", "P1", "Permanent", "Left", ""]]);
+assert.equal(R.recs[0].pan, "ABCPM1234K");
+// passport photo crop: 35 x 45 portrait, centred across, kept near the top
+const pc = app.slice(app.indexOf("const PP_W="), app.indexOf("function empPhoto("));
+const ppCrop = new Function(`${pc};return ppCrop`)();
+const k1 = ppCrop(1000, 1000); assert.equal(Math.round(k1.cw), 778); assert.equal(k1.ch, 1000); assert.equal(Math.round(k1.sx), 111);
+const k2 = ppCrop(700, 1800); assert.equal(k2.cw, 700); assert.equal(Math.round(k2.ch), 900); assert.equal(Math.round(k2.sy), 225);
 // cash book: synced collection on the server, running balance and opening balance before the period
 assert.ok(app.includes("cash:{id:c=>String(c.id)}"), "cash syncs");
 assert.ok(readFileSync(new URL("../netlify/functions/api.mjs", import.meta.url), "utf8").includes('"tallyout", "cash", "emps"]'), "server accepts cash");
