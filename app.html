@@ -3737,11 +3737,16 @@ $("#cashList").addEventListener("click",e=>{const ed=e.target.dataset.cashed,dl=
 let emps=store.get("emps",[]);const saveEmps=()=>store.set("emps",emps);let empF=null;
 const EMP_FIELDS=[["code","Employee code"],["name","Full name"],["father","Father's / husband's name"],["dept","Department","depts"],["desig","Designation"],["plant","Plant","plant"],["etype","Employment type","etype"],["doj","Date of joining","date"],["dob","Date of birth","date"],["gender","Gender","gender"],["mobile","Mobile","tel"],["email","Email","email"],["addr","Address","wide"],["emerg","Emergency contact (name and mobile)","wide"],["pan","PAN"],["aadhaar","Aadhaar No."],["uan","PF UAN"],["esic","ESIC No."],["bank","Bank account No."],["ifsc","IFSC"],["status","Status","status"],["dol","Date of leaving","date"],["note","Note","wide"]];
 const EMP_TYPES=["Permanent","Probation","Contract","Trainee / apprentice","Casual"];
+/* photo: cropped to passport size (35 x 45 mm, portrait), centred across and kept nearer the top (faces), saved as a 140 x 180 px JPEG (about 6-10 KB) on the employee record */
+const PP_W=140,PP_H=180;
+const ppCrop=(w,h)=>{const r=PP_W/PP_H;let cw=w,ch=h;if(w/h>r)cw=h*r;else ch=w/r;return{sx:(w-cw)/2,sy:(h-ch)*0.25,cw,ch}};
+function empPhoto(file){return new Promise((res,rej)=>{const img=new Image(),u=URL.createObjectURL(file);img.onload=()=>{const k=ppCrop(img.width,img.height),c=document.createElement("canvas");c.width=PP_W;c.height=PP_H;const x=c.getContext("2d");x.fillStyle="#fff";x.fillRect(0,0,PP_W,PP_H);x.drawImage(img,k.sx,k.sy,k.cw,k.ch,0,0,PP_W,PP_H);URL.revokeObjectURL(u);res(c.toDataURL("image/jpeg",0.8))};img.onerror=()=>{URL.revokeObjectURL(u);rej(new Error("not an image"))};img.src=u})}
+const empPic=(e,h)=>e&&/^data:image\//.test(e.photo||"")?`<img src="${e.photo}" alt="" style="height:${h}px;width:${Math.round(h*35/45)}px;object-fit:cover;border-radius:6px;border:1px solid var(--line);display:block">`:`<span aria-hidden="true" style="display:flex;align-items:center;justify-content:center;height:${h}px;width:${Math.round(h*35/45)}px;border-radius:6px;border:1px dashed var(--line);color:var(--muted);font-size:${Math.round(h*0.45)}px">👤</span>`;
 const empNext=()=>{const n=Math.max(0,...emps.map(e=>{const m=/^E(\d+)$/i.exec(String(e.code||"").trim());return m?+m[1]:0}));return"E"+String(n+1).padStart(3,"0")};
 function renderEmp(){const B=$("#empList");if(!B)return;const q=key($("#emp-q").value||""),st=$("#emp-st").value;$("#btn-emp-new").hidden=!has("emp.create");
   const L=emps.filter(inPlant).filter(e=>(!st||(e.status||"Active")===st)&&(!q||key([e.code,e.name,e.dept,e.desig,e.mobile].join(" ")).includes(q))).sort((a,b)=>String(a.code||"").localeCompare(String(b.code||""),undefined,{numeric:true}));
   const ed=has("emp.edit"),del=has("emp.delete");
-  B.innerHTML=L.length?`<table class="mt" style="min-width:0"><thead><tr><th>Code</th><th>Name</th><th>Department</th><th>Designation</th><th>Plant</th><th>Type</th><th>Mobile</th><th>Joined</th><th>Status</th><th></th></tr></thead><tbody>${L.map(e=>`<tr><td style="white-space:nowrap"><b>${esc(e.code||"")}</b></td><td>${esc(e.name||"")}</td><td>${esc(e.dept||"")}</td><td>${esc(e.desig||"")}</td><td>${esc(plantName(e.plant||"P1"))}</td><td>${esc(e.etype||"")}</td><td style="white-space:nowrap">${esc(e.mobile||"")}</td><td style="white-space:nowrap">${dmy(e.doj||"")}</td><td>${(e.status||"Active")==="Left"?`Left${e.dol?" "+dmy(e.dol):""}`:"Working"}</td><td style="white-space:nowrap"><button class="btn" type="button" data-empop="${esc(e.id)}">${ed?"Edit":"View"}</button>${del?` <button class="btn" type="button" data-empdel="${esc(e.id)}">Delete</button>`:""}</td></tr>`).join("")}</tbody></table>`
+  B.innerHTML=L.length?`<table class="mt" style="min-width:0"><thead><tr><th style="width:44px">Photo</th><th>Code</th><th>Name</th><th>Department</th><th>Designation</th><th>Plant</th><th>Type</th><th>Mobile</th><th>Joined</th><th>Status</th><th></th></tr></thead><tbody>${L.map(e=>`<tr><td>${empPic(e,40)}</td><td style="white-space:nowrap"><b>${esc(e.code||"")}</b></td><td>${esc(e.name||"")}</td><td>${esc(e.dept||"")}</td><td>${esc(e.desig||"")}</td><td>${esc(plantName(e.plant||"P1"))}</td><td>${esc(e.etype||"")}</td><td style="white-space:nowrap">${esc(e.mobile||"")}</td><td style="white-space:nowrap">${dmy(e.doj||"")}</td><td>${(e.status||"Active")==="Left"?`Left${e.dol?" "+dmy(e.dol):""}`:"Working"}</td><td style="white-space:nowrap"><button class="btn" type="button" data-empop="${esc(e.id)}">${ed?"Edit":"View"}</button>${del?` <button class="btn" type="button" data-empdel="${esc(e.id)}">Delete</button>`:""}</td></tr>`).join("")}</tbody></table>`
     :`<div class="note">${emps.length?"No employees match.":"No employees yet. Use <b>+ New employee</b>."}</div>`;
   renderEmpForm()}
 function renderEmpForm(){const F=$("#empForm");if(!F)return;F.hidden=!empF;if(!empF)return;const e=empF,ro=e.id?!has("emp.edit"):!has("emp.create"),dis=ro?" disabled":"";
@@ -3753,15 +3758,20 @@ function renderEmpForm(){const F=$("#empForm");if(!F)return;F.hidden=!empF;if(!e
     else c=`<input id="${id}" value="${esc(v)}"${t==="date"?' type="date"':t==="tel"?' type="tel" inputmode="tel"':t==="email"?' type="email"':""}${t==="depts"?' list="empDepts"':""}${dis}>`;
     return`<label${t==="wide"?' style="grid-column:1/-1"':""}>${esc(l)}${k==="code"||k==="name"?" *":""}${c}</label>`};
   F.innerHTML=`<h2 class="sec" style="margin:0">${e.id?(ro?"Employee":"Change employee")+" "+esc(e.code||""):"New employee"}</h2>
+    <div class="row" style="gap:14px;align-items:flex-end">${empPic(e,135)}<div class="stack" style="gap:8px;align-items:flex-start"><span class="note">Passport size photo (35 x 45 mm). Any photo is cropped to that shape.</span>${ro?"":`<div class="row" style="gap:8px"><button class="btn" type="button" id="ef-photobtn">${e.photo?"Change photo":"Add photo"}</button><input type="file" id="ef-photo" accept="image/*" hidden>${e.photo?`<button class="btn" type="button" id="ef-nophoto">Remove photo</button>`:""}</div>`}</div></div>
     <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:10px">${EMP_FIELDS.map(inp).join("")}</div>
     <datalist id="empDepts">${[...new Set([...(M.depts||[]).map(d=>d.name),...emps.map(x=>x.dept)].filter(Boolean))].map(d=>`<option value="${esc(d)}">`).join("")}</datalist>
     ${e.by?`<div class="note">Added by ${esc(e.by)}${e.edBy?` · last changed by ${esc(e.edBy)}`:""}</div>`:""}
     <div class="row">${ro?"":`<button class="btn primary" type="button" id="ef-save">Save</button>`}<button class="btn" type="button" id="ef-cancel">${ro?"Close":"Cancel"}</button></div>`;
   $("#ef-cancel").onclick=()=>{empF=null;renderEmpForm()};
+  const keep=()=>EMP_FIELDS.forEach(([k])=>{const el=$("#ef-"+k);if(el)e[k]=el.value});
+  if($("#ef-photo"))$("#ef-photo").onchange=async ev=>{const f=ev.target.files[0];if(!f)return;try{keep();e.photo=await empPhoto(f);renderEmpForm()}catch(err){toast("Could not read that picture. Use a JPG or PNG photo.")}};
+  if($("#ef-photobtn"))$("#ef-photobtn").onclick=()=>$("#ef-photo").click();
+  if($("#ef-nophoto"))$("#ef-nophoto").onclick=()=>{keep();e.photo="";renderEmpForm()};
   if(!ro)$("#ef-save").onclick=()=>{const o={};EMP_FIELDS.forEach(([k])=>{const el=$("#ef-"+k);if(el)o[k]=String(el.value||"").trim()});
     if(!o.code){toast("Type the employee code");return}if(!o.name){toast("Type the name");return}
     if(emps.some(x=>x.id!==e.id&&key(x.code||"")===key(o.code))){toast(`Employee code ${o.code} is already used`);return}
-    if(o.pan)o.pan=o.pan.toUpperCase();if(o.ifsc)o.ifsc=o.ifsc.toUpperCase();if(o.status!=="Left")o.dol="";
+    if(o.pan)o.pan=o.pan.toUpperCase();if(o.ifsc)o.ifsc=o.ifsc.toUpperCase();if(o.status!=="Left")o.dol="";o.photo=e.photo||"";
     if(e.id){const x=emps.find(y=>y.id===e.id);if(!x){toast("This employee was deleted meanwhile");empF=null;renderEmp();return}Object.assign(x,o,{edBy:me&&me.name||"",edAt:new Date().toISOString()})}
     else emps.push(Object.assign(o,{id:itId(),by:me&&me.name||"",at:new Date().toISOString()}));
     saveEmps();empF=null;renderEmp();toast(`Employee ${o.code} ${o.name} saved`)};
@@ -6539,6 +6549,7 @@ const IMP_LIST=[
   ["oinv","Old sales invoices","One row per invoice line: invoice no. (e.g. Z0001 or Z0001/26-27), date, customer, customer PO, item, HSN, qty, unit, rate, discount %, GST %. Kept as history: they show in invoice lists, sales figures and registers, not in amounts to collect.","Excel (.xlsx, .xls), CSV, PDF","PO"],
   ["oqt","Old quotations","One row per quotation line: quotation no. (e.g. ZQ/0012/26-27, Z = Plant 1, J = Plant 2), date, customer, customer ref, revision, item, qty, unit, rate, GST %. A Sales order No column marks the quotation Won and links it to that order.","Excel (.xlsx, .xls), CSV, PDF","PO"],
   ["oso","Old sales orders","One row per order line: sales order no. (e.g. J/SO/0245/26-27), date, customer, customer PO no. and date, job no., quotation no., item, qty, unit, rate, qty sent and qty billed in the old ERP. Linked to its quotation; only the balance stays open to dispatch or bill.","Excel (.xlsx, .xls), CSV, PDF","PO"],
+  ["emp","Employee master","One row per employee: code, name, department, designation, plant, joining date, mobile; PAN, Aadhaar, PF UAN, ESIC, bank and the other Employee master columns if you have them. Codes already in the app are skipped; rows without a code get the next E-number.","Excel (.xlsx, .xls), CSV, PDF","Emp"],
   ["bank","Bank statement","Statement downloaded from net banking. Lines are matched to the bills above in Accounts.","Excel (.xlsx), CSV","Acct"],
   ["restore","Full backup","A ZT-ERP LITE backup file (Home > Backup). Replaces everything.","Backup file (.xlsx)","Admin"]];
 const IMP_TPL={party:()=>tplBook("Parties-template.xlsx",[["Name","Group","GSTIN","PAN","Address","City","PIN","State code","Contact person","Phone","Email"],["ABC Engineering Pvt Ltd","Sundry Debtors","27ABCDE1234F1Z5","ABCDE1234F","Plot 12, MIDC","Pune","411019","27","Mr. Patil","9800000000","accounts@abc.in"],["Shree Steels","Sundry Creditors","27AAAAA0000A1Z5","","Bhosari","Pune","411026","27","","",""]]),
@@ -6548,13 +6559,14 @@ const IMP_TPL={party:()=>tplBook("Parties-template.xlsx",[["Name","Group","GSTIN
   ogrn:()=>tplBook("Old-GRN-template.xlsx",[OGRN_FIELDS.map(f=>f[1]),["J/00001/26-27","03/04/2026","P2","EXCEL ENTERPRISES","27CHDPM4358P1ZO","EE-383","30/03/2026","J/2848/25-26","","DIA 3 FLAT STANDARD","83024900","10","10","10","","NOS","600","","18"]]),
   oinv:()=>tplBook("Old-invoice-template.xlsx",[OINV_FIELDS.map(f=>f[1]),["Z0001/26-27","01/04/2026","P1","KRAFTSMAN TOOLING PRIVATE LIMITED","27AACCK4322L1ZI","","","","","Gun drilling of WO-391 cavity","998898","1","NOS","1000","","18"]]),
   oqt:()=>tplBook("Old-quotations-template.xlsx",[OQT_FIELDS.map(f=>f[1]),["JQ/0950/26-27","20/11/2026","P2","KRAFTSMAN TOOLING PRIVATE LIMITED","27AACCK4322L1ZI","Mr. Patil","KM276","0","J/SO/0245/26-27","4501501890","26/11/2026","ZT2381","KM276 MOULD BASE WITH CHILDPARTS","84807100","1","NOS","182000","18"]]),
+  emp:()=>tplBook("Employee-master-template.xlsx",[EMPI_FIELDS.map(f=>f[1]),["E001","Suresh Patil","Ramesh Patil","Tool room","CNC operator","Plant 1","Permanent","14/06/2021","02/03/1994","Male","9822012345","","Talwade, Pune","Sunita Patil 9822000000","ABCPP1234K","123412341234","100123456789","3100123456","123456789012","SBIN0001234","Working","",""]]),
   oso:()=>tplBook("Old-sales-orders-template.xlsx",[OSO_FIELDS.map(f=>f[1]),["J/SO/0245/26-27","26/11/2026","P2","KRAFTSMAN TOOLING PRIVATE LIMITED","27AACCK4322L1ZI","4501501890","26/11/2026","ZT2381","JQ/0950/26-27","KM276 MOULD BASE WITH CHILDPARTS","84807100","1","NOS","182000","","18","0","0"]])};
 async function tplBook(fn,rows){if(!window.XLSX){toast("Excel tools did not load. Check the connection and reload.");return}
   const wb=XLSX.utils.book_new(),ws=XLSX.utils.aoa_to_sheet(rows);ws["!cols"]=rows[0].map((h,k)=>({wch:Math.max(10,...rows.map(r=>String(r[k]||"").length))+2}));XLSX.utils.book_append_sheet(wb,ws,"Sheet1");
   const blob=new Blob([XLSX.write(wb,{bookType:"xlsx",type:"array"})],{type:"application/octet-stream"});
   if(await deliver(blob,fn))toast("Template downloaded")}
 /* who may use each import: Admin all; Masters editors parties and items; Admin and Director old POs; Accounts bills and bank */
-function impRows(){const ad=isRole("Admin"),ok={Admin:ad,Mast:ad||has("mast.edit"),PO:ad||isRole("Director"),Acct:ad||has("acct.book")};return IMP_LIST.filter(x=>ok[x[4]])}
+function impRows(){const ad=isRole("Admin"),ok={Admin:ad,Mast:ad||has("mast.edit"),PO:ad||isRole("Director"),Acct:ad||has("acct.book"),Emp:ad||has("emp.create")};return IMP_LIST.filter(x=>ok[x[4]])}
 function renderImportHub(){const P=$("#importPanel");if(!P)return;
   if(isRole("Admin","Director")){oldPoRecalc();const jf=oldJobFix();if(jf)setTimeout(()=>toast(`Project numbers cleaned on ${[jf.po&&jf.po+" old POs",jf.grn&&jf.grn+" old GRNs",jf.inv&&jf.inv+" old invoices"].filter(Boolean).join(", ")}: item and department text from the old ERP moved to "Old ERP ref"`),2600);const f=oldPlantFix();if(f)toast(`Plant set from the number (Z = Plant 1, J = Plant 2) on ${[f.po&&f.po+" old POs",f.grn&&f.grn+" old GRNs",f.inv&&f.inv+" old invoices"].filter(Boolean).join(", ")}`)}
   const L=impRows();
@@ -6564,7 +6576,7 @@ function renderImportHub(){const P=$("#importPanel");if(!P)return;
   ${L.map((x,k)=>`<tr><td>${k+1}</td><td><b>${esc(x[1])}</b></td><td class="note">${esc(x[2])}</td><td style="white-space:nowrap">${esc(x[3])}</td><td style="white-space:nowrap">${IMP_TPL[x[0]]?`<button class="btn" type="button" data-imp="tpl:${x[0]}">Template</button> `:""}<button class="btn primary" type="button" data-imp="${x[0]}">${x[0]==="restore"?"Go to backup":x[0]==="bank"?"Go to Accounts":"Import"}</button></td></tr>`).join("")}
   </tbody></table></div>
   ${L.length?"":`<div class="empty">Only the Admin or Accounts can import old data.</div>`}
-  <input type="file" id="imp-file" accept=".xlsx,.xls,.csv,.pdf" hidden><div id="opoPrev"></div><div id="ohPrev"></div><div id="ojwPrev"></div><div id="oqsPrev"></div><div id="gsPanel"></div>`;renderOpo();renderOh();renderOjw();renderOqs();renderGs()}
+  <input type="file" id="imp-file" accept=".xlsx,.xls,.csv,.pdf" hidden><div id="opoPrev"></div><div id="ohPrev"></div><div id="ojwPrev"></div><div id="oqsPrev"></div><div id="empPrev"></div><div id="gsPanel"></div>`;renderOpo();renderOh();renderOjw();renderOqs();renderEmpImp();renderGs()}
 $("#importPanel").addEventListener("click",e=>{const k=e.target.dataset.imp;if(!k)return;
   if(k.startsWith("tpl:")){const f=IMP_TPL[k.slice(4)];if(f)f();return}
   if(k==="opo-go"){opoSave();return}
@@ -6575,6 +6587,8 @@ $("#importPanel").addEventListener("click",e=>{const k=e.target.dataset.imp;if(!
   if(k==="ojw-cancel"){ojwPv=null;renderOjw();return}
   if(k==="oqs-go"){oqsSave();return}
   if(k==="oqs-cancel"){oqsPv=null;renderOqs();return}
+  if(k==="emp-go"){empImpSave();return}
+  if(k==="emp-cancel"){empPv=null;renderEmpImp();return}
   if(k==="restore"){show("home");return}
   if(k==="bank"){show("acct");setTimeout(()=>{const i=$("#bks-file");if(i)i.click()},50);return}
   if(k==="party"){$("#sup-file").click();return}
@@ -6585,7 +6599,50 @@ $("#importPanel").addEventListener("change",e=>{const o=e.target.dataset&&e.targ
   if(k==="ogrn"||k==="oinv"){ohImport(f,k);return}
   if(k==="ojw"){ojwImport(f);return}
   if(k==="oqt"||k==="oso"){oqsImport(f,k);return}
+  if(k==="emp"){empImport(f);return}
   obImport(f,k==="obc"?"cust":"sup")});
+/* ---------- Employee master import (HR): one row per employee; columns found by heading; codes already in are skipped ---------- */
+const EMPI_FIELDS=[["code","Employee code",["employeecode","empcode","empno","employeeno","employeeid","empid","code","tokenno","cardno","staffno"]],["name","Name",["employeename","empname","name","fullname","nameofemployee","staffname"]],
+  ["father","Father / husband name",["fathershusbandsname","fatherhusbandname","fathername","fathersname","husbandname","fatherhusband"]],["dept","Department",["department","dept","section"]],["desig","Designation",["designation","desig","post","jobtitle","role"]],
+  ["plant","Plant",["plant","branch","location","unit"]],["etype","Employment type",["employmenttype","emptype","type","category","employeetype"]],["doj","Date of joining",["dateofjoining","joiningdate","doj","joindate","joinedon","joined"]],
+  ["dob","Date of birth",["dateofbirth","birthdate","dob"]],["gender","Gender",["gender","sex"]],["mobile","Mobile",["mobile","mobileno","phone","phoneno","contactno","contact"]],["email","Email",["email","emailid","mail"]],
+  ["addr","Address",["address","presentaddress","permanentaddress"]],["emerg","Emergency contact",["emergencycontact","emergency","emergencyno"]],["pan","PAN",["pan","panno","pannumber"]],["aadhaar","Aadhaar No",["aadhaar","aadhaarno","aadharno","aadhar","aadhaarnumber","uid"]],
+  ["uan","PF UAN",["pfuan","uan","uanno","pfno"]],["esic","ESIC No",["esicno","esic","esino","esicnumber"]],["bank","Bank account No",["bankaccountno","bankaccount","accountno","acno","bankacno","accountnumber"]],["ifsc","IFSC",["ifsc","ifsccode"]],
+  ["status","Status",["status","active","working"]],["dol","Date of leaving",["dateofleaving","leavingdate","dol","leftdate","dateofexit","exitdate","relievingdate"]],["note","Note",["note","notes","remarks","remark"]]];
+const empPlant=v=>{const t=key(v||"");if(!t)return defPlant();const P=plants().find(p=>[p.id,p.name,p.short].some(x=>x&&key(x)===t))||plants().find(p=>[p.name,p.short].some(x=>x&&(key(x).includes(t)||t.includes(key(x)))))||(/^(1|PLANT 1)$/.test(t)?{id:"P1"}:/^(2|PLANT 2)$/.test(t)?{id:"P2"}:null);return P?P.id:defPlant()};
+const empType=v=>{const t=String(v||"").trim();if(!t)return"Permanent";return EMP_TYPES.find(x=>x.toLowerCase().startsWith(t.toLowerCase().slice(0,5)))||t};
+const empLeft=(st,dol)=>/^(left|resigned|relieved|inactive|no|n|exit|terminated|absconding)/i.test(String(st||"").trim())||!!dol;
+let empPv=null;
+/* rows (array of arrays) + heading map -> {recs,dup,bad}; pure so it can be tested */
+function empParse(rows,hr,map,have){const g=(r,k)=>map[k]==null?"":r[map[k]],recs=[],dup=[],bad=[],seen=new Set(have);
+  const fileCodes=rows.slice(hr+1).map(r=>key(String(g(r,"code")??""))).filter(Boolean);
+  let n=Math.max(0,...[...have,...fileCodes].map(c=>{const m=/^E(\d+)$/.exec(c);return m?+m[1]:0}));
+  rows.slice(hr+1).forEach((r,i)=>{const o={};EMPI_FIELDS.forEach(([k])=>{o[k]=String(g(r,k)??"").trim()});if(!o.name&&!o.code)return;
+    if(!o.name){bad.push(`Row ${i+hr+2}: no name`);return}
+    ["doj","dob","dol"].forEach(k=>{const v=g(r,k);o[k]=v===""||v==null?"":(obDate(v)||"")});
+    if(o.code&&seen.has(key(o.code))){dup.push(o.code);return}
+    if(!o.code){n++;o.code="E"+String(n).padStart(3,"0")}seen.add(key(o.code));
+    o.plant=empPlant(o.plant);o.etype=empType(o.etype);o.status=empLeft(o.status,o.dol)?"Left":"Active";
+    const gd=o.gender.toLowerCase();o.gender=gd.startsWith("m")?"Male":gd.startsWith("f")?"Female":gd?"Other":"";if(o.pan)o.pan=o.pan.toUpperCase();if(o.ifsc)o.ifsc=o.ifsc.toUpperCase();
+    recs.push(o)});return{recs,dup,bad}}
+async function empImport(f){if(!window.XLSX){toast("Excel tools did not load. Check the connection and reload.");return}
+  try{toast("Reading the file…");const wb=await readBook(f,EMPI_FIELDS,"csv");let best=null;
+    wb.SheetNames.forEach(sn=>{const rows=XLSX.utils.sheet_to_json(wb.Sheets[sn],{header:1,blankrows:false,defval:"",raw:true});for(let r=0;r<Math.min(25,rows.length);r++){const m=itGuess(rows[r],EMPI_FIELDS),sc=Object.keys(m).length;
+      if(m.name!=null&&sc>=2&&(!best||sc>best.sc))best={sc,rows,hr:r,map:m,sn}}});
+    if(!best){toast("Could not find the columns. The sheet needs at least a Name column and one more (code, department ...). Download the template to see the layout.");return}
+    const R=empParse(best.rows,best.hr,best.map,new Set(emps.map(e=>key(e.code||""))));empPv=Object.assign(R,{fname:f.name,sn:best.sn,map:best.map});renderEmpImp();
+    setTimeout(()=>{const P=$("#empPrev");if(P)P.scrollIntoView({block:"start"})},50)}
+  catch(e){toast(e&&e.user?e.message:"Could not read the file: "+(e&&e.message||e))}}
+function renderEmpImp(){const P=$("#empPrev");if(!P)return;if(!empPv){P.innerHTML="";return}const R=empPv.recs;
+  P.innerHTML=`<div class="panel stack" style="border:2px solid var(--accent,#0e6e8c);margin-top:12px"><h3 class="rg" style="margin:0">Check before importing: employees from ${esc(empPv.fname)}</h3>
+  <div class="note">Sheet "${esc(empPv.sn)}". Columns found: ${EMPI_FIELDS.filter(([f])=>empPv.map[f]!=null).map(([,l])=>l).join(", ")}.</div>
+  <div class="row" style="gap:8px;flex-wrap:wrap"><span class="chip calc">${R.length} employees</span><span class="chip sugg">${R.filter(x=>x.status!=="Left").length} working</span>${R.some(x=>x.status==="Left")?`<span class="chip">${R.filter(x=>x.status==="Left").length} left</span>`:""}${empPv.dup.length?`<span class="chip">${empPv.dup.length} codes already in the app, skipped</span>`:""}${empPv.bad.length?`<span class="chip st-Draft">${empPv.bad.length} problems, skipped</span>`:""}</div>
+  ${empPv.bad.length?`<div class="note" style="color:var(--danger)">${empPv.bad.slice(0,8).map(esc).join("<br>")}${empPv.bad.length>8?"<br>…":""}</div>`:""}
+  ${R.length?`<div class="tablebox"><table class="mt" style="min-width:760px"><thead><tr><th>Code</th><th>Name</th><th>Department</th><th>Designation</th><th>Plant</th><th>Type</th><th>Joined</th><th>Mobile</th><th>Status</th></tr></thead><tbody>${R.slice(0,100).map(x=>`<tr><td><b>${esc(x.code)}</b></td><td>${esc(x.name)}</td><td>${esc(x.dept)}</td><td>${esc(x.desig)}</td><td>${esc(plantName(x.plant))}</td><td>${esc(x.etype)}</td><td>${dmy(x.doj)}</td><td>${esc(x.mobile)}</td><td>${x.status==="Left"?"Left":"Working"}</td></tr>`).join("")}</tbody></table></div>${R.length>100?`<div class="note">Showing the first 100 of ${R.length}.</div>`:""}`:""}
+  <div class="row"><span style="flex:1"></span><button class="btn" type="button" data-imp="emp-cancel">Cancel</button>${R.length?`<button class="btn primary" type="button" data-imp="emp-go">Import ${R.length} employees</button>`:""}</div></div>`}
+function empImpSave(){if(!empPv)return;const at=new Date().toISOString(),have=new Set(emps.map(e=>key(e.code||"")));let n=0;
+  empPv.recs.forEach(o=>{if(have.has(key(o.code)))return;emps.push(Object.assign({},o,{id:itId(),by:me&&me.name||"",at,importFile:empPv.fname}));have.add(key(o.code));n++});
+  saveEmps();toast(`${n} employees imported. See HR > Employee master.`);empPv=null;renderEmpImp()}
 /* ---------- old job work inward (customer material) from the old ERP, one row per line ---------- */
 const OJW_FIELDS=[["no","Inward No",["inwardno","jwno","jobworkno","jobworkinwardno","inwardnumber","grnno","mrnno","no"]],["date","Received date",["receiveddate","inwarddate","date","grndate"]],["plant","Plant",["plant","branch"]],
   ["cust","Customer",["customer","customername","partyname","party"]],["gstin","Customer GSTIN",["customergstin","gstin","gstno"]],
