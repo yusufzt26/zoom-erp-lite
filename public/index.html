@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#1d3346">
-<meta name="zt-build" content="3554cd50d328">
+<meta name="zt-build" content="d8eeb452a9a6">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/favicon.png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
@@ -4808,10 +4808,13 @@ const CAPA_CHIP={Open:"sugg",Allotted:"sugg","RCA given":"man",Working:"man",Clo
 const capaRcaMine=c=>!!me&&!!c.rcaTo&&key(c.rcaTo)===key(me.name);
 const capaUsers=()=>(M.users||[]).filter(u=>u&&u.name);
 /* people who can be given the RCA: working employees (that department first), then ERP users who are not in the Employee master */
-function capaRcaList(dept){const E=(typeof emps!=="undefined"?emps:[]).filter(e=>e&&e.name&&(e.status||"Active")!=="Left"),dk=key(dept||"");
+/* only people of the CAPA's own plant: employees by their Plant in the Employee master, ERP logins who work in that plant */
+const capaPlEmps=pl=>(typeof emps!=="undefined"?emps:[]).filter(e=>e&&e.name&&(e.status||"Active")!=="Left"&&(e.plant||"P1")===(pl||"P1"));
+const capaUserIn=(u,pl)=>seesBoth(u)||(u.plant||"P1")===(pl||"P1");
+function capaRcaList(dept,pl){const E=capaPlEmps(pl),dk=key(dept||"");
   const L=E.slice().sort((a,b)=>(key(b.dept||"")===dk)-(key(a.dept||"")===dk)||String(a.name).localeCompare(String(b.name))).map(e=>({name:e.name,d:[e.code,e.dept,e.desig].filter(Boolean).join(" · ")}));
-  capaUsers().forEach(u=>{if(!L.some(x=>key(x.name)===key(u.name)))L.push({name:u.name,d:["ERP login",u.dept].filter(Boolean).join(" · ")})});return L}
-const capaEmpOf=(n,dept)=>{const E=(typeof emps!=="undefined"?emps:[]).filter(e=>e&&(e.status||"Active")!=="Left"&&key(e.name||"")===key(n||""));return E.find(e=>key(e.dept||"")===key(dept||""))||E[0]||null};
+  capaUsers().filter(u=>capaUserIn(u,pl)).forEach(u=>{if(!L.some(x=>key(x.name)===key(u.name)))L.push({name:u.name,d:["ERP login",u.dept].filter(Boolean).join(" · ")})});return L}
+const capaEmpOf=(n,dept,pl)=>{const E=capaPlEmps(pl).filter(e=>key(e.name||"")===key(n||""));return E.find(e=>key(e.dept||"")===key(dept||""))||E[0]||null};
 const capaNext=()=>Math.max(0,...capa.map(c=>+c.no||0))+1;
 const capaDays=c=>c.status==="Closed"&&c.closed&&c.date?Math.max(0,Math.round((new Date(c.closed+"T00:00:00Z")-new Date(c.date+"T00:00:00Z"))/864e5)):null;
 const capaOpenDays=c=>c.status!=="Closed"&&c.date?Math.max(0,Math.round((new Date(today()+"T00:00:00Z")-new Date(c.date+"T00:00:00Z"))/864e5)):null;
@@ -4890,7 +4893,7 @@ function renderCapaForm(){const F=$("#capaForm");if(!F)return;F.hidden=!capaF;if
   const ro1=isNew?!has("qc.create"):!(qc||(me&&c.by===me.name&&st==="Open")),dis1=ro1?" disabled":"";
   const roA=!qc||closed,disA=roA?" disabled":"";                       /* allotting: QC */
   const roR=closed||!(qc||(mine&&st==="Allotted")),disR=roR?" disabled":""; /* RCA: the person it is allotted to, or QC typing it for them */
-  const D=capaDepts(),E=(typeof emps!=="undefined"?emps:[]).filter(e=>(e.status||"Active")!=="Left");
+  const D=capaDepts();
   const txt=(id,l,v,d,ph)=>`<label style="grid-column:1/-1">${l}<textarea id="${id}" rows="2"${d}${ph?` placeholder="${esc(ph)}"`:""}>${esc(v||"")}</textarea></label>`;
   const g='style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));gap:10px"';
   const stamp=(w,n,a)=>n?`<span class="note">${w} ${esc(n)}${a?" on "+dmy(String(a).slice(0,10)):""}</span>`:"";
@@ -4911,7 +4914,7 @@ function renderCapaForm(){const F=$("#capaForm");if(!F)return;F.hidden=!capaF;if
     </div>
     <div><div class="note" style="margin-bottom:4px">Type of loss (tick all that apply)</div><div class="row" style="gap:6px 14px">${[...new Set([...CAPA_LOSS,...(c.loss||[])])].map(t=>`<label style="display:inline-flex;gap:6px;align-items:center;margin:0;font-weight:400"><input type="checkbox" data-cploss="${esc(t)}" style="width:auto"${(c.loss||[]).includes(t)?" checked":""}${dis1}> ${esc(t)}</label>`).join("")}</div></div>
     <datalist id="capaDepts">${D.map(d=>`<option value="${esc(d)}">`).join("")}</datalist><datalist id="capaEmps"></datalist>
-    <datalist id="capaRca">${capaRcaList(c.dept).map(p=>`<option value="${esc(p.name)}">${esc(p.d)}</option>`).join("")}</datalist>
+    <datalist id="capaRca"></datalist>
     ${isNew?`<div class="note">After you raise it, QC allots it to the person responsible, who writes the RCA (root cause and actions). QC approves the RCA and closes the CAPA.</div>`:`
     ${step(2,"QC allots it for RCA",true)}
     <div ${g}>
@@ -4937,9 +4940,11 @@ function renderCapaForm(){const F=$("#capaForm");if(!F)return;F.hidden=!capaF;if
     `:""}${c.apprBy?`<div>${stamp("RCA approved by",c.apprBy,c.apprAt)}</div>`:""}`}
     ${c.edBy?`<div class="note">Last changed by ${esc(c.edBy)}</div>`:""}
     <div class="row" id="cp-btns">${capaButtons(c,{isNew,qc,mine,ro1})}<button class="btn" type="button" id="cp-cancel">Close form</button></div>`;
-  const fillEmps=()=>{const dp=key($("#cp-dept").value||""),L=dp&&E.some(e=>key(e.dept||"")===dp)?E.filter(e=>key(e.dept||"")===dp).concat(E.filter(e=>key(e.dept||"")!==dp)):E;
-    $("#capaEmps").innerHTML=L.map(e=>`<option value="${esc(e.name||"")}">${esc([e.code,e.dept,e.desig].filter(Boolean).join(" · "))}</option>`).join("")};
-  fillEmps();$("#cp-dept").addEventListener("change",fillEmps);
+  const plOf=()=>$("#cp-plant")?$("#cp-plant").value:(c.plant||defPlant());
+  const fillEmps=()=>{const E=capaPlEmps(plOf()),dp=key($("#cp-dept").value||""),L=dp&&E.some(e=>key(e.dept||"")===dp)?E.filter(e=>key(e.dept||"")===dp).concat(E.filter(e=>key(e.dept||"")!==dp)):E;
+    $("#capaEmps").innerHTML=L.map(e=>`<option value="${esc(e.name||"")}">${esc([e.code,e.dept,e.desig].filter(Boolean).join(" · "))}</option>`).join("");
+    $("#capaRca").innerHTML=capaRcaList($("#cp-dept").value||c.dept,plOf()).map(p=>`<option value="${esc(p.name)}">${esc(p.d)}</option>`).join("")};
+  fillEmps();$("#cp-dept").addEventListener("change",fillEmps);if($("#cp-plant"))$("#cp-plant").addEventListener("change",fillEmps);
   $("#cp-job").addEventListener("change",()=>{const j=capaJob($("#cp-job").value);$("#cp-job").value=j;const p=(M.projects||[]).find(x=>key(x.no)===key(j));if(p&&p.cust&&!$("#cp-cust").value.trim())$("#cp-cust").value=p.cust});
   /* the RCA person is the employee responsible unless QC picks someone else */
   const rt=$("#cp-rcato");if(rt&&!rt.value&&!roA&&c.emp)rt.value=c.emp
@@ -4961,14 +4966,15 @@ function capaButtons(c,o){const st=c.status||"Open",B=(a,t,p)=>`<button class="b
 function capaDo(act,o){const F=$("#capaForm"),c=capaF,o2={},now=new Date().toISOString(),who=me&&me.name||"",v=id=>{const el=$(id);return el?el.value.trim():""};
   if(!o.ro1){o2.src=(F.querySelector('input[name="cp-src"]:checked')||{}).value||"Internal";o2.date=$("#cp-date").value;o2.job=capaJob($("#cp-job").value);o2.cust=v("#cp-cust");o2.part=v("#cp-part");
     o2.prob=v("#cp-prob");o2.dept=capaPick($("#cp-dept").value,capaDepts());o2.emp=v("#cp-emp");o2.loss=[...F.querySelectorAll("[data-cploss]:checked")].map(x=>x.dataset.cploss);
-    const em=(typeof emps!=="undefined"?emps:[]).find(e=>key(e.name||"")===key(o2.emp));o2.empCode=em?em.code||"":"";if($("#cp-plant"))o2.plant=$("#cp-plant").value;
+    if($("#cp-plant"))o2.plant=$("#cp-plant").value;const em=capaPlEmps(o2.plant||c.plant||defPlant()).find(e=>key(e.name||"")===key(o2.emp));o2.empCode=em?em.code||"":"";
     if(!o2.date){toast("Pick the date");return}if(!o2.prob){toast("Type what went wrong");return}if(!o2.dept){toast("Type the department responsible");return}if(o2.src==="Customer"&&!o2.cust){toast("Type the customer for a customer complaint");return}}
-  if(!o.isNew){if(!o.roA){o2.rcaTo=v("#cp-rcato");o2.due=$("#cp-due").value;if(key(o2.rcaTo)!==key(c.rcaTo||"")){const em=capaEmpOf(o2.rcaTo,o2.dept||c.dept);o2.rcaEid=em?String(em.id):"";o2.rcaCode=em?em.code||"":""}}
+  if(!o.isNew){if(!o.roA){o2.rcaTo=v("#cp-rcato");o2.due=$("#cp-due").value;if(key(o2.rcaTo)!==key(c.rcaTo||"")){const em=capaEmpOf(o2.rcaTo,o2.dept||c.dept,o2.plant||c.plant);o2.rcaEid=em?String(em.id):"";o2.rcaCode=em?em.code||"":""}}
     if(!o.roR&&$("#cp-root")){o2.root=v("#cp-root");o2.corr=v("#cp-corr");o2.prev=v("#cp-prev")}
     if(o.qc&&$("#cp-cost")){o2.cost=Math.max(0,Math.round((+$("#cp-cost").value||0)*100)/100);o2.qcNote=v("#cp-qcnote");if(c.status==="Closed"&&$("#cp-closed").value)o2.closed=$("#cp-closed").value}}
   const R=Object.assign({},c,o2);let msg;
   if(act==="raise"){Object.assign(o2,{no:capaNext(),status:"Open",cost:0,plant:o2.plant||defPlant(),by:who,at:now});capa.unshift(o2);saveCapa();capaF=null;renderCapa();toast(`CAPA-${o2.no} raised. QC will allot it for RCA.`);return}
-  if(act==="allot"){if(!R.rcaTo){toast("Type who will write the RCA");return}const em=capaEmpOf(R.rcaTo,R.dept);Object.assign(o2,{status:"Allotted",allotBy:who,allotAt:now,rcaEid:em?String(em.id):"",rcaCode:em?em.code||"":""});
+  if(act==="allot"){if(!R.rcaTo){toast("Type who will write the RCA");return}const em=capaEmpOf(R.rcaTo,R.dept,R.plant);
+    if(!em){const ot=(typeof emps!=="undefined"?emps:[]).find(e=>e&&(e.status||"Active")!=="Left"&&key(e.name||"")===key(R.rcaTo));if(ot){toast(`${ot.name} works in ${plantName(ot.plant||"P1")} and this CAPA is ${plantName(R.plant||"P1")}. Pick someone of this plant, or change the CAPA's plant`);return}}Object.assign(o2,{status:"Allotted",allotBy:who,allotAt:now,rcaEid:em?String(em.id):"",rcaCode:em?em.code||"":""});
     const lg=capaUsers().some(u=>key(u.name)===key(R.rcaTo));
     msg=`CAPA-${c.no} allotted to ${R.rcaTo} for RCA${em?": it shows in their MY ZT app":lg?": it shows on their ERP Home":". They are not in the Employee master and have no ERP login, so QC types the RCA they give with Submit RCA for them"}`}
   if(act==="rca"){if(!R.root){toast("Write the root cause");return}if(!R.corr){toast("Write the corrective action");return}Object.assign(o2,{status:"RCA given",rcaBy:who,rcaAt:now,backNote:"",rcaOrig:{root:R.root,corr:R.corr,prev:R.prev||""}});msg=`RCA for CAPA-${c.no} sent to QC for approval`}

@@ -66,4 +66,12 @@ assert.equal(v.back, "Write more");
 assert.ok(!("cost" in v) && !("qcNote" in v) && !("rcaEid" in v), "the employee sees only what they need");
 const my = readFileSync(new URL("../public/my.html", import.meta.url), "utf8");
 assert.ok(my.includes(`<div class="cheer" id="cheer"></div></div>\${capaCard()}`) && my.includes('api("rca",b)'), "MY ZT home shows RCA to write");
+// people offered for RCA are only of the CAPA's own plant
+{const a2 = app.indexOf("const capaPlEmps="), b2 = app.indexOf("const capaEmpOf=");
+ const g = new Function("emps", "key", "capaUsers", "seesBoth", `${app.slice(a2, b2)};return{capaRcaList,capaPlEmps}`)(
+  [{ name: "SUNIL", dept: "VMC", plant: "P1" }, { name: "AKASH", dept: "VMC", plant: "P2" }, { name: "OLD", dept: "VMC" }, { name: "LEFT", plant: "P1", status: "Left" }], key,
+  () => [{ name: "Admin", role: "Admin" }, { name: "Jadhav desk", plant: "P2" }, { name: "Talwade desk", plant: "P1" }], (u) => u.role === "Admin");
+ assert.deepEqual(g.capaRcaList("VMC", "P1").map((x) => x.name), ["OLD", "SUNIL", "Admin", "Talwade desk"]);
+ assert.deepEqual(g.capaRcaList("VMC", "P2").map((x) => x.name), ["AKASH", "Admin", "Jadhav desk"]);
+ assert.ok(app.includes("const em=capaEmpOf(R.rcaTo,R.dept,R.plant);"), "allotting checks the plant");}
 console.log("capa ok");
