@@ -36,5 +36,5 @@ assert.equal(tlxHash([1, "a", [{ amt: 5 }]]), tlxHash([1, "a", [{ amt: 5 }]]));
 assert.notEqual(tlxHash([1, "a", [{ amt: 5 }]]), tlxHash([1, "a", [{ amt: 6 }]]));
 // the marks are a shared collection the server accepts
 assert.ok(app.includes("tallyout:{map:1}"));
-assert.ok(readFileSync(new URL("../netlify/functions/api.mjs", import.meta.url), "utf8").includes('"tallymap", "tallyout", "cash", "emps", "macs", "mreqs"]'));
+assert.ok(readFileSync(new URL("../netlify/functions/api.mjs", import.meta.url), "utf8").includes('"tallymap", "tallyout", "cash", "emps", "macs", "mreqs", "pms"]'));
 console.log("tallyout: ok");

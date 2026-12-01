@@ -7,9 +7,9 @@ import { pushPayload } from "../netlify/push.mjs";
 const app = readFileSync(new URL("../app.html", import.meta.url), "utf8");
 const api = readFileSync(new URL("../netlify/functions/api.mjs", import.meta.url), "utf8");
 // synced collections, kept on the server, alerts watched, in Restore data
-assert.ok(app.includes("macs:{id:m=>String(m.id)},mreqs:{id:r=>String(r.no),newest:1,renum:1}"));
-assert.ok(api.includes('"macs", "mreqs"]') && api.includes('c.coll === "mreqs"') && api.includes("coll IN ('reqs','saved','mreqs')"));
-assert.ok(app.includes('["mnt","Maintenance","machines and maintenance requests",["macs","mreqs"]]'));
+assert.ok(app.includes("macs:{id:m=>String(m.id)},pms:{id:x=>String(x.id)},mreqs:{id:r=>String(r.no),newest:1,renum:1}"));
+assert.ok(api.includes('"macs", "mreqs", "pms"]') && api.includes('c.coll === "mreqs"') && api.includes("coll IN ('reqs','saved','mreqs')"));
+assert.ok(app.includes('["mnt","Maintenance","machines, maintenance requests and PM plan",["macs","mreqs","pms"]]'));
 // anyone signed in can open the page (to report a problem); only maintenance sees all requests
 assert.ok(app.includes('(v==="mnt"&&!!me)'));
 assert.ok(app.includes('["Maintenance","mnt","Maintenance (machines; see and work on all requests)","vced"]'));
@@ -53,4 +53,31 @@ assert.match(a[0].text, /✅/); assert.match(a[0].text, /Encoder cable replaced/
 // own request closed by self: nobody told; editing without a status change: nothing
 assert.equal(alertsFor("mreqs", { ...r0, by: "Raju" }, { ...r0, by: "Raju", status: "Done" }, M, "Raju").length, 0);
 assert.equal(alertsFor("mreqs", r0, { ...r0, prob: "x" }, M, "Ravi").length, 0);
+// PM: next due from last done (months keep the day, short months clamp), first due = start date
+const pmc = app.slice(app.indexOf("const PM_UNITS="), app.indexOf("function pmDueList("));
+const { pmNext, pmEvery, pmDays } = new Function("addDays", "today", "macLbl", "macById", `${pmc};return{pmNext,pmEvery,pmDays}`)(
+  (iso, n) => { const t = new Date(iso + "T00:00:00Z"); t.setUTCDate(t.getUTCDate() + n); return t.toISOString().slice(0, 10); }, () => "2026-12-01", () => "", () => null);
+assert.equal(pmNext({ start: "2026-12-05" }), "2026-12-05");
+assert.equal(pmNext({ last: "2026-12-01", every: 1, unit: "day" }), "2026-12-02");
+assert.equal(pmNext({ last: "2026-12-01", every: 2, unit: "week" }), "2026-12-15");
+assert.equal(pmNext({ last: "2026-01-31", every: 1, unit: "month" }), "2026-02-28");
+assert.equal(pmNext({ last: "2026-11-15", every: 3, unit: "month" }), "2027-02-15");
+assert.equal(pmNext({ last: "2026-03-10", every: 1, unit: "year" }), "2027-03-10");
+assert.equal(pmEvery({ every: 1, unit: "week" }), "Weekly"); assert.equal(pmEvery({ every: 6, unit: "month" }), "Every 6 months");
+assert.equal(pmDays("2026-12-03", "2026-12-01"), 2);
+const ps = app.slice(app.indexOf("function pmStats("), app.indexOf("/* Maintenance dashboard"));
+const pmStats = new Function(`${ps};return pmStats`)();
+assert.deepEqual(pmStats([{ log: [{ date: "2026-11-02", due: "2026-11-02" }, { date: "2026-11-10", due: "2026-11-05" }, { date: "2026-10-01", due: "2026-10-01" }] }], (d) => d >= "2026-11-01"), { n: 2, ok: 1, pct: 50 });
+assert.ok(app.includes('const pmAdmin=()=>isRole("Admin")'), "only Admin sets the PM checks");
+// dashboard figures
+const ms = app.slice(app.indexOf("function mntStats("), app.indexOf("function renderMntDash("));
+const mntStats = new Function(`${ms};return mntStats`)();
+const S = mntStats([{ at: "2026-11-03T05:00:00Z", type: "Breakdown", mac: "a", macName: "M01", status: "Done", downHrs: 4, cost: 500 },
+  { at: "2026-11-20T05:00:00Z", type: "Breakdown", mac: "a", macName: "M01", status: "Done", downHrs: 2 },
+  { at: "2026-11-21T05:00:00Z", type: "Breakdown", mac: "b", macName: "M02", status: "Working" },
+  { at: "2026-11-22T05:00:00Z", type: "Electrical", area: "Bay 2", status: "Open" }, { at: "2026-09-01T05:00:00Z", type: "Breakdown", mac: "b", status: "Done", downHrs: 9 }],
+  (d) => d >= "2026-11-01", new Date("2026-11-30T12:00:00Z").getTime());
+assert.equal(S.req, 4); assert.equal(S.brk, 3); assert.equal(S.hrs, 6); assert.equal(S.avg, 3); assert.equal(S.open, 2); assert.equal(S.cost, 500);
+assert.deepEqual([S.macs[0].name, S.macs[0].n, S.macs[0].hrs, S.macs[0].cost], ["M01", 2, 6, 500]); assert.equal(S.macs[1].open, 1);
+assert.equal(S.mon.length, 6); assert.equal(S.mon[5].m, "2026-11"); assert.equal(S.mon[5].hrs, 6); assert.equal(S.mon[3].brk, 1);
 console.log("mnt ok");
