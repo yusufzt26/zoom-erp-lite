@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#1d3346">
-<meta name="zt-build" content="ec9915094a00">
+<meta name="zt-build" content="7f168e71a9c3">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/favicon.png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
@@ -791,7 +791,7 @@ setTimeout(function(){var b=document.body;if(b&&!b.classList.contains("ready")&&
     <div class="row"><h2 class="sec">Pre-estimate</h2><span class="note" id="buy-n"></span><span style="flex:1"></span><input id="buy-q" placeholder="Search request, job, item or supplier" style="max-width:300px"></div>
     <div class="dseg" style="flex-wrap:wrap;align-self:flex-start" id="buyTabs" role="group" aria-label="Purchase type"></div>
     <div id="buyDone" class="banner" hidden></div>
-    <div class="row"><label style="display:inline-flex;align-items:center;gap:6px;margin:0"><input type="checkbox" id="buy-all" style="width:auto;margin:0"> Tick all lines in this tab</label><span style="flex:1"></span><span class="note">Group by</span><div class="dseg" id="buyGrp" role="group" aria-label="Group lines by"><button type="button" data-bgrp="size" hidden>Size</button><button type="button" data-bgrp="req">Request</button><button type="button" data-bgrp="sup">Supplier</button><button type="button" data-bgrp="none">No grouping</button></div><button class="btn" type="button" id="btn-buy-fold">Collapse all</button></div>
+    <div class="row"><label style="display:inline-flex;align-items:center;gap:6px;margin:0"><input type="checkbox" id="buy-all" style="width:auto;margin:0"> Tick all lines in this tab</label><span style="flex:1"></span><span class="note">Group by</span><div class="dseg" id="buyGrp" role="group" aria-label="Group lines by"><button type="button" data-bgrp="item" hidden>Item</button><button type="button" data-bgrp="req">Request</button><button type="button" data-bgrp="sup">Supplier</button><button type="button" data-bgrp="none">No grouping</button></div><button class="btn" type="button" id="btn-buy-fold">Collapse all</button></div>
     <div class="tablebox"><table class="est" style="min-width:980px"><thead id="buyHead"></thead><tbody id="buyBody"></tbody></table></div>
     <div class="note" id="buyNote"></div>
     <label class="f" style="max-width:760px">Notes for the PO (terms and conditions)<textarea id="buy-notes" rows="2" placeholder="Any comment for the supplier. It goes into the Notes row of the terms on each PO made here, and you can still change it on the PO." style="font:inherit;resize:vertical"></textarea></label>
@@ -2543,16 +2543,16 @@ async function costImport(e){const f=e.target.files[0];e.target.value="";if(!f||
 let buyDraft=store.get("buy",{}),buyQ="",buyTab="",buyOpen=new Set();
 /* lines are shown in groups (one per request, or one per supplier) that open and close; the choice and open/closed state stay in this browser */
 let buyClub=store.get("buyClub",true),buyGrp=store.get("buyGrp","req"),buyFold=store.get("buyFold",{});
-/* BOP tab (owner asked 2026-12-01): one Item column ("Ejector pin - Ø6 x 200"), no Description / Size / Length columns, lines sorted by size then length, and grouped by size unless another grouping is picked there */
-let buyGrpB=store.get("buyGrpBop","size");
-const bG=()=>buyTab==="BOP"?buyGrpB:(buyGrp==="size"?"req":buyGrp);
+/* BOP tab (owner asked 2026-12-01): one Item column ("Ejector pin - Ø6 x 200"), no Description / Size / Length columns, lines grouped by item (unless another grouping is picked there) and sorted by size then length */
+let buyGrpB=store.get("buyGrpBop","item");if(buyGrpB==="size")buyGrpB="item";
+const bG=()=>buyTab==="BOP"?buyGrpB:(buyGrp==="item"?"req":buyGrp);
 const bopSize=b=>lineX(b.x.l,"Size"),bopLen=b=>lineX(b.x.l,"L");
 /* size order: by the numbers in it (M6 < M8 < M10, Ø6 x 200 < Ø6 x 250), then as text */
 const szCmp=(a,b)=>{const n=s=>(String(s||"").replace(/,/g,".").match(/\d+(?:\.\d+)?/g)||[]).map(Number),A=n(a),B=n(b);
   if(!A.length!==!B.length)return A.length?-1:1;for(let i=0;i<Math.max(A.length,B.length);i++){const x=A[i]??-1,y=B[i]??-1;if(x!==y)return x-y}return key(a).localeCompare(key(b))};
-const bopCmp=(a,b)=>szCmp(bopSize(a),bopSize(b))||szCmp(bopLen(a),bopLen(b))||key(a.x.name).localeCompare(key(b.x.name));
-const buyGKey=b=>bG()==="size"?"z:"+(key(bopSize(b))||"~"):bG()==="sup"?"s:"+(key(b.c.sup)||"~"):"r:"+b.x.r.no;
-const buyGOpen=(k,n)=>!!key(buyQ)||(k in buyFold?buyFold[k]:n<=4||k.startsWith("z:"));
+const bopCmp=(a,b)=>key(a.x.name).localeCompare(key(b.x.name))||szCmp(bopSize(a),bopSize(b))||szCmp(bopLen(a),bopLen(b));
+const buyGKey=b=>bG()==="item"?"i:"+(key(b.x.name)||"~"):bG()==="sup"?"s:"+(key(b.c.sup)||"~"):"r:"+b.x.r.no;
+const buyGOpen=(k,n)=>!!key(buyQ)||(k in buyFold?buyFold[k]:n<=4||k.startsWith("i:"));
 const saveBuy=()=>store.set("buy",buyDraft);
 let buyNotes=store.get("buyNotes","");$("#buy-notes").value=buyNotes;$("#buy-notes").oninput=e=>{buyNotes=e.target.value;store.set("buyNotes",buyNotes)};
 const BUY_TABS=["Raw material","Child parts","BOP","Consumables","Tools & cutters","Job work","Others"];
@@ -2618,10 +2618,10 @@ function renderBuy(){
     nc=bop?10:pl?12:9;row=b=>{const c=b.c,lst=buyTab==="BOP"?"bop":"tool",sp=jw?jsp(b):b.spec;return`<tr data-bk="${esc(b.k)}"${b.on?"":' style="opacity:.55"'}>${ck(b)}${rq(b)}${bop?`<td>${esc([b.x.name,[bopSize(b),bopLen(b)].filter(Boolean).join(" x ")].filter(Boolean).join(" - "))}${bopSize(b)?"":' <span style="color:var(--danger)">no size</span>'}${byReq?bal(b):""}${bRem(b)}</td>`:`<td>${nm(b)}${!pl&&sp?`<br><span class="note">${esc(sp)}</span>`:""}</td>${jw?`<td>${c.proc?esc(c.proc):'<span style="color:var(--danger)">no process</span>'}</td>`:""}`}
       ${pl?`${bop?"":`<td>${esc(lineX(b.x.l,"Size"))}</td><td>${esc(lineX(b.x.l,"L"))}</td>`}<td>${c.m?`<span class="chip st-Approved">Price list${c.m.brand?" · "+esc(c.m.brand):""}</span>`:`<span class="chip st-Back">Not in list</span>${+c.rate>0&&canCost()?` <button class="linkbtn" type="button" data-bsave="${lst}">Save to list</button>`:""}`}</td>`:""}
       <td class="num">${inp("qty",c.qty,"70px",false)}</td><td>${esc(b.x.unit)}</td><td>${inp("sup",c.sup,"100%",c.auto.sup&&!!c.sup,"text","Pick supplier")}</td><td class="num">${inp("rate",c.rate,"90px",c.auto.rate&&c.rate!=="")}</td>${jw?"":`<td class="num">${inp("dis",c.dis||"","60px",c.auto.dis&&c.dis>0,"number","0")}</td>`}${amt(c.amt)}</tr>`};
-    note=jw?`Outside job work, one service PO per supplier. Rate is the cost typed on the request, else the process rate in Masters &gt; Outside job work processes, else the last PO. Supplier is the usual supplier of the process, else the last PO. The PO line reads "Process of part" with SAC 998898 unless the process has its own SAC.`:pl?`${bop?"Lines are sorted by size, then length. ":""}Lines are matched on ${bop?"item":"description"} (type) + ${buyTab==="BOP"?"size":"dia / size"} + length against the ${buyTab==="BOP"?"BOP price list":"tool catalogue"} in Rates &amp; costing. A price typed for an unmatched line can be saved to the list for next time.`:`Rate and supplier come from the last PO for the same item${buyTab==="Consumables"?", or from the consumables list in Rates &amp; costing":""}.`;
+    note=jw?`Outside job work, one service PO per supplier. Rate is the cost typed on the request, else the process rate in Masters &gt; Outside job work processes, else the last PO. Supplier is the usual supplier of the process, else the last PO. The PO line reads "Process of part" with SAC 998898 unless the process has its own SAC.`:pl?`${bop?"Lines are grouped by item and sorted by size, then length. ":""}Lines are matched on ${bop?"item":"description"} (type) + ${buyTab==="BOP"?"size":"dia / size"} + length against the ${buyTab==="BOP"?"BOP price list":"tool catalogue"} in Rates &amp; costing. A price typed for an unmatched line can be saved to the list for next time.`:`Rate and supplier come from the last PO for the same item${buyTab==="Consumables"?", or from the consumables list in Rates &amp; costing":""}.`;
     if(!jw)note+=` Dis % comes from the item master (Masters &gt; Items) and can be changed per line; Amount is after discount.`}
   body=L.length?buyGroups(L,row,nc-(byReq?1:0),t):none(nc);
-  $("#buyGrp").querySelectorAll("[data-bgrp]").forEach(x=>{x.setAttribute("aria-pressed",String(x.dataset.bgrp===bG()));if(x.dataset.bgrp==="size")x.hidden=buyTab!=="BOP"});
+  $("#buyGrp").querySelectorAll("[data-bgrp]").forEach(x=>{x.setAttribute("aria-pressed",String(x.dataset.bgrp===bG()));if(x.dataset.bgrp==="item")x.hidden=buyTab!=="BOP"});
   {const G=bG()==="none"?[]:[...new Set(L.map(buyGKey))],op=G.filter(k=>buyGOpen(k,G.length)).length,F=$("#btn-buy-fold");F.hidden=!G.length||!!key(buyQ);F.textContent=op?"Collapse all":"Expand all";F.dataset.open=op?"1":""}
   $("#buyHead").innerHTML=`<tr>${head}</tr>`;$("#buyBody").innerHTML=body;$("#buyBody").querySelectorAll("[data-mixed]").forEach(x=>x.indeterminate=true);$("#buyNote").innerHTML=note+` Yellow = filled in from the masters or the last PO; change any of it.`;
   $("#buy-all").checked=L.length>0&&L.every(b=>b.on);$("#buy-all").closest("label").hidden=!L.length;
@@ -2633,10 +2633,10 @@ function renderBuy(){
 function buyGroups(L,row,nc,t){const gp=bG();if(gp==="none")return L.map(row).join("");
   const M=new Map();L.forEach(b=>{const k=buyGKey(b);if(!M.has(k))M.set(k,[]);M.get(k).push(b)});
   const need=B=>B.map(b=>b.x.r.need).filter(Boolean).sort()[0]||"9999";
-  const G=[...M.entries()].sort((a,b)=>gp==="size"?(a[0]==="z:~")-(b[0]==="z:~")||szCmp(bopSize(a[1][0]),bopSize(b[1][0])):gp==="sup"?(a[0]==="s:~")-(b[0]==="s:~")||key(a[1][0].c.sup).localeCompare(key(b[1][0].c.sup)):need(a[1]).localeCompare(need(b[1]))||String(a[1][0].x.r.no).localeCompare(String(b[1][0].x.r.no),undefined,{numeric:true}));
+  const G=[...M.entries()].sort((a,b)=>gp==="item"?(a[0]==="i:~")-(b[0]==="i:~")||key(a[1][0].x.name).localeCompare(key(b[1][0].x.name)):gp==="sup"?(a[0]==="s:~")-(b[0]==="s:~")||key(a[1][0].c.sup).localeCompare(key(b[1][0].c.sup)):need(a[1]).localeCompare(need(b[1]))||String(a[1][0].x.r.no).localeCompare(String(b[1][0].x.r.no),undefined,{numeric:true}));
   return G.map(([k,B])=>{const open=buyGOpen(k,G.length),on=B.filter(b=>b.on).length,ready=B.filter(b=>b.on&&b.c.ok).length,sum=B.reduce((a,b)=>a+(+b.c.amt||0),0),r=B[0].x.r,n=B.length;
-    let who;if(gp==="size"){const sz=bopSize(B[0]),rq=new Set(B.map(b=>b.x.r.no)).size,nd=need(B),qt=B.reduce((a,b)=>a+(+b.c.qty||0),0),u=[...new Set(B.map(b=>b.x.unit||"NOS"))];
-      who=`<b>${sz?"Size "+esc(sz):'<span style="color:var(--danger)">No size</span>'}</b><span class="note">${u.length===1?`${q3(qt)} ${esc(u[0])} · `:""}${rq} request${rq>1?"s":""}${nd!=="9999"?` · first need by <span${nd<t?' style="color:var(--danger)"':""}>${dmy(nd)}</span>`:""}</span>`}
+    let who;if(gp==="item"){const nm=String(B[0].x.name||"").trim(),rq=new Set(B.map(b=>b.x.r.no)).size,nd=need(B),qt=B.reduce((a,b)=>a+(+b.c.qty||0),0),u=[...new Set(B.map(b=>b.x.unit||"NOS"))],sz=new Set(B.map(b=>key(bopSize(b)))).size;
+      who=`<b>${nm?esc(nm):'<span style="color:var(--danger)">No item name</span>'}</b><span class="note">${u.length===1?`${q3(qt)} ${esc(u[0])} · `:""}${sz} size${sz>1?"s":""} · ${rq} request${rq>1?"s":""}${nd!=="9999"?` · first need by <span${nd<t?' style="color:var(--danger)"':""}>${dmy(nd)}</span>`:""}</span>`}
     else if(gp==="sup"){const s=String(B[0].c.sup||"").trim(),rq=new Set(B.map(b=>b.x.r.no)).size,nd=need(B);
       who=`<b>${s?esc(s):'<span style="color:var(--danger)">No supplier yet</span>'}</b><span class="note">${rq} request${rq>1?"s":""}${nd!=="9999"?` · first need by <span${nd<t?' style="color:var(--danger)"':""}>${dmy(nd)}</span>`:""}</span>`}
     else{const late=r.need&&r.need<t;who=`<b style="font-family:var(--mono)">${esc(r.no)}</b>${r.job?`<b>${esc(r.job)}</b>`:""}<span class="note">${esc([r.by,r.dept].filter(Boolean).join(" · "))}</span>${r.need?`<span class="note"${late?' style="color:var(--danger);font-weight:600"':""}>Need by ${dmy(r.need)}${late?" (late)":""}</span>`:""}`}
@@ -2698,7 +2698,7 @@ function buyBuild(all){
     out.push(p)});
   return out}
 /* BOP PO (owner asked 2026-12-01): no Description column and no separate Size / Length columns either: one Item column
-   ("Ejector pin - Ø6 x 200"), lines in size order. desc keeps the full text for GRN, stock and reports. */
+   ("Ejector pin - Ø6 x 200"), lines by item, then size. desc keeps the full text for GRN, stock and reports. */
 function bopPO(p,R){p.bop=true;p.lines=p.lines.map((l,i)=>[l,R[i].b]).sort((a,c)=>bopCmp(a[1],c[1])).map(a=>a[0])}
 function buySend(list,on){
   const made=[];
