@@ -3,6 +3,9 @@
 // its own attendance, leave, salary build-up, applications and maintenance requests. It never sees /api/sync.
 // Pure helpers are exported for test/ess.test.mjs; essApi() is called from netlify/functions/api.mjs with its database helpers.
 
+import "../public/hr-calc.js"; // the same attendance rules as the ERP and the phone (sets globalThis.HRC)
+const HRC = globalThis.HRC;
+
 export const KINDS = ["leave", "short", "gate"];
 export const LV_TYPES = ["CL", "SL", "EL", "LWP"];
 const ESS_DAYS = 90;
@@ -267,6 +270,11 @@ export function essApi(ctx) {
       return json({ ok: true, kz: saved });
     }
     if (path === "ess/kzdash" && m === "GET") return json(await kzDash(e));
+    if (path === "ess/rank" && m === "GET") {
+      let mo = String(url.searchParams.get("m") || ""); if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(mo) || mo > todayIST().slice(0, 7)) mo = todayIST().slice(0, 7);
+      const prev = HRC.addMon(mo, -1); const [cur, last] = await Promise.all([rankFor(e, mo), rankFor(e, prev)]);
+      return json({ m: mo, cur, prev: last && { m: prev, rank: last.rank, of: last.of, score: last.score } });
+    }
     if (path === "ess/kzimg" && m === "GET") {
       const id = String(url.searchParams.get("id") || ""); const mm = /^(\d+)\|(a|b)$/.exec(id); if (!mm) return json({ error: "Not found" }, 404);
       const k = await one("kz", mm[1]); if (!k || (k.status !== "Approved" && k.eid !== String(e.id))) return json({ error: "Not found" }, 404);
@@ -297,6 +305,32 @@ export function essApi(ctx) {
       return json({ ok: true, no: saved.no });
     }
     return json({ error: "Not found" }, 404);
+  }
+
+  // score of every working employee of the same plant for a month, worked out on the server; only this employee's own rank and parts go back
+  async function rankFor(e, mo) {
+    const pl = e.plant || "P1", end = mo + "-31", start = mo + "-01", y = mo.slice(0, 4), today = todayIST();
+    const [emps, att, lv, hols, set, kz] = await Promise.all([
+      q("SELECT id,data FROM records WHERE coll='emps' AND NOT deleted AND coalesce(data->>'plant','P1')=$1 AND coalesce(data->>'status','Active')<>'Left'", [pl]),
+      q("SELECT id,data FROM records WHERE coll='att' AND NOT deleted AND id LIKE $1", ["%|" + mo]),
+      q("SELECT data FROM records WHERE coll='leaves' AND NOT deleted AND coalesce(data->>'plant','P1')=$1 AND data->>'from'<=$2 AND coalesce(data->>'to',data->>'from')>=$3", [pl, end, start]),
+      q("SELECT data FROM records WHERE coll='hols' AND NOT deleted AND left(data->>'date',7)=$1", [mo]),
+      one("hrset", "_"),
+      q("SELECT data->>'eid' AS eid, count(*)::int AS n FROM records WHERE coll='kz' AND NOT deleted AND data->>'status'='Approved' AND left(coalesce(data->'fin'->>'at',data->>'at'),4)=$1 GROUP BY 1", [y]),
+    ]);
+    const A = new Map(att.map((r) => [r.id.split("|")[0], r.data])), K = new Map(kz.map((r) => [r.eid, r.n]));
+    const LV = new Map(); lv.forEach((r) => { const k = String(r.data.eid || ""); if (!LV.has(k)) LV.set(k, []); LV.get(k).push(r.data); });
+    const H = hols.map((r) => r.data).filter((h) => h && (!h.plant || h.plant === pl)).map((h) => h.date);
+    let mine = null; const L = [];
+    for (const r of emps) {
+      const x = { ...r.data, id: r.id }; const rec = A.get(ukey(x.code).replace(/ /g, "")); if (!rec && x.id !== String(e.id)) continue;
+      const R = HRC.month(mo, { emp: x, rec, leaves: LV.get(String(x.id)) || [], hols: H, set: set || {}, upto: today });
+      const s = scoreOf(R, K.get(String(x.id)) || 0); if (!s) continue;
+      L.push({ id: x.id, dept: ukey(x.dept), score: s.score }); if (x.id === String(e.id)) mine = s;
+    }
+    if (!mine) return null;
+    const all = rankIn(L, String(e.id)), D = L.filter((x) => x.dept === ukey(e.dept)), dr = D.length >= 3 ? rankIn(D, String(e.id)) : null;
+    return { ...mine, ...all, dept: dr && { rank: dr.rank, of: dr.of, name: e.dept || "" } };
   }
 
   // kaizen board for every employee: approved kaizens (no photos here; each photo is fetched by itself), counts by month, department and person
@@ -359,6 +393,29 @@ export function essApi(ctx) {
     return json({ ok: true, kz: saved });
   }
   return { emp, logins, kzNew };
+}
+
+// ---------- MY ZT dashboard: the employee's own score and rank ----------
+// Score out of 100 for a month, from HRC.month() of that employee and their approved kaizens this year:
+//   Attendance 40 (days at work ÷ working days marked; a leave applied for counts half), On time 25 (days not late ÷ days at work),
+//   No absence without information 15 (7.5 off per such day), Kaizen 15 (5 per approved kaizen this year), Extra effort 5 (½ point per hour of extra working).
+export const SCORE_PARTS = [["att", "Attendance", 40], ["time", "On time", 25], ["info", "No absence without information", 15], ["kz", "Kaizen ideas", 15], ["extra", "Extra effort", 5]];
+export function scoreOf(R, kzN) {
+  const S = R && R.sum; if (!S) return null;
+  const base = S.workDays - S.coming - S.notMarked; if (!(base > 0)) return null;
+  const atWork = S.present + S.half * 0.5, came = S.present + S.half;
+  const att = Math.min(1, (atWork + 0.5 * (S.leave + S.lwp)) / base), time = came ? Math.max(0, 1 - S.late / came) : 0;
+  const p = { att: 40 * att, time: 25 * time, info: Math.max(0, 15 - 7.5 * S.awi), kz: Math.min(15, 5 * (+kzN || 0)), extra: Math.min(5, S.otMin / 120) };
+  const r1 = (x) => Math.round(x * 10) / 10;
+  return { score: r1(Object.values(p).reduce((a, b) => a + b, 0)), parts: SCORE_PARTS.map(([k, label, max]) => ({ k, label, max, pts: r1(p[k]) })),
+    days: base, atWork, came, late: S.late, awi: S.awi, leave: S.leave + S.lwp, otMin: S.otMin, kz: +kzN || 0, attPct: Math.round(att * 100), timePct: came ? Math.round(time * 100) : 0 };
+}
+// rank of one employee in a list of { id, dept, score }: same score = same rank; only numbers about others go back, never names or their data
+export function rankIn(L, id) {
+  const me = L.find((x) => x.id === id); if (!me) return null;
+  const above = L.filter((x) => x.score > me.score); const nextUp = above.length ? Math.min(...above.map((x) => x.score)) : null;
+  return { rank: above.length + 1, of: L.length, gap: nextUp == null ? 0 : Math.round((nextUp - me.score) * 10) / 10, top: Math.max(1, Math.ceil((above.length + 1) / L.length * 100)),
+    avg: Math.round(L.reduce((a, x) => a + x.score, 0) / L.length) };
 }
 
 // working days a leave takes (same rule as HRC.leaveDays in public/hr-calc.js): weekly offs and holidays inside it are not counted
