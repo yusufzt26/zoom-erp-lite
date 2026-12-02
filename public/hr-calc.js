@@ -227,6 +227,8 @@
       }
       if (!st && !lv) {
         if (off) { x.st = hol ? "H" : "WO"; x.off = true; if (hol) sum.hol++; else sum.wo++; out.push(x); return; }
+        // today, on a night shift that starts this evening: not marked yet, and not expected to be before the shift starts
+        if (d === upto && ds && ds.night) { x.notYet = ds.s; sum.notYet = (sum.notYet || 0) + 1; }
         x.st = "NM"; sum.notMarked++; out.push(x); return;
       }
       // nothing worked and no leave on a weekly off or holiday (a register may say A there): just an off day
@@ -485,7 +487,7 @@
   var KIND_LABEL = { leave: "Leave", short: "Short leave", gate: "Gate pass" };
   var H = { DEF: DEF, LEAVE_TYPES: LEAVE_TYPES, ST_LABEL: ST_LABEL, KIND_LABEL: KIND_LABEL, settings: settings, forEmp: forEmp, ownRules: ownRules, OWN: OWN, addMon: addMon, advPlan: advPlan, advDue: advDue, slip: slip, oldSlip: oldSlip, slipDoc: slipDoc, words: words, kzWaiting: kzWaiting, KZ_CATS: KZ_CATS, shiftOf: shiftOf, pkey: pkey, dur: dur, dim: dim, dow: dow, days: days, addDays: addDays, toMin: toMin, hm: hm, code: code, leaveDays: leaveDays, isOff: isOff, woOn: woOn, month: month, balance: balance, waitingOn: waitingOn, approve: approve };
   G.HRC = H;
-  H.otCheck = otCheck; H.shiftPlan = shiftPlan; H.shiftOn = shiftOn; H.shiftById = shiftById; H.groupOf = groupOf; H.hasPlan = hasPlan; H.pairPunches = pairPunches; H.nightOf = nightOf; H.otApplied = otApplied; H.otMonth = otMonth; H.KIND_LABEL.ot = "Overtime";
+  H.otCheck = otCheck; H.shiftPlan = shiftPlan; H.shiftOn = shiftOn; H.shiftById = shiftById; H.groupOf = groupOf; H.hasPlan = hasPlan; H.pairPunches = pairPunches; H.nightOf = nightOf; H.ampm = function (t) { var m = toMin(t); if (m == null) return ""; var h = Math.floor(m / 60), r = m % 60; return (h % 12 || 12) + ":" + pad(r) + (h < 12 ? " AM" : " PM"); }; H.otApplied = otApplied; H.otMonth = otMonth; H.KIND_LABEL.ot = "Overtime";
 })(typeof window !== "undefined" ? window : globalThis);
 
 (function (G) {
