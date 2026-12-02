@@ -26,6 +26,9 @@ assert.equal(f.capaJob("ZT-1619"), "ZT1619");
 assert.equal(f.capaJob("NA"), "");
 assert.equal(f.capaLoss("No Losses - but System By Pass"), "No loss (system bypass)");
 assert.equal(f.capaLoss(" Raw Material"), "Raw material");
+assert.equal(f.capaLoss("Rejected"), "Rejected / scrapped");
+assert.equal(f.capaLoss("Scrap"), "Rejected / scrapped");
+assert.ok(app.includes('"Rework","Rejected / scrapped"'), "tick box on the form");
 const hdr = ["Timestamp", "Date", "Registered By", "\nInternal/Customer", "Project Number (If Not Applicable enter NA)", "Problem Description", "Mould / Part (If Not Applicable enter NA)", "Type of Loss", "Responsible Person to solve the CAPA", "Responsible Department ", "Exact Project Number as per our list", "Customer Name", "What is the Corrective Action?", "Deadine Date for Corrective Action", "Name of the Actual Responsible Person", "If Identified, What is the Root Cause?", "What is the Preventive Action?", "Total Cost Impact (in Rs)", "Status", "If Closed, Date of Closure", "Action Taken", "SOP Changes (if any)", "Time Taken for Closure"];
 const rows = f.capaFromSheet([hdr,
   ["2025-06-10 13:44", "2025-06-10", "Saurabh shukla", "Customer", "ZT1614", "Main pillar are loose", "Main guide pillar", "Manufacturing", "Mr. Sohail", "QC & CMM", "ZT1614", "Teknic Engineering", "Manufacturing new Pillars", "2025-06-13", "SOHAIL MUJAWAR", "Diameter of H7 increased", "Boring in tolerance", 3000, "Closed", "2025-06-15", "Made new pillar", "", 5],
