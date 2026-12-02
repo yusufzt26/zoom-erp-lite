@@ -68,7 +68,7 @@ export function hodFor(md, emp) {
 }
 // a maintenance request as the employee app shows it (only what the raiser needs)
 export const mrForEmp = (r) => ({ no: r.no, at: r.at, by: r.by || "", what: r.macName || r.area || "", prob: r.prob, type: r.type, status: r.status, who: r.who || "", action: r.action || "", img: r.img || "",
-  doneAt: r.doneAt || "", hod: r.hod || "", hodOk: r.hodOk ? { by: r.hodOk.by, at: r.hodOk.at } : null, cl: !!r.cl, closed: r.closed ? { by: r.closed.by, at: r.closed.at, note: r.closed.note || "" } : null, log: Array.isArray(r.log) ? r.log.map((l) => ({ st: l.st, by: l.by, at: l.at })) : [] });
+  doneAt: r.doneAt || "", hold: r.status === "On hold" && r.hold ? { by: r.hold.by, note: r.hold.note || "" } : null, hod: r.hod || "", hodOk: r.hodOk ? { by: r.hodOk.by, at: r.hodOk.at } : null, cl: !!r.cl, closed: r.closed ? { by: r.closed.by, at: r.closed.at, note: r.closed.note || "" } : null, log: Array.isArray(r.log) ? r.log.map((l) => ({ st: l.st, by: l.by, at: l.at })) : [] });
 // the raiser (employee app) closes a request maintenance marked Done, or says it is not fixed (back to maintenance as Working)
 export function mrCloseEmp(r, e, b, by, at) {
   if (!r || !e || String(r.eid || "") !== String(e.id)) return { error: "Not found", code: 404 };

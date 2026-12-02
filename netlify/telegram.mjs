@@ -116,8 +116,19 @@ function mntAlerts(before, after, masters, me) {
     out.push({ k: "mnt_new", to: withRight("mnt.edit"), text: `${after.urg === "Urgent" ? "🔴" : "🟡"} ${head}\nReported by ${from}${after.urg === "Urgent" ? ". Urgent." : "."}` });
     if (after.hod) out.push({ k: "mnt_hod", to: [after.hod], text: `🟡 ${head}\nReported by ${from}. Please confirm as HOD. Maintenance is already told and works on it.` });
   }
-  const closedNow = !!after.closed && !(before && before.closed);
-  if (was !== st) {
+  const closedNow = !!after.closed && !(before && before.closed) && st !== "Cancelled";
+  const mnt = [after.who, ...withRight("mnt.edit")];
+  if (was !== st && st === "On hold") {
+    const h = after.hold || {}, t = `⏸ ${head}\nPut on hold by ${esc(h.by || me || "")}${h.note ? ": " + esc(h.note) : "."}`;
+    out.push({ k: "mnt_new", to: mnt, text: `${t}\nDo not work on it until it is resumed.` });
+    if (after.by) out.push({ k: "my_mnt", to: [after.by], text: t });
+  } else if (was !== st && st === "Cancelled") {
+    const c = after.closed || {}, t = `✖ ${head}\nCancelled as not needed by ${esc(c.by || me || "")}${c.note ? ": " + esc(c.note) : "."}`;
+    out.push({ k: "mnt_new", to: mnt, text: `${t}\nNo work needed.` });
+    if (after.by) out.push({ k: "my_mnt", to: [after.by], text: t });
+  } else if (was === "On hold" && was !== st) {
+    out.push({ k: "mnt_new", to: mnt, text: `▶️ ${head}\nResumed by ${esc(me || "")}. Back with maintenance (${esc(st)}).` });
+  } else if (was !== st) {
     if (st === "Working" && was === "Done" && after.nf) out.push({ k: "mnt_new", to: [after.who, ...withRight("mnt.edit")], text: `↩️ ${head}\nNot fixed, says ${esc(after.nf.by || after.by || "")}${after.nf.note ? ": " + esc(after.nf.note) : "."} Back to maintenance.` });
     else if (st === "Working" && after.by) out.push({ k: "my_mnt", to: [after.by], text: `🛠️ ${head}\nTaken up by ${esc(after.who || me || "maintenance")}.` });
     if (st === "Done" && after.by) out.push({ k: "my_mnt", to: [after.by], text: `✅ ${head}\nDone${after.who ? " by " + esc(after.who) : ""}${after.action ? ": " + esc(after.action) : "."}${after.cl ? "\nPlease check the work and close the request (or say Not fixed)." : ""}` });

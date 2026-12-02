@@ -131,7 +131,7 @@ console.log("mnt ok");
   assert.ok(ess.includes('cl: 1 };') && ess.includes("const h = hodFor(md, e); if (h && ukey(h) !== ukey(e.name)) x.hod = h;") && ess.includes('path === "ess/mrclose"'));
   // ERP: new requests carry the HOD and need closing; the list shows HOD and closing states
   assert.ok(app.includes('log:[{st:"Open",by:me.name,at:now}],cl:1};if(img)x.img=img;{const h=mrHodFor(me);if(h)x.hod=h}'));
-  assert.ok(app.includes('<option value="hod">HOD to confirm</option><option value="toclose">Done: to close</option>'));
+  assert.ok(app.includes('<option value="hod">HOD to confirm</option><option value="On hold">On hold</option><option value="toclose">Done: to close</option>'));
   assert.ok(my.includes('data-mrok=') && my.includes('api("mrclose",{no,ok,note})'));
   // state helpers
   const sh = app.slice(app.indexOf("const mrClosed="), app.indexOf("const mrAmHod="));
@@ -139,5 +139,15 @@ console.log("mnt ok");
   assert.equal(mrToClose({ status: "Done", cl: 1 }), true); assert.equal(mrToClose({ status: "Done" }), false, "requests from before need no closing");
   assert.equal(mrToClose({ status: "Done", cl: 1, closed: {} }), false); assert.equal(mrClosed({ status: "Closed" }), true);
   assert.equal(mrHodWait({ hod: "MK" }), true); assert.equal(mrHodWait({ hod: "MK", hodOk: {} }), false); assert.equal(mrHodWait({ hod: "MK", status: "Closed" }), false); assert.equal(mrHodWait({}), false);
+  // hold / cancel by HOD or Admin (owner 2026-12-02): maintenance and the raiser are told; resume tells maintenance
+  const wk = { ...n0, status: "Working", who: "Raju" };
+  a = alertsFor("mreqs", wk, { ...wk, status: "On hold", hold: { by: "MK", note: "wait for spares budget", was: "Working" } }, MH, "MK");
+  assert.deepEqual(a.map((x) => x.k), ["mnt_new", "my_mnt"]); assert.ok(a[0].to.includes("Raju") && a[1].to[0] === "Ravi"); assert.match(a[0].text, /on hold by MK: wait for spares budget[\s\S]*until it is resumed/);
+  a = alertsFor("mreqs", { ...wk, status: "On hold" }, wk, MH, "MK"); assert.deepEqual(a.map((x) => x.k), ["mnt_new"]); assert.match(a[0].text, /Resumed by MK/);
+  a = alertsFor("mreqs", n0, { ...n0, status: "Cancelled", closed: { by: "Owner", note: "raised twice" } }, MH, "Owner");
+  assert.deepEqual(a.map((x) => [x.k, x.to]), [["mnt_new", ["Raju", "V2"]], ["my_mnt", ["Ravi"]]]); assert.match(a[1].text, /Cancelled as not needed by Owner: raised twice/);
+  assert.equal(mrClosed({ status: "Cancelled" }), true); assert.equal(mrHodWait({ hod: "MK", status: "Cancelled" }), false);
+  assert.ok(app.includes("const mrCanHold=r=>!!me&&!mrClosed(r)&&r.status!==\"Done\"&&(isRole(\"Admin\")||mrAmHod(r));"), "only Admin or the raiser's HOD, before the work is done");
+  assert.ok(app.includes("${ed&&mrOpen(x)?`<button class=\"btn primary\" type=\"button\" id=\"mr-todone\""), "maintenance cannot mark a held or cancelled request done");
   console.log("mnt hod/close ok");
 }

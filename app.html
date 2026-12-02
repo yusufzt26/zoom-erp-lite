@@ -1071,7 +1071,7 @@ setTimeout(function(){var b=document.body;if(b&&!b.classList.contains("ready")&&
     <div class="panel stack"><h2 class="sec">Kind of problem</h2><div class="tablebox" id="mdType"></div></div></div>
   <div class="kpis" id="mntKpi"></div>
   <div class="panel stack" id="mrForm" hidden></div>
-  <div class="panel stack" id="mrPanel"><div class="row"><h2 class="sec">Maintenance requests</h2><select id="mr-st" aria-label="Status" style="width:auto"><option value="pend">Open, working and to close</option><option value="hod">HOD to confirm</option><option value="toclose">Done: to close</option><option value="Done">Done</option><option value="Closed">Closed</option><option value="">All</option></select><input id="mr-q" placeholder="Search machine, problem, person" style="max-width:240px"><span style="flex:1"></span><button class="btn primary" type="button" id="btn-mr-new">+ Report breakdown / problem</button></div>
+  <div class="panel stack" id="mrPanel"><div class="row"><h2 class="sec">Maintenance requests</h2><select id="mr-st" aria-label="Status" style="width:auto"><option value="pend">Open, working, on hold, to close</option><option value="hod">HOD to confirm</option><option value="On hold">On hold</option><option value="toclose">Done: to close</option><option value="Done">Done</option><option value="Closed">Closed or cancelled</option><option value="Cancelled">Cancelled</option><option value="">All</option></select><input id="mr-q" placeholder="Search machine, problem, person" style="max-width:240px"><span style="flex:1"></span><button class="btn primary" type="button" id="btn-mr-new">+ Report breakdown / problem</button></div>
     <div class="tablebox" id="mrList"></div>
     <div class="note" style="white-space:normal" id="mrNote"></div></div>
   <div class="panel stack" id="macForm" hidden></div>
@@ -4876,25 +4876,38 @@ const mrHodFor=u=>{if(!u||!u.name)return"";const e=emps.find(x=>(x.status||"Acti
   if(!isUser(h)||h===u.name)h=hodOf(u.dept);
   if(!isUser(h)||h===u.name){const v=M.users.find(x=>x.name!==u.name&&["Department head","Checker","HOD"].includes(x.role)&&key(x.dept||"")===key(u.dept||""));h=v?v.name:""}
   return isUser(h)&&h!==u.name?h:""};
-const mrClosed=r=>r.status==="Closed"||!!r.closed;
+const mrClosed=r=>r.status==="Closed"||r.status==="Cancelled"||!!r.closed;
 const mrToClose=r=>r.status==="Done"&&!!r.cl&&!r.closed;
 const mrHodWait=r=>!!r.hod&&!r.hodOk&&!mrClosed(r);
 const mrAmHod=r=>!!me&&!!r.hod&&(r.hod===me.name||hodRows().some(h=>h.hod===r.hod&&h.backup===me.name));
-const mrCanClose=r=>!!me&&!mrClosed(r)&&(isRole("Admin")||mrAmHod(r)||(mrMine(r)&&r.status==="Done"));
-const mrStLbl=r=>mrClosed(r)?"Closed":mrToClose(r)?"Done: to close":r.status;
-const mrChip=r=>`<span class="chip ${mrClosed(r)?"calc":r.status==="Open"?"st-Back":r.status==="Working"?"sugg":r.cl?"st-Approved":"calc"}">${esc(mrStLbl(r))}</span>`;
+const mrCanClose=r=>!!me&&!mrClosed(r)&&r.status==="Done"&&(isRole("Admin")||mrAmHod(r)||mrMine(r));
+/* Hold / Cancel (owner 2026-12-02: "if maintenance is not necessary hod or admin can hold or cancel"): Admin or the raiser's HOD, before the work is done.
+   On hold: maintenance sees it paused (no Take up / Done) until Resume puts it back where it was. Cancelled: closed as not needed, with the reason. */
+const mrCanHold=r=>!!me&&!mrClosed(r)&&r.status!=="Done"&&(isRole("Admin")||mrAmHod(r));
+const mrHeld=r=>r.status==="On hold";
+const mrStLbl=r=>r.status==="Cancelled"?"Cancelled":mrClosed(r)?"Closed":mrToClose(r)?"Done: to close":r.status;
+const mrChip=r=>`<span class="chip ${mrClosed(r)?"calc":mrHeld(r)?"st-Draft":r.status==="Open"?"st-Back":r.status==="Working"?"sugg":r.cl?"st-Approved":"calc"}">${esc(mrStLbl(r))}</span>`;
 const mrRaiser=r=>String(r.by||"").replace(/\s*\(.*\)$/,"");
 /* the small lines under the status: who has it now, HOD confirmation, who closed it */
 const mrSub=r=>[r.who&&r.status!=="Open"&&!mrClosed(r)?esc(r.who):"",mrToClose(r)?`Waiting for ${esc(mrRaiser(r))} to confirm`:"",
-  mrClosed(r)&&r.closed?`by ${esc(r.closed.by)}`:"",
+  mrClosed(r)&&r.closed?`by ${esc(r.closed.by)}${r.status==="Cancelled"&&r.closed.note?": "+esc(r.closed.note):""}`:"",
+  mrHeld(r)&&r.hold?`⏸ by ${esc(r.hold.by)}${r.hold.note?": "+esc(r.hold.note):""}`:"",
   r.hod?(r.hodOk?`HOD ✓ ${esc(r.hodOk.by)}`:mrClosed(r)?"":`HOD to confirm: ${esc(r.hod)}`):""].filter(Boolean).map(x=>`<div class="note">${x}</div>`).join("");
 function mrHodOk(x){if(!x||x.hodOk||!mrAmHod(x))return;const at=new Date().toISOString();x.hodOk={by:me.name,at};x.log=(x.log||[]).concat([{st:"HOD confirmed",by:me.name,at}]);saveMr();renderBadges();toast(`${mrNo(x)} confirmed`)}
 function mrClose(x){if(!x||!mrCanClose(x))return false;const at=new Date().toISOString(),done=x.status==="Done";let note="";
-  if(!done){note=prompt(`Close ${mrNo(x)} without the work being done? Write why (for example: not needed, raised twice).`,"");if(note==null)return false;note=note.trim();if(!note){toast("Write why it is closed");return false}}
-  else if(!mrMine(x)&&!confirm(`Close ${mrNo(x)}? ${mrRaiser(x)} has not confirmed the work yet.`))return false;
-  const how=mrMine(x)?"raiser":mrAmHod(x)?"HOD":"Admin";x.closed={by:me.name,at,how};if(note)x.closed.note=note;if(!done)x.status="Closed";
-  if(how==="HOD"&&!x.hodOk)x.hodOk={by:me.name,at};x.log=(x.log||[]).concat([{st:done?(how==="raiser"?"Confirmed and closed":"Closed ("+how+")"):"Closed without repair: "+note,by:me.name,at}]);
+  if(!mrMine(x)&&!confirm(`Close ${mrNo(x)}? ${mrRaiser(x)} has not confirmed the work yet.`))return false;
+  const how=mrMine(x)?"raiser":mrAmHod(x)?"HOD":"Admin";x.closed={by:me.name,at,how};
+  if(how==="HOD"&&!x.hodOk)x.hodOk={by:me.name,at};x.log=(x.log||[]).concat([{st:how==="raiser"?"Confirmed and closed":"Closed ("+how+")",by:me.name,at}]);
   saveMr();renderBadges();toast(`${mrNo(x)} closed`);return true}
+const mrWhy=q=>{const n=prompt(q,"");if(n==null)return null;if(!n.trim()){toast("Write the reason");return null}return n.trim()};
+function mrHold(x){if(!x||!mrCanHold(x)||mrHeld(x))return false;const note=mrWhy(`Put ${mrNo(x)} on hold? Maintenance will see it paused. Write why.`);if(note==null)return false;
+  const at=new Date().toISOString(),how=mrAmHod(x)?"HOD":"Admin";x.hold={by:me.name,at,note,was:x.status};x.status="On hold";x.log=(x.log||[]).concat([{st:"On hold ("+how+"): "+note,by:me.name,at}]);
+  saveMr();renderBadges();toast(`${mrNo(x)} on hold. ${mrRaiser(x)} and maintenance are told.`);return true}
+function mrResume(x){if(!x||!mrHeld(x)||!(isRole("Admin")||mrAmHod(x)))return false;const at=new Date().toISOString();x.status=(x.hold&&x.hold.was)||"Open";if(x.hold)x.hold.off={by:me.name,at};
+  x.log=(x.log||[]).concat([{st:"Resumed: "+x.status,by:me.name,at}]);saveMr();renderBadges();toast(`${mrNo(x)} back with maintenance`);return true}
+function mrCancel(x){if(!x||!mrCanHold(x))return false;const note=mrWhy(`Cancel ${mrNo(x)}? Write why it is not needed. ${mrRaiser(x)} and maintenance are told.`);if(note==null)return false;
+  const at=new Date().toISOString(),how=mrAmHod(x)?"HOD":"Admin";x.status="Cancelled";x.closed={by:me.name,at,how,note};if(how==="HOD"&&!x.hodOk)x.hodOk={by:me.name,at};
+  x.log=(x.log||[]).concat([{st:"Cancelled, not needed ("+how+"): "+note,by:me.name,at}]);saveMr();renderBadges();toast(`${mrNo(x)} cancelled`);return true}
 function mrNotFixed(x){if(!x||!mrMine(x)||!mrToClose(x))return false;const note=prompt(`What is still wrong? ${mrNo(x)} goes back to maintenance.`,"");if(note==null)return false;
   const at=new Date().toISOString();x.status="Working";x.doneBy="";x.doneAt="";x.downHrs=null;x.nf={by:me.name,at,note:note.trim()};x.log=(x.log||[]).concat([{st:"Not fixed: back to maintenance"+(note.trim()?": "+note.trim():""),by:me.name,at}]);
   saveMr();renderBadges();toast(`${mrNo(x)} sent back to maintenance`);return true}
@@ -4909,7 +4922,7 @@ const mntMyDepts=()=>{if(!me)return[];const D=new Set();(M.depts||[]).forEach(d=
 const macDept=id=>(macById(id)||{}).dept||"";
 const mrMyDept=r=>{const D=mntMyDepts();return!!D.length&&(D.includes(r.dept)||D.includes(r.mdept||macDept(r.mac)))};
 const mrCanSee=r=>mrSeesAll()||mrMine(r)||mrMyDept(r)||mrAmHod(r);
-const macDown=m=>mreqs.some(r=>r.mac===m.id&&mrOpen(r)&&r.type==="Breakdown");
+const macDown=m=>mreqs.some(r=>r.mac===m.id&&(mrOpen(r)||r.status==="On hold")&&r.type==="Breakdown");
 /* counts for Home, the menu and the pop-up: for the maintenance team, open requests in the plants they work in */
 function mntCounts(L){const O=L.filter(mrOpen);return{open:O.filter(r=>r.status==="Open").length,brk:O.filter(r=>r.type==="Breakdown").length,work:O.filter(r=>r.status==="Working").length,all:O.length}}
 const mrInMy=r=>!me||okPlants(me).includes(r.plant||"P1");
@@ -4918,15 +4931,15 @@ function renderMnt(){const B=$("#mrList");if(!B)return;const all=mrSeesAll(),hod
   const t=all?mntTab:hod&&mntTab==="pm"?"pm":"req";$("#mntTabs").hidden=!all&&!hod;["dash","mac"].forEach(k=>{const b=$("#mntTabs").querySelector(`[data-mntab="${k}"]`);if(b)b.hidden=!all});$("#mntTabs").querySelectorAll("[data-mntab]").forEach(b=>b.setAttribute("aria-selected",String(b.dataset.mntab===t)));
   $("#mntDash").hidden=t!=="dash";$("#mntPm").hidden=t!=="pm";if(t==="pm")renderPmt();{const n=pmDueList().filter(x=>x.left<=0).length,e=$("#mt-pm");if(e)e.textContent=n?String(n):""}["#mntKpi","#mrPanel"].forEach(x=>$(x).hidden=t!=="req");if(t!=="req")mrF=null;if(t==="dash")renderMntDash();
   const st=$("#mr-st").value,q=key($("#mr-q").value||"");
-  const L=mreqs.filter(mntIn).filter(mrCanSee).filter(r=>(st==="pend"?mrOpen(r)||mrToClose(r):st==="toclose"?mrToClose(r):st==="hod"?mrHodWait(r):st==="Closed"?mrClosed(r):!st||r.status===st)&&(!q||key([mrNo(r),mrWhat(r),r.prob,r.by,r.who,r.type].join(" ")).includes(q)))
-    .sort((a,b)=>((mrOpen(b)||mrToClose(b))-(mrOpen(a)||mrToClose(a)))||((b.urg==="Urgent")-(a.urg==="Urgent"))||String(b.at||"").localeCompare(String(a.at||"")));
+  const L=mreqs.filter(mntIn).filter(mrCanSee).filter(r=>(st==="pend"?mrOpen(r)||mrToClose(r)||mrHeld(r):st==="toclose"?mrToClose(r):st==="hod"?mrHodWait(r):st==="Closed"?mrClosed(r):!st||r.status===st)&&(!q||key([mrNo(r),mrWhat(r),r.prob,r.by,r.who,r.type].join(" ")).includes(q)))
+    .sort((a,b)=>((mrOpen(b)||mrToClose(b)||mrHeld(b))-(mrOpen(a)||mrToClose(a)||mrHeld(a)))||((b.urg==="Urgent")-(a.urg==="Urgent"))||String(b.at||"").localeCompare(String(a.at||"")));
   const K=$("#mntKpi");if(all){const P=mreqs.filter(mntIn),c=mntCounts(P),mo=today().slice(0,7),D=P.filter(r=>r.status==="Done"&&String(r.doneAt||"").slice(0,7)===mo);
     K.hidden=t!=="req";K.innerHTML=kpi("Open breakdowns",c.brk,"machines down now",{tone:c.brk?"warn":""})+kpi("Waiting to be taken up",c.open,"status Open",{tone:c.open?"warn":""})+kpi("Being worked on",c.work,"status Working")+kpi("Done this month",D.length,fmt0(D.reduce((a,r)=>a+(+r.downHrs||0),0))+" hours of downtime")}else{K.innerHTML="";K.hidden=true}
   const pc=!curPlant&&plants().length>1;
   B.innerHTML=L.length?`<table class="mt" style="min-width:0"><thead><tr><th>No.</th><th>Reported</th><th>Machine / area</th><th style="min-width:200px">Problem</th>${pc?"<th>Plant</th>":""}<th>By</th><th>Status</th><th class="num">Down hrs</th><th></th></tr></thead><tbody>${L.map(r=>{const h=r.status==="Done"?r.downHrs:mrHrs(r.downFrom,dtl(new Date()));
     return`<tr><td style="white-space:nowrap"><b>${esc(mrNo(r))}</b>${r.urg==="Urgent"?` <span class="chip st-Back">Urgent</span>`:""}</td><td style="white-space:nowrap">${esc(dtShow(dtl(new Date(r.at))))}</td><td><b>${esc(mrWhat(r))}</b><div class="note">${esc(r.type||"")}</div></td><td>${esc(r.prob||"")}${r.img?` <button class="btn" type="button" data-mrop="${esc(r.no)}" title="See the photo" style="padding:2px 8px">📷 Photo</button>`:""}${r.status==="Done"&&r.action?`<div class="note">Done: ${esc(r.action)}</div>`:""}</td>${pc?`<td>${esc(plantName(r.plant||"P1"))}</td>`:""}<td>${esc(r.by||"")}${r.dept?`<div class="note">${esc(r.dept)}</div>`:""}</td>
     <td>${mrChip(r)}${mrSub(r)}</td><td class="num">${r.type==="Breakdown"&&h!=null?fmt0(h):""}</td>
-    <td style="white-space:nowrap">${mrAmHod(r)&&mrHodWait(r)?`<button class="btn" type="button" data-mrhod="${esc(r.no)}" title="Confirm this request as HOD">👍 Confirm</button> `:""}${mrToClose(r)&&mrMine(r)?`<button class="btn primary" type="button" data-mrclose="${esc(r.no)}">✅ Work OK: close</button> `:mrToClose(r)&&mrCanClose(r)?`<button class="btn" type="button" data-mrclose="${esc(r.no)}">🔒 Close</button> `:""}${ed&&r.status==="Open"?`<button class="btn primary" type="button" data-mrtake="${esc(r.no)}">Take up</button> `:""}${ed&&r.status==="Working"?`<button class="btn primary" type="button" data-mrdone="${esc(r.no)}">✅ Done</button> `:""}<button class="btn" type="button" data-mrop="${esc(r.no)}">View</button>${del?` <button class="btn" type="button" data-mrdel="${esc(r.no)}">Delete</button>`:""}</td></tr>`}).join("")}</tbody></table>`
+    <td style="white-space:nowrap">${mrAmHod(r)&&mrHodWait(r)?`<button class="btn" type="button" data-mrhod="${esc(r.no)}" title="Confirm this request as HOD">👍 Confirm</button> `:""}${mrToClose(r)&&mrMine(r)?`<button class="btn primary" type="button" data-mrclose="${esc(r.no)}">✅ Work OK: close</button> `:mrToClose(r)&&mrCanClose(r)?`<button class="btn" type="button" data-mrclose="${esc(r.no)}">🔒 Close</button> `:""}${mrHeld(r)&&(isRole("Admin")||mrAmHod(r))?`<button class="btn" type="button" data-mrresume="${esc(r.no)}">▶ Resume</button> `:""}${ed&&r.status==="Open"?`<button class="btn primary" type="button" data-mrtake="${esc(r.no)}">Take up</button> `:""}${ed&&r.status==="Working"?`<button class="btn primary" type="button" data-mrdone="${esc(r.no)}">✅ Done</button> `:""}<button class="btn" type="button" data-mrop="${esc(r.no)}">View</button>${del?` <button class="btn" type="button" data-mrdel="${esc(r.no)}">Delete</button>`:""}</td></tr>`}).join("")}</tbody></table>`
     :`<div class="note">${mreqs.some(mrCanSee)?"No requests match.":"No maintenance requests yet. Use <b>+ Report breakdown / problem</b> when a machine stops or something needs repair."}</div>`;
   $("#mrNote").innerHTML=false?`Your own requests and those of your department${mntMyDepts().length>1?"s":""} (${esc(mntMyDepts().join(", "))}): raised by its people or on its machines.`:all?"Requests from everyone. The maintenance team gets a pop-up, a count on the menu and a phone alert (🔔 Alerts) for each new request.":"Your own requests, and those of people you are HOD for. The maintenance team is told straight away and your HOD is asked to confirm at the same time (this does not hold up the repair). Status: <b>Open</b> (reported), <b>Working</b> (taken up), <b>Done: to close</b> (check the work and close it), <b>Closed</b>.";
   $("#macPanel").hidden=!all||t!=="mac";if(t!=="mac")macF=null;$("#btn-mac-new").hidden=!has("mnt.create");$("#btn-mac-imp").hidden=!has("mnt.create")&&!has("mnt.edit");if(t!=="mac")maciPv=null;if(all){renderMacs();renderMaci()}
@@ -5101,19 +5114,22 @@ function renderMrForm(){const F=$("#mrForm");if(!F)return;F.hidden=!mrF;if(!mrF)
       saveMr();mrF=null;renderMnt();renderBadges();toast(`${mrNo(x)} done. ${x.cl?`${mrRaiser(x)} is asked to check and close it.`:`${x.by} can see it.`}`)};
     mrFillImgs(F);setTimeout(()=>{const a=$("#mr-action");if(a)a.focus()},0);return}
   const own=mrMine(x)&&x.status==="Open",h=x.status==="Done"?x.downHrs:mrHrs(x.downFrom,dtl(new Date()));
-  const hodTxt=x.hod?(x.hodOk?`Confirmed by ${x.hodOk.by} · ${dtShow(dtl(new Date(x.hodOk.at)))}`:mrClosed(x)?`${x.hod} did not confirm`:`Waiting for ${x.hod} to confirm (maintenance works on it anyway)`):"";
+  const hodTxt=x.hod?(x.hodOk?`Confirmed by ${x.hodOk.by} · ${dtShow(dtl(new Date(x.hodOk.at)))}`:mrClosed(x)?`${x.hod} did not confirm`:`Waiting for ${x.hod} to confirm${mrHeld(x)?"":" (maintenance works on it anyway)"}`):"";
   const row=(l,v)=>v?`<div><span class="note">${l}:</span> ${esc(v)}</div>`:"";
   F.innerHTML=`<h2 class="sec" style="margin:0">${esc(mrNo(x))} · ${esc(mrWhat(x))} ${mrChip(x)}</h2>
     <div class="stack" style="gap:4px">${row("Problem",x.prob)}${row("Reported",`${x.by||""}${x.dept?" ("+x.dept+")":""} · ${dtShow(dtl(new Date(x.at)))}`)}${row("Type",`${x.type||""}${x.urg==="Urgent"?" · urgent":""}`)}${multi?row("Plant",plantName(x.plant||"P1")):""}
-      ${row("HOD",hodTxt)}${row("Being done by",x.status!=="Open"&&x.status!=="Closed"?x.who:"")}${row("Done",x.action)}${row("Cause",x.cause)}${row("Spares used",x.spares)}${x.type==="Breakdown"&&h!=null?row(x.status==="Done"?"Machine was down":"Down for",fmt0(h)+" hours"):""}${x.cost!=null?row("Outside repair cost","₹ "+fmt(x.cost)):""}${mrToClose(x)?row("To close",`${mrRaiser(x)} checks the work and closes it${isRole("Admin")||mrAmHod(x)?" (Admin or the HOD may close it directly)":""}`):""}${x.closed?row("Closed",`${x.closed.by} · ${dtShow(dtl(new Date(x.closed.at)))}${x.closed.note?" · "+x.closed.note:""}`):""}${x.nf&&!mrClosed(x)&&x.status!=="Done"?row("Not fixed (raiser)",`${x.nf.note||"sent back"} · ${dtShow(dtl(new Date(x.nf.at)))}`):""}</div>${mrPhoto(x)}
+      ${row("HOD",hodTxt)}${mrHeld(x)&&x.hold?row("On hold",`${x.hold.by} · ${dtShow(dtl(new Date(x.hold.at)))} · ${x.hold.note||""}. Maintenance waits until it is resumed.`):""}${row("Being done by",x.status!=="Open"&&!mrClosed(x)&&!mrHeld(x)?x.who:"")}${row("Done",x.action)}${row("Cause",x.cause)}${row("Spares used",x.spares)}${x.type==="Breakdown"&&h!=null?row(x.status==="Done"?"Machine was down":"Down for",fmt0(h)+" hours"):""}${x.cost!=null?row("Outside repair cost","₹ "+fmt(x.cost)):""}${mrToClose(x)?row("To close",`${mrRaiser(x)} checks the work and closes it${isRole("Admin")||mrAmHod(x)?" (Admin or the HOD may close it directly)":""}`):""}${x.closed?row(x.status==="Cancelled"?"Cancelled (not needed)":"Closed",`${x.closed.by} · ${dtShow(dtl(new Date(x.closed.at)))}${x.closed.note?" · "+x.closed.note:""}`):""}${x.nf&&!mrClosed(x)&&x.status!=="Done"?row("Not fixed (raiser)",`${x.nf.note||"sent back"} · ${dtShow(dtl(new Date(x.nf.at)))}`):""}</div>${mrPhoto(x)}
     ${(x.log||[]).length?`<details class="note"><summary>History (${x.log.length})</summary>${x.log.map(l=>`<div>${esc(dtShow(dtl(new Date(l.at))))} · ${esc(l.st)} · ${esc(l.by)}</div>`).join("")}</details>`:""}
-    <div class="row" style="gap:10px;flex-wrap:wrap">${ed&&x.status==="Open"?`<button class="btn primary" type="button" data-mrtake="${esc(x.no)}"${big}>🛠️ Take up</button>`:""}${ed&&x.status!=="Done"?`<button class="btn primary" type="button" id="mr-todone"${big}>✅ Mark done</button>`:""}${mrAmHod(x)&&mrHodWait(x)?`<button class="btn primary" type="button" id="mr-hod"${big}>👍 Confirm as HOD</button>`:""}${mrToClose(x)&&mrMine(x)?`<button class="btn primary" type="button" id="mr-close"${big}>✅ Work OK: close</button><button class="btn" type="button" id="mr-nf"${big}>❌ Not fixed</button>`:mrCanClose(x)?`<button class="btn" type="button" id="mr-close"${big}>🔒 Close${x.status==="Done"?"":" without repair"}</button>`:""}${ed&&x.status==="Done"&&!mrClosed(x)?`<button class="btn" type="button" id="mr-todone"${big}>Change details</button><button class="btn" type="button" id="mr-reopen"${big}>Reopen</button>`:""}${own?`<button class="btn" type="button" id="mr-wd"${big}>Withdraw</button>`:""}<button class="btn" type="button" id="mr-x"${big}>Back</button></div>`;
+    <div class="row" style="gap:10px;flex-wrap:wrap">${ed&&x.status==="Open"?`<button class="btn primary" type="button" data-mrtake="${esc(x.no)}"${big}>🛠️ Take up</button>`:""}${ed&&mrOpen(x)?`<button class="btn primary" type="button" id="mr-todone"${big}>✅ Mark done</button>`:""}${mrAmHod(x)&&mrHodWait(x)?`<button class="btn primary" type="button" id="mr-hod"${big}>👍 Confirm as HOD</button>`:""}${mrToClose(x)&&mrMine(x)?`<button class="btn primary" type="button" id="mr-close"${big}>✅ Work OK: close</button><button class="btn" type="button" id="mr-nf"${big}>❌ Not fixed</button>`:mrCanClose(x)?`<button class="btn" type="button" id="mr-close"${big}>🔒 Close</button>`:""}${mrHeld(x)&&(isRole("Admin")||mrAmHod(x))?`<button class="btn primary" type="button" id="mr-resume"${big}>▶ Resume</button>`:mrCanHold(x)?`<button class="btn" type="button" id="mr-hold"${big}>⏸ Hold</button>`:""}${mrCanHold(x)?`<button class="btn" type="button" id="mr-cancel"${big}>✖ Cancel (not needed)</button>`:""}${ed&&x.status==="Done"&&!mrClosed(x)?`<button class="btn" type="button" id="mr-todone"${big}>Change details</button><button class="btn" type="button" id="mr-reopen"${big}>Reopen</button>`:""}${own?`<button class="btn" type="button" id="mr-wd"${big}>Withdraw</button>`:""}<button class="btn" type="button" id="mr-x"${big}>Back</button></div>`;
   $("#mr-x").onclick=()=>{mrF=null;renderMrForm()};mrFillImgs(F);
   const tk=F.querySelector("[data-mrtake]");if(tk)tk.onclick=()=>{mrTake(x);mrF={no:x.no,_m:"view"};renderMnt()};
   if($("#mr-todone"))$("#mr-todone").onclick=()=>{mrF={no:x.no,_m:"done"};renderMrForm()};
   if($("#mr-hod"))$("#mr-hod").onclick=()=>{mrHodOk(x);renderMnt()};
   if($("#mr-close"))$("#mr-close").onclick=()=>{if(mrClose(x))renderMnt()};
   if($("#mr-nf"))$("#mr-nf").onclick=()=>{if(mrNotFixed(x))renderMnt()};
+  if($("#mr-hold"))$("#mr-hold").onclick=()=>{if(mrHold(x))renderMnt()};
+  if($("#mr-resume"))$("#mr-resume").onclick=()=>{if(mrResume(x))renderMnt()};
+  if($("#mr-cancel"))$("#mr-cancel").onclick=()=>{if(mrCancel(x)){mrF=null;renderMnt()}};
   if($("#mr-reopen"))$("#mr-reopen").onclick=()=>{const now=new Date().toISOString();x.status="Working";x.doneBy="";x.doneAt="";x.downHrs=null;x.log=(x.log||[]).concat([{st:"Working",by:me.name,at:now}]);saveMr();renderMnt();renderBadges()};
   if($("#mr-wd"))$("#mr-wd").onclick=()=>{if(!confirm(`Withdraw ${mrNo(x)}? Maintenance will not work on it.`))return;mreqs.splice(mreqs.indexOf(x),1);saveMr();mrF=null;renderMnt();renderBadges();toast(`${mrNo(x)} withdrawn`)}}
 function mrTake(r){if(!r||r.status!=="Open")return;const now=new Date().toISOString();r.status="Working";r.who=r.who||me.name;r.log=(r.log||[]).concat([{st:"Working",by:me.name,at:now}]);r.edBy=me.name;r.edAt=now;saveMr();renderBadges();toast(`${mrNo(r)} taken up. ${r.by} can see it is being worked on.`)}
@@ -5150,6 +5166,7 @@ $("#mrList").addEventListener("click",e=>{const d=e.target.dataset;const f=n=>mr
   if(d.mrtake){mrTake(f(d.mrtake));renderMnt()}
   if(d.mrhod){mrHodOk(f(d.mrhod));renderMnt()}
   if(d.mrclose){if(mrClose(f(d.mrclose)))renderMnt()}
+  if(d.mrresume){if(mrResume(f(d.mrresume)))renderMnt()}
   if(d.mrdel){const r=f(d.mrdel);if(!r||!confirm(`Delete ${mrNo(r)}?`))return;mreqs.splice(mreqs.indexOf(r),1);saveMr();renderMnt();renderBadges()}});
 $("#macList").addEventListener("click",e=>{const d=e.target.dataset;
   if(d.macop){const m=macById(d.macop);if(m){macF=Object.assign({},m);renderMacForm();$("#macForm").scrollIntoView({block:"nearest"})}}
