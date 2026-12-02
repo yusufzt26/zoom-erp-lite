@@ -90,4 +90,6 @@ assert.ok(/<div class="cheer" id="cheer">(&nbsp;)?<\/div><\/div>\$\{capaCard\(\)
  assert.ok(app.includes("if(c.old)o2.plantOk=1"), "saving an old CAPA from the form fixes its plant");
  assert.ok(!/capa\.filter\(inPlant\)|capa\.filter\(c=>(inPlant|pl)\(c\)/.test(app), "every CAPA count uses the same plant rule");
  assert.ok(app.includes('chartBox("Open CAPAs by step"') && app.includes('"Still open",`${fmt0(n("Open"))} to allot'), "My dashboard shows the same five steps");}
+assert.ok(!/internal rework/i.test(app) && !/internal rework/i.test(my), "owner 2026-12-02: Internal complaint, not internal rework");
+assert.ok(app.includes('s==="Internal"?"Internal complaint":"Customer complaint"'), "stored value stays Internal");
 console.log("capa ok");
