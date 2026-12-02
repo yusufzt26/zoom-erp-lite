@@ -209,7 +209,7 @@ export function essApi(ctx) {
 
   async function me(e, m) {
     const md = await mastersDoc(); const y = m.slice(0, 4);
-    const [set, att, lv, bal, hols, sal, macs, mr, adv, kz, ntc, stp, cp] = await Promise.all([
+    const [set, att, lv, bal, hols, sal, macs, mr, adv, kz, ntc, stp, cp, attNext] = await Promise.all([
       one("hrset", "_"), Promise.all([one("att", attId(e.code, m)), one("bio", attId(e.code, m))]).then(([a, b]) => HRC.withBio(a, b)),
       q("SELECT data FROM records WHERE coll='leaves' AND NOT deleted AND data->>'eid'=$1 ORDER BY (data->>'from') DESC LIMIT 400", [String(e.id)]),
       one("lvbal", ukey(e.code).replace(/ /g, "") + "|" + y),
@@ -222,12 +222,14 @@ export function essApi(ctx) {
       q("SELECT data FROM records WHERE coll='ntc' AND NOT deleted"),
       q("SELECT id,data FROM records WHERE coll='steps' AND NOT deleted AND id = ANY($1)", [[stepsId(e.id, m), stepsId(e.id, HRC.addMon(m, -1)), stepsId(e.id, todayIST().slice(0, 7)), stepsId(e.id, HRC.addMon(todayIST().slice(0, 7), -1))]]),
       q("SELECT data FROM records WHERE coll='capa' AND NOT deleted AND data->>'rcaEid'=$1 ORDER BY (data->>'allotAt') DESC NULLS LAST LIMIT 30", [String(e.id)]),
+      // next month's first morning: the out-punch of a night shift that starts on the last day of this month
+      Promise.all([one("att", attId(e.code, HRC.addMon(m, 1))), one("bio", attId(e.code, HRC.addMon(m, 1)))]).then(([a, b]) => { const r = HRC.withBio(a, b); return r && r.d && r.d["01"] ? { d: { "01": r.d["01"] } } : null; }),
     ]);
     const pl = e.plant || "P1";
     return {
-      emp: { id: e.id, code: e.code, name: e.name, dept: e.dept, desig: e.desig, plant: pl, photo: e.photo || "", doj: e.doj || "", dol: e.dol || "", shift: e.shift || "", shiftEnd: e.shiftEnd || "", rules: e.rules || null, etype: e.etype || "", uan: e.uan || "", esic: e.esic || "", pan: e.pan || "" },
+      emp: { id: e.id, code: e.code, name: e.name, dept: e.dept, desig: e.desig, plant: pl, photo: e.photo || "", doj: e.doj || "", dol: e.dol || "", shift: e.shift || "", shiftEnd: e.shiftEnd || "", rules: e.rules || null, sgrp: e.sgrp || "", etype: e.etype || "", uan: e.uan || "", esic: e.esic || "", pan: e.pan || "" },
       hod: hodFor(md, e), plantName: ((md?.plants || []).find((p) => p && p.id === pl) || {}).name || "", plantAddr: (() => { const p = (md?.plants || []).find((x) => x && x.id === pl) || {}; return [p.addr1, p.addr2, [p.loc, p.pin].filter(Boolean).join(" ")].filter(Boolean).join(", "); })(),
-      month: m, today: todayIST(), set: set || {}, att: att || null, leaves: lv.map((x) => x.data), bal: bal || null,
+      month: m, today: todayIST(), set: set || {}, att: att || null, attNext: attNext || null, leaves: lv.map((x) => x.data), bal: bal || null,
       hols: hols.map((x) => x.data).filter((h) => h && (!h.plant || h.plant === pl)).sort((a, b) => String(a.date).localeCompare(String(b.date))),
       sal: salFor(sal, m), paid: paidOf(sal, m), paidList: Object.keys((sal && sal.paid) || {}).filter((k) => /^\d{4}-\d{2}$/.test(k)).sort().reverse().slice(0, 36).map((k) => ({ m: k, ...paidOf(sal, k) })), ded: sal ? { pf: !!sal.pf, esic: !!sal.esic, pt: !!sal.pt } : null, gender: e.gender || "",
       advs: adv.map((x) => x.data), kz: kz.map((x) => x.data), steps: stepsMap(stp), stepsPh: stepsPhone(stp),

@@ -1,0 +1,78 @@
+// node test/shifts.test.mjs : named shifts, shift groups rotating after the weekly off, changes for dates, night shifts paired across midnight
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+await import("../public/hr-calc.js");
+const H = globalThis.HRC;
+const set = { wo: [0], grace: 5, otMin: 30, shifts: [{ id: "D", name: "Day 12-hr", s: "08:30", e: "20:30" }, { id: "N", name: "Night 12-hr", s: "20:30", e: "08:30" }],
+  sgroups: [{ id: "A", name: "12-hr Group A", steps: ["D", "N"], from: "2026-11-02" }, { id: "B", name: "12-hr Group B", steps: ["N", "D"], from: "2026-11-02" }] };
+const ravi = { code: "101", plant: "P1", sgrp: "A" }, suresh = { code: "102", plant: "P1", sgrp: "B" };
+// rotation moves after each Sunday off: Nov 2-7 Day, 9-14 Night, 16-21 Day, 23-28 Night, 30 Day
+const P = H.shiftPlan(ravi, set, "2026-11-01", "2026-12-07");
+assert.equal(P["2026-11-02"].id, "D"); assert.equal(P["2026-11-07"].id, "D"); assert.equal(P["2026-11-09"].id, "N"); assert.equal(P["2026-11-14"].id, "N");
+assert.equal(P["2026-11-16"].id, "D"); assert.equal(P["2026-11-23"].id, "N"); assert.equal(P["2026-11-30"].id, "D"); assert.equal(P["2026-12-07"].id, "N");
+assert.equal(P["2026-11-01"].by, "own".replace("own", P["2026-11-01"].by), "before the group starts the old rule stands"); assert.notEqual(P["2026-11-01"].by, "group");
+assert.equal(H.shiftOn(suresh, set, "2026-11-02").id, "N"); assert.equal(H.shiftOn(suresh, set, "2026-11-09").id, "D");
+assert.ok(H.shiftById(set, "N").night); assert.ok(!H.shiftById(set, "D").night);
+// own weekly off Tuesday: the switch follows it
+const P2 = H.shiftPlan({ ...ravi, rules: { wo: [2], woFrom: "2026-11-01" } }, H.forEmp(set, { rules: { wo: [2], woFrom: "2026-11-01" } }), "2026-11-02", "2026-11-12");
+assert.equal(P2["2026-11-02"].id, "D"); assert.equal(P2["2026-11-04"].id, "N", "moved after the Tuesday off"); assert.equal(P2["2026-11-10"].id, "N"); assert.equal(P2["2026-11-11"].id, "D");
+// a change for dates wins: one person, and a whole group; the person's own change wins over the group's
+const sx = [{ id: "c1", emp: "101", from: "2026-11-11", to: "2026-11-12", shift: "D", why: "cover", at: "1" }, { id: "c2", grp: "A", from: "2026-11-12", to: "2026-11-13", shift: "N", at: "2" }];
+const P3 = H.shiftPlan(ravi, { ...set, sx }, "2026-11-10", "2026-11-14");
+assert.equal(P3["2026-11-10"].id, "N"); assert.equal(P3["2026-11-11"].id, "D"); assert.equal(P3["2026-11-11"].by, "change"); assert.equal(P3["2026-11-12"].id, "D"); assert.equal(P3["2026-11-13"].by, "change");
+// a change alone (no group) also makes shifts by date
+assert.ok(H.hasPlan({ ...set, sx }, { code: "101" })); assert.ok(!H.hasPlan(set, { code: "201" }));
+// no group: nothing changes
+const plain = H.month("2026-11", { set, emp: { code: "201", plant: "P1" }, rec: { d: { "02": { st: "P", in: "09:08", out: "17:30" } } }, upto: "2026-11-02" });
+assert.equal(plain.days[1].late, 1); assert.equal(plain.days[1].sh, undefined); assert.equal(plain.shift.from, "usual");
+
+// machine punches grouped by calendar day (as bio.mjs keeps them): Day week 2-7, Night week 9-14 (in at night, out next morning)
+const pad = (n) => String(n).padStart(2, "0"), bio = {}; const add = (d, t) => { if (d > 30) return; const k = pad(d); (bio[k] = bio[k] || []).push(t); };
+for (let d = 2; d <= 7; d++) { add(d, "08:26"); add(d, "20:35"); }
+for (let d = 9; d <= 14; d++) { add(d, "20:2" + (d % 10 === 9 ? 0 : 8)); add(d + 1, "08:3" + (d % 3)); }
+for (let d = 16; d <= 21; d++) { add(d, "08:40"); add(d, "20:31"); }
+const brec = { d: {} }; Object.keys(bio).forEach((k) => { const p = bio[k].sort(); brec.d[k] = { in: p[0], out: p.length > 1 ? p[p.length - 1] : "", p }; });
+const rec = H.withBio(null, brec);
+// today: night days look ~12 hours late and Sunday 15 looks worked
+const old = H.month("2026-11", { set: { wo: [0], grace: 5 }, emp: { code: "101", plant: "P1", shift: "08:30", shiftEnd: "20:30" }, rec, upto: "2026-11-30" });
+assert.ok(old.days[8].lateMin > 600); assert.equal(old.days[14].st, "P");
+// with the group: one day per night, out on the next morning, not late, Sunday 15 stays off
+const R = H.month("2026-11", { set, emp: ravi, rec, upto: "2026-11-30" });
+const n9 = R.days[8];
+assert.equal(n9.sh.id, "N"); assert.equal(n9.in, "20:20"); assert.equal(n9.out, "08:30"); assert.equal(n9.nx, 1); assert.equal(n9.st, "P"); assert.ok(!n9.lateMin); assert.ok(!n9.otMin);
+assert.equal(R.days[9].in, "20:28", "the 08:31 exit of the night before is not 10/11's in-time");
+assert.equal(R.days[14].st, "WO"); assert.equal(R.sum.late, 6, "16-21 Nov in at 08:40 are late, nights are not"); assert.equal(R.days[15].lateMin, 10);
+assert.equal(R.sum.present, 18); assert.equal(R.sum.offShifts, 0); assert.equal(R.sum.otMin, 0);
+assert.equal(R.days[1].sh.id, "D"); assert.equal(R.days[1].in, "08:26"); assert.equal(R.days[1].out, "20:35");
+assert.equal(R.shift.from, "group"); assert.equal(R.shift.grp, "12-hr Group A");
+// extra working on a night: out at 10:00 next morning = 1h 30m past 08:30
+const r2 = H.withBio(null, { d: { "09": { in: "20:25", p: ["20:25"] }, "10": { in: "10:00", p: ["10:00"] } } });
+const R2 = H.month("2026-11", { set, emp: ravi, rec: r2, upto: "2026-11-30" });
+assert.equal(R2.days[8].out, "10:00"); assert.equal(R2.days[8].otMin, 90); assert.equal(R2.days[9].st, "NM");
+// late on a night: in 20:50 is 20 minutes late
+const r3 = H.withBio(null, { d: { "10": { in: "20:50", p: ["20:50"] }, "11": { in: "08:30", p: ["08:30"] } } });
+assert.equal(H.month("2026-11", { set, emp: ravi, rec: r3, upto: "2026-11-30" }).days[9].lateMin, 20);
+// the last night of the month takes its out-punch from next month's first morning
+const r4 = H.withBio(null, { d: { "30": { in: "20:29", p: ["20:29"] } } });
+const sN = { ...set, sx: [{ id: "x", emp: "101", from: "2026-11-30", to: "2026-11-30", shift: "N" }] };
+assert.equal(H.month("2026-11", { set: sN, emp: ravi, rec: r4, upto: "2026-11-30" }).days[29].out, "");
+assert.equal(H.month("2026-11", { set: sN, emp: ravi, rec: r4, next: H.withBio(null, { d: { "01": { in: "08:33", p: ["08:33"] } } }), upto: "2026-11-30" }).days[29].out, "08:33");
+// and next month's first morning (exit of 30 Nov night) is not 1 Dec's in-time
+const r5 = H.withBio(null, { d: { "01": { in: "08:33", p: ["08:33", "20:27"] } } });
+const Rd = H.month("2026-12", { set: sN, emp: ravi, rec: r5, upto: "2026-12-31" });
+assert.equal(Rd.days[0].in, "20:27");
+// HR's own entry is kept as HR typed it
+const r6 = H.withBio({ d: { "09": { st: "P", in: "20:30", out: "08:30", src: "hand" } } }, { d: { "09": { in: "20:20", p: ["20:20"] } } });
+const R6 = H.month("2026-11", { set, emp: ravi, rec: r6, upto: "2026-11-30" }).days[8]; assert.equal(R6.in, "20:30"); assert.equal(R6.out, "08:30"); assert.ok(!R6.otMin);
+// a swap nobody entered: Ravi (Day week) punches in at 20:25, so that day is taken as the group's Night shift, shown as guessed
+const r7 = H.withBio(null, { d: { "03": { in: "20:25", p: ["20:25"] }, "04": { in: "08:31", p: ["08:31"] } } });
+const R7 = H.month("2026-11", { set, emp: ravi, rec: r7, upto: "2026-11-30" });
+assert.equal(R7.days[2].sh.id, "N"); assert.equal(R7.days[2].sh.by, "guess"); assert.ok(!R7.days[2].lateMin); assert.equal(R7.days[2].out, "08:31"); assert.equal(R7.days[3].st, "NM");
+// overtime check uses the night shift of that date
+const a = { kind: "ot", from: "2026-11-09", tFrom: "08:30", tTo: "10:00", status: "Approved" };
+const oc = H.otCheck(a, R2); assert.equal(oc.actual, 95, "5 minutes before the start and 1h 30m after the end"); assert.equal(oc.suggest, 90);
+// screens and server pass the group and next month along
+const app = readFileSync(new URL("../app.html", import.meta.url), "utf8"), my = readFileSync(new URL("../public/my.html", import.meta.url), "utf8"), ess = readFileSync(new URL("../netlify/ess.mjs", import.meta.url), "utf8");
+assert.ok(app.includes('id="btn-att-shifts"') && app.includes("function attShiftsHtml") && app.includes('["sgrp","Shift group"'));
+assert.ok(app.includes("next:") && my.includes("next:D.attNext") && ess.includes("sgrp: e.sgrp") && ess.includes("attNext"));
+console.log("shifts ok");
