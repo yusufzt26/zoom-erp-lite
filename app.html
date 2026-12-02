@@ -1541,7 +1541,7 @@ const rightsOf=(u,pl)=>{if(!pRightsOn(u))return baseRights(u);if(pl)return right
 /* plants this person may work in: those they can see, less any plant where they have no rights at all */
 const okPlants=u=>{const all=plants().map(p=>p.id);if(!u)return all;const see=seesBoth(u)?all:[u.plant];return pRightsOn(u)?see.filter(id=>rightsIn(u,id).length>0):see};
 const ALIAS={"page.req":["req.view"],"page.est":["est.view"],"page.po":["po.view"],"page.saved":["po.view"],"page.appr":["po.approve"],"page.rates":["rates.view"],"page.grn":["grn.view","rgp.view"],"page.stock":["stock.view"],"page.acct":["acct.view","dn.view"],
-  "page.sales":["sales.view","so.view","dc.view","inv.view","cn.view"],"page.prod":["prod.view"],"page.rep":["rep.view"],"page.mast":["mast.view","proj.view"],"page.users":["users.view"],"page.hr":["hr.view"],"page.qc":["qc.view","qc.create"],"page.mnt":["mnt.view"],"page.emp":["emp.view"],"page.att":["att.view"],"page.pay":["sal.view"],
+  "page.sales":["sales.view","so.view","dc.view","inv.view","cn.view"],"page.prod":["prod.view"],"page.rep":["rep.view"],"page.mast":["mast.view","proj.view"],"page.users":["users.view"],"page.hr":["hr.view"],"page.qc":["qc.view","qc.create","qc.edit"],"page.mnt":["mnt.view"],"page.emp":["emp.view"],"page.att":["att.view"],"page.pay":["sal.view"],
   "req.create":["req.create"],"po.create":["po.create","po.edit","est.create"],"grn.create":["grn.create"],"rgp.manage":["rgp.create","rgp.edit"],"stock.issue":["stock.create","stock.edit"],"acct.book":["acct.create","acct.edit"],
   "sales.edit":["sales.create","sales.edit"],"prod.edit":["prod.create","prod.edit"]};
 const has=r=>{const s=rightsOf(me);if(s.includes(r))return true;const a=ALIAS[r];return!!a&&a.some(x=>s.includes(x))};
@@ -5109,10 +5109,16 @@ function capaGroup(L,f){const m=new Map();L.forEach(c=>{const ks=f(c);(Array.isA
 function capaStats(L){const cl=L.filter(c=>c.status==="Closed"),dd=cl.map(capaDays).filter(x=>x!=null);
   return{n:L.length,open:L.filter(c=>(c.status||"Open")==="Open").length,allotted:L.filter(c=>c.status==="Allotted").length,rcaGiven:L.filter(c=>c.status==="RCA given").length,working:L.filter(c=>c.status==="Working").length,closed:cl.length,cust:L.filter(c=>c.src==="Customer").length,
     cost:L.reduce((a,c)=>a+(+c.cost||0),0),avgDays:dd.length?Math.round(dd.reduce((a,b)=>a+b,0)/dd.length):null,overdue:L.filter(c=>c.status!=="Closed"&&c.due&&c.due<today()).length}}
-const capaSeen=()=>{const L=capa.filter(inPlant);return has("qc.view")?L:L.filter(c=>me&&(c.by===me.name||capaRcaMine(c)))};
+/* CAPAs brought in from the old Google Form have no plant of their own (the form never asked), so they count in both plants
+   until QC opens one and saves it with its real plant. Before this a QC person of the other plant saw almost none of them. */
+const capaNoPl=c=>!!c&&!!c.old&&!c.plantOk;
+const capaInPl=c=>!curPlant||capaNoPl(c)||(c.plant||"P1")===curPlant;
+/* QC who may act on CAPAs (qc.edit) also sees all of them and the dashboard, even if View was not ticked for them */
+const capaAll=()=>has("qc.view")||has("qc.edit");
+const capaSeen=()=>{const L=capa.filter(capaInPl);return capaAll()?L:L.filter(c=>me&&(c.by===me.name||capaRcaMine(c)))};
 const capaToMe=()=>capa.filter(c=>c.status==="Allotted"&&capaRcaMine(c));
 const capaDepts=()=>[...new Set([...(M.depts||[]).map(d=>d.name),...(typeof emps!=="undefined"?emps:[]).map(e=>e.dept),...capa.map(c=>c.dept)].filter(Boolean).map(x=>String(x).trim()))].sort((a,b)=>a.localeCompare(b));
-function renderCapa(){const B=$("#capaBody");if(!B)return;const all=has("qc.view");
+function renderCapa(){const B=$("#capaBody");if(!B)return;const all=capaAll();
   $("#btn-capa-new").hidden=!has("qc.create");$("#btn-capa-imp").hidden=!has("qc.edit");$("#capaTabs").hidden=!all;if(!all)capaTab="list";
   document.querySelectorAll("#capaTabs button").forEach(b=>b.setAttribute("aria-pressed",b.dataset.ct===capaTab?"true":"false"));
   $("#capaFilt").hidden=capaTab!=="list";
@@ -5124,14 +5130,14 @@ function renderCapa(){const B=$("#capaBody");if(!B)return;const all=has("qc.view
   const pc=!curPlant&&plants().length>1,stc=CAPA_CHIP;
   B.innerHTML=L.length?`<div class="note">${L.length} CAPA${L.length===1?"":"s"}${L.some(c=>+c.cost)?` · cost ₹ ${fmt(L.reduce((a,c)=>a+(+c.cost||0),0))}`:""}</div><div class="tablebox"><table class="mt" style="min-width:0"><thead><tr><th>No.</th><th>Date</th><th>From</th><th>Project</th><th>What went wrong</th><th>Department</th><th>Employee</th>${pc?"<th>Plant</th>":""}<th class="num">Cost ₹</th><th>Status</th><th></th></tr></thead><tbody>
     ${L.slice(0,500).map(c=>{const od=capaOpenDays(c),late=c.status!=="Closed"&&c.due&&c.due<today();return`<tr><td style="white-space:nowrap"><b>CAPA-${esc(c.no)}</b></td><td style="white-space:nowrap">${dmy(c.date)}</td><td>${c.src==="Customer"?`<span class="chip sugg">Customer</span>`:"Internal"}${c.cust?`<div class="note">${esc(c.cust)}</div>`:""}</td><td style="white-space:nowrap">${esc(c.job||"")}${c.part?`<div class="note">${esc(c.part)}</div>`:""}</td>
-      <td style="min-width:180px">${esc(c.prob||"")}${(c.loss||[]).length?`<div class="note">${esc(c.loss.join(", "))}</div>`:""}</td><td>${esc(c.dept||"")}</td><td>${esc(c.emp||"")}</td>${pc?`<td>${esc(plantName(c.plant||"P1"))}</td>`:""}<td class="num">${+c.cost?fmt(c.cost):""}</td>
+      <td style="min-width:180px">${esc(c.prob||"")}${(c.loss||[]).length?`<div class="note">${esc(c.loss.join(", "))}</div>`:""}</td><td>${esc(c.dept||"")}</td><td>${esc(c.emp||"")}</td>${pc?`<td>${capaNoPl(c)?`<span class="note">Old sheet, not set</span>`:esc(plantName(c.plant||"P1"))}</td>`:""}<td class="num">${+c.cost?fmt(c.cost):""}</td>
       <td style="white-space:nowrap"><span class="chip ${stc[c.status]||""}">${esc(capaStLbl(c.status))}</span>${c.rcaTo&&c.status==="Allotted"?`<div class="note">with ${esc(c.rcaTo)}</div>`:""}${c.status==="Closed"?(capaDays(c)!=null?`<div class="note">in ${capaDays(c)} day${capaDays(c)===1?"":"s"}</div>`:""):od!=null?`<div class="note"${late?' style="color:var(--bad,#c62828)"':""}>${late?"past target · ":""}${od} day${od===1?"":"s"} open</div>`:""}</td>
       <td style="white-space:nowrap"><button class="btn${capaRcaMine(c)&&c.status==="Allotted"?" primary":""}" type="button" data-capaop="${esc(c.no)}">${capaRcaMine(c)&&c.status==="Allotted"?"Write RCA":has("qc.edit")&&c.status==="Open"?"Allot":has("qc.edit")&&c.status==="RCA given"?"Approve":"Open"}</button>${has("qc.delete")?` <button class="btn" type="button" data-capadel="${esc(c.no)}" title="Delete">✕</button>`:""}</td></tr>`}).join("")}
     </tbody></table></div>${L.length>500?`<div class="note">Showing the latest 500. Narrow the period or search.</div>`:""}`
     :`<div class="note">${capaSeen().length?"No CAPA matches.":"No CAPA yet."}${has("qc.create")?" Use <b>+ Raise CAPA</b> when a customer complains or a job has to be reworked.":""}${has("qc.edit")&&!capa.length?" Old Google Form responses can be brought in with <b>Import old sheet</b>.":""}</div>`;
   renderCapaForm()}
 function capaDash(L){if(!L.length)return`<div class="dempty">No CAPA in this period.</div>`;const S=capaStats(L);
-  const tiles=[tile(fmt0(S.n),"CAPAs raised",`${S.cust} customer · ${S.n-S.cust} internal`),tile(fmt0(S.n-S.closed),"Still open",`${S.open} to allot · ${S.allotted} waiting for RCA · ${S.rcaGiven} RCA to approve${S.working?` · ${S.working} action going on`:""}${S.overdue?` · ${S.overdue} past target`:""}`,S.overdue>0),
+  const tiles=[tile(fmt0(S.n),"CAPAs raised",`${S.cust} customer · ${S.n-S.cust} internal`),tile(fmt0(S.n-S.closed),"Still open",`${S.open} to allot · ${S.allotted} waiting for RCA · ${S.rcaGiven} RCA to approve · ${S.working} action going on${S.overdue?`. Of these, ${S.overdue} are past their target date`:""}`,S.overdue>0),
     tile(fmt0(S.closed),"Closed",S.avgDays!=null?`${S.avgDays} days on average to close`:""),tile(amtH(S.cost),"Cost of rework",`${L.filter(c=>+c.cost).length} CAPAs with a cost`)];
   /* months of the period (at most the last 18 that have CAPAs) */
   const mk=[...new Set(L.map(c=>String(c.date||"").slice(0,7)).filter(x=>/^\d{4}-\d{2}$/.test(x)))].sort();const MS=[];if(mk.length){let [y,m]=mk[0].split("-").map(Number);const e=mk[mk.length-1];for(;;){const k=`${y}-${String(m).padStart(2,"0")}`;MS.push(k);if(k>=e||MS.length>60)break;m++;if(m>12){m=1;y++}}}
@@ -5169,7 +5175,7 @@ function renderCapaForm(){const F=$("#capaForm");if(!F)return;F.hidden=!capaF;if
     ${txt("cp-prob","What went wrong *",c.prob,dis1,"Describe the problem in one or two lines")}
     <label>Department responsible *<input id="cp-dept" value="${esc(c.dept||"")}" list="capaDepts"${dis1}></label>
     <label>Employee responsible<input id="cp-emp" value="${esc(c.emp||"")}" list="capaEmps" placeholder="From Employee master"${dis1}></label>
-    ${plants().length>1?`<label>Plant<select id="cp-plant"${dis1}>${plantOpts(c.plant||defPlant())}</select></label>`:""}
+    ${plants().length>1?`<label>Plant<select id="cp-plant"${dis1}>${plantOpts(capaNoPl(c)?defPlant():(c.plant||defPlant()))}</select>${capaNoPl(c)?`<span class="note">Old sheet CAPA: pick its plant and save</span>`:""}</label>`:""}
     </div>
     <div><div class="note" style="margin-bottom:4px">Type of loss (tick all that apply)</div><div class="row" style="gap:6px 14px">${[...new Set([...CAPA_LOSS,...(c.loss||[])])].map(t=>`<label style="display:inline-flex;gap:6px;align-items:center;margin:0;font-weight:400"><input type="checkbox" data-cploss="${esc(t)}" style="width:auto"${(c.loss||[]).includes(t)?" checked":""}${dis1}> ${esc(t)}</label>`).join("")}</div></div>
     <datalist id="capaDepts">${D.map(d=>`<option value="${esc(d)}">`).join("")}</datalist><datalist id="capaEmps"></datalist>
@@ -5199,7 +5205,7 @@ function renderCapaForm(){const F=$("#capaForm");if(!F)return;F.hidden=!capaF;if
     `:""}${c.apprBy?`<div>${stamp("RCA approved by",c.apprBy,c.apprAt)}</div>`:""}`}
     ${c.edBy?`<div class="note">Last changed by ${esc(c.edBy)}</div>`:""}
     <div class="row" id="cp-btns">${capaButtons(c,{isNew,qc,mine,ro1})}<button class="btn" type="button" id="cp-cancel">Close form</button></div>`;
-  const plOf=()=>$("#cp-plant")?$("#cp-plant").value:(c.plant||defPlant());
+  const plOf=()=>$("#cp-plant")?$("#cp-plant").value:(capaNoPl(c)?defPlant():(c.plant||defPlant()));
   const fillEmps=()=>{const E=capaPlEmps(plOf()),dp=key($("#cp-dept").value||""),L=dp&&E.some(e=>key(e.dept||"")===dp)?E.filter(e=>key(e.dept||"")===dp).concat(E.filter(e=>key(e.dept||"")!==dp)):E;
     $("#capaEmps").innerHTML=L.map(e=>`<option value="${esc(e.name||"")}">${esc([e.code,e.dept,e.desig].filter(Boolean).join(" · "))}</option>`).join("");
     $("#capaRca").innerHTML=capaRcaList($("#cp-dept").value||c.dept,plOf()).map(p=>`<option value="${esc(p.name)}">${esc(p.d)}</option>`).join("")};
@@ -5225,7 +5231,7 @@ function capaButtons(c,o){const st=c.status||"Open",B=(a,t,p)=>`<button class="b
 function capaDo(act,o){const F=$("#capaForm"),c=capaF,o2={},now=new Date().toISOString(),who=me&&me.name||"",v=id=>{const el=$(id);return el?el.value.trim():""};
   if(!o.ro1){o2.src=(F.querySelector('input[name="cp-src"]:checked')||{}).value||"Internal";o2.date=$("#cp-date").value;o2.job=capaJob($("#cp-job").value);o2.cust=v("#cp-cust");o2.part=v("#cp-part");
     o2.prob=v("#cp-prob");o2.dept=capaPick($("#cp-dept").value,capaDepts());o2.emp=v("#cp-emp");o2.loss=[...F.querySelectorAll("[data-cploss]:checked")].map(x=>x.dataset.cploss);
-    if($("#cp-plant"))o2.plant=$("#cp-plant").value;const em=capaPlEmps(o2.plant||c.plant||defPlant()).find(e=>key(e.name||"")===key(o2.emp));o2.empCode=em?em.code||"":"";
+    if($("#cp-plant")){o2.plant=$("#cp-plant").value;if(c.old)o2.plantOk=1}const em=capaPlEmps(o2.plant||c.plant||defPlant()).find(e=>key(e.name||"")===key(o2.emp));o2.empCode=em?em.code||"":"";
     if(!o2.date){toast("Pick the date");return}if(!o2.prob){toast("Type what went wrong");return}if(!o2.dept){toast("Type the department responsible");return}if(o2.src==="Customer"&&!o2.cust){toast("Type the customer for a customer complaint");return}}
   if(!o.isNew){if(!o.roA){o2.rcaTo=v("#cp-rcato");o2.due=$("#cp-due").value;if(key(o2.rcaTo)!==key(c.rcaTo||"")){const em=capaEmpOf(o2.rcaTo,o2.dept||c.dept,o2.plant||c.plant);o2.rcaEid=em?String(em.id):"";o2.rcaCode=em?em.code||"":""}}
     if(!o.roR&&$("#cp-root")){o2.root=v("#cp-root");o2.corr=v("#cp-corr");o2.prev=v("#cp-prev")}
@@ -5569,7 +5575,7 @@ function workItems(){
     W.push({n:"₹"+fmt0(Math.round(d7)),t:"Due in next 7 days",d:"Plan payments",v:"acct",zero:d7<=0});
     W.push({n:"₹"+fmt0(Math.round(out)),t:"Total outstanding",d:"Booked, not yet paid",v:"acct",zero:out<=0})}
   {const mine=capaToMe().length;if(mine)add(mine,"CAPA RCA to write","Allotted to you by QC: write the root cause and actions","qc",true);
-   if(has("qc.edit")){const P=capa.filter(inPlant);add(P.filter(c=>(c.status||"Open")==="Open").length,"CAPAs to allot","Raised, give each to the person responsible for RCA","qc",true);add(P.filter(c=>c.status==="RCA given").length,"CAPA RCAs to approve","Correct the wording, approve and close","qc",true)}}
+   if(has("qc.edit")){const P=capa.filter(capaInPl);add(P.filter(c=>(c.status||"Open")==="Open").length,"CAPAs to allot","Raised, give each to the person responsible for RCA","qc",true);add(P.filter(c=>c.status==="RCA given").length,"CAPA RCAs to approve","Correct the wording, approve and close","qc",true)}}
   return W;
 }
 function renderBadges(){
@@ -9065,8 +9071,8 @@ function userEvents(U){const E=[];const add=(t,d,v)=>{if(d)E.push({t,d:d10(d),v:
   cash.filter(c=>pl(c)&&c.by===U).forEach(c=>add("Cash book entries",c.date,c.amt));
   mreqs.filter(r=>pl(r)&&r.by===U).forEach(r=>add("Maintenance requests reported",r.at));
   mreqs.filter(r=>pl(r)&&r.status==="Done"&&((r.doneBy||r.who)===U||sameName(r.doneBy||r.who,U))).forEach(r=>add("Maintenance jobs done",r.doneAt));
-  capa.filter(c=>pl(c)&&c.by===U).forEach(c=>add("CAPAs raised",c.date));
-  capa.filter(c=>pl(c)&&c.status==="Closed"&&c.edBy===U).forEach(c=>add("CAPAs closed",c.closed));
+  capa.filter(c=>capaInPl(c)&&c.by===U).forEach(c=>add("CAPAs raised",c.date));
+  capa.filter(c=>capaInPl(c)&&c.status==="Closed"&&c.edBy===U).forEach(c=>add("CAPAs closed",c.closed));
   jobs.forEach(j=>{(j.ops||[]).filter(o=>o.status==="Done"&&o.who===U).forEach(o=>add("Operations done",o.end||j.updatedAt,o.act));(j.qc||[]).filter(q=>q.by===U).forEach(q=>add("Inspection reports",q.date))});
   return E}
 
@@ -9102,7 +9108,7 @@ function clearItems0(){const U=me.name,t=today(),on=[],wait=[],pl=x=>inPlant(x);
   {const O=[];jobs.forEach(j=>(j.ops||[]).forEach(o=>{if(o.who===U&&o.status!=="Done"&&j.status!=="Completed")O.push({j,o})}));A(on,"My operations not done","prod",O,x=>x.o.start||x.j.date)}
   if(has("mnt.edit")){const P=mreqs.filter(mrInMy).filter(mrOpen);A(on,"Breakdowns to repair","mnt",P.filter(r=>r.type==="Breakdown"),r=>r.at);A(on,"Other repairs to finish","mnt",P.filter(r=>r.type!=="Breakdown"),r=>r.at);
     A(on,"PM due","mnt",pmDueList().filter(o=>o.left<=0),o=>o.due)}
-  if(has("qc.edit"))A(on,"CAPAs to act on","qc",capa.filter(c=>pl(c)&&c.status!=="Closed"),c=>c.date);
+  if(has("qc.edit"))A(on,"CAPAs to act on","qc",capa.filter(c=>capaInPl(c)&&c.status!=="Closed"),c=>c.date);
   /* my own work waiting on others */
   const R=reqs.filter(r=>pl(r)&&r.by===U);
   A(wait,"Requests with HOD","req",R.filter(r=>["Submitted","Checked"].includes(r.status)),r=>r.subAt||r.date,"Department head");
@@ -9116,7 +9122,7 @@ function clearItems0(){const U=me.name,t=today(),on=[],wait=[],pl=x=>inPlant(x);
   A(wait,"Invoices not paid yet","inv",invoices.filter(x=>pl(x)&&x.by===U&&!x.cancelled&&invDue(x)>=0.5),x=>x.date,"Customer");
   if(typeof pcrs!=="undefined"){const P=pcrs.filter(x=>pl(x)&&x.by===U);A(wait,"Petty cash: to approve","hr",P.filter(x=>x.status==="Pending"),x=>String(x.at).slice(0,10),"Director or Admin");A(wait,"Petty cash: with Accounts","hr",P.filter(x=>x.status==="Approved"),x=>String((x.okBy||{}).at||x.at).slice(0,10),"Accounts")}
   if(!has("mnt.edit"))A(wait,"Maintenance requests","mnt",mreqs.filter(r=>r.by===U&&mrOpen(r)),r=>r.at,"Maintenance");
-  if(!has("qc.edit"))A(wait,"CAPAs raised, with QC","qc",capa.filter(c=>pl(c)&&c.by===U&&c.status!=="Closed"),c=>c.date,"QC");
+  if(!has("qc.edit"))A(wait,"CAPAs raised, with QC","qc",capa.filter(c=>capaInPl(c)&&c.by===U&&c.status!=="Closed"),c=>c.date,"QC");
   return{on,wait}}
 /* one stacked bar per kind of work: how many items and how long they have been waiting */
 function ageBars(G,o){o=o||{};if(!G.length)return`<div class="dempty">${esc(o.empty||"Nothing waiting.")}</div>`;
@@ -9225,11 +9231,14 @@ function dashMine(U){const MS=dashMonths(),inP=inMS(MS),t=today(),cm=t.slice(0,7
        chartBox("Open requests now","By status and kind",stackBar([["Breakdown, not taken up",r=>r.type==="Breakdown"&&r.status==="Open"],["Breakdown, being repaired",r=>r.type==="Breakdown"&&r.status==="Working"],["Other, not taken up",r=>r.type!=="Breakdown"&&r.status==="Open"],["Other, being worked on",r=>r.type!=="Breakdown"&&r.status==="Working"]].map(([l,f],i)=>({label:l,val:O.filter(f).length,c:["var(--danger)","var(--s2)","var(--s4)","var(--s1)"][i]})),{empty:"No open requests. All machines running."}))])}
 
   /* QC: CAPA */
-  if(hasR("qc.edit")){const L=capa.filter(inPlant),O=L.filter(c=>c.status!=="Closed"),CP=L.filter(c=>c.status==="Closed"&&inP(c.closed)),RP=L.filter(c=>inP(c.date)),dz=CP.map(capaDays).filter(x=>x!=null),od=O.filter(c=>c.due&&c.due<t);
-    const byD={};O.forEach(c=>{const k=c.dept||"No department";byD[k]=(byD[k]||0)+1});
-    S("QC: CAPA",[tile(fmt0(O.filter(c=>c.status==="Open").length),"Open, no action yet","Waiting for QC",O.some(c=>c.status==="Open"),go("qc")),tile(fmt0(O.filter(c=>c.status==="Working").length),"Being worked on","Action started",false,go("qc")),
-      tile(fmt0(od.length),"Past target date","Not closed in time",od.length>0,go("qc")),tile(fmt0(RP.length),"Raised","In the period"),tile(fmt0(CP.length),"Closed","In the period"),tile(dz.length?daysTxt(avg(dz)):"-","Time to close","Raised to closed")],
+  if(hasR("qc.edit")){const L=capa.filter(capaInPl),O=L.filter(c=>c.status!=="Closed"),CP=L.filter(c=>c.status==="Closed"&&inP(c.closed)),RP=L.filter(c=>inP(c.date)),dz=CP.map(capaDays).filter(x=>x!=null),od=O.filter(c=>c.due&&c.due<t);
+    /* the same five steps as QC > CAPA > Dashboard, so both screens give the same numbers */
+    const n=s=>O.filter(c=>(c.status||"Open")===s).length,byD={};O.forEach(c=>{const k=c.dept||"No department";byD[k]=(byD[k]||0)+1});
+    S("QC: CAPA",[tile(fmt0(O.length),"Still open",`${fmt0(n("Open"))} to allot · ${fmt0(n("Allotted"))} waiting for RCA · ${fmt0(n("RCA given"))} RCA to approve · ${fmt0(n("Working"))} action going on`,false,go("qc")),
+      tile(fmt0(n("Open")),"To allot","Raised, not given to anyone yet",n("Open")>0,go("qc")),tile(fmt0(n("RCA given")),"RCA to approve","Answered, waiting for QC",n("RCA given")>0,go("qc")),
+      tile(fmt0(od.length),"Past target date","Open CAPAs past their target (any step)",od.length>0,go("qc")),tile(fmt0(RP.length),"Raised","In the period"),tile(fmt0(CP.length),"Closed","In the period"),tile(dz.length?daysTxt(avg(dz)):"-","Time to close","Raised to closed")],
       [chartBox("Raised and closed by month","Customer complaints and internal reworks",vBars(MS,[{name:"Raised",c:"var(--s2)",vals:byMonth(MS,L,c=>c.date)},{name:"Closed",c:"var(--s3)",vals:byMonth(MS,L.filter(c=>c.status==="Closed"),c=>c.closed)}])),
+       chartBox("Open CAPAs by step","Where each open CAPA is now",hBars(["Open","Allotted","RCA given","Working"].map((s,i)=>({label:capaStLbl(s),val:n(s),c:SC[i%8],go:go("qc")})),{empty:"No open CAPAs."})),
        chartBox("Open CAPAs by department","Not closed yet",hBars(Object.entries(byD).sort((a,b)=>b[1]-a[1]).slice(0,8).map(([k,v],i)=>({label:k,val:v,c:SC[i%8],go:go("qc")})),{empty:"No open CAPAs."}))])}
 
   /* HR: cash book */
@@ -9493,7 +9502,7 @@ function hqmData(){const t=today(),m=t.slice(0,7),H=HC();let att=null;
   const LV=lvs.filter(a=>inPlant(a)&&a.status==="Pending"),AV=advs.filter(inPlant),AP=AV.filter(a=>a.status==="Pending"),AA=AV.filter(a=>a.status==="Approved");
   const MR=mreqs.filter(r=>!curPlant||(r.plant||"P1")===curPlant).filter(mrOpen),BD=MR.filter(r=>r.type==="Breakdown");
   let PM=[];try{PM=pmDueList()}catch(e){}
-  const CQ=capa.filter(c=>inPlant(c)&&c.status!=="Closed"),cs=s=>CQ.filter(c=>(c.status||"Open")===s).length;
+  const CQ=capa.filter(c=>capaInPl(c)&&c.status!=="Closed"),cs=s=>CQ.filter(c=>(c.status||"Open")===s).length;
   return{att,emps:E.length,lv:LV.filter(a=>a.kind!=="gate").length,gate:LV.filter(a=>a.kind==="gate").length,
     adv:AP.length,advAmt:sum(AP.map(a=>+a.amt||0)),pay:AA.length,payAmt:sum(AA.map(a=>+a.amt||0)),cash:sum(cash.filter(inPlant).map(cashAmt)),
     bd:BD.length,bdNew:BD.filter(r=>r.status==="Open").length,oth:MR.length-BD.length,othNew:MR.filter(r=>r.type!=="Breakdown"&&r.status==="Open").length,

@@ -16,7 +16,7 @@ assert.ok(!ROLE_RIGHTS.Staff.includes("qc.view") && !ROLE_RIGHTS.Staff.includes(
 assert.ok(ROLE_RIGHTS.Director.includes("qc.view") && !ROLE_RIGHTS.Director.includes("qc.edit"));
 const qc = baseRights({ role: "Staff", dept: "Quality" });
 assert.ok(qc.includes("qc.view") && qc.includes("qc.create") && qc.includes("qc.edit") && !qc.includes("qc.delete"));
-assert.ok(/"page\.qc":\["qc\.view","qc\.create"\]/.test(app), "raising alone opens the page");
+assert.ok(/"page\.qc":\["qc\.view","qc\.create","qc\.edit"\]/.test(app), "raising alone opens the page, and so does acting on CAPAs");
 // import + dashboard helpers
 const a = app.indexOf("const CAPA_LOSS="), b = app.indexOf("const capaSeen=");
 const key = (s) => String(s || "").toUpperCase().replace(/[^A-Z0-9]+/g, " ").trim();
@@ -74,4 +74,17 @@ assert.ok(/<div class="cheer" id="cheer">(&nbsp;)?<\/div><\/div>\$\{capaCard\(\)
  assert.deepEqual(g.capaRcaList("VMC", "P1").map((x) => x.name), ["OLD", "SUNIL", "Admin", "Talwade desk"]);
  assert.deepEqual(g.capaRcaList("VMC", "P2").map((x) => x.name), ["AKASH", "Admin", "Jadhav desk"]);
  assert.ok(app.includes("const em=capaEmpOf(R.rcaTo,R.dept,R.plant);"), "allotting checks the plant");}
+// QC dashboard for a QC person (owner 2026-12-02: numbers not right for QC)
+{const a3 = app.indexOf("const capaNoPl="), b3 = app.indexOf("const capaSeen=");
+ const mk = (cur, rights) => new Function("curPlant", "has", `${app.slice(a3, b3)};return{capaNoPl,capaInPl,capaAll}`)(cur, (r) => rights.includes(r));
+ const p2 = mk("P2", ["qc.edit"]);
+ assert.ok(p2.capaInPl({ old: 1, plant: "P1" }), "old sheet CAPAs (no plant in the form) count in both plants");
+ assert.ok(!p2.capaInPl({ old: 1, plant: "P1", plantOk: 1 }), "once QC sets the plant, it counts only there");
+ assert.ok(!p2.capaInPl({ plant: "P1" }) && p2.capaInPl({ plant: "P2" }));
+ assert.ok(mk("", []).capaInPl({ plant: "P2" }), "all plants");
+ assert.ok(p2.capaAll(), "qc.edit alone sees every CAPA and the dashboard");
+ assert.ok(!mk("P2", ["qc.create"]).capaAll());
+ assert.ok(app.includes("if(c.old)o2.plantOk=1"), "saving an old CAPA from the form fixes its plant");
+ assert.ok(!/capa\.filter\(inPlant\)|capa\.filter\(c=>(inPlant|pl)\(c\)/.test(app), "every CAPA count uses the same plant rule");
+ assert.ok(app.includes('chartBox("Open CAPAs by step"') && app.includes('"Still open",`${fmt0(n("Open"))} to allot'), "My dashboard shows the same five steps");}
 console.log("capa ok");
