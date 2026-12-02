@@ -677,6 +677,7 @@ setTimeout(function(){var b=document.body;if(b&&!b.classList.contains("ready")&&
       <label class="f">Plant<select id="q-plant" class="plantsel"></select></label>
       <label class="f span2">What are you purchasing? *<select id="q-cat"></select></label>
       <div class="upl"><span aria-hidden="true">&nbsp;</span><button class="btn primary" id="btn-q-file" title="Photo, PDF or Excel sheet of the request">Upload</button><input type="file" id="q-file" accept="image/*,.jpg,.jpeg,.png,.pdf,.xlsx,.xls" multiple hidden></div>
+      <label class="f span2" id="q-sugsup-f" hidden>Suggested vendor (optional)<input id="q-sugsup" list="suppliers" autocomplete="off" placeholder="Pick a supplier or type a name"></label>
     </div>
     <div class="note" id="q-cat-note" hidden></div>
     <div class="attach" id="q-attach"></div>
@@ -2232,17 +2233,18 @@ function renderReq(){
   [["no","no"],["date","date"],["by","by"],["dept","dept"],["job","job"],["need","need"],["plant","plant"]].forEach(([id,k])=>{const el=$("#q-"+id);el.value=r[k]||(k==="plant"?"P1":"");el.disabled=locked});
   $("#q-cat").innerHTML=`<option value="">Choose type</option>`+ptPick(r.cat).map(c=>`<option${r.cat===c?" selected":""}>${esc(c)}</option>`).join("");$("#q-cat").disabled=locked;
   {const n=locked&&!r.cat?"Type not set: this request goes to Others on the Pre-estimate.":"";$("#q-cat-note").textContent=n;$("#q-cat-note").hidden=!n}
-  fillGradeList();fillJpList();const xc=rqShow(r),cc=catCols(r),jc=isJwReq(r);$("#reqHead").closest("table").style.minWidth=jc?"900px":"";
-  $("#reqHead").innerHTML=`<tr><th style="width:34px">Sr</th><th>Description</th>${xc.map((c,k)=>`<th style="min-width:90px;white-space:nowrap">${esc(rqColLabel(r,c))}${locked||cc.includes(c)?"":` <button class="x" data-xdel="${k}" title="Remove the ${esc(c)} column" aria-label="Remove column ${esc(c)}" style="font-size:11px;padding:0 3px">×</button>`}</th>`).join("")}<th>${rqSpecHead(r)}</th><th class="num" style="width:80px">Qty</th><th style="width:70px">Unit</th>${jc?`<th class="num" style="width:100px" title="Expected cost per unit. Fills in from the process rate in Masters; it becomes the rate on the Pre-estimate.">Cost ₹ / unit</th><th class="num" style="width:100px">Amount ₹</th>`:""}<th>Remark</th><th style="width:32px"></th></tr>`;
+  fillGradeList();fillJpList();const xc=rqShow(r),cc=catCols(r),jc=isJwReq(r),pc=rqSugOn(r);$("#reqHead").closest("table").style.minWidth=pc?"900px":"";
+  {const on=pc,F=$("#q-sugsup-f"),I=$("#q-sugsup");F.hidden=!on;if(on){const d=$("#suppliers");if(d&&!d.options.length)d.innerHTML=partyOpts(suppliers);if(document.activeElement!==I)I.value=r.sugSup||"";I.disabled=locked}}
+  $("#reqHead").innerHTML=`<tr><th style="width:34px">Sr</th><th>Description</th>${xc.map((c,k)=>`<th style="min-width:90px;white-space:nowrap">${esc(rqColLabel(r,c))}${locked||cc.includes(c)?"":` <button class="x" data-xdel="${k}" title="Remove the ${esc(c)} column" aria-label="Remove column ${esc(c)}" style="font-size:11px;padding:0 3px">×</button>`}</th>`).join("")}<th>${rqSpecHead(r)}</th><th class="num" style="width:80px">Qty</th><th style="width:70px">Unit</th>${pc?(jc?`<th class="num" style="width:100px" title="Expected cost per unit. Fills in from the process rate in Masters; it becomes the rate on the Pre-estimate.">Cost ₹ / unit</th>`:`<th class="num" style="width:110px" title="Optional: the price you expect per unit, if you know it. Purchase sees it and it becomes the starting rate on the Pre-estimate.">Suggested price ₹ / unit</th>`)+`<th class="num" style="width:100px">Amount ₹</th>`:""}<th>Remark</th><th style="width:32px"></th></tr>`;
   $("#reqBody").innerHTML=r.lines.map((l,i)=>`<tr data-i="${i}"><td>${i+1}</td>
     <td><input id="q${i}-desc" data-k="desc" value="${esc(rqText(l))}" data-ac="desc" autocomplete="off" placeholder="${esc(CATPH[ptLike(r.cat)]||"Description, any text")}"${xc.length?' style="min-width:200px"':""}></td>
     ${xc.map((c,k)=>`<td><input id="q${i}-x${k}" data-x="${esc(c)}" value="${esc((l.x||{})[c]||"")}" aria-label="${esc(rqColLabel(r,c))}" placeholder="${c==="Size"&&["Raw material","Child parts"].includes(ptLike(r.cat))?"L x W x T or Ø D x L":c==="Grade"?"P20, EN8...":jc&&c==="Process"?"Pick process":""}"${c==="Grade"?' list="gradeList"':jc&&c==="Process"?' list="jwProcList" autocomplete="off"':""} style="min-width:${jc&&c==="Process"?140:c==="Size"?130:80}px"></td>`).join("")}
     <td><input id="q${i}-spec" data-k="spec" value="${esc(l.spec)}"${jc?' style="min-width:100px"':""}></td>
     <td class="num"><input id="q${i}-qty" class="qty" data-k="qty" type="number" step="any" value="${l.qty??""}"></td>
     <td><input id="q${i}-unit" data-k="unit" value="${esc(l.unit)}" style="width:60px"></td>
-    ${jc?`<td class="num"><input id="q${i}-cost" class="rate" style="min-width:80px" data-k="cost" type="number" step="any" min="0" value="${l.cost??""}" aria-label="Cost per unit"></td><td class="num" data-qamt>${rqCost(l)?fmt(rqCost(l)*(+l.qty||0)):"-"}</td>`:""}
+    ${pc?`<td class="num"><input id="q${i}-cost" class="rate" style="min-width:80px" data-k="cost" type="number" step="any" min="0" value="${l.cost??""}" aria-label="${jc?"Cost per unit":"Suggested price per unit"}"${jc?"":' placeholder="Optional"'}></td><td class="num" data-qamt>${rqCost(l)?fmt(rqCost(l)*(+l.qty||0)):"-"}</td>`:""}
     <td><input id="q${i}-remark" data-k="remark" value="${esc(l.remark)}"></td>
-    <td><button class="x" data-qdel="${i}" aria-label="Remove line ${i+1}">×</button></td></tr>`).join("")||`<tr><td colspan="${7+xc.length+(jc?2:0)}" class="empty">No lines yet. Add a line or upload a BOM sheet.</td></tr>`;rqJwTot(r);
+    <td><button class="x" data-qdel="${i}" aria-label="Remove line ${i+1}">×</button></td></tr>`).join("")||`<tr><td colspan="${7+xc.length+(pc?2:0)}" class="empty">No lines yet. Add a line or upload a BOM sheet.</td></tr>`;rqJwTot(r);
   $("#reqBody").querySelectorAll("input").forEach(el=>el.disabled=locked);$("#reqBody").querySelectorAll("button").forEach(el=>el.hidden=locked);
   renderAttach($("#q-attach"),r.attach,!locked);if(!attList(r.attach).length)$("#q-attach").innerHTML="";
   $("#btn-q-submit").hidden=locked;$("#btn-q-submit").textContent=r.status==="Sent back"?"Resubmit request":"Submit request";
@@ -2283,17 +2285,19 @@ function renderReqList(){
 $("#reqList").addEventListener("click",e=>{const cb=e.target.closest("[data-rsel]");if(cb){const r=reqs[+cb.dataset.rsel];if(r){cb.checked?reqSel.add(r):reqSel.delete(r);reqSelBtn()}return}const db=e.target.closest("[data-rdel]");if(db){const r=reqs[+db.dataset.rdel];if(r)reqDelAsk($("#reqDelSel"),[r]);return}const pb=e.target.closest("[data-rpdf]");if(pb){const r=reqs[+pb.dataset.rpdf];if(r)savePDF(docRequest(r),rqFile(r));return}const row=e.target.closest("[data-ri]");if(row){cur=reqs[+row.dataset.ri];renderReq();window.scrollTo(0,0)}});
 $("#reqList").addEventListener("keydown",e=>{if(e.key==="Enter"){const row=e.target.closest("[data-ri]");if(row){cur=reqs[+row.dataset.ri];renderReq()}}});
 ["no","date","by","dept","job","need","plant"].forEach(k=>$("#q-"+k).addEventListener("input",e=>{cur[k]=e.target.value;if(k==="job")$("#q-dept-req").hidden=!!cur.job;cur.example=false;if(cur.status!=="Draft")saveReqs()}));
+$("#q-sugsup").addEventListener("input",e=>{if(!cur)return;const v=e.target.value;if(v.trim())cur.sugSup=v;else delete cur.sugSup;cur.example=false;if(cur.status!=="Draft")saveReqs()});
 $("#q-by").addEventListener("change",()=>{const u=M.users.find(x=>x.name===cur.by);if(u&&u.dept){cur.dept=u.dept;fillReqSelects()}});
 $("#q-dept").addEventListener("change",()=>fillReqSelects());
 $("#reqBody").addEventListener("input",e=>{const tr=e.target.closest("tr");if(!tr)return;const l=rqFlat(cur.lines[+tr.dataset.i]),xk=e.target.dataset.x;
   if(xk!=null){l.x=l.x||{};l.x[xk]=e.target.value}else{const k=e.target.dataset.k;l[k]=k==="qty"?+e.target.value:k==="cost"?(e.target.value===""?"":+e.target.value):e.target.value}
-  if(isJwReq(cur)&&(e.target.dataset.k==="qty"||e.target.dataset.k==="cost")){const a=tr.querySelector("[data-qamt]");if(a)a.textContent=rqCost(l)?fmt(rqCost(l)*(+l.qty||0)):"-";rqJwTot(cur)}
+  if(rqSugOn(cur)&&(e.target.dataset.k==="qty"||e.target.dataset.k==="cost")){const a=tr.querySelector("[data-qamt]");if(a)a.textContent=rqCost(l)?fmt(rqCost(l)*(+l.qty||0)):"-";rqJwTot(cur)}
   if(cur.status!=="Draft")saveReqs()});
 /* a process picked from the master fills the unit and the cost of the line when they are still empty */
 $("#reqBody").addEventListener("change",e=>{const tr=e.target.closest("tr");if(!tr||e.target.dataset.x!=="Process"||!isJwReq(cur))return;const l=cur.lines[+tr.dataset.i],P=jpOf(e.target.value);if(!l||!P)return;
   let ch=false;if(P.name!==e.target.value){l.x.Process=P.name;ch=true}if(P.unit&&(!String(l.unit||"").trim()||l.unit==="NOS")&&l.unit!==P.unit){l.unit=P.unit;ch=true}if(!rqCost(l)&&+P.rate>0){l.cost=+P.rate;ch=true}
   if(ch){if(cur.status!=="Draft")saveReqs();const id=document.activeElement&&document.activeElement.id;renderReq();const f=id&&document.getElementById(id);if(f)f.focus()}});
-function rqJwTot(r){const n=$("#q-jwtot");if(!n)return;const on=isJwReq(r);n.hidden=!on;if(!on)return;const t=r.lines.reduce((a,l)=>a+rqCost(l)*(+l.qty||0),0),miss=r.lines.filter(l=>rqText(l).trim()&&!rqCost(l)).length;
+function rqJwTot(r){const n=$("#q-jwtot");if(!n)return;const on=rqSugOn(r);n.hidden=!on;if(!on)return;const t=r.lines.reduce((a,l)=>a+rqCost(l)*(+l.qty||0),0),miss=r.lines.filter(l=>rqText(l).trim()&&!rqCost(l)).length;
+  if(!isJwReq(r)){n.innerHTML=`${t?`Estimated cost <b>₹ ${fmt(t)}</b> before GST, from your suggested prices. `:""}Suggested price and vendor are optional: Purchase sees them and can change them.`;return}
   n.innerHTML=`Estimated job work cost <b>₹ ${fmt(t)}</b> before GST${miss?` · ${miss} line${miss>1?"s have":" has"} no cost yet`:""}. Processes, units and rates are in Masters &gt; Outside job work processes.`}
 $("#btn-q-col").onclick=()=>{const b=$("#q-colbox");b.hidden=!b.hidden;if(!b.hidden)$("#q-colname").focus()};
 function rqAddCol(){if(!cur)return;const n=$("#q-colname").value.trim().replace(/\s+/g," ");if(!n){toast("Type the column name first");return}
@@ -2338,7 +2342,7 @@ function startEst(r,onlyPending){
   const bal=onlyPending?reqBal(r):null;
   if(!reqPOs(r).length){r.status="Estimated";saveReqs()}
   const L=r.lines.map((l,i)=>({l,i,q:l.qty})).filter(x=>rqText(x.l)).map(x=>{if(bal){const b=bal.find(y=>y.i===x.i);x.q=b?b.toOrder:0}return x}).filter(x=>!bal||x.q>0.0001);
-  est={job:r.job,plant:r.plant||defPlant(),sup:"",date:today(),unit:"NOS",reqNo:r.no,need:r.need||"",xcols:rqCols(r).slice(),lines:L.map(({l,i,q})=>{const nm=rqText(l),sp=rqSpec(l,r);const g=rqCost(l)||suggest(nm,sp);return{item:nm,spec:sp,x:Object.assign({},l.x||{}),xo:l.spec||"",expr:"",qty:q,unit:l.unit||"NOS",rate:g,src:g!=null?"sugg":"",rq:i,remark:l.remark||""}})};
+  est={job:r.job,plant:r.plant||defPlant(),sup:rqSugSup(r),date:today(),unit:"NOS",reqNo:r.no,need:r.need||"",xcols:rqCols(r).slice(),lines:L.map(({l,i,q})=>{const nm=rqText(l),sp=rqSpec(l,r);const g=rqCost(l)||suggest(nm,sp);return{item:nm,spec:sp,x:Object.assign({},l.x||{}),xo:l.spec||"",expr:"",qty:q,unit:l.unit||"NOS",rate:g,src:g!=null?"sugg":"",rq:i,remark:l.remark||""}})};
   isExample=false;saveEst();bindHeader();renderEst();show("est");
 }
 $("#btn-q-estimate").onclick=()=>openBuy(cur);
@@ -2372,7 +2376,7 @@ function renderEstReq(){
   const P=$("#estReqPanel");const r=est.reqNo&&reqs.find(x=>x.no===est.reqNo);
   if(!r){P.hidden=!est.lines.length&&!est.direct;P.innerHTML=`<div class="row"><b>Direct purchase</b><span class="chip calc">No request</span><span class="note">Created by the purchaser without a purchase request.</span></div>`;if(isExample)P.hidden=true;return}
   P.hidden=false;
-  P.innerHTML=`<div class="row"><b>From purchase request ${esc(r.no)}</b>${stChip(r.status)}<span class="note">${esc(r.by)}${r.dept?" · "+esc(r.dept):""}${r.need?" · need by "+dmy(r.need):""}</span></div>${r.attach&&r.attach.type==="image"?`<details><summary>Show attached slip</summary><div class="attach" style="margin-top:8px"></div></details>`:""}`;
+  P.innerHTML=`<div class="row"><b>From purchase request ${esc(r.no)}</b>${stChip(r.status)}<span class="note">${esc(r.by)}${r.dept?" · "+esc(r.dept):""}${r.need?" · need by "+dmy(r.need):""}</span></div>${rqSugSup(r)?`<div class="note">Suggested vendor from the requester: <b>${esc(rqSugSup(r))}</b> (filled in as the PO supplier, change it on the PO if needed)</div>`:""}${r.attach&&r.attach.type==="image"?`<details><summary>Show attached slip</summary><div class="attach" style="margin-top:8px"></div></details>`:""}`;
   const box=P.querySelector(".attach");if(box)renderAttach(box,r.attach);
 }
 
@@ -2615,6 +2619,9 @@ function buyCalc(b){const x=b.x,l=x.l,d=buyDraft[b.k]||{},cat=b.cat,o={};
     o.m=L.find(p=>key(p.type)===key(x.name)&&key(p.size)===sz&&(!key(p.len)||key(p.len)===ln))||null;o.rate=d.rate!=null?d.rate:(o.m?+o.m.price:(b.last.rate||""));o.sup=d.sup!=null?d.sup:(o.m?o.m.sup:(b.last.sup||""));o.amt=o.qty*(+o.rate||0);o.ok=o.qty>0&&+o.rate>0&&!!String(o.sup).trim();o.auto={rate:d.rate==null,sup:d.sup==null}}
   else if(cat==="Job work"){const P=jpOf(jpLine(l));o.proc=jpLine(l);o.P=P;o.rate=d.rate!=null?d.rate:(rqCost(l)||(P&&+P.rate>0?+P.rate:"")||b.last.rate||"");o.sup=d.sup!=null?d.sup:((P&&P.sup)||b.last.sup||"");o.amt=o.qty*(+o.rate||0);o.ok=o.qty>0&&+o.rate>0&&!!String(o.sup).trim();o.auto={rate:d.rate==null&&!rqCost(l),sup:d.sup==null}}
   else{const c=costing.cons.find(p=>key(p.name)===key(x.name));o.rate=d.rate!=null?d.rate:(b.last.rate||(c?+c.rate:"")||"");o.sup=d.sup!=null?d.sup:(b.last.sup||(c?c.sup:""));o.amt=o.qty*(+o.rate||0);o.ok=o.qty>0&&+o.rate>0&&!!String(o.sup).trim();o.auto={rate:d.rate==null,sup:d.sup==null}}
+  if(rqSugOn(x.r)&&cat!=="Raw material"&&cat!=="Child parts"){const sv=rqSugSup(x.r),sr=rqCost(l);
+    if(sv&&d.sup==null){const S=supOf(sv);o.sup=S?S.name:sv;o.sugS=true}if(sr&&d.rate==null){o.rate=sr;o.sugR=true}
+    if(o.sugS||o.sugR){o.amt=o.qty*(+o.rate||0);o.ok=o.qty>0&&+o.rate>0&&!!String(o.sup).trim()}}
   if(DIS_CATS.includes(cat)){o.dis=d.dis!=null?disOk(d.dis):itDis(x.name,[x.name,b.spec].filter(Boolean).join(" - "));o.auto.dis=d.dis==null;o.amt=o.amt*(1-o.dis/100)}
   return o}
 function buyRows(){const ix=lastBuyIndex();
@@ -2626,7 +2633,8 @@ function openBuy(r){buyQ=r?String(r.no):"";buyProj="";if(r)buyTab=buyCat(r);show
 let buyProj="";
 const bMatch=(b,q)=>(!buyProj||String(b.x.r.job||"")===buyProj)&&(!q||key([b.x.r.no,b.x.r.job,b.x.name,b.spec,b.c.sup,b.x.r.by,b.x.r.dept].join(" ")).includes(q));
 /* the request line's remark, shown on the Pre-estimate and carried to the PO line */
-const bRem=b=>{const r=String(b.x.l.remark||"").trim();return r?`<br><span class="note" data-brem>Remark: ${esc(r)}</span>`:""};
+const bRem=b=>{const r=String(b.x.l.remark||"").trim(),sv=rqSugSup(b.x.r),sr=rqSugOn(b.x.r)?rqCost(b.x.l):0;
+  return(r?`<br><span class="note" data-brem>Remark: ${esc(r)}</span>`:"")+(sv||sr?`<br><span class="chip sugg" data-bsug title="Given by ${esc(b.x.r.by||"the requester")} on request ${esc(b.x.r.no)}">Requester suggests: ${esc([sr?"₹ "+fmt(sr)+" / "+(b.x.unit||"unit"):"",sv].filter(Boolean).join(" · "))}</span>`:"")};
 const autoSt=on=>on?"background:color-mix(in srgb,#ffe600 28%,transparent)":"";
 function renderBuy(){
   if(!$("#view-buy"))return;const A=document.activeElement,fk=A&&A.closest&&A.closest("#buyBody [data-bk]")?[A.closest("[data-bk]").dataset.bk,A.dataset.bf]:null,gk=A&&A.closest&&A.closest("#buyBody tr.bgrp")?[A.closest("tr.bgrp").dataset.bg,A.dataset.bgon!=null]:null;$("#buy-q").value=buyQ;fillGradeList();
@@ -2660,7 +2668,7 @@ function renderBuy(){
   body=L.length?buyGroups(L,row,nc-(byReq?1:0),t):none(nc);
   $("#buyGrp").querySelectorAll("[data-bgrp]").forEach(x=>{x.setAttribute("aria-pressed",String(x.dataset.bgrp===bG()));if(x.dataset.bgrp==="item")x.hidden=buyTab!=="BOP"});
   {const G=bG()==="none"?[]:[...new Set(L.map(buyGKey))],op=G.filter(k=>buyGOpen(k,G.length)).length,F=$("#btn-buy-fold");F.hidden=!G.length||!!key(buyQ);F.textContent=op?"Collapse all":"Expand all";F.dataset.open=op?"1":""}
-  $("#buyHead").innerHTML=`<tr>${head}</tr>`;$("#buyBody").innerHTML=body;$("#buyBody").querySelectorAll("[data-mixed]").forEach(x=>x.indeterminate=true);$("#buyNote").innerHTML=note+` Yellow = filled in from the masters or the last PO; change any of it.`;
+  $("#buyHead").innerHTML=`<tr>${head}</tr>`;$("#buyBody").innerHTML=body;$("#buyBody").querySelectorAll("[data-mixed]").forEach(x=>x.indeterminate=true);$("#buyNote").innerHTML=note+(L.some(b=>b.c.sugS||b.c.sugR)?` <b>Requester suggests</b> = the price and vendor given on a Maintenance or Job work request: they are filled in first.`:"")+` Yellow = filled in from the masters or the last PO; change any of it.`;
   $("#buy-all").checked=L.length>0&&L.every(b=>b.on);$("#buy-all").closest("label").hidden=!L.length;
   buyTotals(all);
   if(fk&&fk[1]){const el=[...$("#buyBody").querySelectorAll("[data-bk]")].find(t=>t.dataset.bk===fk[0]);const f=el&&el.querySelector(`[data-bf="${fk[1]}"]`);if(f&&document.activeElement!==f){gSel&&(gSel.keep=true);f.focus();if(f.tagName==="INPUT")try{f.select()}catch(_){}}}
@@ -3039,7 +3047,8 @@ const docHead=(title,right="")=>`<div class="co"><img class="cologo" src="${wind
 const kvT=rows=>`<table style="margin-top:4px"><tbody>${rows.map(r=>`<tr>${r.map(([k,v])=>`<td style="width:16%;background:#f5f5f5"><b>${k}</b></td><td>${v||""}</td>`).join("")}</tr>`).join("")}</tbody></table>`;
 function docRequest(r){
   return docHead("PURCHASE REQUISITION")+kvT([[["Request No.",esc(r.no)],["Date",dmy(r.date)],["Status",esc(r.status)+(r.poNo?" · PO "+esc(r.poNo):"")]],[["Requested by",esc(r.by)],["Department",esc(r.dept)],["Project / Job",esc(r.job)]],[["Required by",dmy(r.need)],["Checked by",r.chkBy?esc(r.chkBy)+" · "+dmy(r.chkAt):(r.apprBy&&!r.chkBy?esc(r.apprBy)+" · "+dmy(r.apprAt):"-")],["Approved by",r.apprBy?esc(r.apprBy)+" · "+dmy(r.apprAt):"-"]]])+
-  `<table><thead><tr><th>Sr</th><th>Description</th>${rqShow(r).map(c=>`<th>${esc(c)}</th>`).join("")}<th>${rqSpecHead(r)}</th><th>Qty</th><th>Unit</th>${isJwReq(r)?"<th>Cost / unit</th><th>Amount</th>":""}<th>Remark</th></tr></thead><tbody>${r.lines.map((l,i)=>`<tr><td>${i+1}</td><td>${esc(rqText(l))}</td>${rqShow(r).map(c=>`<td>${esc((l.x||{})[c]||"")}</td>`).join("")}<td>${esc(l.spec)}</td><td class="r">${fmt0(l.qty)}</td><td>${esc(l.unit)}</td>${isJwReq(r)?`<td class="r">${rqCost(l)?fmt(rqCost(l)):""}</td><td class="r">${rqCost(l)?fmt(rqCost(l)*(+l.qty||0)):""}</td>`:""}<td>${esc(l.remark)}</td></tr>`).join("")}${isJwReq(r)?`<tr><td colspan="${6+rqShow(r).length}" class="r"><b>Estimated cost (before GST)</b></td><td class="r"><b>${fmt(r.lines.reduce((a,l)=>a+rqCost(l)*(+l.qty||0),0))}</b></td><td></td></tr>`:""}</tbody></table>
+  `<table><thead><tr><th>Sr</th><th>Description</th>${rqShow(r).map(c=>`<th>${esc(c)}</th>`).join("")}<th>${rqSpecHead(r)}</th><th>Qty</th><th>Unit</th>${rqSugOn(r)?`<th>${isJwReq(r)?"Cost":"Suggested price"} / unit</th><th>Amount</th>`:""}<th>Remark</th></tr></thead><tbody>${r.lines.map((l,i)=>`<tr><td>${i+1}</td><td>${esc(rqText(l))}</td>${rqShow(r).map(c=>`<td>${esc((l.x||{})[c]||"")}</td>`).join("")}<td>${esc(l.spec)}</td><td class="r">${fmt0(l.qty)}</td><td>${esc(l.unit)}</td>${rqSugOn(r)?`<td class="r">${rqCost(l)?fmt(rqCost(l)):""}</td><td class="r">${rqCost(l)?fmt(rqCost(l)*(+l.qty||0)):""}</td>`:""}<td>${esc(l.remark)}</td></tr>`).join("")}${rqSugOn(r)?`<tr><td colspan="${6+rqShow(r).length}" class="r"><b>Estimated cost (before GST)</b></td><td class="r"><b>${fmt(r.lines.reduce((a,l)=>a+rqCost(l)*(+l.qty||0),0))}</b></td><td></td></tr>`:""}</tbody></table>
+  ${rqSugSup(r)?`<p class="small"><b>Suggested vendor:</b> ${esc(rqSugSup(r))}</p>`:""}
   ${r.comment?`<p class="small"><b>Comment:</b> ${esc(r.comment)}</p>`:""}
   <div class="foot small" style="margin-top:40px"><div>Requested by: <b>${esc(r.by)}</b></div><div style="text-align:center">Checked by: <b>${r.chkBy?esc(r.chkBy)+" ("+dmy(r.chkAt)+")":"________________"}</b></div><div style="text-align:right">Approved by: <b>${r.apprBy?esc(r.apprBy)+" ("+dmy(r.apprAt)+")":"________________"}</b></div></div>`;
 }
@@ -6012,6 +6021,12 @@ const rqShow=r=>rqCols(r).filter(c=>REQ_SHOW.test(c)||catCols(r).includes(c)||(r
 /* outside job work (sent to suppliers: hardening, wire cut...) is its own purchase type. Its lines pick a Process from Masters > Outside job work processes
    (M.jwprocs: {name, unit, rate, sup, sac, active}) and carry a cost per unit (l.cost) that fills the Pre-estimate rate (owner, 2026-11-30) */
 const isJwReq=r=>!!r&&ptLike(r.cat)==="Job work";
+/* Maintenance and Job work requests (owner, 2026-12-02): the requester may give a suggested price per unit (l.cost, the same field as the
+   job work cost) and a suggested vendor for the request (r.sugSup, a supplier from the list or any name). Both are optional; Purchase sees them
+   on the Pre-estimate, where they fill the rate and supplier (still editable). A Maintenance type is any purchase type whose name has "maint". */
+const isMntReq=r=>!!r&&/maint/i.test(String(r.cat||""));
+const rqSugOn=r=>isJwReq(r)||isMntReq(r);
+const rqSugSup=r=>rqSugOn(r)?String(r.sugSup||"").trim():"";
 const JP_DEF=[["Hardening","KG"],["Vacuum hardening","KG"],["Nitriding","KG"],["Wire cut","NOS"],["EDM","NOS"],["Surface grinding","NOS"],["Milling / pre-machining","NOS"],["Gun drilling","NOS"],["Texturing","NOS"],["Coating","NOS"],["Polishing","NOS"],["Laser welding","NOS"]];
 function jpList(){return Array.isArray(M.jwprocs)?M.jwprocs.filter(x=>x&&String(x.name||"").trim()):JP_DEF.map(([name,unit])=>({name,unit,rate:"",sup:"",sac:"998898"}))}
 const jpEdit=()=>(M.jwprocs=jpList());
