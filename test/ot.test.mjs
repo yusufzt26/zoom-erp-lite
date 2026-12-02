@@ -47,11 +47,11 @@ const L = [{ ...ot, status: "Approved", fin: { mins: 100 } }, { ...ot, from: "20
 const sal = { type: "Monthly", rate: 31000 };
 let M = H.month("2026-12", { emp: { code: "E1" }, rec, leaves: L, sal, set: { otPay: 0 }, upto: "2026-12-31" });
 assert.deepEqual([M.ot.n, M.ot.done, M.ot.wait, M.ot.mins, M.ot.amt], [3, 2, 1, 180, 0]);
-let S = H.slip(M, {}); assert.deepEqual(S.ot, { mins: 180, amt: 0 }); assert.equal(S.gross, S.pay, "hours only when HR sets 0");
+let S = H.slip(M, {}); assert.deepEqual(S.ot, { mins: 180, amt: 0 }); assert.equal(S.gross, S.pay + S.adds.reduce((t, x) => t + x[1], 0), "hours only when HR sets 0");
 assert.match(H.slipDoc([{ sl: S, emp: { name: "A" } }], {}), /Overtime \(3h\)/);
 M = H.month("2026-12", { emp: { code: "E1" }, rec, leaves: L, sal, set: { otPay: 2 }, upto: "2026-12-31" });
 // day pay 31000 / 31 = 1000; shift 09:00-17:30 = 8.5 h; hour = 117.65; 3 h x 2 = 706
-assert.equal(M.ot.amt, 706); S = H.slip(M, {}); assert.equal(S.gross, S.pay + 706); assert.equal(S.ot.amt, 706);
+assert.equal(M.ot.amt, 706); S = H.slip(M, {}); assert.equal(S.gross, S.pay + S.adds.reduce((t, x) => t + x[1], 0) + 706); assert.equal(S.ot.amt, 706);
 assert.equal(H.month("2026-12", { emp: { code: "E1" }, rec, leaves: L, sal, set: { otPay: 1 }, upto: "2026-12-31" }).ot.amt, 353);
 assert.equal(H.month("2026-12", { emp: { code: "E1" }, rec, leaves: L, sal, set: {}, upto: "2026-12-31" }).ot.amt, 353, "single rate when nothing is set");
 
