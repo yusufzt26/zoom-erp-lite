@@ -10,6 +10,9 @@
        an absent day, unpaid leave, or the missing half of a half day is lost.
      - daily wage: a working day present earns the day rate (half for a half day), paid leave earns, weekly offs and holidays do not.
      - working hours: an employee's own shift (Employee master) wins, then the hours set for their designation, then the usual shift.
+     - shifts by date: someone in a shift group (emp.sgrp) works the group's shift for each date, moving to the next shift after each
+       weekly off; a change for a day or dates wins. A night shift (out before in) is one day on the date it starts, and the machine's
+       next-morning punch is its out-time (shiftPlan, pairPunches). Late and extra working use the shift of that date.
      - late: the exact punch-in time against the shift start. Any punch after the start is a late punch and its minutes show
        (09:03 = 3 minutes late); only more than `grace` minutes (5 by default: 09:06 and later) makes a late mark, which counts
        for the half-day cut and the score.
@@ -96,6 +99,94 @@
   }
   function isOff(d, set, hols, plant) { return woOn(set, d, plant).indexOf(dow(d)) >= 0 || isHol(d, hols); }
 
+  /* ---------- shifts, shift groups and rotation (owner 2026-12-02) ----------
+     hrset.shifts  [{ id, name, s, e }]  named shifts; one that ends before it starts (20:30 to 08:30) runs past midnight and is
+                   ONE working day, counted on the date it starts.
+     hrset.sgroups [{ id, name, steps: [shift id, ...], from }]  a shift group: its people take steps[0] from `from`, and move to the
+                   next step after each of their weekly offs (owner: "rotation depends on weekly off defined"), then round again.
+                   One step = no rotation (everyone in the group on that shift).
+     emp.sgrp      the employee's shift group (Employee master or HR > Attendance > Shifts).
+     hrset.sx      [{ id, emp: code | "", grp: group id | "", from, to, shift: shift id, why, by, at }]  a change for a day or dates:
+                   one person (emp) or a whole group (grp). It wins over the group's rotation for those dates; a person's own change
+                   wins over a change for their group.
+     Without a group or a change, the old rule stands: own shift, then designation, then the usual shift (shiftOf). */
+  function nightOf(s, e) { var a = toMin(s), b = toMin(e); return a != null && b != null && b < a; }
+  function shiftById(set, id) {
+    var L = set && Array.isArray(set.shifts) ? set.shifts : [], x = null;
+    L.forEach(function (y) { if (y && y.id === id && toMin(y.s) != null && toMin(y.e) != null) x = y; });
+    return x ? { id: x.id, name: x.name || x.id, s: x.s, e: x.e, night: nightOf(x.s, x.e) } : null;
+  }
+  function groupById(set, id) { var x = null; (set && Array.isArray(set.sgroups) ? set.sgroups : []).forEach(function (g) { if (g && id && g.id === id) x = g; }); return x; }
+  function groupOf(set, emp) { return groupById(set, emp && emp.sgrp); }
+  function ekeyH(c) { return String(c == null ? "" : c).toUpperCase().replace(/[^A-Z0-9]+/g, ""); }
+  /* does this employee have shifts by date (a group, or a change for some dates)? */
+  function hasPlan(set, emp) {
+    if (groupOf(set, emp)) return true; var k = ekeyH(emp && emp.code);
+    return !!(k && set && Array.isArray(set.sx) && set.sx.some(function (c) { return c && ekeyH(c.emp) === k; }));
+  }
+  /* the shift for every date from..to: { date: { id, name, s, e, night, by: "change" | "group" | "own" | "designation" | "usual", grp, why } } */
+  function shiftPlan(emp, set, from, to) {
+    set = set || {}; emp = emp || {}; var out = {}, base = shiftOf(emp, set), g = groupOf(set, emp), k = ekeyH(emp.code), d;
+    var steps = g && Array.isArray(g.steps) ? g.steps.map(function (id) { return shiftById(set, id); }).filter(Boolean) : [];
+    var X = (Array.isArray(set.sx) ? set.sx : []).filter(function (c) { return c && c.from && shiftById(set, c.shift) && ((k && ekeyH(c.emp) === k) || (!c.emp && g && c.grp === g.id)); });
+    var plain = { id: "", name: base.from === "usual" ? "Usual" : "", s: base.s, e: base.e, night: nightOf(base.s, base.e), by: base.from };
+    // rotation: count the weekly-off blocks passed since the group's start (a working day after a weekly off moves one step)
+    var step = 0, wasOff = false, gFrom = g && /^\d{4}-\d{2}-\d{2}$/.test(g.from || "") ? g.from : "", anyOff = woOn(set, from, emp.plant).length > 0;
+    var cur = gFrom && gFrom < from ? gFrom : from;
+    for (d = cur; d <= to; d = addDays(d, 1)) {
+      var off = woOn(set, d, emp.plant).indexOf(dow(d)) >= 0;
+      if (steps.length > 1 && gFrom && d > gFrom) { if (anyOff ? !off && wasOff : dow(d) === dow(gFrom)) step++; }
+      wasOff = off;
+      if (d < from) continue;
+      var sh = null, ch = null;
+      X.forEach(function (c) { if (d >= c.from && d <= (c.to || c.from) && (!ch || (c.emp && !ch.emp) || (!!c.emp === !!ch.emp && String(c.at || "") > String(ch.at || "")))) ch = c; });
+      if (ch) { sh = shiftById(set, ch.shift); sh.by = "change"; sh.why = ch.why || ""; }
+      else if (steps.length && gFrom && d >= gFrom) { var p = steps[step % steps.length]; sh = { id: p.id, name: p.name, s: p.s, e: p.e, night: p.night, by: "group" }; }
+      else sh = Object.assign({}, plain);
+      if (g) sh.grp = g.name || g.id;
+      out[d] = sh;
+    }
+    return out;
+  }
+  function shiftOn(emp, set, d) { return shiftPlan(emp, set, d, d)[d]; }
+  /* biometric punches laid on dates by the shift of each date. A night shift's in-punch is on its date and its out-punch on the next
+     morning, which is then not that next day's in-time. rec: the month (HRC.withBio), next: next month's (for the last night).
+     Only days that came from the machine alone (src "bio") are paired; a day HR entered keeps HR's times.
+     Someone in a group who punches in near another of the group's shifts (3 hours or more from the planned one, within 2 hours of
+     the other) is taken to be on that shift that day, shown as guessed. */
+  function pairPunches(m, rec, next, plan, set, emp) {
+    var D = days(m), g = groupOf(set, emp), alt = [], out = {}, k;
+    if (g && Array.isArray(g.steps)) g.steps.forEach(function (id) { var s = shiftById(set, id); if (s && !alt.some(function (a) { return a.id === s.id; })) alt.push(s); });
+    for (k in rec) out[k] = rec[k];
+    var punches = function (r) { return r && r.src === "bio" && Array.isArray(r.bio) ? r.bio.slice().sort() : null; };
+    var gap = function (a, b) { var x = Math.abs(a - b) % 1440; return Math.min(x, 1440 - x); };
+    // a night that really started (in-punch on its date): its next morning's punches are its exit. The first of the month looks at
+    // the plan only (last month's punches are not here); a weekly off with no punch is not a night worked.
+    var started = {}, pd = addDays(D[0], -1); started[pd] = !!(plan[pd] && plan[pd].night && woOn(set, pd, emp && emp.plant).indexOf(dow(pd)) < 0);
+    D.forEach(function (d, i) {
+      var dd = d.slice(8), r = rec[dd], P = punches(r), sh = plan[d], prev = plan[addDays(d, -1)], keep = P;
+      if (!P || !sh) { started[d] = !!(sh && sh.night && r && r.in); return; }
+      if (prev && prev.night && started[addDays(d, -1)]) {
+        var cut = toMin(prev.e) + 240; if (!sh.night && toMin(sh.s) <= cut) cut = toMin(prev.e) + 60;
+        keep = P.filter(function (t) { return toMin(t) > cut; });
+      }
+      if (alt.length > 1 && keep.length && sh.by === "group") {
+        var t0 = toMin(keep[0]), best = null; alt.forEach(function (a) { if (!best || gap(t0, toMin(a.s)) < gap(t0, toMin(best.s))) best = a; });
+        if (best && best.id !== sh.id && gap(t0, toMin(sh.s)) >= 180 && gap(t0, toMin(best.s)) <= 120) { sh = plan[d] = { id: best.id, name: best.name, s: best.s, e: best.e, night: best.night, by: "guess", grp: sh.grp }; }
+      }
+      var x = Object.assign({}, r), tin = keep[0] || "", tout = "";
+      if (sh.night) {
+        var nd = addDays(d, 1), nr = i === D.length - 1 ? next && next.d && next.d[nd.slice(8)] : rec[nd.slice(8)], NP = nr && Array.isArray(nr.bio) ? nr.bio.slice().sort() : [];
+        var lim = toMin(sh.e) + 240, mor = NP.filter(function (t) { return toMin(t) <= lim; });
+        tout = mor.length ? mor[mor.length - 1] : keep.length > 1 ? keep[keep.length - 1] : "";
+        x.nx = mor.length ? 1 : 0;
+      } else tout = keep.length > 1 ? keep[keep.length - 1] : "";
+      started[d] = !!(sh.night && keep.length);
+      if (!keep.length && !(sh.night && x.nx)) { delete out[dd]; return; }
+      x.in = tin; x.out = tout; out[dd] = x;
+    });
+    return out;
+  }
   /* one employee, one month.
      emp: { code, doj, dol, shift }  rec: attendance record { d: { "01": { st, in, out } } } (or null)
      leaves: this employee's applications (any status; only Approved count)  hols: holiday dates  sal: { type: "Monthly"|"Daily", rate }
@@ -107,10 +198,16 @@
     var ASK = (o.leaves || []).filter(function (x) { return x && x.kind !== "gate" && x.status !== "Cancelled" && x.from; });
     var sal = o.sal && +o.sal.rate > 0 ? { type: o.sal.type === "Daily" ? "Daily" : "Monthly", rate: +o.sal.rate } : null;
     var SH = shiftOf(emp, set), shift = toMin(SH.s), shEnd = toMin(SH.e), N = dim(m), D = days(m), out = [], shortUsed = 0, lateN = 0;
+    // shifts by date (shift group rotation, changes for dates): each day's late, extra and pairing of punches use that day's shift
+    var PL = hasPlan(set, emp) ? shiftPlan(emp, set, addDays(D[0], -1), D[D.length - 1]) : null;
+    if (PL) { rec = pairPunches(m, rec, o.next, PL, set, emp); var g0 = groupOf(set, emp), f0 = PL[D[0]]; SH = { s: f0.s, e: f0.e, from: g0 ? "group" : f0.by, grp: g0 ? g0.name || g0.id : "" }; }
     var sum = { sandwich: 0, present: 0, half: 0, absent: 0, leave: 0, lwp: 0, late: 0, lateExcused: 0, lateSoft: 0, awi: 0, lateMin: 0, otMin: 0, otDays: 0, wo: 0, hol: 0, notMarked: 0, coming: 0, workDays: 0, short: 0, gate: 0, lateCutDays: 0, offShifts: 0 };
+    var shift0 = shift, shEnd0 = shEnd;
     D.forEach(function (d) {
       var r = rec[d.slice(8)] || null, st = r ? code(r.st) || (r.in ? "P" : "") : "", off = isOff(d, set, hols, emp.plant), hol = isHol(d, hols);
       var x = { date: d, st: "", pres: 0, paidLv: 0, unpaid: 0, off: false, late: 0, lv: "", note: "", in: r && r.in || "", out: r && r.out || "" };
+      var ds = PL && PL[d], shift = ds ? toMin(ds.s) : shift0, shEnd = ds ? toMin(ds.e) : shEnd0;
+      if (ds) { x.sh = ds; if (r && r.nx) x.nx = 1; }
       if ((emp.doj && d < emp.doj) || (emp.dol && d > emp.dol)) { x.st = "NA"; x.note = "Not on the rolls"; out.push(x); return; }
       if (!off) sum.workDays++;
       var lv = null, sh = null, gp = null;
@@ -252,7 +349,7 @@
     if (tout < tin) tout += 1440;
     var ex = [];
     if (x.off) ex.push([tin, tout]);
-    else { var s = toMin(R.shift && R.shift.s), e = toMin(R.shift && R.shift.e); if (s == null || e == null) { o.why = "No shift times"; return o; } if (e < s) e += 1440;
+    else { var S0 = x.sh || R.shift, s = toMin(S0 && S0.s), e = toMin(S0 && S0.e); if (s == null || e == null) { o.why = "No shift times"; return o; } if (e < s) e += 1440;
       if (tin < s) ex.push([tin, Math.min(s, tout)]); if (tout > e) ex.push([Math.max(e, tin), tout]); }
     var w = otSpan(a.tFrom, a.tTo), over = function (p, q) { var n = 0; [-1440, 0, 1440].forEach(function (k) { n += Math.max(0, Math.min(p[1], q[1] + k) - Math.max(p[0], q[0] + k)); }); return n; };
     o.actual = ex.reduce(function (t, p) { return t + p[1] - p[0]; }, 0);
@@ -388,7 +485,7 @@
   var KIND_LABEL = { leave: "Leave", short: "Short leave", gate: "Gate pass" };
   var H = { DEF: DEF, LEAVE_TYPES: LEAVE_TYPES, ST_LABEL: ST_LABEL, KIND_LABEL: KIND_LABEL, settings: settings, forEmp: forEmp, ownRules: ownRules, OWN: OWN, addMon: addMon, advPlan: advPlan, advDue: advDue, slip: slip, oldSlip: oldSlip, slipDoc: slipDoc, words: words, kzWaiting: kzWaiting, KZ_CATS: KZ_CATS, shiftOf: shiftOf, pkey: pkey, dur: dur, dim: dim, dow: dow, days: days, addDays: addDays, toMin: toMin, hm: hm, code: code, leaveDays: leaveDays, isOff: isOff, woOn: woOn, month: month, balance: balance, waitingOn: waitingOn, approve: approve };
   G.HRC = H;
-  H.otCheck = otCheck; H.otApplied = otApplied; H.otMonth = otMonth; H.KIND_LABEL.ot = "Overtime";
+  H.otCheck = otCheck; H.shiftPlan = shiftPlan; H.shiftOn = shiftOn; H.shiftById = shiftById; H.groupOf = groupOf; H.hasPlan = hasPlan; H.pairPunches = pairPunches; H.nightOf = nightOf; H.otApplied = otApplied; H.otMonth = otMonth; H.KIND_LABEL.ot = "Overtime";
 })(typeof window !== "undefined" ? window : globalThis);
 
 (function (G) {
