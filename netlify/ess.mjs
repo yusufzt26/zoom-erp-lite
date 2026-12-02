@@ -212,7 +212,7 @@ export function essApi(ctx) {
     ]);
     const pl = e.plant || "P1";
     return {
-      emp: { id: e.id, code: e.code, name: e.name, dept: e.dept, desig: e.desig, plant: pl, photo: e.photo || "", doj: e.doj || "", dol: e.dol || "", shift: e.shift || "", shiftEnd: e.shiftEnd || "", etype: e.etype || "", uan: e.uan || "", esic: e.esic || "", pan: e.pan || "" },
+      emp: { id: e.id, code: e.code, name: e.name, dept: e.dept, desig: e.desig, plant: pl, photo: e.photo || "", doj: e.doj || "", dol: e.dol || "", shift: e.shift || "", shiftEnd: e.shiftEnd || "", rules: e.rules || null, etype: e.etype || "", uan: e.uan || "", esic: e.esic || "", pan: e.pan || "" },
       hod: hodFor(md, e), plantName: ((md?.plants || []).find((p) => p && p.id === pl) || {}).name || "", plantAddr: (() => { const p = (md?.plants || []).find((x) => x && x.id === pl) || {}; return [p.addr1, p.addr2, [p.loc, p.pin].filter(Boolean).join(" ")].filter(Boolean).join(", "); })(),
       month: m, today: todayIST(), set: set || {}, att: att || null, leaves: lv.map((x) => x.data), bal: bal || null,
       hols: hols.map((x) => x.data).filter((h) => h && (!h.plant || h.plant === pl)).sort((a, b) => String(a.date).localeCompare(String(b.date))),
@@ -269,7 +269,7 @@ export function essApi(ctx) {
     if (path === "ess/apply" && m === "POST") {
       const b = await body(req); const r = cleanApp(b, e, todayIST()); if (r.error) return json({ error: r.error }, 400);
       const md = await mastersDoc(); const a = r.app;
-      if (a.kind === "leave") { const set = (await one("hrset", "_")) || {}; const H = await q("SELECT data->>'date' AS d FROM records WHERE coll='hols' AND NOT deleted AND (coalesce(data->>'plant','')='' OR data->>'plant'=$1)", [a.plant]); a.days = leaveDaysSrv(a.from, a.to, a.half, set, new Set(H.map((x) => x.d)), a.plant); if (!a.days) return json({ error: "Those days are all weekly offs or holidays" }, 400); }
+      if (a.kind === "leave") { const set = (await one("hrset", "_")) || {}; const H = await q("SELECT data->>'date' AS d FROM records WHERE coll='hols' AND NOT deleted AND (coalesce(data->>'plant','')='' OR data->>'plant'=$1)", [a.plant]); a.days = leaveDaysSrv(a.from, a.to, a.half, HRC.forEmp(set, e), new Set(H.map((x) => x.d)), a.plant); if (!a.days) return json({ error: "Those days are all weekly offs or holidays" }, 400); }
       const clash = await q("SELECT data FROM records WHERE coll='leaves' AND NOT deleted AND data->>'eid'=$1 AND data->>'kind'=$2 AND data->>'status' IN ('Pending','Approved') AND data->>'from'<=$4 AND coalesce(data->>'to',data->>'from')>=$3", [a.eid, a.kind, a.from, a.to]);
       if (clash.length && a.kind === "leave") return json({ error: `You already have leave LV-${clash[0].data.no} on those days` }, 409);
       const at = new Date().toISOString();
@@ -531,8 +531,8 @@ export function rankIn(L, id) {
 
 // working days a leave takes (same rule as HRC.leaveDays in public/hr-calc.js): weekly offs and holidays inside it are not counted
 export function leaveDaysSrv(from, to, half, set, hols, plant) {
-  // weekly off on a date: latest change by plant from that date (set.wop, same as HRC.woOn), else the usual one
-  const woOn = (d) => { let b = null; for (const x of Array.isArray(set?.wop) ? set.wop : []) { if (!x || !x.from || x.from > d || (x.plant && x.plant !== plant) || !Array.isArray(x.wo)) continue; if (!b || x.from > b.from || (x.from === b.from && x.plant && !b.plant)) b = x; } return b ? b.wo : Array.isArray(set?.wo) ? set.wo : [0]; };
+  // weekly off on a date: latest change by plant from that date (set.wop, same as HRC.woOn; the employee's own one wins), else the usual one
+  const woOn = (d) => { let b = null; for (const x of Array.isArray(set?.wop) ? set.wop : []) { if (!x || !x.from || x.from > d || (x.plant && x.plant !== plant) || !Array.isArray(x.wo)) continue; if (!b || (x.own && !b.own) || (!!x.own === !!b.own && (x.from > b.from || (x.from === b.from && x.plant && !b.plant)))) b = x; } return b ? b.wo : Array.isArray(set?.wo) ? set.wo : [0]; };
   const off = (d) => woOn(d).includes(new Date(d + "T00:00:00Z").getUTCDay()) || hols.has(d);
   if (half && from === to) return off(from) ? 0 : 0.5;
   let n = 0; for (let d = from; d <= to;) { if (!off(d)) n++; const x = new Date(d + "T00:00:00Z"); x.setUTCDate(x.getUTCDate() + 1); d = x.toISOString().slice(0, 10); }
