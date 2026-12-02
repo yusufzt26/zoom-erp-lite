@@ -73,12 +73,17 @@ assert.deepEqual(H.advDue([adv], "2026-12"), { due: 3334, left: 3332, list: [{ n
 // salary slip: pay after cuts + rewards - PF (on basic % of pay, up to the limit) - ESIC (salary up to the limit) - PT - advance
 R = H.month("2026-11", { rec: { d: { "10": { st: "A" } } }, sal: { type: "Monthly", rate: 18000 }, upto: "2026-11-30" });
 let sl = H.slip(R, { advs: [adv], pf: true, esic: true, extra: [["Kaizen reward KZ-1", 500]] });
-assert.equal(sl.pay, 17400); assert.equal(sl.gross, 17900); assert.deepEqual(sl.ded.map((d) => d[1]), [1044, 135, 3334]); assert.equal(sl.net, 17900 - 1044 - 135 - 3334);
+assert.equal(sl.pay, 17400); assert.deepEqual(sl.adds, [["Leave With Wages", 580]], "one day's earned pay a month, as in the payroll workbook"); assert.equal(sl.gross, 18480); assert.deepEqual(sl.ded.map((d) => d[1]), [1044, 139, 3334]); assert.equal(sl.net, 18480 - 1044 - 139 - 3334);
+assert.deepEqual(sl.base, [9000, 3600, 5400], "Basic 50%, HRA 20%, Duty allowance the rest"); assert.deepEqual(sl.earn, [8700, 3480, 5220]);
+// fixed CTC like the workbook's Total CTC: gross + LWW + PF employer 13% of basic + ESIC employer 3.25% + gratuity + bonus 1,250
+assert.equal(sl.ctc, Math.round(18000 + 600 + 9000 * 0.13 + 18000 * 0.0325 + 9000 * 0.02404 + 1250)); assert.equal(H.slip(R, { ctc: 21709 }).ctc, 21709, "HR's imported Fixed CTC wins");
+{ const s2 = H.slip(R, { adj: { payout: 1026, add1: 100, can: 300, tds: 50, d1: 20, d2: 10 } }); assert.equal(s2.gross, 17400 + 580 + 1026 + 100); assert.deepEqual(s2.ded, [["Canteen", 300], ["TDS", 50], ["Any Other Deduction 1", 20], ["Any Other Deduction 2", 10]]);
+  const doc = H.slipDoc([{ sl: s2, emp: { name: "A" } }], { logo: "" }); for (const t of ["BASE SALARY (CTC)", "House Rent Allowance", "Duty Allowance", "Leave With Wages", "Payout", "Any Other Addition 1", "Canteen", "TDS (if any)", "Any Other Deduction 2", "Coff Days", "Fixed Cost to Company Per Month"]) assert.ok(doc.includes(t), "slip shows " + t); }
 sl = H.slip(R, { pf: true, esic: true, pt: true, set: {} }); assert.equal(sl.ded.length, 2, "PT only when switched on in the rules");
 R = H.month("2026-11", { rec: {}, sal: { type: "Monthly", rate: 40000 }, set: { ptOn: true }, upto: "2026-11-30" });
 sl = H.slip(R, { pf: true, esic: true, pt: true }); assert.deepEqual(sl.ded, [["PF (12% of ₹15000)", 1800], ["Professional tax", 200]], "PF wage limit; no ESIC above ₹21,000");
 assert.equal(H.words(17387), "Seventeen thousand three hundred eighty-seven"); { const doc = H.slipDoc([{ sl, emp: { name: "A", code: "E1", pan: "ABCPS1234K", doj: "2021-09-04" }, plant: {} }], { co: "Z", logo: "", date: "2026-12-08" });
-  for (const t of ["PAYSLIP FOR THE MONTH OF", "Nov-2026", "NET PAY", "Gross Payable Salary", "Gross Earnings", "Total Deductions", "PF Deduction", "Advance (Loan)", "ABCPS1234K", "04-Sep-2021", "08-Dec-2026", "Payable Days", "Loan / Advance Balance"]) assert.ok(doc.includes(t), "slip shows " + t); assert.match(doc, /Rupees ([A-Z][a-z-]*( |-))+Only/, "amount in words, capitalised"); }
+  for (const t of ["PAYSLIP FOR THE MONTH OF", "Nov-2026", "NET PAY", "Gross Payable Salary", "Gross Earnings", "Total Deductions", "PF Deduction", "Advance (Loan)", "ABCPS1234K", "04-Sep-2021", "08-Dec-2026", "Payable Days", "Loan Balance"]) assert.ok(doc.includes(t), "slip shows " + t); assert.match(doc, /Rupees ([A-Z][a-z-]*( |-))+Only/, "amount in words, capitalised"); }
 // kaizen: waiting on HOD and HR, then the Admin / Director
 assert.deepEqual(H.kzWaiting({ status: "Submitted", hod: "Singh" }), ["HOD", "HR"]); assert.deepEqual(H.kzWaiting({ status: "Submitted", hod: "" }), ["HR"]);
 assert.deepEqual(H.kzWaiting({ status: "Evaluated", hod: "Singh", hodEv: {}, hrEv: {} }), ["Admin / Director"]); assert.deepEqual(H.kzWaiting({ status: "Approved" }), []);
