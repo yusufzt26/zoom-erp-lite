@@ -110,7 +110,7 @@ export function alertsFor(coll, before, after, masters, me) {
 
 // Employee applications (leave, short leave, gate pass) from the employee app or HR:
 // a new one goes to the employee's HOD, HR (leave right lv.edit) and every Admin; HOD's approval tells HR; an approved gate pass tells the gate.
-const KIND = { leave: "Leave", short: "Short leave", gate: "Gate pass" };
+const KIND = { leave: "Leave", short: "Short leave", gate: "Gate pass", ot: "Overtime" };
 const dmy = (d) => { const [y, m, dd] = String(d || "").split("-"); return dd ? `${dd}/${m}` : ""; };
 // plant-wise HR: a user who works only in the other plant (or has no rights there) is not told
 function worksIn(u, pl) {
@@ -127,9 +127,11 @@ function leaveAlerts(before, a, masters, me) {
   const what = a.kind === "leave" ? `${esc(a.type === "L" ? "Leave" : a.type || "")} ${dmy(a.from)}${a.to && a.to !== a.from ? " to " + dmy(a.to) : a.half ? " (half day)" : ""}${a.days != null ? ` · ${a.days} day${+a.days === 1 ? "" : "s"}` : ""}` : `${dmy(a.from)} ${esc(a.tFrom || "")} to ${esc(a.tTo || "")}${a.gpType ? " · " + esc(a.gpType) : ""}`;
   const head = `<b>${KIND[a.kind] || "Application"} LV-${esc(a.no)}</b>\n${esc(a.name || "")} (${esc(a.emp || "")})${a.dept ? ", " + esc(a.dept) : ""}\n${what}${a.reason ? "\n" + esc(String(a.reason).slice(0, 140)) : ""}`;
   const out = [], st = String(a.status || ""), was = before ? String(before.status || "") : "";
-  if (!before && st === "Pending") out.push({ k: "lv_new", to: [a.hod, ...hr, ...adm], text: `🟡 ${head}\nWaiting for ${a.kind === "gate" ? "HOD or HR" : [a.hod ? "HOD (" + esc(a.hod) + ")" : "", "HR"].filter(Boolean).join(" and ")}.` });
+  if (!before && st === "Pending") out.push({ k: "lv_new", to: [a.hod, ...hr, ...adm], text: `🟡 ${head}\nWaiting for ${a.kind === "gate" ? "HOD or HR" : a.kind === "ot" ? (a.hod ? "HOD (" + esc(a.hod) + "). HR: for your information" : "HR") : [a.hod ? "HOD (" + esc(a.hod) + ")" : "", "HR"].filter(Boolean).join(" and ")}.` });
   else if (before && st === "Pending" && a.hodOk && !before.hodOk) out.push({ k: "lv_new", to: hr, text: `🟡 ${head}\nApproved by HOD ${esc(a.hodOk.by || "")}. Waiting for HR.` });
   if (st === "Approved" && was !== "Approved" && a.kind === "gate") out.push({ k: "gp_gate", to: users.filter((u) => u.role !== "Admin" && hasIn(u, "gate.edit", a.plant)).map((u) => u.name), text: `🟢 ${head}\nApproved. Let them out and note the time.` });
+  // overtime: once the HOD approves, HR checks it against the punch and enters the final time
+  if (a.kind === "ot" && st === "Approved" && was === "Pending" && a.hodOk) out.push({ k: "lv_new", to: hr, text: `🟢 ${head}\nOvertime approved by HOD ${esc(a.hodOk.by || "")}. HR: check it against the punch and enter the final time (Leave & gate pass > Overtime check).` });
   if (was === "Approved" && st === "Cancelled") out.push({ k: "lv_new", to: [a.hod, ...hr], text: `⚪ ${head}\nCancelled by the employee.` });
   return out.map((x) => ({ ...x, to: [...new Set(x.to.filter((n) => n && n !== me))] })).filter((x) => x.to.length);
 }
