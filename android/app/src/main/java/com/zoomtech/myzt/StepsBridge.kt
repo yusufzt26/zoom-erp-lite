@@ -1,5 +1,6 @@
 package com.zoomtech.myzt
 
+import android.Manifest
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
@@ -10,7 +11,9 @@ import android.print.PrintManager
 import android.webkit.JavascriptInterface
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.provider.Settings
 import androidx.activity.ComponentActivity
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.health.connect.client.HealthConnectClient
 import androidx.health.connect.client.PermissionController
 import androidx.health.connect.client.permission.HealthPermission
@@ -43,6 +46,11 @@ class StepsBridge(
         askDone?.complete(granted); askDone = null
     }
 
+    private var notifyDone: CompletableDeferred<Boolean>? = null
+    private val notifyLauncher = act.registerForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
+        notifyDone?.complete(ok); notifyDone = null
+    }
+
     private fun sdk() = HealthConnectClient.getSdkStatus(act)
 
     private suspend fun state(): String = when (sdk()) {
@@ -70,6 +78,43 @@ class StepsBridge(
     }
 
     @JavascriptInterface fun version(): String = BuildConfig.VERSION_NAME
+
+    // ---------- MY ZT alerts (NewsWorker) ----------
+    /** The page passes its sign-in token (empty on sign-out), so the background check can ask for news. */
+    @JavascriptInterface fun setToken(t: String) {
+        act.runOnUiThread { if (onOurSite()) NewsWorker.setToken(act, t.take(200)) }
+    }
+
+    private fun notifyStateNow(): String {
+        if (NewsWorker.allowed(act)) return "on"
+        val prefs = act.getSharedPreferences("myzt", android.content.Context.MODE_PRIVATE)
+        if (Build.VERSION.SDK_INT >= 33 && !prefs.getBoolean("askedNotify", false)) return "off"
+        if (Build.VERSION.SDK_INT >= 33 && act.shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS)) return "off"
+        return "blocked"
+    }
+
+    /** "on", "off" (can be asked) or "blocked" (only the phone's Settings can turn them on). */
+    @JavascriptInterface fun notifyState(): String = notifyStateNow()
+
+    @JavascriptInterface fun askNotify(id: String) = run(id) {
+        NewsWorker.channel(act)
+        if (Build.VERSION.SDK_INT >= 33 && notifyStateNow() == "off") {
+            act.getSharedPreferences("myzt", android.content.Context.MODE_PRIVATE).edit().putBoolean("askedNotify", true).apply()
+            val d = CompletableDeferred<Boolean>(); notifyDone = d
+            notifyLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            d.await()
+        }
+        if (notifyStateNow() == "on") NewsWorker.checkNow(act)
+        JSONObject().put("state", notifyStateNow())
+    }
+
+    @JavascriptInterface fun openNotifySettings() {
+        act.runOnUiThread {
+            if (!onOurSite()) return@runOnUiThread
+            try { act.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, act.packageName)) }
+            catch (_: Exception) { try { act.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + act.packageName))) } catch (_: Exception) {} }
+        }
+    }
 
     @JavascriptInterface fun stepsState(id: String) = run(id) { JSONObject().put("state", state()) }
 

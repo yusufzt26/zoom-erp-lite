@@ -3,6 +3,9 @@
 // its own attendance, leave, salary build-up, applications and maintenance requests. It never sees /api/sync.
 // Pure helpers are exported for test/ess.test.mjs; essApi() is called from netlify/functions/api.mjs with its database helpers.
 
+import { newsItems, newsDiff } from "./essnews.mjs";
+import { pushService } from "./pushsend.mjs";
+import { subOk, deviceName } from "./push.mjs";
 import "../public/hr-calc.js"; // the same attendance rules as the ERP and the phone (sets globalThis.HRC)
 const HRC = globalThis.HRC;
 
@@ -262,6 +265,16 @@ export function essApi(ctx) {
       await q("UPDATE emp_logins SET pin_hash=$2,must_change=FALSE,updated_at=NOW() WHERE emp_id=$1", [e.id, hashPass(String(pin))]);
       return json({ ok: true });
     }
+    // MY ZT alerts: the Android app asks every ~15 minutes (ch=app); the website gets phone pop-ups from the scheduled ess-alerts function (ch=web)
+    if (path === "ess/news" && m === "GET") return json({ items: await news(e, url.searchParams.get("ch") === "web" ? "web" : "app") });
+    if (path === "ess/push" && m === "GET") { const P = pushService(q); const n = await q("SELECT count(*)::int AS n FROM push_subs WHERE name=$1", ["emp:" + e.id]); return json({ key: (await P.keys()).publicKey, on: n[0].n }); }
+    if (path === "ess/push" && m === "POST") {
+      const b = await body(req); if (!subOk(b.sub)) return json({ error: "This phone's browser cannot get alerts" }, 400);
+      await q("INSERT INTO push_subs(endpoint,name,keys,device) VALUES($1,$2,$3,$4) ON CONFLICT (endpoint) DO UPDATE SET name=EXCLUDED.name,keys=EXCLUDED.keys,device=EXCLUDED.device,fails=0", [b.sub.endpoint, "emp:" + e.id, JSON.stringify(b.sub.keys), deviceName(req.headers.get("user-agent"))]);
+      await news(e, "web"); // takes the snapshot now, so only news from here on pops up
+      return json({ ok: true });
+    }
+    if (path === "ess/push" && m === "DELETE") { const b = await body(req); await q("DELETE FROM push_subs WHERE name=$1 AND ($2='' OR endpoint=$2)", ["emp:" + e.id, String((b && b.endpoint) || "")]); return json({ ok: true }); }
     if (path === "ess/me" && m === "GET") {
       let mo = String(url.searchParams.get("m") || ""); if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(mo)) mo = todayIST().slice(0, 7);
       return json(await me(e, mo));
@@ -476,7 +489,27 @@ export function essApi(ctx) {
     await notify("kz", null, saved, md, me).catch(() => {});
     return json({ ok: true, kz: saved });
   }
-  return { emp, logins, kzNew };
+  // what is new for this employee on one channel since its last look (see netlify/essnews.mjs)
+  async function news(e, chan) {
+    const today = todayIST(), D = await me(e, today.slice(0, 7)); const id = String(e.id) + "|" + chan;
+    const prev = await one("essnews", id); const r = newsDiff(prev && prev.s, newsItems(D, today));
+    if (!prev || JSON.stringify(prev.s) !== JSON.stringify(r.snap)) await put("essnews", id, { eid: String(e.id), plant: e.plant || "P1", s: r.snap, at: new Date().toISOString() }, label(e));
+    return r.out;
+  }
+  // scheduled (netlify/functions/ess-alerts.mjs): MY ZT website pop-ups for every employee who turned them on
+  async function newsRun() {
+    const P = pushService(q); const subs = await q("SELECT endpoint,name,keys FROM push_subs WHERE name LIKE 'emp:%'"); if (!subs.length) return { emps: 0, sent: 0 };
+    const K = await P.keys(), subj = await P.subject(), by = new Map(); subs.forEach((s) => { if (!by.has(s.name)) by.set(s.name, []); by.get(s.name).push(s); });
+    let sent = 0;
+    for (const [name, rows] of by) {
+      try {
+        const e = await empById(name.slice(4)); if (!working(e)) continue;
+        for (const x of await news(e, "web")) for (const s of rows) if (await P.send(s, { title: x.title, body: x.body, tag: x.id.slice(0, 100), url: "/my#t=" + x.t, k: "myzt" }, K, subj)) sent++;
+      } catch (err) { console.error("ess-alerts", name, err && err.message); }
+    }
+    return { emps: by.size, sent };
+  }
+  return { emp, logins, kzNew, newsRun };
 }
 
 // ---------- MY ZT steps walked: typed by the employee, or read from Health Connect by the MY ZT Android app ----------

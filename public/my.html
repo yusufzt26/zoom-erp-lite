@@ -126,11 +126,13 @@ const addMon=(m,k)=>{let y=+m.slice(0,4),mo=+m.slice(5)+k;while(mo<1){mo+=12;y--
 function toast(t){const el=$("#toast");el.textContent=t;el.hidden=false;clearTimeout(toast.t);toast.t=setTimeout(()=>el.hidden=true,2600)}
 const APK="/myzt.apk",ANDROID=/Android/i.test(navigator.userAgent||"");
 let TOK="";try{TOK=localStorage.getItem("zt-ess-token")||""}catch(e){}
-const setTok=t=>{TOK=t;try{t?localStorage.setItem("zt-ess-token",t):localStorage.removeItem("zt-ess-token")}catch(e){}};
+const setTok=t=>{TOK=t;try{t?localStorage.setItem("zt-ess-token",t):localStorage.removeItem("zt-ess-token")}catch(e){}try{if(window.ZTApp&&ZTApp.setToken)ZTApp.setToken(t||"")}catch(e){}};
+try{if(TOK&&window.ZTApp&&ZTApp.setToken)ZTApp.setToken(TOK)}catch(e){}
 async function api(p,b){const r=await fetch("/api/ess/"+p,{method:b?"POST":"GET",headers:{"content-type":"application/json",authorization:"Bearer "+TOK},body:b?JSON.stringify(b):undefined,cache:"no-store"});
   const j=await r.json().catch(()=>({}));if(r.status===401&&p!=="login"){setTok("");D=null;login();throw new Error(j.error||"Please sign in")}if(!r.ok)throw new Error(j.error||"Something went wrong. Check the internet and try again.");return j}
 let D=null,tab="home",mon="",kind="leave";
 try{tab=sessionStorage.getItem("zt-ess-tab")||"home"}catch(e){}
+{const h=/[#&]t=(home|pay|apply|kz|mnt|more)\b/.exec(location.hash);if(h){tab=h[1];try{history.replaceState(null,"",location.pathname+location.search)}catch(e){}}}
 
 /* ---------- sign in ---------- */
 function login(msg){$("#tabs").hidden=true;$("#hOut").hidden=true;
@@ -167,7 +169,7 @@ function still(fn,sel){const kids=()=>[...document.querySelectorAll("#app > *")]
   if(key!=null){const a=typeof key==="number"?kids()[key]:$(key);if(a){const d=a.getBoundingClientRect().top-y;if(Math.abs(d)>1)window.scrollBy(0,d)}}
   return r}
 function show(t,hold){tab=t;try{sessionStorage.setItem("zt-ess-tab",t)}catch(e){}document.querySelectorAll("#tabs [data-t]").forEach(b=>b.setAttribute("aria-current",String(b.dataset.t===t)));
-  const draw=()=>({home,pay,apply,kz,mnt,more}[t]||home)();if(hold)still(draw,hold===true?null:hold);else{draw();window.scrollTo(0,0)}}
+  const draw=()=>{({home,pay,apply,kz,mnt,more}[t]||home)();if(AL.st)alertsDraw();else alertsInit()};if(hold)still(draw,hold===true?null:hold);else{draw();window.scrollTo(0,0)}}
 $("#tabs").onclick=e=>{const b=e.target.closest("[data-t]");if(b)show(b.dataset.t)};
 $("#hOut").onclick=async()=>{if(!confirm("Sign out of MY ZT on this phone?"))return;try{await api("logout",{})}catch(e){}setTok("");D=null;login()};
 const monBar=()=>`<div class="mon"><button type="button" data-mon="-1" aria-label="Previous month">‹</button><button type="button" class="mname" data-mpick aria-haspopup="dialog" aria-label="Pick a month">${monName(mon)} <span aria-hidden="true">▾</span></button><button type="button" data-mon="1" aria-label="Next month"${mon>=D.today.slice(0,7)?" disabled":""}>›</button></div>`;
@@ -318,6 +320,7 @@ function dash(R){const e=D.emp,S=R.sum,M=R.money,h=new Date().getHours(),first=(
       <div class="gl"><span class="ic">🔥</span><span><span class="gv">${st} day${st===1?"":"s"}</span><span class="gt">On time in a row</span></span></div>
       <div class="gl"><span class="ic">💡</span><span><span class="gv">${kzOk}</span><span class="gt">Kaizens approved</span></span></div></div>
     <div class="card" id="moveup" style="border:2px solid var(--accent)"><h2>🚀 How to move up</h2><div class="muted">Loading…</div></div>
+    <div class="card" id="alerts" hidden></div>
     <div class="card" id="steps">${stepsCard()}</div>
     <div class="card" id="score">${scoreWait()}</div>
     <div class="card" id="badges">${badgeHtml(null)}</div>
@@ -517,7 +520,7 @@ document.addEventListener("click",e=>{const b=e.target.closest("[data-rca]");if(
 /* ---------- More ---------- */
 const fbCodes=()=>{try{return JSON.parse(localStorage.getItem("zt-fb-codes")||"[]")}catch(e){return[]}};
 function more(){const y=D.today.slice(0,4);const H=D.hols.filter(h=>h.date.slice(0,4)===y);
-  $("#app").innerHTML=head()+`<div class="card"><h2>✉️ Feedback without your name</h2><div class="muted">Write a suggestion or a complaint. <b>Your name, code and phone are not kept with it</b>: HR, the Director and the Admin see only the words, the date and the plant.</div>
+  $("#app").innerHTML=head()+`<div class="card" id="alerts2"></div><div class="card"><h2>✉️ Feedback without your name</h2><div class="muted">Write a suggestion or a complaint. <b>Your name, code and phone are not kept with it</b>: HR, the Director and the Admin see only the words, the date and the plant.</div>
     <label for="fb-c">About</label><select id="fb-c">${["Suggestion","Complaint","Safety","Behaviour / harassment","Canteen / facilities","Other"].map(c=>`<option>${c}</option>`).join("")}</select>
     <label for="fb-t">Your feedback</label><textarea id="fb-t" rows="4" placeholder="Write freely. Do not write your name if you want to stay unknown."></textarea>
     <div class="err" id="fb-err"></div><button class="btn pri wide" type="button" id="fb-go">Send without my name</button><div id="fb-mine"></div></div>`+`<div class="card"><h2>Holidays ${y}</h2><div class="list">${H.map(h=>`<div class="row"><b style="width:70px">${dShort(h.date)}</b><span class="grow">${esc(h.name||"Holiday")}</span><span class="muted">${DAY[HRC.dow(h.date)]}</span></div>`).join("")||`<div class="muted">HR has not entered the holiday list yet.</div>`}</div></div>
@@ -533,6 +536,41 @@ async function fbMine(){const C=fbCodes(),el=$("#fb-mine");if(!el||!C.length)ret
 
 if(typeof HRC==="undefined")$("#app").innerHTML=`<div class="card err">Could not load. Check the internet and reload.</div>`;else if(TOK)load();else login();
 if("serviceWorker" in navigator)navigator.serviceWorker.register("/sw.js").catch(()=>{});
+
+/* ---------- MY ZT alerts like WhatsApp: leave / advance / kaizen / machine report results, RCA to write or due, HR notices, salary slips ----------
+   Android app: the app checks every ~15 minutes and shows its own notifications (window.ZTApp.notifyState / askNotify).
+   Website: Web Push from the scheduled ess-alerts function (every 5 minutes), turned on per phone here. */
+const AL={st:""};
+const webPushOk=()=>"serviceWorker" in navigator&&"PushManager" in window&&"Notification" in window;
+const iosNeedsHome=()=>/iPhone|iPad|iPod/.test(navigator.userAgent||"")&&!(matchMedia("(display-mode: standalone)").matches||navigator.standalone===true);
+async function alertState(){
+  if(APP)return APP.notifyState?APP.notifyState():"none";
+  if(iosNeedsHome())return"ios";if(!webPushOk())return"none";if(Notification.permission==="denied")return"blocked";
+  try{const r=await navigator.serviceWorker.ready,s=await r.pushManager.getSubscription();return s&&Notification.permission==="granted"?"on":"off"}catch(e){return"none"}}
+const alertLater=()=>{try{return +localStorage.getItem("zt-al-later")>Date.now()}catch(e){return false}};
+function alertCard(full){const st=AL.st,what="Leave and advance results, salary slips, RCA to write, kaizen results, machine repairs and HR notices";
+  if(st==="on")return full?`<h2>🔔 Alerts on this phone: on</h2><div class="muted">${what} pop up on this phone like WhatsApp.</div>${APP?"":`<button class="btn sm" type="button" data-al="off" style="margin-top:8px">Turn off</button>`}`:"";
+  if(st==="blocked")return`<h2>🔔 Alerts are blocked</h2><div class="muted">${APP?"Allow notifications for MY ZT My Work in the phone's Settings › Apps › MY ZT My Work › Notifications.":"Allow notifications for this site in the browser's settings (🔒 next to the address › Notifications › Allow), then come back."}</div>${APP?`<button class="btn sm" type="button" data-al="settings" style="margin-top:8px">Open settings</button>`:""}`;
+  if(st==="ios")return full?`<h2>🔔 Alerts on iPhone</h2><div class="muted">Add MY ZT to your home screen first (Safari › Share › Add to Home Screen), open it from there, then turn alerts on here.</div>`:"";
+  if(st!=="off"||(!full&&alertLater()))return"";
+  return`<h2>🔔 Get alerts like WhatsApp</h2><div class="muted">${what}: know at once, without opening MY ZT.</div><div class="row" style="gap:8px;margin-top:10px"><button class="btn pri" type="button" data-al="on">Turn on alerts</button>${full?"":`<button class="btn" type="button" data-al="later">Not now</button>`}</div>`}
+function alertsDraw(){for(const [id,full] of [["#alerts",false],["#alerts2",true]]){const el=$(id);if(!el)continue;const h=alertCard(full);el.innerHTML=h;el.hidden=!h}}
+async function alertsInit(){AL.st=await alertState();alertsDraw()}
+function b64u(s){const p="=".repeat((4-s.length%4)%4),b=atob((s+p).replace(/-/g,"+").replace(/_/g,"/"));return Uint8Array.from(b,c=>c.charCodeAt(0))}
+async function alertsOn(){
+  if(APP){const r=await appCall("askNotify");AL.st=r.state||AL.st;alertsDraw();if(AL.st==="on")toast("Alerts are on 🔔");return}
+  const p=await Notification.requestPermission();if(p!=="granted"){AL.st=p==="denied"?"blocked":"off";alertsDraw();return}
+  const j=await api("push"),reg=await navigator.serviceWorker.ready;
+  const sub=(await reg.pushManager.getSubscription())||await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:b64u(j.key)});
+  await api("push",{sub:sub.toJSON()});AL.st="on";alertsDraw();toast("Alerts are on 🔔")}
+async function alertsOff(){try{const reg=await navigator.serviceWorker.ready,s=await reg.pushManager.getSubscription();if(s){await fetch("/api/ess/push",{method:"DELETE",headers:{"content-type":"application/json",authorization:"Bearer "+TOK},body:JSON.stringify({endpoint:s.endpoint})});await s.unsubscribe()}}catch(e){}AL.st="off";alertsDraw();toast("Alerts are off on this phone")}
+document.addEventListener("click",async e=>{const b=e.target.closest("[data-al]");if(!b)return;const k=b.dataset.al;
+  if(k==="later"){try{localStorage.setItem("zt-al-later",String(Date.now()+7*864e5))}catch(x){}alertsDraw();return}
+  if(k==="settings"){if(APP&&APP.openNotifySettings)APP.openNotifySettings();return}
+  b.disabled=true;try{k==="on"?await alertsOn():await alertsOff()}catch(err){toast(err.message||"Could not turn on alerts");b.disabled=false}});
+/* tapping an alert while MY ZT is open: go to its screen */
+if("serviceWorker" in navigator)navigator.serviceWorker.addEventListener("message",e=>{const d=e.data||{};if(d.type!=="zt-go"||!D)return;const h=/[#&]t=(home|pay|apply|kz|mnt|more)\b/.exec(String(d.url||""));load(mon).then(()=>{if(h)show(h[1])})});
+window.addEventListener("ztapp-tab",e=>{if(D&&e.detail)load(mon).then(()=>show(e.detail))});
 
 /* ---------- MY ZT Android app file, served from this site (public/myzt.apk, built from android/) ---------- */
 function apkSheet(){const ov=document.createElement("div");ov.className="ov";
