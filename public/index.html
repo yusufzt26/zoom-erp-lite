@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#1d3346">
-<meta name="zt-build" content="0034fd3e3fc3">
+<meta name="zt-build" content="cfb253e7a9e8">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/favicon.png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
@@ -103,6 +103,7 @@ table.est input.rate{text-align:right;font-family:var(--mono)}
 table.est input.qty{text-align:right;width:70px}
 input.auto,select.auto,textarea.auto,table.est input.auto,table.est textarea.auto{background:var(--sugg-bg);border-color:var(--sugg)}input.miss,select.miss,textarea.miss,table.est input.miss{border:1.5px dashed var(--danger)}
 .scanbar{gap:8px;align-items:center}.banner.scanres{border-color:var(--sugg);display:flex;flex-direction:column;gap:4px}.banner.scanres ul{margin:0;padding-left:18px}.banner.scanres ul.warn{color:var(--danger)}
+.revtag{display:inline-block;font-size:11px;font-weight:700;color:#b54708;border:1px solid #f5b971;background:#fff6ea;border-radius:4px;padding:0 5px;margin-left:4px;white-space:nowrap}
 .chip{display:inline-block;font-size:10.5px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;border-radius:999px;padding:2px 8px;white-space:nowrap}
 .chip.sugg{background:var(--sugg-bg);color:var(--sugg)}
 .chip.calc{background:var(--bg);color:var(--muted)}
@@ -774,7 +775,15 @@ setTimeout(function(){var b=document.body;if(b&&!b.classList.contains("ready")&&
     <button class="btn" id="btn-po-wa" data-sendw="po|cur" hidden title="Open WhatsApp with the supplier's number and the PO PDF ready">WhatsApp</button>
     <button class="btn" id="btn-pm" hidden title="Price milling and surface grinding of the plates on this PO and make the service POs">Pre-machining</button>
     <button class="btn" id="btn-pm-rc" hidden title="Make the returnable challan for the plates going out on this service PO">Returnable challan</button>
+    <button class="btn" id="btn-po-rev" hidden title="Change this approved PO (cut qty, cancel the balance of a line, change a rate). Same PO number, as Rev 1, 2…; it goes for approval again">Revise PO</button>
+    <button class="btn" id="btn-po-rvx" hidden title="Throw away this revision. The approved PO stays as it was">Discard revision</button>
     <button class="btn" id="btn-po-del" style="color:var(--danger);border-color:var(--danger)" hidden>Delete PO</button>
+  </div>
+  <div id="poRevise" class="panel stack noprint" hidden>
+    <b>Revise this approved PO?</b>
+    <div class="note">It keeps the same PO number and becomes the next revision (Rev 1, Rev 2…). You can cut a qty, cancel the balance of a line, change a rate or add a line, then send it for approval again. Until the revision is approved, Store keeps receiving against the approved PO as it is now.</div>
+    <label class="f">Reason for the revision (prints on the PO)<input id="po-rev-why" placeholder="e.g. 2 items cancelled by design, rate revised by supplier"></label>
+    <div class="row"><span style="flex:1"></span><button class="btn" id="btn-rev-no">Cancel</button><button class="btn primary" id="btn-rev-ok">Start revision</button></div>
   </div>
   <div id="poDelete" class="panel stack noprint" hidden>
     <b style="color:var(--danger)">Delete this PO?</b>
@@ -783,6 +792,7 @@ setTimeout(function(){var b=document.body;if(b&&!b.classList.contains("ready")&&
     <div class="row"><span style="flex:1"></span><button class="btn" id="btn-del-cancel">Keep PO</button><button class="btn primary" id="btn-del-ok" style="background:var(--danger);border-color:var(--danger)">Delete permanently</button></div>
   </div>
   <div id="poBanner" class="banner noprint" hidden></div>
+  <div id="poRevBox" class="banner noprint" hidden></div>
   <div id="poFlow" class="flowbar noprint" aria-label="Where this PO is" hidden></div>
   <div id="poPm" class="panel stack noprint" hidden></div>
   <div id="poReview" class="panel stack noprint" hidden>
@@ -1824,13 +1834,13 @@ function renderPO(){
   $("#p-sup").innerHTML=opts(suppliers.filter(isAct).map(x=>x.name),po.sup,"Choose supplier");
   const inp=(k,w,extra="")=>`<input id="po-${k}" data-pk="${k}" value="${esc(po[k])}" style="width:${w}" ${extra}>`;
   P.innerHTML=`
-  ${po.status!=="Approved"?`<div class="draftmark">${po.status==="Pending approval"?"PENDING APPROVAL":"DRAFT"} · NOT VALID UNTIL APPROVED</div>`:""}
+  ${po.status!=="Approved"?`<div class="draftmark">${poMark(po)}</div>`:""}
   <div class="co"><img class="cologo" src="${window.ZT_LOGO}" alt="${COMPANY.name}"><p class="coname">${COMPANY.name}</p><p class="ln">${esc(po.plant?plantLines(plantBy(po.plant))[0]:COMPANY.addr1)}</p><p class="ln">${esc(po.plant?plantLines(plantBy(po.plant))[1]:COMPANY.addr2)}</p><p class="ln">${COMPANY.mob}</p><p class="ln">${COMPANY.email}</p></div>
   <div class="gst"><span>GSTIN : ${COMPANY.gstin}</span><span>${COMPANY.state}</span><span>PAN No. : ${COMPANY.pan}</span></div>
   <h3>PURCHASE ORDER</h3>
   <div class="two">
     <div>${inp("sup","100%",'style="font-weight:700;width:100%" list="suppliers" placeholder="Supplier name"')}<textarea id="po-supAddr" data-pk="supAddr" rows="4" style="width:100%;resize:vertical">${esc(po.supAddr)}</textarea></div>
-    <div class="kv"><b>P.O. No.</b><div>${poNew()&&(serFirst("po",po.plant,fyOf(po.date||today()))||isRole("Admin"))?`${esc(serL(po.plant))}/<input id="po-nofirst" inputmode="numeric" value="${esc(serNum(po.no))}" style="width:60px" title="${serFirst("po",po.plant,fyOf(po.date||today()))?"First PO of this plant and year: the next number is filled in, change it to match your old records. After this, PO numbers are automatic.":"Next number filled in. Only Admin can change it."}">/${esc(fyOf(po.date||today()))}`:inp("no","120px",'readonly title="PO numbers are automatic"')} &nbsp;<b>Date</b> ${inp("date","120px",'type="date"')}</div>
+    <div class="kv"><b>P.O. No.</b><div>${poNew()&&(serFirst("po",po.plant,fyOf(po.date||today()))||isRole("Admin"))?`${esc(serL(po.plant))}/<input id="po-nofirst" inputmode="numeric" value="${esc(serNum(po.no))}" style="width:60px" title="${serFirst("po",po.plant,fyOf(po.date||today()))?"First PO of this plant and year: the next number is filled in, change it to match your old records. After this, PO numbers are automatic.":"Next number filled in. Only Admin can change it."}">/${esc(fyOf(po.date||today()))}`:inp("no","120px",'readonly title="PO numbers are automatic"')}${po.rev?` <b class="revtag" title="Revision of this PO">Rev ${esc(po.rev)}</b>`:""} &nbsp;<b>Date</b> ${inp("date","120px",'type="date"')}</div>
       <b>Plant</b><select id="po-plant" data-pk="plant" style="width:100%"${poNew()?"":" disabled title=\"PO number already given for this plant\""}>${plantOpts(po.plant)}</select>
       <b>Delivery</b><textarea id="po-deliv" data-pk="deliv" rows="2" style="width:100%;resize:vertical">${esc(po.deliv)}</textarea>
       <b>Pay. Terms</b>${inp("terms","100%")}<b>Validity</b>${inp("validity","100%")}</div>
@@ -1842,17 +1852,17 @@ function renderPO(){
   <table><thead><tr><th class="noprint" style="width:22px"><input type="checkbox" class="pickall" aria-label="Tick all PO lines" title="Tick all lines"></th><th>Sn</th>${poCols(po).map((c,k)=>`<th style="white-space:nowrap">${esc(c)} <button class="x noprint" data-pxdel="${k}" title="Remove the ${esc(c)} column" aria-label="Remove column ${esc(c)}" style="font-size:11px;padding:0 3px">×</button></th>`).join("")}<th>${po.bop?"Item":poCols(po).length?"Description / other spec":"Description"}</th><th>HSN/SAC</th><th>Tax%</th><th>Quantity</th><th>Units</th><th>Rate</th><th>Dis%</th><th>Amount</th><th class="ljc${lnMulti(po)?"":" noprint"}" title="Project / Job No. of the line, when one PO carries parts of several projects. Blank = Ref. No. at the top">Project</th><th class="noprint"></th></tr></thead>
   <tbody id="poBody">${po.lines.map((l,i)=>`<tr data-i="${i}"><td class="noprint"><input type="checkbox" class="pick" data-pick="${i}" aria-label="Tick line ${i+1}"></td><td>${i+1}</td>
     ${poCols(po).map((c,k)=>`<td><input id="pl${i}-x${k}" data-px="${esc(c)}" value="${esc((l.x||{})[c]||"")}" aria-label="${esc(c)}" style="min-width:${c==="Size"?110:64}px"></td>`).join("")}
-    <td><input id="pl${i}-desc" data-lk="pdesc" data-ac="desc" autocomplete="off" value="${esc(poDesc(l))}" placeholder="Description / finished size" style="width:100%;min-width:170px">${poRawOn(l)?poRawBox(l,i):po.bop?"":`<button class="noprint" type="button" data-praw="${i}" style="font-size:11px;border:none;background:none;color:var(--accent,#0b6e8a);cursor:pointer;padding:2px 0">+ raw size</button>`}${poRemBox(l,i)}${clubNote(l,true)?`<div class="clubnote noprint">Clubbed ${l.src.length} lines: ${esc(clubNote(l,true))} <button type="button" data-punclub="${i}" title="Make it separate lines again, one per request line">Split back</button></div>`:""}</td>
+    <td><input id="pl${i}-desc" data-lk="pdesc" data-ac="desc" autocomplete="off" value="${esc(poDesc(l))}" placeholder="Description / finished size" style="width:100%;min-width:170px">${poRawOn(l)?poRawBox(l,i):po.bop?"":`<button class="noprint" type="button" data-praw="${i}" style="font-size:11px;border:none;background:none;color:var(--accent,#0b6e8a);cursor:pointer;padding:2px 0">+ raw size</button>`}${poRemBox(l,i)}${clubNote(l,true)&&!po.rvOn?`<div class="clubnote noprint">Clubbed ${l.src.length} lines: ${esc(clubNote(l,true))} <button type="button" data-punclub="${i}" title="Make it separate lines again, one per request line">Split back</button></div>`:""}</td>
     <td><input id="pl${i}-hsn" data-lk="hsn" value="${esc(l.hsn)}" style="width:72px"></td>
     <td class="r"><input id="pl${i}-tax" data-lk="tax" type="number" value="${l.tax}" style="width:44px"></td>
-    <td class="r"><input id="pl${i}-qty" data-lk="qty" type="number" step="any" value="${l.qty}" style="width:56px"></td>
+    <td class="r"><input id="pl${i}-qty" data-lk="qty" type="number" step="any" value="${l.qty}" style="width:56px">${poRvBase(i)?poRvQty(l,i):""}</td>
     <td><input id="pl${i}-unit" data-lk="unit" value="${esc(l.unit)}" style="width:44px"></td>
     <td class="r"><input id="pl${i}-rate" data-lk="rate" type="number" step="0.01" value="${l.rate}" style="width:72px"></td>
     <td class="r"><input id="pl${i}-dis" data-lk="dis" type="number" step="0.01" value="${l.dis||""}" style="width:40px"></td>
     <td class="r" data-amt>${fmt((+l.qty||0)*(+l.rate||0)*(1-(+l.dis||0)/100))}</td>
     <td class="ljc${lnMulti(po)?"":" noprint"}">${lnJobs(l)?`<span class="note" title="Clubbed line for several projects: qty of each project">${esc(lnJob(l,po))}</span>`:ljCell(l,po,`id="pl${i}-job" data-lk="job"`)}</td>
-    <td class="noprint"><button class="x" data-pdel="${i}" aria-label="Remove PO line ${i+1}">×</button></td></tr>`).join("")}</tbody></table>
-  <div class="noprint row" style="margin-top:4px"><button class="btn" id="btn-po-line" style="font-size:12px;padding:4px 10px">Add line</button><button class="btn" id="btn-po-delpick" style="font-size:12px;padding:4px 10px" hidden>Remove ticked lines</button>${(()=>{const n=clubSaves(po.lines);return n?`<button class="btn" id="btn-po-club" style="font-size:12px;padding:4px 10px" title="Adds the qty of lines for the same item (same description, unit, rate, discount, HSN and tax) into one line. Each request and project is still remembered.">Club same items (${n} line${n>1?"s":""} fewer)</button>`:""})()}</div>
+    <td class="noprint">${poRvBase(i)?`<button class="x" data-pcnl="${i}" aria-label="${l.cnl?"Undo cancel of":"Cancel the balance of"} line ${i+1}" title="${l.cnl?"Undo: bring back the qty of the approved PO":"Cancel the balance of this line (qty becomes what is already received)"}">${l.cnl?"↺":"×"}</button>`:`<button class="x" data-pdel="${i}" aria-label="Remove PO line ${i+1}">×</button>`}</td></tr>`).join("")}</tbody></table>
+  <div class="noprint row" style="margin-top:4px"><button class="btn" id="btn-po-line" style="font-size:12px;padding:4px 10px">Add line</button><button class="btn" id="btn-po-delpick" style="font-size:12px;padding:4px 10px" hidden>Remove ticked lines</button>${(()=>{const n=po.rvOn?0:clubSaves(po.lines);return n?`<button class="btn" id="btn-po-club" style="font-size:12px;padding:4px 10px" title="Adds the qty of lines for the same item (same description, unit, rate, discount, HSN and tax) into one line. Each request and project is still remembered.">Club same items (${n} line${n>1?"s":""} fewer)</button>`:""})()}</div>
   <table class="tot" style="margin-top:0"><tbody id="poTot"></tbody></table>
   <p id="poWords" style="margin:4px 0"></p>
   <table class="small"><thead><tr><th style="width:30px">S.N.</th><th>Terms</th><th>Conditions</th></tr></thead><tbody><tr><td>1</td><td>Taxes</td><td>As Applicable</td></tr><tr><td>2</td><td>Notes</td><td><textarea id="po-notes" data-pk="notes" rows="2" placeholder="Any comment for the supplier, typed by the purchaser (prints on the PO)" style="width:100%;min-height:38px;font:inherit;resize:vertical">${esc(po.notes||"")}</textarea></td></tr></tbody></table>
@@ -1870,27 +1880,32 @@ function poControls(){
   const review=!!po&&st==="Pending approval"&&has("po.approve");
   $("#btn-save").hidden=!editable;$("#btn-send").hidden=!editable||st==="Pending approval";$("#btn-save").textContent=st==="Pending approval"?"Save changes":"Save draft";
   const inList=!!po&&saved.some(x=>String(x.no)===String(po.no));const hasGrn=!!po&&grns.some(g=>String(g.poNo)===String(po.no));
-  $("#btn-po-del").hidden=!(inList&&has("po.delete"));$("#btn-po-del").disabled=hasGrn;$("#btn-po-del").title=hasGrn?"Material has been received against this PO, so it cannot be deleted":"";if($("#btn-po-del").hidden)$("#poDelete").hidden=true;$("#btn-back").hidden=true;$("#btn-direct").hidden=!has("po.create");
+  const sv=inList&&saved.find(x=>String(x.no)===String(po.no));
+  $("#btn-po-rev").hidden=!(sv&&st==="Approved"&&!po.rvOn&&!sv.rvd&&!sv.closed&&has("po.create"));if($("#btn-po-rev").hidden)$("#poRevise").hidden=true;
+  $("#btn-po-rvx").hidden=!(po&&po.rvOn&&(has("po.create")||has("po.approve")));
+  $("#btn-po-del").hidden=!(inList&&has("po.delete")&&!(po&&po.rvOn));$("#btn-po-del").disabled=hasGrn;$("#btn-po-del").title=hasGrn?"Material has been received against this PO, so it cannot be deleted":"";if($("#btn-po-del").hidden)$("#poDelete").hidden=true;$("#btn-back").hidden=true;$("#btn-direct").hidden=!has("po.create");
   $("#btn-send").textContent=st==="Sent back"?"Resend for approval":"Send for approval";
-  $("#p-gstmode").disabled=!editable;$("#p-sup").disabled=!editable;$("#poReview").hidden=!review;
+  $("#p-gstmode").disabled=!editable;$("#p-sup").disabled=!editable||!!(po&&po.rvOn);$("#poReview").hidden=!review;
   if(review){$("#sigNote").textContent=me.sig?`Your signature will be printed on the PO.`:`No signature uploaded for ${me.name}. Ask the admin to add it in Masters.`}
   $("#btn-print").hidden=inFrame||!po;
   const B=$("#poBanner");const last=(po&&po.history||[]).slice(-1)[0];
   if(!po){B.hidden=true}
   else if(st==="Sent back"){B.hidden=false;B.className="banner back noprint";B.textContent=`Sent back by ${last?last.by:"approver"}: ${po.backNote||""}`}
   else if(st==="Pending approval"){B.hidden=false;B.className="banner noprint";B.textContent=review?`PO ${po.no} is waiting for your decision. Check it below, then approve or send back.`:editable?`Waiting for approval. You can still correct it: "Save changes" updates the copy the approver sees. Once approved it is locked.`:`Sent for approval on ${dmy((last&&last.at||"").slice(0,10))}. It is locked until the approver decides.`}
-  else if(st==="Approved"){B.hidden=false;B.className="banner ok noprint";B.textContent=`Approved by ${po.approvedBy} on ${dmy(po.approvedAt)}. This PO is final.`+(po.sentAt?` Sent to vendor by ${po.sentBy||"-"} on ${dmy(po.sentAt)}${po.sentVia?" by "+po.sentVia:""}.`:" Next step: send it to the vendor.")}
+  else if(st==="Approved"){B.hidden=false;B.className="banner ok noprint";B.textContent=(po.rev?`Revision ${po.rev} approved by ${po.approvedBy} on ${dmy(po.approvedAt)}. This is the PO now.`:`Approved by ${po.approvedBy} on ${dmy(po.approvedAt)}. This PO is final.`)+(po.sentAt?` Sent to vendor by ${po.sentBy||"-"} on ${dmy(po.sentAt)}${po.sentVia?" by "+po.sentVia:""}.`:po.rev?" Next step: send the revised PO to the vendor.":" Next step: send it to the vendor.")+(po.closed||!has("po.create")?"":` To change it, use "Revise PO".`)}
   else B.hidden=true;
   {const F=$("#poFlow");if(!po)F.hidden=true;else{const[fs,fw]=poStage(po);F.hidden=false;F.innerHTML=flowHTML(fs,fw,po.reqNo?0:2)}}
   {const off=!(po&&st==="Approved"&&has("po.create"));["#btn-po-mail","#btn-po-wa"].forEach(id=>{const V=$(id);V.hidden=off;V.className=po&&po.sentAt||id==="#btn-po-wa"?"btn":"btn primary"});$("#btn-po-mail").textContent=po&&po.sentAt?"✉ Send by mail again":"✉ Send by mail"}
   $("#btn-pm").hidden=!(po&&!po.pmOf&&has("po.create"));$("#btn-pm").textContent=pmOpen?"Hide pre-machining":"Pre-machining";$("#btn-pm-rc").hidden=!(po&&po.pmOf&&st==="Approved"&&has("rgp.manage")&&pmChallanLines(po).length);renderPm();
   if(po&&!editable){$("#paper").querySelectorAll("input,textarea").forEach(el=>el.disabled=true);$("#paper").querySelectorAll("button").forEach(el=>el.hidden=true)}
+  if(po&&po.rvOn)["#po-sup","#po-date"].forEach(id=>{const el=$(id);if(el){el.disabled=true;el.title="Supplier and PO date stay the same in a revision"}});
+  poRevShow();
 }
 function renderTotals(){
   const c=poCalc();let rows=`<tr><td>Sub Total</td><td class="amt">${fmt(c.sub)}</td></tr>`;
   rows+=poGstRows(po);
   rows+=`<tr><td><b>Total</b></td><td class="amt"><b>${fmt(c.total)}</b></td></tr>`;
-  $("#poTot").innerHTML=rows;$("#poWords").innerHTML=`<b>Amount In Words :</b> Rupees ${words(c.total)} Only.`;
+  $("#poTot").innerHTML=rows;$("#poWords").innerHTML=`<b>Amount In Words :</b> Rupees ${words(c.total)} Only.`;poRevShow();
 }
 $("#paper").addEventListener("change",e=>{if(e.target.dataset.lk==="pdesc"){/* a description that is a master item name brings its HSN, GST and unit */
     const tr=e.target.closest("tr"),i=+tr.dataset.i,l=po.lines[i],it=itemByName(e.target.value);if(!it||it.active==="No")return;
@@ -1911,12 +1926,13 @@ $("#paper").addEventListener("input",e=>{
   if(t.dataset.pk){po[t.dataset.pk]=t.value;if(t.dataset.pk==="ref"){ljHint($("#poBody"),t.value);$("#paper").querySelectorAll(".ljc").forEach(c=>c.classList.toggle("noprint",!lnMulti(po)))}
     if(t.dataset.pk==="sup"){const sp=suppliers.find(x=>key(x.name)===key(t.value));if(sp&&!po.supAddr){po.supAddr=sp.addr;$("#po-supAddr").value=sp.addr;if(sp.terms){po.terms=sp.terms;$("#po-terms").value=sp.terms}po.gstmode=sp.state&&sp.state!=="27"?"inter":"intra";$("#p-gstmode").value=po.gstmode;renderTotals()}}}
   else if(t.dataset.px!=null){const l=po.lines[+t.closest("tr").dataset.i];l.x=l.x||{};l.x[t.dataset.px]=t.value;poJoin(l)}
-  else if(t.dataset.lk){const tr=t.closest("tr"),l=po.lines[+tr.dataset.i],k=t.dataset.lk;if(k==="pdesc"){poDesc(l,t.value)}else if(["fin","raw","grade","pcs"].includes(k)){poRawInput(l,k,t.value,tr)}else{l[k]=["tax","qty","rate","dis"].includes(k)?+t.value:t.value;if(k==="item")poSetDesc(l);if(k==="qty"&&poRawOn(l)){poRawCalc(l);poRawShow(l,tr)}if(k==="job")$("#paper").querySelectorAll(".ljc").forEach(c=>c.classList.toggle("noprint",!lnMulti(po)))}
+  else if(t.dataset.lk){const tr=t.closest("tr"),l=po.lines[+tr.dataset.i],k=t.dataset.lk;if(k==="pdesc"){poDesc(l,t.value)}else if(["fin","raw","grade","pcs"].includes(k)){poRawInput(l,k,t.value,tr)}else{l[k]=["tax","qty","rate","dis"].includes(k)?+t.value:t.value;if(k==="qty"&&l.cnl)delete l.cnl;if(k==="item")poSetDesc(l);if(k==="qty"&&poRawOn(l)){poRawCalc(l);poRawShow(l,tr)}if(k==="job")$("#paper").querySelectorAll(".ljc").forEach(c=>c.classList.toggle("noprint",!lnMulti(po)))}
     tr.querySelector("[data-amt]").textContent=fmt((+l.qty||0)*(+l.rate||0)*(1-(+l.dis||0)/100));renderTotals()}
   store.set("po",po);
 });
 $("#paper").addEventListener("click",e=>{if(e.target.dataset.prem!==undefined){const i=+e.target.dataset.prem;po.lines[i].remOn=true;store.set("po",po);renderPO();const r=$("#pl"+i+"-rem");if(r)r.focus();return}if(e.target.dataset.praw!==undefined){const i=+e.target.dataset.praw;po.lines[i].rawOn=true;store.set("po",po);renderPO();const r=$("#pl"+i+"-raw");if(r)r.focus();return}if(e.target.id==="btn-po-club"){const n=po.lines.length;po.lines=clubLines(po.lines,po);store.set("po",po);renderPO();toast(`${n-po.lines.length} repeated line${n-po.lines.length>1?"s":""} clubbed. Save to keep it.`);return}
   if(e.target.dataset.punclub!==undefined){const i=+e.target.dataset.punclub,L=unclubLine(po.lines[i],po);po.lines.splice(i,1,...L);store.set("po",po);renderPO();toast(`Split back into ${L.length} lines. Save to keep it.`);return}
+  if(e.target.dataset.pcnl!==undefined){poRvCancel(+e.target.dataset.pcnl);return}
   if(e.target.id==="btn-po-line"){po.lines.push({desc:"",item:"",spec:"",hsn:"84801000",tax:18,qty:1,unit:"NOS",rate:0,dis:0});store.set("po",po);renderPO();return}const d=e.target.dataset.pdel;if(d!=null){po.lines.splice(+d,1);store.set("po",po);renderPO()}});
 function applySupplier(name){const sp=suppliers.find(x=>key(x.name)===key(name));po.sup=name;if(sp&&!isAct(sp))toast(`${sp.name} is marked inactive in Masters`);
   if(sp){po.supAddr=sp.addr||"";if(sp.terms)po.terms=sp.terms;if(sp.gstin)po.venCode=sp.gstin;po.gstmode=sp.state&&sp.state!=="27"?"inter":"intra"}store.set("po",po);renderPO()}
@@ -1945,8 +1961,56 @@ function poMarkSent(p,via){if(!p||p.status!=="Approved")return;if(!(po&&String(p
 function recordPO(status,action,comment){
   po.status=status;po.history=(po.history||[]).concat([{by:me.name,action,at:new Date().toISOString(),comment:comment||""}]);
   const c=poCalc();const rec=JSON.parse(JSON.stringify(po));rec.total=c.total;rec.savedAt=new Date().toISOString();
-  const i=saved.findIndex(s=>String(s.no)===String(po.no));if(i>=0)saved[i]=rec;else saved.unshift(rec);store.set("saved",saved);store.set("po",po);
+  const i=saved.findIndex(s=>String(s.no)===String(po.no));
+  if(po.rvOn&&i>=0){if(status==="Approved"){saved[i]=poRevFinal(saved[i],rec);po=JSON.parse(JSON.stringify(saved[i]))}else saved[i]=Object.assign({},saved[i],{rvd:rec})}
+  else if(i>=0)saved[i]=rec;else saved.unshift(rec);store.set("saved",saved);store.set("po",po);
 }
+/* ---------- PO revision: an approved PO is changed under the same number as Rev 1, 2…
+   The draft revision sits in saved[i].rvd; the approved record stays as it is (GRN, reports, PDF) until the revision is approved.
+   Lines of the approved PO keep their place (GRN lines point at them by position): they can be cut, cancelled or re-rated, not removed. ---------- */
+function poCur(s){return s&&s.rvd||s}
+function poEdit(s){return JSON.parse(JSON.stringify(poCur(s)))}
+function poPendAppr(p){return(poCur(p)||{}).status==="Pending approval"}
+const PO_RV_KEYS=["lines","supAddr","deliv","terms","validity","ref","refDate","venCode","attn","transport","needBy","notes","remark","gstmode","xcols"];
+function poRvBase(i){return!!(po&&po.rvOn&&Array.isArray(po.rvBase)&&i<po.rvBase.length)}
+function poMark(p){const st=p.status==="Pending approval"?"PENDING APPROVAL":"DRAFT";return p.rvOn?`REV ${p.rev} · ${st}`:st+" · NOT VALID UNTIL APPROVED"}
+function poPrevLines(p){return p.rvOn?p.rvBase:(p.revs&&p.revs.length?p.revs[p.revs.length-1].lines:null)}
+function poRvQty(l,i){const a=acceptedSoFar(po.no,i);return(a?`<div class="note" style="white-space:nowrap">Rcvd ${fmt0(a)}</div>`:"")+(l.cnl?`<div class="note" style="color:var(--danger);white-space:nowrap">Balance cancelled</div>`:"")}
+function poRvCancel(i){const l=po.lines[i],b=po.rvBase[i];if(!l||!b)return;
+  if(l.cnl){l.qty=+b.qty;delete l.cnl;toast(`Line ${i+1}: qty back to ${fmt0(b.qty)}`)}
+  else{const a=acceptedSoFar(po.no,i);l.qty=+a.toFixed(3);l.cnl=true;toast(`Line ${i+1}: balance cancelled, qty is now ${fmt0(a)} (already received)`)}
+  store.set("po",po);renderPO()}
+function poRevChanges(p){const B=poPrevLines(p);if(!B)return[];const out=[];
+  p.lines.forEach((l,i)=>{const b=B[i],nm=String(l.desc||l.item||"").split(" · ")[0].trim()||"";const h=`Line ${i+1}${nm?" "+nm:""}`;
+    if(!b){out.push(`${h}: new line, ${fmt0(l.qty)} ${l.unit||""} at ${fmt(l.rate)}`);return}
+    const d=[];if(l.cnl&&!b.cnl)d.push(`balance cancelled, qty ${fmt0(b.qty)} → ${fmt0(l.qty)}`);else if(+l.qty!==+b.qty)d.push(`qty ${fmt0(b.qty)} → ${fmt0(l.qty)}`);
+    if(+l.rate!==+b.rate)d.push(`rate ${fmt(b.rate)} → ${fmt(l.rate)}`);if((+l.dis||0)!==(+b.dis||0))d.push(`discount ${+b.dis||0}% → ${+l.dis||0}%`);
+    if((+l.tax||0)!==(+b.tax||0))d.push(`GST ${+b.tax||0}% → ${+l.tax||0}%`);if(String(l.desc||"")!==String(b.desc||""))d.push("description changed");
+    if(d.length)out.push(`${h}: ${d.join(", ")}`)});
+  if(p.rvOn&&p.rvBaseNeed&&p.needBy!==p.rvBaseNeed)out.push(`Delivery by ${dmy(p.rvBaseNeed)} → ${dmy(p.needBy)}`);
+  return out}
+function poRevFinal(o,rec){const f=JSON.parse(JSON.stringify(o));delete f.rvd;
+  PO_RV_KEYS.forEach(k=>{if(rec[k]!==undefined)f[k]=rec[k];else delete f[k]});
+  f.revs=(o.revs||[]).concat([{rev:+o.rev||0,approvedBy:o.approvedBy||"",approvedAt:o.approvedAt||"",sentAt:o.sentAt||"",total:o.total,needBy:o.needBy||"",lines:o.lines}]);
+  ["rev","rvWhy","rvBy","rvDate","rvPrevAt","approvedBy","approvedAt","sig","total","savedAt"].forEach(k=>f[k]=rec[k]);f.status="Approved";
+  ["sentAt","sentBy","sentVia","backNote"].forEach(k=>delete f[k]);
+  f.history=(o.history||[]).concat((rec.history||[]).slice(+rec.rvH0||0));return f}
+function poRevShow(){const B=$("#poRevBox");if(!B)return;if(!po||!po.rvOn){B.hidden=true;return}
+  const ch=poRevChanges(po);B.hidden=false;B.className="banner noprint";
+  B.innerHTML=`<b>Revision ${esc(po.rev)} of PO ${esc(po.no)}</b> · started by ${esc(po.rvBy||"-")} on ${dmy(po.rvDate)}${po.rvWhy?` · Reason: ${esc(po.rvWhy)}`:""}<br>`+
+    (ch.length?`Changes against ${po.rev>1?"Rev "+(po.rev-1):"the approved PO"}:<ul style="margin:4px 0 0 18px;padding:0">${ch.map(x=>`<li>${esc(x)}</li>`).join("")}</ul>`:`<span class="note">No changes yet. Change a qty or rate, or press × on a line to cancel its balance (qty becomes what is already received). Lines can't go below what Store has received.</span>`)}
+function poRevStart(why){const i=saved.findIndex(x=>String(x.no)===String(po&&po.no));const s=saved[i];if(!s||s.status!=="Approved"||s.closed||s.rvd)return;
+  po=JSON.parse(JSON.stringify(s));const n=(+s.rev||0)+1;
+  Object.assign(po,{rvOn:true,rev:n,rvWhy:why,rvBy:me.name,rvDate:today(),rvPrevAt:s.approvedAt||"",rvH0:(s.history||[]).length,rvBase:JSON.parse(JSON.stringify(s.lines)),rvBaseNeed:s.needBy||""});
+  ["approvedBy","approvedAt","sig","sentAt","sentBy","sentVia","backNote","revs"].forEach(k=>delete po[k]);
+  recordPO("Draft",`Revision ${n} started`,why);toast(`Revision ${n} of PO ${po.no} started. Make the changes, then send it for approval.`);renderPO()}
+function poRevDiscard(){const i=saved.findIndex(x=>String(x.no)===String(po&&po.no));if(i<0||!saved[i].rvd)return;
+  const f=Object.assign({},saved[i]);delete f.rvd;f.history=(f.history||[]).concat([{by:me.name,action:`Revision ${po.rev} discarded`,at:new Date().toISOString(),comment:""}]);
+  saved[i]=f;store.set("saved",saved);po=JSON.parse(JSON.stringify(f));store.set("po",po);toast(`Revision discarded. PO ${po.no} stays as approved.`);renderPO()}
+$("#btn-po-rev").onclick=()=>{$("#poRevise").hidden=false;$("#po-rev-why").value="";$("#po-rev-why").focus()};
+$("#btn-rev-no").onclick=()=>{$("#poRevise").hidden=true};
+$("#btn-rev-ok").onclick=()=>{const w=$("#po-rev-why").value.trim();if(!w){toast("Write the reason for the revision");$("#po-rev-why").focus();return}if(!has("po.create"))return;$("#poRevise").hidden=true;poRevStart(w)};
+$("#btn-po-rvx").onclick=e=>{if(!twoClick(e.target,"Click again to discard"))return;poRevDiscard()};
 function poNoBad(){const nf=$("#po-nofirst");if(!nf||!po)return false;if(!okNo(nf.value)){toast("Type the PO number in digits, e.g. 97");nf.focus();return true}const n=serFmt("po",po.plant,fyOf(po.date||today()),+nf.value);if(n!==String(po.no)){toast(`PO ${n} already exists. Pick another number.`);nf.focus();return true}return false}
 $("#btn-save").onclick=()=>{
   if(!po){toast("Nothing to save yet");return}if(poNoBad())return;
@@ -1957,6 +2021,9 @@ $("#btn-send").onclick=()=>{
   if(!po)return;if(poNoBad())return;if(!po.sup.trim()){toast("Fill in the supplier first");return}
   if(!po.lines.some(l=>l.desc&&(+l.qty)*(+l.rate)>0)){toast("Add at least one line with qty and rate");return}
   if(!po.needBy){toast("Fill in the delivery-by date on the PO");$("#po-needBy").focus();return}
+  if(po.rvOn){const b=po.lines.findIndex((l,i)=>poRvBase(i)&&(+l.qty||0)<acceptedSoFar(po.no,i)-0.0001);if(b>=0){toast(`Line ${b+1}: qty can't be less than the ${fmt0(acceptedSoFar(po.no,b))} already received`);$(`#pl${b}-qty`).focus();return}
+    if(!poRevChanges(po).length&&!(po.notes!==(saved.find(x=>String(x.no)===String(po.no))||{}).notes)){toast("Nothing has changed yet in this revision");return}
+    recordPO("Pending approval",`Revision ${po.rev} sent for approval`,po.rvWhy);learnFromPO();toast(`Revision ${po.rev} of PO ${po.no} sent for approval`);renderPO();return}
   recordPO("Pending approval","Sent for approval");learnFromPO();
   poReqs(po).forEach(r=>{r.status="PO raised";r.poNo=po.no});saveReqs();
   toast(`PO ${po.no} sent for approval`);renderPO();
@@ -1970,7 +2037,7 @@ $("#btn-del-ok").onclick=()=>{
   saved=saved.filter(x=>String(x.no)!==String(po.no));store.set("saved",saved);
   poReqs(po).forEach(r=>{const o=reqPOs(r);if(!o.length){r.status="Approved";delete r.poNo}else r.poNo=o[o.length-1].no});saveReqs();
   const n=po.no;po=null;store.set("po",null);$("#poDelete").hidden=true;toast(`PO ${n} deleted`);renderPO()};
-$("#btn-approve").onclick=()=>{po.approvedBy=me.name;po.approvedAt=today();po.sig=me.sig||"";recordPO("Approved","Approved",$("#po-comment").value.trim());
+$("#btn-approve").onclick=()=>{po.approvedBy=me.name;po.approvedAt=today();po.sig=me.sig||"";recordPO("Approved",po.rvOn?`Revision ${po.rev} approved`:"Approved",$("#po-comment").value.trim());
   poReqs(po).forEach(r=>{r.status="PO approved"});saveReqs();
   $("#po-comment").value="";toast(`PO ${po.no} approved and signed`);renderPO()};
 $("#btn-po-back").onclick=()=>{const c=$("#po-comment").value.trim();if(!c){toast("Write what needs correcting first");$("#po-comment").focus();return}
@@ -2070,11 +2137,11 @@ function renderSaved(){
   $("#savedBulk").hidden=!(canBulkDel()&&saved.length);if(!saved.length){L.innerHTML=`<div class="empty">No saved purchase orders yet. Saved POs appear here with supplier, job and total.</div>`;$("#savedDelAsk").hidden=true;return}
   const q=key($("#saved-q").value||"");fillPrj("saved",saved.map(docJob));const S=saved.map((s,i)=>[s,i]).filter(([s])=>inPer(s.date,"saved")&&inPlant(s)&&lfOk("saved",docJob(s),[s.no,pcx(s.sup),docJob(s),s.reqNo,s.status,s.recv||(s.status==="Approved"&&!s.closed?"Not received":""),s.old?"Old ERP":"",lineTxt(s.lines)],s)).sort((a,b)=>cmpNew(a[0],b[0]));$("#saved-n").textContent=`${S.length} of ${saved.length}`;
   const bd=canBulkDel();savedShown=S.map(([s])=>String(s.no));
-  L.innerHTML=S.length?ltT(bd?[["Select","sel act"],...PO_COLS]:PO_COLS,S.map(([s,i])=>({c:[...(bd?[poHasGrn(s)&&!poClosable(s)?`<input type="checkbox" disabled title="Material has been received against this PO and it is closed" style="width:18px;height:18px">`:`<input type="checkbox" data-dsel="${esc(s.no)}" aria-label="Select PO ${esc(s.no)}" style="width:18px;height:18px"${delSel.has(String(s.no))?" checked":""}>`]:[]),`${esc(s.no)}<small>${esc(plantName(s.plant))}</small>`,ltPrj(docJob(s))+oldRefNote(s),`${esc(s.sup||"No supplier")}<br><span class="note">${s.reqNo?"Request "+esc(s.reqNo):"Direct"}</span>`,ltD(s.date),ltAmt(s.total),esc(poBy(s)),`${s.status==="Approved"&&!s.closed&&s.recv?stChip(s.recv).replace('<span ','<span title="Approved'+(s.sentAt?", sent to vendor "+dmy(s.sentAt):"")+'" '):s.status==="Approved"&&!s.closed?(s.sentAt?'<span class="chip st-PO" title="Approved, sent to vendor '+dmy(s.sentAt)+'">Sent to vendor</span>':'<span class="chip st-Submitted" title="Approved, not sent to vendor yet">Not sent yet</span>'):stChip(s.status||"Draft")+(s.recv?" "+stChip(s.recv):"")}${payChip(s)}`,ltDT(poUpd(s)),ltActs(`<button class="btn" type="button" data-open="${i}">View</button>`,poPdfBtn(i))]}))):lfNone;
+  L.innerHTML=S.length?ltT(bd?[["Select","sel act"],...PO_COLS]:PO_COLS,S.map(([s,i])=>({c:[...(bd?[poHasGrn(s)&&!poClosable(s)?`<input type="checkbox" disabled title="Material has been received against this PO and it is closed" style="width:18px;height:18px">`:`<input type="checkbox" data-dsel="${esc(s.no)}" aria-label="Select PO ${esc(s.no)}" style="width:18px;height:18px"${delSel.has(String(s.no))?" checked":""}>`]:[]),`${esc(s.no)}${s.rev?` <b class="revtag">Rev ${esc(s.rev)}</b>`:""}<small>${esc(plantName(s.plant))}</small>`,ltPrj(docJob(s))+oldRefNote(s),`${esc(s.sup||"No supplier")}<br><span class="note">${s.reqNo?"Request "+esc(s.reqNo):"Direct"}</span>`,ltD(s.date),ltAmt(s.total),esc(poBy(s)),`${s.status==="Approved"&&!s.closed&&s.recv?stChip(s.recv).replace('<span ','<span title="Approved'+(s.sentAt?", sent to vendor "+dmy(s.sentAt):"")+'" '):s.status==="Approved"&&!s.closed?(s.sentAt?'<span class="chip st-PO" title="Approved, sent to vendor '+dmy(s.sentAt)+'">Sent to vendor</span>':'<span class="chip st-Submitted" title="Approved, not sent to vendor yet">Not sent yet</span>'):stChip(s.status||"Draft")+(s.recv?" "+stChip(s.recv):"")}${s.rvd?`<br><span class="chip st-${s.rvd.status==="Sent back"?"Back":"Submitted"}" title="${esc(s.rvd.rvWhy||"")}">Rev ${esc(s.rvd.rev)} ${s.rvd.status==="Pending approval"?"with approver":s.rvd.status==="Sent back"?"sent back":"being made"}</span>`:""}${payChip(s)}`,ltDT(poUpd(s)),ltActs(`<button class="btn" type="button" data-open="${i}">View</button>`,poPdfBtn(i))]}))):lfNone;
   if(bd)delSelSync();
 }
 function poPdfClick(e){const b=e.target.closest("[data-pdf]");if(!b)return;const p=saved[+b.dataset.pdf];if(p)savePDF(docPO(p),poFile(p))}
-const apprTbl=(L,bulk)=>ltT(PO_COLS,L.map(s=>{const i=saved.indexOf(s);return{c:[bulk?`<label style="display:inline-flex;gap:8px;align-items:center;cursor:pointer"><input type="checkbox" data-bsel="${esc(s.no)}" style="width:18px;height:18px"${apprSel.has(String(s.no))?" checked":""}>${esc(s.no)}</label>`:esc(s.no),ltPrj(docJob(s)),esc(s.sup||"No supplier"),ltD(s.date),ltAmt(s.total),esc(poBy(s)),stChip(s.status),ltDT(poUpd(s)),ltActs(`<button class="btn${s.status==="Pending approval"?" primary":""}" type="button" data-open="${i}">${s.status==="Pending approval"?"Review":"View"}</button>`,poPdfBtn(i))]}}));
+const apprTbl=(L,bulk)=>ltT(PO_COLS,L.map(s0=>{const i=saved.indexOf(s0),s=bulk!==undefined?poCur(s0):s0,rv=s.rvOn?` <span class="chip st-Submitted" title="${esc(s.rvWhy||"")}">Rev ${esc(s.rev)}</span>`:s.rev?` <small>Rev ${esc(s.rev)}</small>`:"";return{c:[bulk?`<label style="display:inline-flex;gap:8px;align-items:center;cursor:pointer"><input type="checkbox" data-bsel="${esc(s.no)}" style="width:18px;height:18px"${apprSel.has(String(s.no))?" checked":""}>${esc(s.no)}</label>${rv}`:esc(s.no)+rv,ltPrj(docJob(s)),esc(s.sup||"No supplier"),ltD(s.date),ltAmt(s.total)+(s.rvOn&&+s0.total!==+s.total?`<br><span class="note">was ${fmt(s0.total)}</span>`:""),esc(poBy(s)),stChip(s.status),ltDT(poUpd(s)),ltActs(`<button class="btn${s.status==="Pending approval"?" primary":""}" type="button" data-open="${i}">${s.status==="Pending approval"?"Review":"View"}</button>`,poPdfBtn(i))]}}));
 function apprRow(s){const i=saved.indexOf(s);const last=(s.history||[]).slice(-1)[0]||{};return`<div class="listrow"><b style="font-family:var(--mono)">PO ${esc(s.no)}</b><span class="wide">${[s.sup,docJob(s)].filter(Boolean).map(esc).join(" · ")||"No supplier"} · <span class="note">by ${esc((s.history||[]).find(h=>h.action==="Sent for approval")?.by||"purchaser")}</span></span><span>${stChip(s.status)}</span><span style="font-family:var(--mono);text-align:right">₹ ${fmt(s.total)}</span><button class="btn${s.status==="Pending approval"?" primary":""}" data-open="${i}">${s.status==="Pending approval"?"Review":"Open"}</button></div>`}
 function renderAppr(){
   fillPrj("appr",saved.map(docJob));
@@ -2088,7 +2155,7 @@ function renderAppr(){
 const apprSel=new Set();
 const canBulkAppr=()=>isRole("Director","Approver","Admin")&&has("po.approve");
 const apprOk=s=>inPer(s.date,"appr")&&lfOk("appr",docJob(s),[s.no,pcx(s.sup),docJob(s),s.reqNo,lineTxt(s.lines)],s);
-function apprPend(){return byNew(saved.filter(s=>s.status==="Pending approval"&&apprOk(s)))}
+function apprPend(){return byNew(saved.filter(s=>poPendAppr(s)&&apprOk(s)))}
 function apprSelSync(){
   const P=apprPend(),ids=new Set(P.map(s=>String(s.no)));[...apprSel].forEach(n=>{if(!ids.has(n))apprSel.delete(n)});
   const n=apprSel.size,tot=P.filter(s=>apprSel.has(String(s.no))).reduce((a,s)=>a+(+s.total||0),0);
@@ -2108,12 +2175,12 @@ $("#btn-appr-no").onclick=()=>{$("#apprBulkAsk").hidden=true};
 $("#btn-appr-yes").onclick=()=>{
   $("#apprBulkAsk").hidden=true;if(!canBulkAppr())return;const L=apprPend().filter(s=>apprSel.has(String(s.no)));if(!L.length)return;
   const keep=po;let reqsTouched=false;
-  L.forEach(s=>{po=JSON.parse(JSON.stringify(s));po.approvedBy=me.name;po.approvedAt=today();po.sig=me.sig||"";recordPO("Approved","Approved","Approved with other POs in one go");
+  L.forEach(s=>{po=poEdit(s);po.approvedBy=me.name;po.approvedAt=today();po.sig=me.sig||"";recordPO("Approved",po.rvOn?`Revision ${po.rev} approved`:"Approved","Approved with other POs in one go");
     if(po.reqNo){const r=reqs.find(x=>x.no===po.reqNo);if(r){r.status="PO approved";reqsTouched=true}}});
   if(reqsTouched)saveReqs();
   po=keep&&L.some(x=>String(x.no)===String(keep.no))?JSON.parse(JSON.stringify(saved.find(x=>String(x.no)===String(keep.no)))):keep;store.set("po",po);
   apprSel.clear();renderAppr();renderBadges();toast(`${L.length} PO${L.length>1?"s":""} approved and signed`)};
-["#apprList","#apprDone"].forEach(id=>$(id).addEventListener("click",e=>{poPdfClick(e);const i=e.target.dataset.open;if(i!=null){po=JSON.parse(JSON.stringify(saved[+i]));store.set("po",po);show("po")}}));
+["#apprList","#apprDone"].forEach(id=>$(id).addEventListener("click",e=>{poPdfClick(e);const i=e.target.dataset.open;if(i!=null){po=poEdit(saved[+i]);store.set("po",po);show("po")}}));
 $("#saved-q").addEventListener("input",renderSaved);
 /* bulk delete: Director and Admin can tick several POs on the PO list and delete them in one go */
 const delSel=new Set();let savedShown=[];const shownSet=()=>idx("shown:set",savedShown,a=>new Set(a));
@@ -2167,7 +2234,7 @@ $("#btn-saved-yes").onclick=()=>{
   rs.forEach(r=>{const o=reqPOs(r);if(!o.length){r.status="Approved";delete r.poNo}else r.poNo=o[o.length-1].no});if(rs.size)saveReqs();
   if(po&&gone.has(String(po.no))){po=null;store.set("po",null)}
   delSel.clear();renderSaved();renderBadges();toast(`${L.length} PO${L.length>1?"s":""} deleted`)};
-$("#savedList").addEventListener("click",e=>{poPdfClick(e);const i=e.target.dataset.open;if(i!=null){po=JSON.parse(JSON.stringify(saved[+i]));store.set("po",po);show("po")}});
+$("#savedList").addEventListener("click",e=>{poPdfClick(e);const i=e.target.dataset.open;if(i!=null){po=poEdit(saved[+i]);store.set("po",po);show("po")}});
 function renderRates(){
   const list=Object.entries(rates).sort((a,b)=>a[1].name.localeCompare(b[1].name));
   $("#rateBody").innerHTML=list.length?list.map(([k,r])=>`<tr><td>${esc(r.name)}</td><td class="num" style="font-family:var(--mono)">${fmt0(r.rate)}</td><td>${dmy(r.date)}</td><td class="note">${esc(r.src)}</td><td><button class="x" data-rdel="${esc(k)}" aria-label="Remove ${esc(r.name)}">×</button></td></tr>`).join(""):`<tr><td colspan="5" class="empty">No rates yet.</td></tr>`;
@@ -2858,7 +2925,7 @@ $("#pendTabs").addEventListener("click",e=>{const b=e.target.closest("[data-ptab
 $("#pend-q").addEventListener("input",renderPend);
 $("#pendBody").addEventListener("click",e=>{const r=e.target.dataset.preq,p=e.target.dataset.ppo;
   if(r!=null){const x=reqs.find(y=>y.no===r);if(x){cur=x;show("req");setTimeout(()=>$("#reqBal").scrollIntoView({block:"start"}),50)}return}
-  if(p!=null){const x=saved.find(y=>String(y.no)===String(p));if(x){po=JSON.parse(JSON.stringify(x));store.set("po",po);show("po")}}});
+  if(p!=null){const x=saved.find(y=>String(y.no)===String(p));if(x){po=poEdit(x);store.set("po",po);show("po")}}});
 function grnCalc(g){const sub=g.lines.reduce((a,l)=>a+((+l.recv||0)-(+l.rej||0))*lineNet(l),0);const tax=g.lines.reduce((a,l)=>a+((+l.recv||0)-(+l.rej||0))*lineNet(l)*(+l.tax||0)/100,0);return{sub,tax,total:Math.round(sub+tax)}}
 let grn=null;
 function renderGRN(){
@@ -3063,12 +3130,14 @@ function docEstimate(e){
 function docPO(p){
   const c=(()=>{const o=po;po=p;const r=poCalc();po=o;return r})();
   const tax=poGstRows(p),mj=lnMulti(p);
-  return `${p.status!=="Approved"?`<div class="draftmark">${p.status==="Pending approval"?"PENDING APPROVAL":"DRAFT"} · NOT VALID UNTIL APPROVED</div>`:""}`+docHead("PURCHASE ORDER")+
-  `<div class="two"><div><b>${esc(p.sup)}</b><br>${esc(p.supAddr||"").replace(/\n/g,"<br>")}</div><div class="kv"><b>P.O. No.</b><span>${esc(p.no)} &nbsp; <b>Date</b> ${dmy(p.date)}</span><b>Delivery</b><span>${esc(p.deliv)}</span><b>Pay. Terms</b><span>${esc(p.terms)}</span><b>Validity</b><span>${esc(p.validity)}</span></div></div>
+  const rvc=p.rev?poRevChanges(p):[];
+  return `${p.status!=="Approved"?`<div class="draftmark">${poMark(p)}</div>`:""}`+docHead(p.rev?`PURCHASE ORDER - REVISION ${p.rev}`:"PURCHASE ORDER")+
+  `<div class="two"><div><b>${esc(p.sup)}</b><br>${esc(p.supAddr||"").replace(/\n/g,"<br>")}</div><div class="kv"><b>P.O. No.</b><span>${esc(p.no)}${p.rev?` <b>Rev ${esc(p.rev)}</b>`:""} &nbsp; <b>Date</b> ${dmy(p.date)}</span>${p.rev?`<b>Rev. date</b><span>${dmy(p.rvDate)}</span>`:""}<b>Delivery</b><span>${esc(p.deliv)}</span><b>Pay. Terms</b><span>${esc(p.terms)}</span><b>Validity</b><span>${esc(p.validity)}</span></div></div>
   <div class="two" style="border-top:none"><div class="kv"><b>Ref. No.</b><span>${esc(mj?docJob(p):p.ref)} &nbsp; <b>Dt.</b> ${dmy(p.refDate)}</span><b>Ven. Code</b><span>${esc(p.venCode)}</span></div><div class="kv"><b>Kind Attn.</b><span>${esc(p.attn)}</span><b>Transport</b><span>${esc(p.transport)}</span><b>Delivery by</b><span>${dmy(p.needBy)}</span></div></div>
-  <table><thead><tr><th>Sn</th>${mj?"<th>Project</th>":""}${p.bop?poCols(p).map(c=>`<th>${esc(c)}</th>`).join("")+"<th>Item</th>":`<th>Description</th>${poCols(p).map(c=>`<th>${esc(c)}</th>`).join("")}`}<th>Quantity</th><th>Units</th><th>Rate</th><th>Dis%</th><th>Amount</th></tr></thead><tbody>${p.lines.map((l,i)=>`<tr><td>${i+1}</td>${mj?`<td style="white-space:nowrap">${esc(lnJob(l,p))}</td>`:""}${p.bop?poCols(p).map(c=>`<td style="white-space:nowrap">${esc((l.x||{})[c]||"")}</td>`).join(""):""}<td>${esc(poCols(p).length&&l.x?[l.item,l.pn,l.xo].map(x=>String(x||"").trim()).filter(Boolean).join(" - ")+((String(l.desc||"").match(/ · (Finished size|Finished|Raw size|Raw|Grade|Total wt|Pcs): .*$/)||[""])[0]):String(l.desc||"").replace(/ · Total wt: [^·]*/,""))}${String(l.remark||"").trim()?`<br><span class="small"><b>Remark:</b> ${esc(String(l.remark).trim())}</span>`:""}</td>${p.bop?"":poCols(p).map(c=>`<td>${esc((l.x||{})[c]||"")}</td>`).join("")}<td class="r">${fmt(l.qty)}</td><td>${esc(l.unit)}</td><td class="r">${fmt(l.rate)}</td><td class="r">${l.dis||""}</td><td class="r">${fmt((+l.qty||0)*(+l.rate||0)*(1-(+l.dis||0)/100))}</td></tr>`).join("")}</tbody></table>
+  <table><thead><tr><th>Sn</th>${mj?"<th>Project</th>":""}${p.bop?poCols(p).map(c=>`<th>${esc(c)}</th>`).join("")+"<th>Item</th>":`<th>Description</th>${poCols(p).map(c=>`<th>${esc(c)}</th>`).join("")}`}<th>Quantity</th><th>Units</th><th>Rate</th><th>Dis%</th><th>Amount</th></tr></thead><tbody>${p.lines.map((l,i)=>`<tr><td>${i+1}</td>${mj?`<td style="white-space:nowrap">${esc(lnJob(l,p))}</td>`:""}${p.bop?poCols(p).map(c=>`<td style="white-space:nowrap">${esc((l.x||{})[c]||"")}</td>`).join(""):""}<td>${esc(poCols(p).length&&l.x?[l.item,l.pn,l.xo].map(x=>String(x||"").trim()).filter(Boolean).join(" - ")+((String(l.desc||"").match(/ · (Finished size|Finished|Raw size|Raw|Grade|Total wt|Pcs): .*$/)||[""])[0]):String(l.desc||"").replace(/ · Total wt: [^·]*/,""))}${String(l.remark||"").trim()?`<br><span class="small"><b>Remark:</b> ${esc(String(l.remark).trim())}</span>`:""}${l.cnl?`<br><span class="small"><b>Balance cancelled</b>${+l.qty?" (qty = already received)":""}</span>`:""}</td>${p.bop?"":poCols(p).map(c=>`<td>${esc((l.x||{})[c]||"")}</td>`).join("")}<td class="r">${fmt(l.qty)}</td><td>${esc(l.unit)}</td><td class="r">${fmt(l.rate)}</td><td class="r">${l.dis||""}</td><td class="r">${fmt((+l.qty||0)*(+l.rate||0)*(1-(+l.dis||0)/100))}</td></tr>`).join("")}</tbody></table>
   <table class="tot" style="margin-top:0"><tbody><tr><td>Sub Total</td><td class="amt">${fmt(c.sub)}</td></tr>${tax}<tr><td><b>Total</b></td><td class="amt"><b>${fmt(c.total)}</b></td></tr></tbody></table>
   <p style="margin:4px 0"><b>Amount In Words :</b> Rupees ${words(c.total)} Only.</p>
+  ${p.rev?`<div class="small" style="border:1px solid #999;padding:4px 6px;margin:6px 0"><b>Revision ${esc(p.rev)} dated ${dmy(p.rvDate)}</b>: this replaces ${p.rev>1?"Rev "+(p.rev-1):"our PO"}${p.rvPrevAt?" approved "+dmy(p.rvPrevAt):""}. Please follow this copy.${p.rvWhy?`<br><b>Reason:</b> ${esc(p.rvWhy)}`:""}${rvc.length?`<br><b>Changes:</b> ${rvc.map(esc).join("; ")}.`:""}</div>`:""}
   <table class="small"><thead><tr><th style="width:30px">S.N.</th><th>Terms</th><th>Conditions</th></tr></thead><tbody><tr><td>1</td><td>Taxes</td><td>As Applicable</td></tr>${String(p.notes||"").trim()?`<tr><td>2</td><td>Notes</td><td>${esc(String(p.notes).trim()).replace(/\n/g,"<br>")}</td></tr>`:""}</tbody></table>
   <p style="margin:6px 0"><b>Remark</b> ${esc(p.remark)}</p>
   <div class="foot small"><div><b>Special Instruction :</b><br>1) Please mention our P.O. No. on your D.C. &amp; Invoice.<br>2) Send Delivery Challan &amp; Original Invoice (with Transporter's copy) along with the material.</div><div><b>Rejections :</b><br>If material received is found faulty or not matching the required specifications, we will intimate you within 4 weeks from receiving the material. Such material will be rejected and sent back at the cost and risk of the supplier. Corresponding deductions will apply to the supplier's account.</div></div>
@@ -3095,7 +3164,7 @@ const pdfDoc=(type,no,party,ref,...more)=>pdfName(type,no,pdfShort(party,40),ref
 const pdfPrj=x=>{const J=docJobs(x);return J.length>1?"Multiple":String(J[0]||"").trim()};
 const sdJob=x=>{const j=pdfPrj(x);if(j)return j;const so=x.so!=null&&sorders.find(s=>String(s.no)===String(x.so));if(so&&so.job)return so.job;const d=(x.dc||[]).map(n=>dchallans.find(c=>String(c.no)===String(n))).find(c=>c&&sdJob(c));return d?sdJob(d):""};
 const ntJob=(t,x)=>{if(x.job)return x.job;if(t==="dn"&&x.grn){const g=grns.find(r=>String(r.no)===String(x.grn));return g?g.job||"":""}if(x.inv){const v=invoices.find(r=>ntInvId(r)===x.inv);return v?sdJob(v):""}return""};
-const poFile=p=>pdfDoc("PO",p.no,p.sup,pdfRef(pdfPrj(p),pdfLine(p.lines)),p.status==="Approved"?"":String(p.status||"Draft").replace(/\s+/g,"-").toLowerCase());
+const poFile=p=>pdfDoc("PO",p.no,p.sup,pdfRef(pdfPrj(p),pdfLine(p.lines)),p.rev?"Rev"+p.rev:"",p.status==="Approved"?"":String(p.status||"Draft").replace(/\s+/g,"-").toLowerCase());
 const sdFile=(t,x)=>pdfDoc(t==="inv"?"Invoice":SD[t].name.replace(/ /g,"-"),sdNo(t,x),x.cust,pdfRef(sdJob(x),pdfLine(x.lines)));
 const ntFile=(t,x)=>pdfDoc(NT[t].name.replace(/ /g,"-"),ntNo(t,x),x.party,pdfRef(ntJob(t,x),x.reason,pdfLine(x.lines)));
 const jwFile=(c,o)=>pdfDoc("Job-work-return",jwoLbl(c,o),c.cust,pdfRef(pdfPrj(c),pdfLine(c.lines)));
@@ -3578,6 +3647,7 @@ document.addEventListener("change",e=>{const t=e.target;if(!t.matches||!t.matche
 document.addEventListener("click",e=>{const t=e.target;
   if(t.id==="btn-e-delpick"||t.id==="btn-po-delpick"){const k=t.id==="btn-e-delpick"?"est":"po";const ids=picked(k);if(!ids.length)return;
     if(k==="po"&&po&&po.status&&!["Draft","Sent back","Pending approval"].includes(po.status))return;
+    if(k==="po"&&ids.some(i=>poRvBase(i))){toast("Lines of the approved PO can't be removed in a revision. Press × on the line to cancel its balance.");return}
     if(!twoClick(t,`Click again to remove ${ids.length} line${ids.length>1?"s":""}`))return;
     const L=PICK[k].lines();ids.sort((a,b)=>b-a).forEach(i=>L.splice(i,1));PICK[k].save();toast(`Removed ${ids.length} line${ids.length>1?"s":""}`);return}
   const ed=t.dataset.exdel,pd=t.dataset.pxdel;if(ed==null&&pd==null)return;e.stopPropagation();
@@ -5618,7 +5688,7 @@ function workItems(){
     add(saved.filter(p=>p.status==="Sent back").length,"POs sent back","Correct and resend","saved",true);
     add(saved.filter(p=>p.status==="Draft").length,"Draft POs","Not yet sent for approval","saved");
     add(saved.filter(p=>p.status==="Approved"&&!p.sentAt&&!p.closed&&!p.recv).length,"Approved POs to send","Send to the vendor by email or WhatsApp","saved",true);
-    add(saved.filter(p=>p.status==="Pending approval").length,"POs with approver","Waiting for approval","saved");
+    add(saved.filter(poPendAppr).length,"POs with approver","Waiting for approval","saved");
     add(saved.filter(p=>!p.closed&&p.needBy&&p.needBy<today()&&p.status!=="Draft").length,"POs past required date","Material is late, follow up with the supplier","saved",true)}
   if(has("mnt.edit")){const P=mreqs.filter(mrInMy).filter(mrOpen);add(P.filter(r=>r.type==="Breakdown").length,"Open breakdowns","Machines down: take up and repair","mnt",true);add(P.filter(r=>r.type!=="Breakdown"&&r.status==="Open").length,"Maintenance requests to take up","Problems reported, not taken up yet","mnt",true);add(pmDueList().filter(o=>o.left<=0).length,"PM due today or overdue","Preventive maintenance: tick Done when finished","mnt",true)}
   else{add(mreqs.filter(r=>mrMine(r)&&mrOpen(r)).length,"My maintenance requests","Reported to maintenance, not done yet","mnt");if(mrSeesAll()){const O=mreqs.filter(mntIn).filter(mrOpen);W.push({n:O.filter(r=>r.type==="Breakdown").length,t:"Machines down (maintenance)",d:"Open breakdowns, both plants",v:"mnt"});W.push({n:O.length,t:"Maintenance requests open",d:"Reported or being worked on",v:"mnt"});W.push({n:pmDueList().filter(o=>o.left<0).length,t:"PM overdue",d:"Preventive maintenance past its date",v:"mnt"})}}
@@ -5628,7 +5698,7 @@ function workItems(){
   if(typeof pcrToMe==="function"){const a=pcrToMe().length;if(a)add(a,"Petty cash to approve","HR's petty cash requests waiting for you","hr",true);const p=pcrToPay().length;if(p)add(p,"Petty cash to give HR","Approved: give the cash and close","acct",true);
     if(has("hr.create")){const o=pcrs.filter(x=>inPlant(x)&&["Pending","Approved"].includes(x.status)).length;if(o)add(o,"Petty cash requests open","Waiting for approval or for Accounts","hr")}}
   if(has("gate.edit")){const g=gateToday();if(g.length)add(g.filter(a=>!a.gOut).length,"Gate passes to let out","Approved for today: note the time out and back","lv",true)}
-  if(has("po.approve"))add(saved.filter(p=>p.status==="Pending approval").length,"POs to approve","Review, approve and sign","appr",true);
+  if(has("po.approve"))add(saved.filter(poPendAppr).length,"POs to approve","Review, approve and sign","appr",true);
   if(can("jw")){const A=jwins.filter(inPlant);add(A.filter(c=>jwOutPend(c).some(x=>x>0.0001)).length,"Customer material with us","Job work to finish, send back and bill","jw");add(A.filter(c=>jwSentUnbilled(c)>0.0001).length,"Job work sent back, not billed","Make the invoice","jw",true)}
   if(has("rgp.manage")){add(rgps.filter(c=>c.status!=="Closed").length,"Returnable challans open","Material out, not yet back","grn");
     add(rgps.filter(c=>c.status!=="Closed"&&c.expected&&c.expected<today()).length,"Challans overdue for return","Follow up with the party","grn",true)}
@@ -8919,7 +8989,7 @@ const sdSign=()=>`\n\nRegards,\n${me?me.name:""}${me&&me.email?"\n"+me.email:""}
 function sendSpec(kind,ref){
   if(kind==="po"){const p=ref==="cur"?po:saved.find(x=>String(x.no)===ref);if(!p)return null;const draft=p.status!=="Approved";
     return{t:"po",name:"Purchase order",no:p.no,party:p.sup,kind:"sup",html:()=>docPO(p),filename:poFile(p),
-      subject:`Purchase Order ${p.no} - ${COMPANY.name}`,text:`Dear Sir/Madam,\n\nPlease find attached our Purchase Order No. ${p.no} dated ${dmy(p.date)}${p.needBy?", delivery required by "+dmy(p.needBy):""}.\nKindly acknowledge the order and confirm the delivery date.`+sdSign(),
+      subject:p.rev?`Revised Purchase Order ${p.no} Rev ${p.rev} - ${COMPANY.name}`:`Purchase Order ${p.no} - ${COMPANY.name}`,text:(p.rev?`Dear Sir/Madam,\n\nPlease find attached Revision ${p.rev} of our Purchase Order No. ${p.no} dated ${dmy(p.date)}. It replaces the earlier copy${p.rvPrevAt?" approved "+dmy(p.rvPrevAt):""}; please follow this revised order.${p.rvWhy?"\nReason: "+p.rvWhy+".":""}${p.needBy?"\nDelivery required by "+dmy(p.needBy)+".":""}\nKindly acknowledge the revised order.`:`Dear Sir/Madam,\n\nPlease find attached our Purchase Order No. ${p.no} dated ${dmy(p.date)}${p.needBy?", delivery required by "+dmy(p.needBy):""}.\nKindly acknowledge the order and confirm the delivery date.`)+sdSign(),
       onSent:p.status==="Approved"?(via,to)=>poMarkSent(p,via):null,onMark:p.status==="Approved"&&!p.sentAt?()=>poMarkSent(p,""):null}}
   if(kind==="sd"){const [t,id]=[ref.slice(0,ref.indexOf(":")),ref.slice(ref.indexOf(":")+1)];const x=(id==="cur"&&sdCur&&sdCur.t===t)?sdCur.rec:SD[t].arr().find(r=>sdId(t,r)===id);if(!x)return null;const no=sdNo(t,x),nm=t==="inv"?"Tax invoice":SD[t].name;
     const intro=t==="inv"?`Please find attached our Tax Invoice No. ${no} dated ${dmy(x.date)}${x.custPO?" against your PO "+x.custPO:""}, for ₹ ${fmt0(invTot(x))}.\nKindly arrange the payment as per the terms.`:t==="dc"?`Please find attached our Delivery Challan No. ${no} dated ${dmy(x.date)}${x.vehicle?" (vehicle "+x.vehicle+")":""}.\nKindly acknowledge receipt of the material.`:`Please find attached our order acknowledgement ${no} dated ${dmy(x.date)}${x.custPO?" for your PO "+x.custPO:""}.`;
@@ -9165,7 +9235,7 @@ function clearItems0(){const U=me.name,t=today(),on=[],wait=[],pl=x=>inPlant(x);
   if(typeof lvToMe==="function"){A(on,"Leave and gate passes to approve","lv",lvToMe(),a=>String(a.at||a.from).slice(0,10));if(has("gate.edit"))A(on,"Gate passes to let out","lv",gateToday().filter(a=>!a.gOut),a=>a.from);A(on,"Overtime to check against the punch","lv",otWait(),a=>a.from)}
   if(typeof advToMe==="function"){A(on,"Salary advances to approve","adv",advToMe(),a=>String(a.at).slice(0,10));A(on,"Salary advances to pay","acct",advToPay(),a=>String((a.admOk||{}).at||a.at).slice(0,10));A(on,"Kaizens to evaluate or approve","kz",kzToMe(),k=>String(k.at).slice(0,10))}
   if(typeof pcrToMe==="function"){A(on,"Petty cash to approve","hr",pcrToMe(),x=>String(x.at).slice(0,10));A(on,"Petty cash to give HR","acct",pcrToPay(),x=>String((x.okBy||{}).at||x.at).slice(0,10))}
-  if(has("po.approve"))A(on,"POs to approve","appr",saved.filter(p=>pl(p)&&p.status==="Pending approval"),p=>hAt(p,"Sent for approval")||p.date);
+  if(has("po.approve"))A(on,"POs to approve","appr",saved.filter(p=>pl(p)&&poPendAppr(p)),p=>hAt(poCur(p),"Sent for approval")||hAt(poCur(p),`Revision ${poCur(p).rev} sent for approval`)||p.date);
   if(has("grn.create"))A(on,"POs: material to receive","grn",saved.filter(p=>pl(p)&&p.status==="Approved"&&!p.closed&&pendingLines(p).length),p=>p.needBy||p.approvedAt||p.date);
   if(has("rgp.manage"))A(on,"Challans not back yet","grn",rgps.filter(c=>pl(c)&&c.status!=="Closed"),c=>c.expected&&c.expected<t?c.expected:c.date);
   if(has("acct.book")||has("acct.create"))A(on,"GRNs to book","acct",grns.filter(g=>pl(g)&&g.status==="With accounts"),g=>g.createdAt||g.date);

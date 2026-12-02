@@ -4,7 +4,8 @@ import { readFileSync } from "node:fs";
 
 const app = readFileSync(new URL("../app.html", import.meta.url), "utf8");
 const cut = (a, b) => { const i = app.indexOf(a), j = app.indexOf(b, i); assert.ok(i > 0 && j > i, "missing " + a); return app.slice(i, j) };
-const code = cut("const AGES=", "function ageBars(");
+const one = a => { const i = app.indexOf(a); assert.ok(i > 0, "missing " + a); return app.slice(i, app.indexOf("\n", i)) };
+const code = one("function poCur(") + "\n" + one("function poPendAppr(") + "\n" + cut("const AGES=", "function ageBars(");
 const P = ["d10", "today", "inPlant", "reqs", "saved", "grns", "rgps", "fups", "deals", "sorders", "jobs", "jwins", "mreqs", "capa", "invoices", "has", "can", "canCheckReq", "canApproveReq", "REQ_DIRECT",
   "pendToOrder", "hAt", "pendingLines", "soStatus", "jwOutPend", "jwSentUnbilled", "mrInMy", "mrOpen", "pmDueList", "reqPOs", "invDue", "me"];
 const mk = o => new Function(...P, code + "return{clearItems,ageOf,ageIx,getMe:()=>me}")(...P.map(k => o[k]));
