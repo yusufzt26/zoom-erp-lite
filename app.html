@@ -7210,12 +7210,16 @@ function gstRegRows(kind,mo){const rows=[];
       Object.entries(by).forEach(([rt,b],n)=>rows.push({Plant:plantName(g.plant),Type:"Purchase","Supplier invoice":g.inv||"","Invoice date":dmy(g.invDate||g.date),Supplier:g.sup,GSTIN:s.gstin||"",GRN:g.no,PO:g.poNo,"Taxable value":r2(b.a),"GST %":+rt,CGST:intra?r2(b.t/2):0,SGST:intra?r2(b.t/2):0,IGST:intra?0:r2(b.t),"Bill total":n?"":r2(grnBill(g)),"GRN value":n?"":r2(grnCalc(g).total),"Difference":n?"":(grnHasBill(g)?r2(grnBill(g)-grnCalc(g).total):0),"Reason":n?"":(g.billWhy||""),Voucher:n?"":(g.voucher||"")}))});
     dnotes.filter(d=>gstInMo(d.date,mo)&&inPlant(d)&&d.reason!=="Rejected at GRN").forEach(d=>{const s=suppliers.find(x=>key(x.name)===key(d.party))||{},k=ntCalc("dn",d);k.groups.forEach((g,i)=>rows.push({Plant:plantName(d.plant),Type:"Debit note","Supplier invoice":"DN-"+d.no,"Invoice date":dmy(d.date),Supplier:d.party,GSTIN:s.gstin||"",GRN:d.grn||"",PO:"","Taxable value":-r2(g.base),"GST %":g.rt,CGST:k.intra?-r2(g.tax/2):0,SGST:k.intra?-r2(g.tax/2):0,IGST:k.intra?0:-r2(g.tax),"Bill total":i?"":-k.grand,Voucher:""}))})}
   return rows}
-const gstRegTot=rows=>{const t=rows.reduce((a,r)=>{a.t+=+r["Taxable value"]||0;a.c+=+r.CGST||0;a.s+=+r.SGST||0;a.i+=+r.IGST||0;return a},{t:0,c:0,s:0,i:0});return{t:r2(t.t),c:r2(t.c),s:r2(t.s),i:r2(t.i)}};
+const gstRegTot=rows=>{const t=rows.reduce((a,r)=>{a.t+=+r["Taxable value"]||0;a.c+=+r.CGST||0;a.s+=+r.SGST||0;a.i+=+r.IGST||0;a.g+=+r["Invoice total"]||0;a.b+=+r["Bill total"]||0;return a},{t:0,c:0,s:0,i:0,g:0,b:0});return{t:r2(t.t),c:r2(t.c),s:r2(t.s),i:r2(t.i),g:r2(t.g),b:r2(t.b)}};
+/* money columns that get a total at the bottom of a register (not GST %) */
+const gstRegSumCol=h=>/value|CGST|SGST|IGST|total|Difference/i.test(h)&&h!=="GST %";
+const gstRegColTot=(rows,h)=>r2(rows.reduce((a,r)=>a+(+r[h]||0),0));
 async function gstExport(kind,mo){if(!window.XLSX){toast("Excel tools did not load");return}const rows=gstRegRows(kind,mo);
   if(!rows.length){toast("Nothing in that period");return}const lbl=typeof mo==="string"?mo:mo.from.slice(0,7)+(mo.to.slice(0,7)!==mo.from.slice(0,7)?"-to-"+mo.to.slice(0,7):"");
-  const ws=XLSX.utils.json_to_sheet(rows),wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,kind==="sales"?"Sales register":"Purchase register");
+  const H=Object.keys(rows.reduce((a,r)=>Object.assign(a,r),{})),totRow={};H.forEach((h,i)=>{totRow[h]=gstRegSumCol(h)?gstRegColTot(rows,h):i?"":"TOTAL"});
+  const ws=XLSX.utils.json_to_sheet(rows.concat([totRow]),{header:H}),wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,kind==="sales"?"Sales register":"Purchase register");
   const tot=gstRegTot(rows);
-  XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet([{Period:lbl,"Taxable value":r2(tot.t),CGST:r2(tot.c),SGST:r2(tot.s),IGST:r2(tot.i),"Total GST":r2(tot.c+tot.s+tot.i)}]),"Summary");
+  XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet([{Period:lbl,"Taxable value":r2(tot.t),CGST:r2(tot.c),SGST:r2(tot.s),IGST:r2(tot.i),"Total GST":r2(tot.c+tot.s+tot.i),[kind==="sales"?"Invoice total":"Bill total"]:kind==="sales"?tot.g:tot.b}]),"Summary");
   const blob=new Blob([XLSX.write(wb,{bookType:"xlsx",type:"array"})],{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"});
   const fn=`${kind==="sales"?"Sales":"Purchase"}-register-${lbl}.xlsx`;if(await deliver(blob,fn))toast(`Saved ${fn}`)}
 /* ---------- Final accounts from Tally: Trial Balance, Profit & Loss, Trading Account, Balance Sheet, closing stock ----------
@@ -7396,7 +7400,7 @@ const nc=v=>`<td class="num">${fmt(v)}</td>`;
 function gstRegHTML(k,per){const R=gstRegRows(k,per),T=gstRegTot(R),H=R.length?Object.keys(R.reduce((a,r)=>Object.assign(a,r),{})):[],num=h=>/value|CGST|SGST|IGST|total|Difference|GST %/i.test(h);
   return{n:R.length,html:`${finCards([["Taxable value",T.t],["CGST",T.c],["SGST",T.s],["IGST",T.i],["Total GST",T.c+T.s+T.i]])}
      ${R.length?`<div class="tablebox"><table class="mt" style="min-width:${Math.max(900,H.length*95)}px"><thead><tr>${H.map(h=>`<th${num(h)?' class="num"':""}>${esc(h)}</th>`).join("")}</tr></thead><tbody>${R.map(r=>`<tr>${H.map(h=>{const v=r[h];return num(h)&&v!==""&&v!=null&&isFinite(+v)?`<td class="num">${h==="GST %"?esc(v):fmt(v)}</td>`:`<td>${esc(v??"")}</td>`}).join("")}</tr>`).join("")}</tbody>
-       <tfoot><tr>${H.map(h=>`<th${num(h)?' class="num"':""}>${h==="Taxable value"?fmt(T.t):h==="CGST"?fmt(T.c):h==="SGST"?fmt(T.s):h==="IGST"?fmt(T.i):h===H[0]?"Total":""}</th>`).join("")}</tr></tfoot></table></div>`:`<div class="note">Nothing in this period.</div>`}`}}
+       <tfoot><tr>${H.map(h=>`<th${num(h)?' class="num"':""}>${gstRegSumCol(h)?fmt(gstRegColTot(R,h)):h===H[0]?"Total":""}</th>`).join("")}</tr></tfoot></table></div>`:`<div class="note">Nothing in this period.</div>`}`}}
 /* Sales register under Sales, Purchase register under Purchase: same rows as GST & tax > Registers, shown on screen first */
 const regCan=k=>!!me&&(gstCan()||(k==="sales"?(has("inv.view")||has("cn.view")):(has("po.view")||has("acct.view"))));
 const regUI={sales:"",pur:""};
