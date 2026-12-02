@@ -28,11 +28,11 @@
        a rule not set for them follows the company rules (forEmp). */
 (function (G) {
   "use strict";
-  var DEF = { shift: "09:00", end: "17:30", otMin: 30, hours: null, pfRate: 12, pfCeil: 15000, pfBasic: 50, esicRate: 0.75, esicLimit: 21000, ptOn: false, basicPct: 50, hraPct: 20, lwwDays: 1, pfEr: 13, esiEr: 3.25, gratPct: 2.404, bonus: 1250, grace: 5, wo: [0], lateCut: 3, shortFree: 2, halfHrs: 0, sandwich: 0 };
+  var DEF = { shift: "09:00", end: "17:30", otMin: 30, hours: null, pfRate: 12, pfCeil: 25000, pfErCeil: 15000, pfBasic: 50, esicRate: 0.75, esicLimit: 21000, ptOn: false, basicPct: 50, hraPct: 20, lwwDays: 1, pfEr: 13, esiEr: 3.25, gratPct: 2.404, bonus: 1250, grace: 5, wo: [0], lateCut: 3, shortFree: 2, halfHrs: 0, sandwich: 0 };
   var PAID_LEAVE = { L: 1, CL: 1, SL: 1, EL: 1, PL: 1, ML: 1, CO: 1 };
   var LEAVE_TYPES = [["CL", "Casual leave"], ["SL", "Sick leave"], ["EL", "Earned / privilege leave"], ["LWP", "Leave without pay"]];
   var pad = function (n) { return String(n).padStart(2, "0"); };
-  function settings(s) { var o = {}, k; for (k in DEF) o[k] = DEF[k]; if (s && typeof s === "object") for (k in s) if (s[k] !== undefined && s[k] !== null && s[k] !== "") o[k] = s[k]; o.grace = +o.grace || 0; o.lateCut = Math.max(0, +o.lateCut || 0); o.shortFree = Math.max(0, +o.shortFree || 0); if (!Array.isArray(o.wo)) o.wo = [0]; o.otMin = Math.max(0, +o.otMin || 0); ["pfRate", "pfCeil", "pfBasic", "esicRate", "esicLimit", "basicPct", "hraPct", "lwwDays", "pfEr", "esiEr", "gratPct", "bonus"].forEach(function (k) { o[k] = Math.max(0, +o[k] || 0); }); o.ptOn = o.ptOn === true || o.ptOn === "true"; o.sandwich = o.sandwich === true || o.sandwich === "true" || +o.sandwich === 1 ? 1 : 0; if (!o.hours || typeof o.hours !== "object") o.hours = {}; return o; }
+  function settings(s) { var o = {}, k; for (k in DEF) o[k] = DEF[k]; if (s && typeof s === "object") for (k in s) if (s[k] !== undefined && s[k] !== null && s[k] !== "") o[k] = s[k]; o.grace = +o.grace || 0; o.lateCut = Math.max(0, +o.lateCut || 0); o.shortFree = Math.max(0, +o.shortFree || 0); if (!Array.isArray(o.wo)) o.wo = [0]; o.otMin = Math.max(0, +o.otMin || 0); ["pfRate", "pfCeil", "pfErCeil", "pfBasic", "esicRate", "esicLimit", "basicPct", "hraPct", "lwwDays", "pfEr", "esiEr", "gratPct", "bonus"].forEach(function (k) { o[k] = Math.max(0, +o[k] || 0); }); o.ptOn = o.ptOn === true || o.ptOn === "true"; o.sandwich = o.sandwich === true || o.sandwich === "true" || +o.sandwich === 1 ? 1 : 0; if (!o.hours || typeof o.hours !== "object") o.hours = {}; return o; }
   /* rules HR may set for one employee (Employee master field `rules`); a rule left out follows the company rules */
   var OWN = ["grace", "lateCut", "shortFree", "otMin", "sandwich"];
   function ownRules(emp) {
@@ -398,16 +398,16 @@
     var ded = [], c = M.cut || {};
     var pfWage = Math.min(Math.round(pay * set.pfBasic / 100), set.pfCeil || Infinity);
     if (o.pf && set.pfRate) ded.push(["PF (" + set.pfRate + "% of ₹" + pfWage + ")", Math.round(pfWage * set.pfRate / 100)]);
-    if (o.esic && set.esicRate && M.type === "Monthly" ? M.rate <= set.esicLimit : o.esic && set.esicRate && gross <= set.esicLimit) ded.push(["ESIC (" + set.esicRate + "%)", Math.ceil(gross * set.esicRate / 100)]);
+    if (o.esic && set.esicRate && M.type === "Monthly" ? M.rate <= set.esicLimit : o.esic && set.esicRate && gross <= set.esicLimit) ded.push(["ESIC (" + set.esicRate + "%)", Math.round(gross * set.esicRate / 100)]);
     if (o.pt && set.ptOn) { var fem = /^f/i.test(o.gender || ""), pt = fem ? (gross > 25000 ? 200 : 0) : gross > 10000 ? 200 : gross > 7500 ? 175 : 0; if (pt && R.month.slice(5) === "02" && pt === 200) pt = 300; if (pt) ded.push(["Professional tax", pt]); }
     if (amt(J.can)) ded.push(["Canteen", amt(J.can)]);
     var A = advDue(o.advs, R.month); if (A.due) ded.push(["Salary advance recovered", A.due]);
     if (amt(J.tds)) ded.push(["TDS", amt(J.tds)]); if (amt(J.d1)) ded.push(["Any Other Deduction 1", amt(J.d1)]); if (amt(J.d2)) ded.push(["Any Other Deduction 2", amt(J.d2)]);
     var dsum = ded.reduce(function (t, x) { return t + x[1]; }, 0);
     var S = R.sum, lost = [[S.absent, "Absent", c.absent], [S.half, "Half day", c.half], [S.lwp, "Unpaid leave", c.lwp], [S.lateCutDays * 2, "Late punching cut (half days)", c.late]].filter(function (x) { return x[2] > 0.5; }).map(function (x) { return [x[1] + " " + x[0], Math.round(x[2])]; });
-    /* fixed cost to company a month: HR's imported figure (Fixed CTC) wins; else gross + leave with wages + employer PF, ESIC, gratuity and bonus, like the workbook's Total CTC */
+    /* fixed cost to company a month: HR's imported figure (Fixed CTC) wins; else gross + leave with wages + employer PF (on basic up to pfErCeil), ESIC, gratuity and bonus, like the workbook's Total CTC */
     var full = Math.round(M.full), bF = split(full, set)[0], esiOn = ded.some(function (x) { return /^ESIC/.test(x[0]); });
-    var ctc = +o.ctc > 0 ? Math.round(+o.ctc) : Math.round(full + (set.lwwDays ? full / nd * set.lwwDays : 0) + (o.pf ? Math.min(bF, set.pfCeil || Infinity) * set.pfEr / 100 : 0) + (esiOn ? full * set.esiEr / 100 : 0) + bF * set.gratPct / 100 + set.bonus);
+    var ctc = +o.ctc > 0 ? Math.round(+o.ctc) : Math.round(full + (set.lwwDays ? full / nd * set.lwwDays : 0) + (o.pf ? Math.min(bF, set.pfErCeil || Infinity) * set.pfEr / 100 : 0) + (esiOn ? full * set.esiEr / 100 : 0) + bF * set.gratPct / 100 + set.bonus);
     return { month: R.month, type: M.type, rate: M.rate, full: full, base: split(full, set), earn: split(pay, set), adds: adds, ctc: ctc, ctcOwn: +o.ctc > 0, lost: lost, lostSum: Math.round(M.lost), pay: pay, extra: extra, gross: gross, ded: ded, dedSum: dsum, net: gross - dsum, advLeft: A.left, ot: ot,
       days: { inMonth: nd, work: S.workDays, present: S.present + S.half / 2, half: S.half, lateCut: S.lateCutDays || 0, leave: S.leave, lwp: S.lwp, absent: S.absent, wo: S.wo, hol: S.hol, coff: S.offShifts || 0, notMarked: S.notMarked, late: S.late, lateMin: S.lateMin, otMin: S.otMin } };
   }
