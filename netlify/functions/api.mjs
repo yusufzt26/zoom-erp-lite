@@ -13,6 +13,7 @@ import { pushService } from "../pushsend.mjs";
 import { subOk, deviceName, pushPayload } from "../push.mjs";
 import { guessService, smtpCandidates, savesSent, sealer, cleanSend, fromLine, smtpWhy, EMAIL_RE, SERVICE_LIST } from "../mail.mjs";
 import { promises as dns } from "node:dns";
+import { bioApi, bioKeyApi } from "../bio.mjs";
 import { essApi, hrHas, hrHasIn, acctIn, todayIST, imgOk, MRIMG_RE, mrImgId } from "../ess.mjs";
 
 const COLLS = new Set(["reqs", "saved", "grns", "pays", "rgps", "slips", "deletedPOs", "suppliers", "rates", "bins", "masters", "costing", "items", "customers", "deals", "fups", "sorders", "dchallans", "invoices", "jobs", "dnotes", "cnotes", "obills", "bank", "jwins", "tallymap", "tallyout", "cash", "emps", "macs", "mreqs", "pms", "capa", "att", "leaves", "lvbal", "hols", "hrset", "sal", "adv", "kz", "kzimg", "fb", "ntc", "pcr"]);
@@ -789,6 +790,9 @@ export default async (req, context) => {
       }
     }
 
+    // biometric machines (HR > Attendance > Biometric): list, approve, live punches; relay link keys for the office PC (Admin)
+    if (path === "bio" && (m === "GET" || m === "POST")) return await bioApi(pool(), me, await profile(me), m, req, url, await isAdmin(me));
+    if (path === "bio/key" && (m === "GET" || m === "POST")) { if (!(await isAdmin(me))) return json({ error: "Only the Admin can make or stop relay keys" }, 403); return await bioKeyApi(pool(), me, m, m === "POST" ? await body(req) : {}); }
     if (path === "tally/key" && (m === "GET" || m === "POST")) return await tallyKeyApi(me, m, req);
     if (path === "gsheet/key" && (m === "GET" || m === "POST")) return await gsheetKeyApi(me, m, req, url);
     if (path === "telegram" && (m === "GET" || m === "POST")) return await telegramApi(me, m, req, url);

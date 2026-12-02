@@ -390,3 +390,16 @@
   G.HRC = H;
   H.otCheck = otCheck; H.otApplied = otApplied; H.otMonth = otMonth; H.KIND_LABEL.ot = "Overtime";
 })(typeof window !== "undefined" ? window : globalThis);
+
+(function (G) {
+  /* punches from the biometric machine (the read-only "bio" record of that employee and month: { d: { "05": { in, out, p } } })
+     laid under the attendance record. A day HR entered by hand or imported always wins; the machine fills the days that have nothing.
+     Every day keeps the machine's punch times (bio) so HR can see them. */
+  G.HRC.withBio = function (rec, bio) {
+    var bd = bio && bio.d; if (!bd) return rec;
+    var ad = (rec && rec.d) || {}, d = {};
+    Object.keys(bd).forEach(function (k) { var b = bd[k]; if (b && b.in) d[k] = { st: "", in: b.in, out: b.out || "", src: "bio", bio: b.p || [b.in] }; });
+    Object.keys(ad).forEach(function (k) { var a = ad[k]; if (!a) return; d[k] = bd[k] && bd[k].in ? Object.assign({}, a, { bio: bd[k].p || [bd[k].in] }) : a; });
+    return Object.assign({}, rec || {}, { d: d });
+  };
+})(typeof window !== "undefined" ? window : globalThis);
