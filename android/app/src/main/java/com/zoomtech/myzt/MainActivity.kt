@@ -111,7 +111,20 @@ class MainActivity : ComponentActivity() {
             }
         })
 
-        if (savedInstanceState != null) web.restoreState(savedInstanceState) else web.loadUrl(BuildConfig.SITE + "/my")
+        NewsWorker.channel(this)
+        val tab = tabOf(intent)
+        if (savedInstanceState != null && tab == null) web.restoreState(savedInstanceState)
+        else web.loadUrl(BuildConfig.SITE + "/my" + (if (tab != null) "#t=$tab" else ""))
+    }
+
+    /** MY ZT tab an alert asks to open (home, pay, apply, kz, mnt, more), or null. */
+    private fun tabOf(i: Intent?): String? = i?.getStringExtra("t")?.takeIf { it.matches(Regex("home|pay|apply|kz|mnt|more")) }
+
+    // an alert tapped while the app is already open: switch to its screen
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        val t = tabOf(intent) ?: return
+        web.evaluateJavascript("window.dispatchEvent(new CustomEvent('ztapp-tab',{detail:'$t'}))", null)
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -123,6 +136,7 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         // the page listens for this and refreshes today's steps
         web.evaluateJavascript("window.dispatchEvent(new Event('ztapp-resume'))", null)
+        NewsWorker.checkNow(this)
     }
 
     private fun openChooser(params: WebChromeClient.FileChooserParams): Boolean {
