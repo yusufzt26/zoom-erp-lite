@@ -197,7 +197,7 @@ export function essApi(ctx) {
   async function me(e, m) {
     const md = await mastersDoc(); const y = m.slice(0, 4);
     const [set, att, lv, bal, hols, sal, macs, mr, adv, kz, ntc, stp, cp] = await Promise.all([
-      one("hrset", "_"), one("att", attId(e.code, m)),
+      one("hrset", "_"), Promise.all([one("att", attId(e.code, m)), one("bio", attId(e.code, m))]).then(([a, b]) => HRC.withBio(a, b)),
       q("SELECT data FROM records WHERE coll='leaves' AND NOT deleted AND data->>'eid'=$1 ORDER BY (data->>'from') DESC LIMIT 400", [String(e.id)]),
       one("lvbal", ukey(e.code).replace(/ /g, "") + "|" + y),
       q("SELECT data FROM records WHERE coll='hols' AND NOT deleted AND left(data->>'date',4) IN ($1,$2)", [y, String(+y + 1)]),
@@ -392,7 +392,7 @@ export function essApi(ctx) {
     const pl = e.plant || "P1", end = mo + "-31", start = mo + "-01", y = mo.slice(0, 4), today = todayIST();
     const [emps, att, lv, hols, set, kz, cp] = await Promise.all([
       q("SELECT id,data FROM records WHERE coll='emps' AND NOT deleted AND coalesce(data->>'plant','P1')=$1 AND coalesce(data->>'status','Active')<>'Left'", [pl]),
-      q("SELECT id,data FROM records WHERE coll='att' AND NOT deleted AND id LIKE $1", ["%|" + mo]),
+      q("SELECT coll,id,data FROM records WHERE coll IN ('att','bio') AND NOT deleted AND id LIKE $1", ["%|" + mo]),
       q("SELECT data FROM records WHERE coll='leaves' AND NOT deleted AND coalesce(data->>'plant','P1')=$1 AND data->>'from'<=$2 AND coalesce(data->>'to',data->>'from')>=$3", [pl, end, start]),
       q("SELECT data FROM records WHERE coll='hols' AND NOT deleted AND left(data->>'date',7)=$1", [mo]),
       one("hrset", "_"),
@@ -400,7 +400,10 @@ export function essApi(ctx) {
       q("SELECT data FROM records WHERE coll='capa' AND NOT deleted AND coalesce(data->>'rcaEid','')<>'' AND coalesce(data->>'allotAt','')<>''"),
     ]);
     const CP = new Map(); cp.forEach((r) => { const k = String(r.data.rcaEid); if (!CP.has(k)) CP.set(k, []); CP.get(k).push(r.data); });
-    const A = new Map(att.map((r) => [r.id.split("|")[0], r.data])), K = new Map(kz.map((r) => [r.eid, r.n]));
+    // attendance with the biometric machine's punches under it (HRC.withBio)
+    const BI = new Map(att.filter((r) => r.coll === "bio").map((r) => [r.id.split("|")[0], r.data]));
+    const A = new Map(att.filter((r) => r.coll === "att").map((r) => [r.id.split("|")[0], HRC.withBio(r.data, BI.get(r.id.split("|")[0]))])); BI.forEach((b, k) => { if (!A.has(k)) A.set(k, HRC.withBio(null, b)); });
+    const K = new Map(kz.map((r) => [r.eid, r.n]));
     const LV = new Map(); lv.forEach((r) => { const k = String(r.data.eid || ""); if (!LV.has(k)) LV.set(k, []); LV.get(k).push(r.data); });
     const H = hols.map((r) => r.data).filter((h) => h && (!h.plant || h.plant === pl)).map((h) => h.date);
     let mine = null; const L = [];

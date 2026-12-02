@@ -299,6 +299,16 @@
       "</style></head><body>" + (o.print ? "" : '<div class="bar"><button onclick="print()">🖨️ Print / Save as PDF</button></div>') + items.map(one).join("") + (o.print ? "<script>print()<\/script>" : "") + "</body></html>";
   }
   // salary paid in an old month, as HR imported it ({ days, gross, pf, esic, pt, adv, other, ded, net }), shaped like slip() for slipDoc
+  /* punches from the biometric machine (the read-only "bio" record of that employee and month: { d: { "05": { in, out, p } } })
+     laid under the attendance record. A day HR entered by hand or imported always wins; the machine fills the days that have nothing.
+     Every day keeps the machine's punch times (bio) so HR can see them. */
+  function withBio(rec, bio) {
+    var bd = bio && bio.d; if (!bd) return rec;
+    var ad = (rec && rec.d) || {}, d = {};
+    Object.keys(bd).forEach(function (k) { var b = bd[k]; if (b && b.in) d[k] = { st: "", in: b.in, out: b.out || "", src: "bio", bio: b.p || [b.in] }; });
+    Object.keys(ad).forEach(function (k) { var a = ad[k]; if (!a) return; d[k] = bd[k] && bd[k].in ? Object.assign({}, a, { bio: bd[k].p || [bd[k].in] }) : a; });
+    return Object.assign({}, rec || {}, { d: d });
+  }
   function oldSlip(p, m) {
     if (!p || !(+p.net > 0 || +p.gross > 0)) return null; var ded = [];
     [["PF", p.pf], ["ESIC", p.esic], ["Professional tax", p.pt], ["Salary advance recovered", p.adv], ["Other deductions", p.other]].forEach(function (x) { if (+x[1] > 0) ded.push([x[0], Math.round(+x[1])]); });
@@ -310,6 +320,6 @@
   var KZ_CATS = ["Safety", "Quality", "Productivity", "Cost saving", "5S / workplace", "Machine / tool", "Other"];
   var ST_LABEL = { P: "Present", HD: "Half day", A: "Absent", L: "Leave", LWP: "Unpaid leave", WO: "Weekly off", H: "Holiday", NM: "Not marked", NA: "Not on rolls", coming: "" };
   var KIND_LABEL = { leave: "Leave", short: "Short leave", gate: "Gate pass" };
-  var H = { DEF: DEF, LEAVE_TYPES: LEAVE_TYPES, ST_LABEL: ST_LABEL, KIND_LABEL: KIND_LABEL, settings: settings, addMon: addMon, advPlan: advPlan, advDue: advDue, slip: slip, oldSlip: oldSlip, slipDoc: slipDoc, words: words, kzWaiting: kzWaiting, KZ_CATS: KZ_CATS, shiftOf: shiftOf, pkey: pkey, dur: dur, dim: dim, dow: dow, days: days, addDays: addDays, toMin: toMin, hm: hm, code: code, leaveDays: leaveDays, isOff: isOff, woOn: woOn, month: month, balance: balance, waitingOn: waitingOn, approve: approve };
+  var H = { DEF: DEF, LEAVE_TYPES: LEAVE_TYPES, ST_LABEL: ST_LABEL, KIND_LABEL: KIND_LABEL, settings: settings, addMon: addMon, advPlan: advPlan, advDue: advDue, slip: slip, oldSlip: oldSlip, withBio: withBio, slipDoc: slipDoc, words: words, kzWaiting: kzWaiting, KZ_CATS: KZ_CATS, shiftOf: shiftOf, pkey: pkey, dur: dur, dim: dim, dow: dow, days: days, addDays: addDays, toMin: toMin, hm: hm, code: code, leaveDays: leaveDays, isOff: isOff, woOn: woOn, month: month, balance: balance, waitingOn: waitingOn, approve: approve };
   G.HRC = H;
 })(typeof window !== "undefined" ? window : globalThis);
