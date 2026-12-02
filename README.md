@@ -54,6 +54,17 @@ It signs in with a sync key made by the Admin on the **Tally sync** page (only a
 The Tally sync page shows the data, links each Tally ledger to an ERP customer or supplier (same name, or linked by a person; never guessed), and Home / Dashboard use it for To collect / To pay.
 Build and details: `tools/tally-sync/README.md`.
 
+## Biometric machines (eSSL / ZKTeco, live punches)
+
+HR > Attendance > **🖐 Biometric**. The machine's **Cloud Server Setting (ADMS)** points at the ERP (server address = the site, port 443, HTTPS on), and every punch is sent the moment it happens to `/iclock/cdata` (`netlify/functions/iclock.mjs`, logic in `netlify/bio.mjs`).
+Machines that can only use plain http go through **ZT-Bio-Relay** on an office PC (`tools/bio-relay`, download `/zt-bio-relay.exe`, relay setup code made by the Admin on the same page).
+
+- A machine that calls in waits until HR (attendance edit right) or the Admin approves it with its plant and a start date; nothing from it is kept before that. On approval the ERP asks it to send all its stored punches again (`C:n:CHECK`). A machine can be blocked or removed.
+- Every punch is kept once in `bio_punch` (serial No., machine ID, local time). The machine's user ID is matched to an employee: **Biometric ID** on the Employee master, else the employee code (0012 = 12), else the number at the end of the code (ID 12 = ZT-012); only employees of the machine's plant. IDs that match nobody are listed with the name on the machine, and HR links them to an employee.
+- Punches become one read-only `bio` record per employee per month (`{ d: { "05": { in, out, p } } }`, in = first punch, out = last), synced like other records. `HRC.withBio()` lays them under the attendance record in the ERP grid, salary, MY ZT and the rank: **a day HR entered by hand or imported always wins**; the cell editor shows the machine's punches.
+- Tables: `bio_dev`, `bio_punch`, `bio_user` (names on the machine). The machine is asked for commands every 2 minutes (Delay=120) to keep function calls low; punches are sent at once (Realtime=1).
+- Night shifts that cross midnight show as two days (correct by hand).
+
 ## Google Sheet link (sales orders and mould tracking, read only)
 
 The team's "Sales Order" Google Sheet (one row per mould: Proforma Number, ZT Mould Number, customer, value, dates, size, scope, dispatch) is linked from **Masters > Import old data > Google Sheet link**.

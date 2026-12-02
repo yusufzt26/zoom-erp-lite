@@ -2,7 +2,7 @@
    Lets Chrome install the app. Pages always load fresh from the server, so
    staff never see stale data; when there is no internet the app shows a small
    "No internet" page instead of Chrome's error. API calls are never touched. */
-const CACHE = "zt-erp-shell-v9";
+const CACHE = "zt-erp-shell-v10";
 const SHELL = ["/offline.html", "/icon-192.png", "/icon-512.png", "/favicon.png", "/my-icon-192.png", "/my-icon-512.png", "/my-favicon.png"];
 
 self.addEventListener("install", e => {
@@ -42,8 +42,8 @@ self.addEventListener("push", e => {
     body: d.body || "",
     tag: d.tag || undefined,
     renotify: !!d.tag,
-    icon: "/icon-192.png",
-    badge: "/favicon.png",
+    icon: d.k === "myzt" ? "/my-icon-192.png" : "/icon-192.png",   // MY ZT alerts show the MY ZT icon
+    badge: d.k === "myzt" ? "/my-favicon.png" : "/favicon.png",
     data: { url: d.url || "/" },
     vibrate: [120, 60, 120]
   }));
@@ -54,7 +54,9 @@ self.addEventListener("notificationclick", e => {
   const url = new URL((e.notification.data && e.notification.data.url) || "/", self.location.origin).href;
   e.waitUntil((async () => {
     const wins = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
-    const w = wins.find(c => new URL(c.url).origin === self.location.origin);
+    // a MY ZT alert goes to an open MY ZT window, an ERP alert to an open ERP window
+    const my = u => new URL(u).pathname.startsWith("/my");
+    const w = wins.find(c => new URL(c.url).origin === self.location.origin && my(c.url) === my(url));
     if (w) { w.postMessage({ type: "zt-go", url }); return w.focus(); }
     return self.clients.openWindow(url);
   })());

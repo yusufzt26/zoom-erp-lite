@@ -13,6 +13,7 @@ import { pushService } from "../pushsend.mjs";
 import { subOk, deviceName, pushPayload } from "../push.mjs";
 import { guessService, smtpCandidates, savesSent, sealer, cleanSend, fromLine, smtpWhy, EMAIL_RE, SERVICE_LIST } from "../mail.mjs";
 import { promises as dns } from "node:dns";
+import { bioApi, bioKeyApi } from "../bio.mjs";
 import { essApi, hrHas, hrHasIn, acctIn, todayIST, imgOk, MRIMG_RE, mrImgId } from "../ess.mjs";
 
 const COLLS = new Set(["reqs", "saved", "grns", "pays", "rgps", "slips", "deletedPOs", "suppliers", "rates", "bins", "masters", "costing", "items", "customers", "deals", "fups", "sorders", "dchallans", "invoices", "jobs", "dnotes", "cnotes", "obills", "bank", "jwins", "tallymap", "tallyout", "cash", "emps", "macs", "mreqs", "pms", "capa", "att", "leaves", "lvbal", "hols", "hrset", "sal", "adv", "kz", "kzimg", "fb", "ntc", "pcr"]);
@@ -23,7 +24,7 @@ const COLLS = new Set(["reqs", "saved", "grns", "pays", "rgps", "slips", "delete
 const PRIVATE = { sal: { view: "sal.view", edit: "sal.edit", msg: "Only HR or the Admin can change salaries" }, adv: { view: "adv.view", edit: "adv.edit", hod: true, msg: "Only HR, the Admin or the employee's HOD can change a salary advance" }, fb: { view: "fb.view", edit: "fb.edit", msg: "Only HR, the Director or the Admin can see feedback" } };
 // HR records (employees, cash book, attendance, leave, salary, advances, kaizen, feedback, notices, holidays): only the Admin may delete them
 const HR_NODEL = new Set(["cash", "emps", "att", "leaves", "lvbal", "hols", "hrset", "sal", "adv", "kz", "fb", "ntc", "pcr"]);
-const NOSYNC = ["kzimg", "mrimg", "steps"]; // steps: an employee's own walking steps, read only by their MY ZT app
+const NOSYNC = ["kzimg", "mrimg", "steps", "essnews"]; // steps: an employee's own walking steps, read only by their MY ZT app; essnews: MY ZT alert snapshots
 const SESSION_DAYS = 30;
 let db;
 const pool = () => (db = db || getDatabase(process.env.ZPO_DB_URL ? { connectionString: process.env.ZPO_DB_URL } : {})).pool;
@@ -789,6 +790,9 @@ export default async (req, context) => {
       }
     }
 
+    // biometric machines (HR > Attendance > Biometric): list, approve, live punches; relay link keys for the office PC (Admin)
+    if (path === "bio" && (m === "GET" || m === "POST")) return await bioApi(pool(), me, await profile(me), m, req, url, await isAdmin(me));
+    if (path === "bio/key" && (m === "GET" || m === "POST")) { if (!(await isAdmin(me))) return json({ error: "Only the Admin can make or stop relay keys" }, 403); return await bioKeyApi(pool(), me, m, m === "POST" ? await body(req) : {}); }
     if (path === "tally/key" && (m === "GET" || m === "POST")) return await tallyKeyApi(me, m, req);
     if (path === "gsheet/key" && (m === "GET" || m === "POST")) return await gsheetKeyApi(me, m, req, url);
     if (path === "telegram" && (m === "GET" || m === "POST")) return await telegramApi(me, m, req, url);
@@ -812,4 +816,6 @@ export default async (req, context) => {
   }
 };
 
+// MY ZT website pop-ups, run by the scheduled function netlify/functions/ess-alerts.mjs
+export const essNewsRun = () => ESS().newsRun();
 export const config = { path: "/api/*" };
