@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#1d3346">
-<meta name="zt-build" content="674f98a4411e">
+<meta name="zt-build" content="04d7e5ca5fb0">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/favicon.png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
@@ -1020,10 +1020,10 @@ setTimeout(function(){var b=document.body;if(b&&!b.classList.contains("ready")&&
 </section>
 <section id="view-lv" class="stack" hidden>
   <div class="panel stack" id="lvForm" hidden></div>
-  <div class="panel stack"><div class="row"><h2 class="sec">Leave, short leave and gate pass</h2><div class="dseg" id="lvTabs"></div><span style="flex:1"></span><button class="btn" type="button" id="btn-lv-new">+ Enter for an employee</button></div>
+  <div class="panel stack"><div class="row"><h2 class="sec">Leave, short leave, gate pass and overtime</h2><div class="dseg" id="lvTabs"></div><span style="flex:1"></span><button class="btn" type="button" id="btn-lv-new">+ Enter for an employee</button></div>
     <div class="row" id="lvFilt" hidden><input id="lv-q" placeholder="Search name, code, department, reason" style="max-width:280px"><select id="lv-st" aria-label="Status" style="width:auto"><option value="">All</option><option>Pending</option><option>Approved</option><option>Rejected</option><option>Cancelled</option></select></div>
     <div id="lvBody"></div>
-    <div class="note" style="white-space:normal">Employees apply from the <b>MY ZT My Work</b> app on their phone. Each application goes to their HOD (Reports to, on the Employee master, else the department head) and to HR at the same time; the Admin is told too. Leave and short leave need both (HR alone when there is no HOD); a gate pass needs either. The gate marks the time out and back on approved gate passes.</div></div>
+    <div class="note" style="white-space:normal">Employees apply from the <b>MY ZT My Work</b> app on their phone. Each application goes to their HOD (Reports to, on the Employee master, else the department head) and to HR at the same time; the Admin is told too. Leave and short leave need both (HR alone when there is no HOD); a gate pass needs either. The gate marks the time out and back on approved gate passes. <b>Overtime</b> needs the HOD only (HR is told); HR then checks it against the biometric punch on <b>Overtime check</b> and enters the final time.</div></div>
 </section>
 <section id="view-pay" class="stack" hidden>
   <div class="panel stack" id="salForm" hidden></div>
@@ -4052,11 +4052,12 @@ const lvSees=a=>(inPlant(a)&&(hasIn("lv.view",a.plant)||hasIn("lv.edit",a.plant)
 /* what this person can do on a waiting application: approve as HOD, as HR, or both (Admin) */
 const lvAs=a=>{if(!me||!a||a.status!=="Pending")return[];const H=HC();const w=H?H.waitingOn(a):[];if(!w.length)return[];const r=[];
   if(a.kind==="gate"){if(lvHodOf(a)||hasIn("lv.edit",a.plant))r.push(lvHodOf(a)?"HOD":"HR");return r}
+  if(a.kind==="ot"){if(w.includes("HOD")&&(lvHodOf(a)||isRole("Admin")))r.push("HOD");if(w.includes("HR")&&hasIn("lv.edit",a.plant))r.push("HR");return r}
   if(a.hod&&!a.hodOk&&(lvHodOf(a)||isRole("Admin")))r.push("HOD");if(!a.hrOk&&hasIn("lv.edit",a.plant))r.push("HR");return r};
 const lvToMe=()=>lvs.filter(a=>lvAs(a).length&&(inPlant(a)||lvHodOf(a)));
 const gateToday=()=>lvs.filter(a=>a.kind==="gate"&&a.status==="Approved"&&a.from===today()&&inPlant(a)&&(hasIn("gate.view",a.plant)||hasIn("lv.view",a.plant)||lvHodOf(a)));
-const KINDL={leave:"Leave",short:"Short leave",gate:"Gate pass"};
-const lvWhat=a=>a.kind==="leave"?`${esc(a.type==="L"?"Leave":a.type||"")} · ${dmy(a.from)}${a.to&&a.to!==a.from?" to "+dmy(a.to):a.half?" (half day)":""} · ${a.days} day${+a.days===1?"":"s"}`:`${dmy(a.from)} · ${esc(a.tFrom||"")} to ${esc(a.tTo||"")}${a.gpType?" · "+esc(a.gpType):""}`;
+const KINDL={leave:"Leave",short:"Short leave",gate:"Gate pass",ot:"Overtime"};
+const lvWhat=a=>a.kind==="leave"?`${esc(a.type==="L"?"Leave":a.type||"")} · ${dmy(a.from)}${a.to&&a.to!==a.from?" to "+dmy(a.to):a.half?" (half day)":""} · ${a.days} day${+a.days===1?"":"s"}`:`${dmy(a.from)} · ${esc(a.tFrom||"")} to ${esc(a.tTo||"")}${a.gpType?" · "+esc(a.gpType):""}${a.kind==="ot"?` · ${HC()?HC().dur(HC().otApplied(a)):""}${a.fin?` · <b>final ${HC().dur(a.fin.mins)||"0"}</b>`:""}`:""}`;
 const lvStChip=a=>{const H=HC(),w=H?H.waitingOn(a):[];return a.status==="Pending"?`<span class="chip sugg">Waiting: ${esc(w.join(" and "))}</span>`:`<span class="chip ${a.status==="Approved"?"calc":"st-Back"}">${esc(a.status)}</span>`};
 
 /* ---------- Employee master: app logins (mobile / code + PIN) ---------- */
@@ -4301,14 +4302,15 @@ function lvDo(a,as,ok,note){const H=HC();if(!H||!a)return;const at=new Date().to
   saveLv();renderLv();renderBadges()}
 function renderLv(){const B=$("#lvBody");if(!B)return;const H=HC();if(!H){B.innerHTML=`<div class="empty">Reload the page.</div>`;return}
   const hr=has("lv.edit")||isRole("Admin"),gate=has("gate.edit")||isRole("Admin"),mine=lvToMe(),gt=gateToday();
-  const tabs=[["me",`To approve${mine.length?` (${mine.length})`:""}`],["gate",`Gate today${gt.filter(a=>!a.gIn).length?` (${gt.filter(a=>!a.gIn).length})`:""}`],["all","All applications"],["bal","Leave balances"]].filter(([k])=>k!=="bal"||has("lv.view")||hr);
+  const tabs=[["me",`To approve${mine.length?` (${mine.length})`:""}`],["gate",`Gate today${gt.filter(a=>!a.gIn).length?` (${gt.filter(a=>!a.gIn).length})`:""}`],["all","All applications"],["ot",`Overtime check${otWait().length?` (${otWait().length})`:""}`],["bal","Leave balances"]].filter(([k])=>k==="ot"?otSees():k!=="bal"||has("lv.view")||hr);
   if(!tabs.some(x=>x[0]===lvTab))lvTab=tabs[0][0];
   $("#lvTabs").innerHTML=tabs.map(([k,l])=>`<button type="button" data-lvt="${k}" aria-pressed="${k===lvTab}">${esc(l)}</button>`).join("");$("#btn-lv-new").hidden=!hr;
-  const row=(a,act)=>{const e=empById(a.eid);return`<tr><td style="white-space:nowrap"><b>LV-${esc(a.no)}</b><div class="note">${esc(KINDL[a.kind]||"")}</div></td><td>${e?empPic(e,34):""}</td><td><b>${esc(a.name||"")}</b> <span class="note">${esc(a.emp||"")}</span><div class="note">${esc(a.dept||"")}${a.hod?" · HOD "+esc(a.hod):""}</div></td><td>${lvWhat(a)}<div class="note">${esc(a.reason||"")}</div>${a.by&&a.by!=="self"?`<div class="note">Entered by ${esc(a.by)}</div>`:""}</td><td>${lvStChip(a)}${a.hodOk?`<div class="note">HOD ✓ ${esc(a.hodOk.by)}</div>`:""}${a.hrOk?`<div class="note">HR ✓ ${esc(a.hrOk.by)}</div>`:""}${a.note?`<div class="note">${esc(a.note)}</div>`:""}${a.gOut?`<div class="note">Out ${esc(a.gOut)}${a.gIn?" · in "+esc(a.gIn):""}</div>`:""}</td><td style="white-space:nowrap">${act||""}</td></tr>`};
+  const row=(a,act)=>{const e=empById(a.eid);return`<tr><td style="white-space:nowrap"><b>LV-${esc(a.no)}</b><div class="note">${esc(KINDL[a.kind]||"")}</div></td><td>${e?empPic(e,34):""}</td><td><b>${esc(a.name||"")}</b> <span class="note">${esc(a.emp||"")}</span><div class="note">${esc(a.dept||"")}${a.hod?" · HOD "+esc(a.hod):""}</div></td><td>${lvWhat(a)}<div class="note">${esc(a.reason||"")}</div>${a.by&&a.by!=="self"?`<div class="note">Entered by ${esc(a.by)}</div>`:""}</td><td>${lvStChip(a)}${a.hodOk?`<div class="note">HOD ✓ ${esc(a.hodOk.by)}</div>`:""}${a.hrOk?`<div class="note">HR ✓ ${esc(a.hrOk.by)}</div>`:""}${a.kind==="ot"&&a.status==="Approved"?`<div class="note">${a.fin?`Final ${HC().dur(a.fin.mins)||"0"} · HR ${esc(a.fin.by)}`:"HR to check against the punch"}</div>`:""}${a.note?`<div class="note">${esc(a.note)}</div>`:""}${a.gOut?`<div class="note">Out ${esc(a.gOut)}${a.gIn?" · in "+esc(a.gIn):""}</div>`:""}</td><td style="white-space:nowrap">${act||""}</td></tr>`};
   const acts=a=>{const as=lvAs(a);let s=as.length?`<button class="btn primary" type="button" data-lvok="${esc(a.no)}">✓ Approve${as.length===1&&a.kind!=="gate"?" as "+as[0]:""}</button> <button class="btn" type="button" data-lvno="${esc(a.no)}">✗ Reject</button>`:"";
     if(a.kind==="gate"&&a.status==="Approved"&&hasIn("gate.edit",a.plant)){if(!a.gOut)s+=`<button class="btn primary" type="button" data-gout="${esc(a.no)}">Went out now</button>`;else if(!a.gIn)s+=`<button class="btn" type="button" data-gin="${esc(a.no)}">Came back now</button>`}
     if(hr&&a.status==="Approved"&&a.from>=today())s+=` <button class="btn" type="button" data-lvcx="${esc(a.no)}">Cancel</button>`;return s};
   const tbl=L=>L.length?`<div class="tablebox"><table class="mt" style="min-width:0"><thead><tr><th>No.</th><th></th><th>Employee</th><th>What</th><th>Status</th><th></th></tr></thead><tbody>${L.map(a=>row(a,acts(a))).join("")}</tbody></table></div>`:"";
+  if(lvTab==="ot"){otTab(B);$("#lvFilt").hidden=true;renderLvForm();return}
   if(lvTab==="me")B.innerHTML=tbl(mine.sort((a,b)=>String(a.from).localeCompare(String(b.from))))||`<div class="empty">Nothing waiting for you. 👍</div>`;
   else if(lvTab==="gate")B.innerHTML=tbl(gt.concat(lvs.filter(a=>a.kind==="gate"&&a.status==="Pending"&&a.from===today()&&lvSees(a))))||`<div class="empty">No gate passes for today.</div>`;
   else if(lvTab==="all"){const q=key($("#lv-q").value||""),st=$("#lv-st").value;const L=lvs.filter(lvSees).filter(a=>(!st||a.status===st)&&(!q||key([a.no,a.name,a.emp,a.dept,a.type,a.reason,KINDL[a.kind]].join(" ")).includes(q))).sort((a,b)=>String(b.from).localeCompare(String(a.from))||(+b.no-+a.no));B.innerHTML=tbl(L.slice(0,300))||`<div class="empty">No applications yet. Employees apply from the MY ZT app on their phone.</div>`}
@@ -4319,6 +4321,46 @@ function renderLv(){const B=$("#lvBody");if(!B)return;const H=HC();if(!H){B.inne
       <div class="note" style="white-space:normal">Leave given for the year (opening), less approved leave taken in that year. Weekly offs and holidays inside a leave are not counted.</div>`;
     $("#lv-year").onchange=e=>{if(/^\d{4}$/.test(e.target.value)){lvYear=e.target.value;renderLv()}};if($("#lv-btpl"))$("#lv-btpl").onclick=()=>HR_TPL.lvbal()}
   $("#lvFilt").hidden=lvTab!=="all";renderLvForm()}
+/* ---------- Overtime check (tab "ot" on Leave & gate pass) ----------
+   An employee applies for overtime in MY ZT (kind "ot": date, from-to times, reason). The HOD approves (HR when there is no HOD) and HR is told.
+   Here HR sees each approved overtime against the biometric punch of that day (HRC.otCheck): applied, punched in and out, time outside the shift,
+   and the part of the applied time the punch covers (suggested). HR types the final time and saves: a.fin = { mins, by, at, note, punch }.
+   Only the final time counts, in the month total and (if hrset.otPay is 1 or 2) on the salary slip. */
+let otMon=today().slice(0,7);
+const otSees=()=>!!me&&(isRole("Admin","Director")||has("lv.view")||has("lv.edit"));
+const otCanFix=a=>!!me&&(isRole("Admin")||hasIn("lv.edit",a.plant));
+const otWait=()=>lvs.filter(a=>a.kind==="ot"&&a.status==="Approved"&&!a.fin&&a.from<=today()&&inPlant(a)&&otCanFix(a));
+/* "1:40", "01:40", "1.40" = 1 h 40 min; "1.5" = 1 h 30 min; "90m" = 90 min */
+const otParse=v=>{v=String(v||"").trim().toLowerCase();let m;if(!v)return null;if((m=/^(\d{1,2})[:.](\d{2})$/.exec(v))&&+m[2]<60)return +m[1]*60+ +m[2];if((m=/^(\d+)\s*m(in)?$/.exec(v)))return +m[1];if(/^\d{1,2}(\.\d+)?$/.test(v))return Math.round(+v*60);return null};
+function otTab(B){const H=HC(),t=today(),RM=new Map(),ed=isRole("Admin")||has("att.edit")||has("sal.edit"),s=H.settings(hrSet());
+  const Rof=a=>{const e=empById(a.eid),m=String(a.from).slice(0,7),k=a.eid+"|"+m;if(!e)return null;if(!RM.has(k))RM.set(k,empMonth(e,m));return RM.get(k)};
+  const seen=a=>a.kind==="ot"&&inPlant(a)&&(isRole("Admin","Director")||hasIn("lv.view",a.plant)||hasIn("lv.edit",a.plant));
+  const W=otWait(),M=lvs.filter(a=>seen(a)&&String(a.from).slice(0,7)===otMon&&(a.status==="Approved"||a.status==="Pending")),hod=M.filter(a=>a.status==="Pending");
+  const L=[...new Set(W.concat(M.filter(a=>a.status==="Approved")))].sort((a,b)=>(!!a.fin-!!b.fin)||String(a.from).localeCompare(String(b.from))||(+a.no-+b.no));
+  const fin=M.filter(a=>a.status==="Approved"&&a.fin),tot=fin.reduce((x,a)=>x+(+a.fin.mins||0),0),app=fin.reduce((x,a)=>x+H.otApplied(a),0);
+  const pr=["Hours only, not paid","Single rate","Double rate"];
+  B.innerHTML=`<div class="row" style="gap:10px;flex-wrap:wrap"><label class="row" style="gap:6px">Month<input type="month" id="ot-mon" value="${esc(otMon)}" style="width:auto"></label><span style="flex:1"></span>
+      <label class="row" style="gap:6px" title="Hour rate = one day's pay ÷ the employee's shift hours">Overtime pay${ed?`<select id="ot-pay" style="width:auto">${pr.map((l,i)=>`<option value="${i}"${(+s.otPay||0)===i?" selected":""}>${l}</option>`).join("")}</select>`:`<b>${esc(pr[+s.otPay||0])}</b>`}</label></div>
+    <div class="kpis">${kpi("To check",W.length,"approved, final time not entered",{tone:W.length?"warn":""})+kpi("Final this month",H.dur(tot)||"0",`${fin.length} overtime${fin.length===1?"":"s"} · applied ${H.dur(app)||"0"}`)+kpi("With HOD",hod.length,"waiting for HOD approval")}</div>
+    ${L.length?`<div class="tablebox"><table class="mt" style="min-width:0"><thead><tr><th>No.</th><th>Employee</th><th>Date</th><th>Applied</th><th>Biometric punch</th><th class="num" title="Time worked outside the shift: before the start and after the end (all of it on a weekly off or holiday)">Extra in punch</th><th class="num" title="The part of the applied time that the punch covers">Suggested</th><th>Final (h:mm)</th><th></th></tr></thead><tbody>${L.map(a=>{const R=Rof(a),c=R?H.otCheck(a,R):{applied:H.otApplied(a),why:"Employee not found"},mine=otCanFix(a),fv=a.fin?H.hm(+a.fin.mins||0):c.suggest!=null?H.hm(c.suggest):"";
+      const diff=c.actual!=null&&c.suggest<c.applied;
+      return`<tr><td style="white-space:nowrap"><b>LV-${esc(a.no)}</b><div class="note">${a.hodOk?"HOD ✓ "+esc(a.hodOk.by):a.hrOk?"HR ✓ "+esc(a.hrOk.by):""}</div></td><td><b>${esc(a.name||"")}</b> <span class="note">${esc(a.emp||"")}</span><div class="note">${esc(a.dept||"")}</div></td>
+        <td style="white-space:nowrap">${dmy(a.from)}<div class="note">${c.off?"Weekly off / holiday":R?"Shift "+esc(R.shift.s)+"–"+esc(R.shift.e):""}</div></td>
+        <td style="white-space:nowrap">${esc(a.tFrom||"")}–${esc(a.tTo||"")}<div class="note">${H.dur(c.applied)}</div><div class="note" style="white-space:normal;max-width:220px">${esc(a.reason||"")}</div></td>
+        <td style="white-space:nowrap">${c.in||c.out?`In ${esc(c.in||"–")} · Out ${esc(c.out||"–")}`:""}${c.why?`<div class="note" style="color:var(--danger)">${esc(c.why)}</div>`:""}</td>
+        <td class="num">${c.actual!=null?H.dur(c.actual)||"0":""}</td><td class="num">${c.suggest!=null?`<b${diff?' style="color:var(--danger)"':""}>${H.dur(c.suggest)||"0"}</b>${diff?`<div class="note">${H.dur(c.applied-c.suggest)} less than applied</div>`:""}`:""}</td>
+        <td>${mine?`<input data-otv="${esc(a.no)}" value="${esc(fv)}" placeholder="h:mm" inputmode="decimal" style="width:76px"><input data-otn="${esc(a.no)}" value="${esc(a.fin&&a.fin.note||"")}" placeholder="Note (if changed)" style="width:150px;margin-left:4px">`:a.fin?`<b>${H.dur(a.fin.mins)||"0"}</b>`:""}${a.fin?`<div class="note">${esc(a.fin.by)} · ${dmy(String(a.fin.at).slice(0,10))}</div>`:""}</td>
+        <td style="white-space:nowrap">${mine?`<button class="btn${a.fin?"":" primary"}" type="button" data-otsave="${esc(a.no)}">${a.fin?"Update":"✓ Save final"}</button>`:""}</td></tr>`}).join("")}</tbody></table></div>`
+      :`<div class="empty">No approved overtime ${W.length?"":"for "+esc(monName(otMon))}. Employees apply from the MY ZT app; their HOD approves it.</div>`}
+    <div class="note" style="white-space:normal">Each overtime is applied by the employee in MY ZT and approved by their HOD (HR is told). Check it here against the biometric punch of that day: <b>Suggested</b> is the part of the applied time that the punch covers. Type the final time (hours:minutes, e.g. 1:30) and save; the employee sees it in the app. Only the final time counts${+s.otPay?`, paid at ${pr[+s.otPay].toLowerCase()} on the salary slip`:", shown on the salary slip without an amount until a pay rule is picked"}.</div>`;
+  $("#ot-mon").onchange=e=>{if(/^\d{4}-\d{2}$/.test(e.target.value)){otMon=e.target.value;renderLv()}};
+  if($("#ot-pay"))$("#ot-pay").onchange=e=>{const v=+e.target.value;if(!confirm(v?`Pay final overtime at ${pr[v].toLowerCase()} on salary slips? Hour rate = one day's pay ÷ shift hours. Slips for months not paid yet change.`:"Stop paying overtime? Hours stay on the slip, without an amount.")){e.target.value=+s.otPay||0;return}store.set("hrset",Object.assign({},hrSet(),{otPay:v,by:me.name,at:new Date().toISOString()}));toast("Overtime pay: "+pr[v]);renderLv()};
+  B.querySelectorAll("[data-otsave]").forEach(b=>b.onclick=()=>{const a=lvs.find(x=>String(x.no)===b.dataset.otsave);if(!a||!otCanFix(a))return;
+    const v=B.querySelector(`[data-otv="${a.no}"]`).value,n=(B.querySelector(`[data-otn="${a.no}"]`).value||"").trim(),mins=otParse(v);
+    if(mins==null||mins>24*60){toast("Type the final time as hours:minutes, e.g. 1:30 (0 for none)");return}
+    const R=Rof(a),c=R?H.otCheck(a,R):{};if(c.suggest!=null&&mins!==c.suggest&&!n){toast("Write a short note: why the final time differs from the suggested "+(H.dur(c.suggest)||"0"));return}
+    const at=new Date().toISOString(),was=a.fin;a.fin={mins,by:me.name,at,note:n,applied:H.otApplied(a),actual:c.actual!=null?c.actual:null,suggest:c.suggest!=null?c.suggest:null,in:c.in||"",out:c.out||""};
+    a.log=(a.log||[]).concat([{st:(was?"Final overtime changed by HR to ":"Final overtime by HR: ")+(H.dur(mins)||"0"),by:me.name,at,note:n}]);saveLv();renderLv();renderBadges();toast(`LV-${a.no} ${a.name}: final overtime ${H.dur(mins)||"0"}`)})}
 function renderLvForm(){const F=$("#lvForm");if(!F)return;F.hidden=!lvF;if(!lvF)return;const f=lvF,E=emps.filter(inPlant).filter(e=>(e.status||"Active")!=="Left");
   F.innerHTML=`<h2 class="sec" style="margin:0">Enter for an employee (approved by HR)</h2><div class="note">For an employee without the app, or a leave already agreed. It is saved as approved.</div>
     <div class="row" style="gap:10px;flex-wrap:wrap"><label>Employee<select id="lf-e"><option value="">Choose</option>${E.map(e=>`<option value="${esc(e.id)}"${e.id===f.eid?" selected":""}>${esc(e.code+" "+e.name)}</option>`).join("")}</select></label>
@@ -5415,7 +5457,7 @@ function workItems(){
     add(saved.filter(p=>!p.closed&&p.needBy&&p.needBy<today()&&p.status!=="Draft").length,"POs past required date","Material is late, follow up with the supplier","saved",true)}
   if(has("mnt.edit")){const P=mreqs.filter(mrInMy).filter(mrOpen);add(P.filter(r=>r.type==="Breakdown").length,"Open breakdowns","Machines down: take up and repair","mnt",true);add(P.filter(r=>r.type!=="Breakdown"&&r.status==="Open").length,"Maintenance requests to take up","Problems reported, not taken up yet","mnt",true);add(pmDueList().filter(o=>o.left<=0).length,"PM due today or overdue","Preventive maintenance: tick Done when finished","mnt",true)}
   else{add(mreqs.filter(r=>mrMine(r)&&mrOpen(r)).length,"My maintenance requests","Reported to maintenance, not done yet","mnt");if(mrSeesAll()){const O=mreqs.filter(mntIn).filter(mrOpen);W.push({n:O.filter(r=>r.type==="Breakdown").length,t:"Machines down (maintenance)",d:"Open breakdowns, both plants",v:"mnt"});W.push({n:O.length,t:"Maintenance requests open",d:"Reported or being worked on",v:"mnt"});W.push({n:pmDueList().filter(o=>o.left<0).length,t:"PM overdue",d:"Preventive maintenance past its date",v:"mnt"})}}
-  if(lvCan()){const n=lvToMe().length;if(n||has("lv.edit"))add(n,"Leave and gate passes to approve","Employees' applications waiting for you","lv",true)}
+  if(lvCan()){const n=lvToMe().length;if(n||has("lv.edit"))add(n,"Leave and gate passes to approve","Employees' applications waiting for you","lv",true);const o=otWait().length;if(o)add(o,"Overtime to check","Approved by HOD: check against the punch and enter the final time","lv",true)}
   if(typeof advToMe==="function"){if(advCan()){const n=advToMe().length;if(n)add(n,"Salary advances to approve","Employees' advance requests waiting for you","adv",true);const p=advToPay().length;if(p)add(p,"Salary advances to pay","Approved: pay the employee, then Pay and close","acct",true)}
     const k=kzToMe().length;if(k)add(k,"Kaizens to evaluate or approve","Employees' improvement ideas waiting for you","kz",true);if(fbCan()){const f=fbNew().length;if(f)add(f,"New anonymous feedback","Read and reply","fb",true)}}
   if(typeof pcrToMe==="function"){const a=pcrToMe().length;if(a)add(a,"Petty cash to approve","HR's petty cash requests waiting for you","hr",true);const p=pcrToPay().length;if(p)add(p,"Petty cash to give HR","Approved: give the cash and close","acct",true);
@@ -8955,7 +8997,7 @@ function clearItems0(){const U=me.name,t=today(),on=[],wait=[],pl=x=>inPlant(x);
     A(on,"POs sent back to me","saved",saved.filter(p=>pl(p)&&p.status==="Sent back"),p=>hAt(p,"Sent back")||p.date);
     A(on,"Draft POs not sent","saved",saved.filter(p=>pl(p)&&p.status==="Draft"),p=>p.date);
     A(on,"POs to send to vendor","saved",saved.filter(p=>pl(p)&&p.status==="Approved"&&!p.sentAt&&!p.closed&&!p.recv),p=>p.approvedAt||p.date)}
-  if(typeof lvToMe==="function"){A(on,"Leave and gate passes to approve","lv",lvToMe(),a=>String(a.at||a.from).slice(0,10));if(has("gate.edit"))A(on,"Gate passes to let out","lv",gateToday().filter(a=>!a.gOut),a=>a.from)}
+  if(typeof lvToMe==="function"){A(on,"Leave and gate passes to approve","lv",lvToMe(),a=>String(a.at||a.from).slice(0,10));if(has("gate.edit"))A(on,"Gate passes to let out","lv",gateToday().filter(a=>!a.gOut),a=>a.from);A(on,"Overtime to check against the punch","lv",otWait(),a=>a.from)}
   if(typeof advToMe==="function"){A(on,"Salary advances to approve","adv",advToMe(),a=>String(a.at).slice(0,10));A(on,"Salary advances to pay","acct",advToPay(),a=>String((a.admOk||{}).at||a.at).slice(0,10));A(on,"Kaizens to evaluate or approve","kz",kzToMe(),k=>String(k.at).slice(0,10))}
   if(typeof pcrToMe==="function"){A(on,"Petty cash to approve","hr",pcrToMe(),x=>String(x.at).slice(0,10));A(on,"Petty cash to give HR","acct",pcrToPay(),x=>String((x.okBy||{}).at||x.at).slice(0,10))}
   if(has("po.approve"))A(on,"POs to approve","appr",saved.filter(p=>pl(p)&&p.status==="Pending approval"),p=>hAt(p,"Sent for approval")||p.date);

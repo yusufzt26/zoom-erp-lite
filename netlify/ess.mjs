@@ -6,7 +6,7 @@
 import "../public/hr-calc.js"; // the same attendance rules as the ERP and the phone (sets globalThis.HRC)
 const HRC = globalThis.HRC;
 
-export const KINDS = ["leave", "short", "gate"];
+export const KINDS = ["leave", "short", "gate", "ot"];
 export const LV_TYPES = ["CL", "SL", "EL", "LWP"];
 const ESS_DAYS = 90;
 const MAX_TRIES = 5, LOCK_MIN = 15;
@@ -81,7 +81,7 @@ export function paidOf(s, m) { const p = s && s.paid && s.paid[m]; if (!p) retur
 /* a real reason: at least 4 letters, not just "." or "ok" */
 export const reasonOk = (s) => (String(s || "").match(/[\p{L}]/gu) || []).length >= 4;
 export function cleanApp(b, emp, today) {
-  const kind = KINDS.includes(b?.kind) ? b.kind : ""; if (!kind) return { error: "Pick leave, short leave or gate pass" };
+  const kind = KINDS.includes(b?.kind) ? b.kind : ""; if (!kind) return { error: "Pick leave, short leave, gate pass or overtime" };
   const reason = String(b.reason || "").trim().replace(/\s+/g, " ").slice(0, 500); if (!reasonOk(reason)) return { error: "Write the reason (at least a few words)" };
   const from = String(b.from || ""); if (!isDate(from)) return { error: "Pick the date" };
   const back = new Date(today + "T00:00:00Z"); back.setUTCDate(back.getUTCDate() - 7);
@@ -93,6 +93,16 @@ export function cleanApp(b, emp, today) {
     // the phone sends a plain leave application (type "L"); HR can still enter CL / SL / EL / LWP from the ERP
     const type = b.type == null || b.type === "" || b.type === "L" ? "L" : b.type; if (type !== "L" && !LV_TYPES.includes(type)) return { error: "Pick the type of leave" };
     Object.assign(o, { to, type, half: from === to && b.half ? (b.half === "second" ? "second" : "first") : "" });
+  } else if (kind === "ot") {
+    // overtime: from and to times on that date; it may run past midnight (to earlier than from = next morning)
+    const tFrom = String(b.tFrom || ""), tTo = String(b.tTo || "");
+    if (!isTime(tFrom) || !isTime(tTo) || tTo === tFrom) return { error: "Give the time overtime starts and ends" };
+    const a = +tFrom.slice(0, 2) * 60 + +tFrom.slice(3); let z = +tTo.slice(0, 2) * 60 + +tTo.slice(3); if (z < a) z += 1440;
+    if (z - a < 15) return { error: "Overtime of less than 15 minutes is not applied for" };
+    if (z - a > 16 * 60) return { error: "More than 16 hours of overtime: please speak to HR" };
+    const ahead = new Date(today + "T00:00:00Z"); ahead.setUTCDate(ahead.getUTCDate() + 31);
+    if (from > ahead.toISOString().slice(0, 10)) return { error: "Apply for overtime up to a month ahead" };
+    Object.assign(o, { tFrom, tTo, mins: z - a });
   } else {
     const tFrom = String(b.tFrom || ""), tTo = String(b.tTo || "");
     if (!isTime(tFrom) || !isTime(tTo) || tTo <= tFrom) return { error: "Give the time out and the time back" };
@@ -134,7 +144,7 @@ export function cleanFb(b, emp, today) {
   const t = text(b?.text, 2000); if ((t.match(/\p{L}/gu) || []).length < 10) return { error: "Write your feedback (a sentence or more)" };
   return { fb: { date: today, plant: String(emp.plant || "P1"), cat: FB_CATS.includes(b.cat) ? b.cat : "Other", text: t, status: "New" } };
 }
-const KL = { leave: "Leave", short: "Short leave", gate: "Gate pass" };
+const KL = { leave: "Leave", short: "Short leave", gate: "Gate pass", ot: "Overtime" };
 const dm = (d) => { const [y, m, dd] = String(d).split("-"); return `${dd}/${m}`; };
 export const appWhat = (a) => a.kind === "leave" ? `${a.type === "L" ? "Leave" : a.type} ${dm(a.from)}${a.to !== a.from ? " to " + dm(a.to) : a.half ? " (half day)" : ""}${a.days != null ? ` · ${a.days} day${a.days === 1 ? "" : "s"}` : ""}` : `${dm(a.from)} ${a.tFrom} to ${a.tTo}${a.gpType ? " · " + a.gpType : ""}`;
 export const appTitle = (a) => `${KL[a.kind] || "Application"} LV-${a.no}`;
@@ -272,6 +282,7 @@ export function essApi(ctx) {
       if (a.kind === "leave") { const set = (await one("hrset", "_")) || {}; const H = await q("SELECT data->>'date' AS d FROM records WHERE coll='hols' AND NOT deleted AND (coalesce(data->>'plant','')='' OR data->>'plant'=$1)", [a.plant]); a.days = leaveDaysSrv(a.from, a.to, a.half, set, new Set(H.map((x) => x.d)), a.plant); if (!a.days) return json({ error: "Those days are all weekly offs or holidays" }, 400); }
       const clash = await q("SELECT data FROM records WHERE coll='leaves' AND NOT deleted AND data->>'eid'=$1 AND data->>'kind'=$2 AND data->>'status' IN ('Pending','Approved') AND data->>'from'<=$4 AND coalesce(data->>'to',data->>'from')>=$3", [a.eid, a.kind, a.from, a.to]);
       if (clash.length && a.kind === "leave") return json({ error: `You already have leave LV-${clash[0].data.no} on those days` }, 409);
+      if (clash.length && a.kind === "ot") return json({ error: `You already applied for overtime on that day (LV-${clash[0].data.no}). Cancel it first to change the times.` }, 409);
       const at = new Date().toISOString();
       Object.assign(a, { hod: hodFor(md, e), status: "Pending", at, by: "self", hodOk: null, hrOk: null, log: [{ st: "Applied", by, at }] });
       const saved = await insertNew("leaves", a, by);
@@ -281,6 +292,7 @@ export function essApi(ctx) {
     if (path === "ess/cancel" && m === "POST") {
       const { no } = await body(req); const a = await one("leaves", String(no || ""));
       if (!a || a.eid !== String(e.id)) return json({ error: "Not found" }, 404);
+      if (a.fin) return json({ error: "HR has already fixed the final overtime. Speak to HR." }, 400);
       if (a.status !== "Pending" && !(a.status === "Approved" && a.from > todayIST())) return json({ error: "Only a waiting application, or an approved one for a later date, can be cancelled. Speak to HR." }, 400);
       const at = new Date().toISOString(); const was = a.status;
       Object.assign(a, { status: "Cancelled", log: [...(a.log || []), { st: "Cancelled by employee", by, at }] }); await put("leaves", String(a.no), a, by);
