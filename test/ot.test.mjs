@@ -42,17 +42,18 @@ c = H.otCheck({ ...ot, from: "2026-12-31" }, H.month("2026-12", { emp: { code: "
 { const R2 = H.month("2026-12", { emp: { code: "E1" }, rec: { d: { "03": { st: "P", in: "09:00", out: "20:00" }, "04": { st: "A" } } }, leaves: [{ ...ot, status: "Approved" }, { ...ot, from: "2026-12-04", status: "Approved" }], set: {}, upto: "2026-12-31" });
   assert.equal(R2.days[2].st, "P"); assert.equal(R2.days[2].paidLv, 0); assert.equal(R2.days[3].awi, 1); assert.equal(R2.sum.leave, 0); }
 
-// ---------- month total and pay: only HR's final time counts; paid only when a rule is picked ----------
+// ---------- month total and pay: only HR's final time counts; single rate by default (owner 2026-12-02) ----------
 const L = [{ ...ot, status: "Approved", fin: { mins: 100 } }, { ...ot, from: "2026-12-10", status: "Approved", fin: { mins: 80 } }, { ...ot, from: "2026-12-11", status: "Approved" }, { ...ot, from: "2026-12-12", status: "Pending" }, { ...ot, from: "2026-11-30", status: "Approved", fin: { mins: 60 } }];
 const sal = { type: "Monthly", rate: 31000 };
-let M = H.month("2026-12", { emp: { code: "E1" }, rec, leaves: L, sal, set: {}, upto: "2026-12-31" });
+let M = H.month("2026-12", { emp: { code: "E1" }, rec, leaves: L, sal, set: { otPay: 0 }, upto: "2026-12-31" });
 assert.deepEqual([M.ot.n, M.ot.done, M.ot.wait, M.ot.mins, M.ot.amt], [3, 2, 1, 180, 0]);
-let S = H.slip(M, {}); assert.deepEqual(S.ot, { mins: 180, amt: 0 }); assert.equal(S.gross, S.pay, "hours only by default");
+let S = H.slip(M, {}); assert.deepEqual(S.ot, { mins: 180, amt: 0 }); assert.equal(S.gross, S.pay, "hours only when HR sets 0");
 assert.match(H.slipDoc([{ sl: S, emp: { name: "A" } }], {}), /Overtime \(3h\)/);
 M = H.month("2026-12", { emp: { code: "E1" }, rec, leaves: L, sal, set: { otPay: 2 }, upto: "2026-12-31" });
 // day pay 31000 / 31 = 1000; shift 09:00-17:30 = 8.5 h; hour = 117.65; 3 h x 2 = 706
 assert.equal(M.ot.amt, 706); S = H.slip(M, {}); assert.equal(S.gross, S.pay + 706); assert.equal(S.ot.amt, 706);
 assert.equal(H.month("2026-12", { emp: { code: "E1" }, rec, leaves: L, sal, set: { otPay: 1 }, upto: "2026-12-31" }).ot.amt, 353);
+assert.equal(H.month("2026-12", { emp: { code: "E1" }, rec, leaves: L, sal, set: {}, upto: "2026-12-31" }).ot.amt, 353, "single rate when nothing is set");
 
 // ---------- ERP and phone screens ----------
 assert.ok(app.includes('const KINDL={leave:"Leave",short:"Short leave",gate:"Gate pass",ot:"Overtime"};'));

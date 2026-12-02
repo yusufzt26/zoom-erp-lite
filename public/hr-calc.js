@@ -197,7 +197,7 @@
   /* ---------- overtime (owner 2026-12-02) ----------
      The employee applies in MY ZT (kind "ot" in leaves: date `from`, times tFrom-tTo, reason). Their HOD approves (HR when there is no HOD);
      HR is told. HR then checks it against the biometric punch (otCheck) and saves the final time: a.fin = { mins, by, at, note }.
-     Only the final time counts. Pay: hrset.otPay 0 = hours shown only (default), 1 = single rate, 2 = double rate;
+     Only the final time counts. Pay: hrset.otPay 1 = single rate (default, owner 2026-12-02), 2 = double rate, 0 = hours shown only;
      hour rate = one day's pay ÷ the employee's shift hours. */
   function otSpan(f, t) { f = toMin(f); t = toMin(t); if (f == null || t == null) return null; if (t <= f) t += 1440; return [f, t]; }
   function otApplied(a) { var w = otSpan(a && a.tFrom, a && a.tTo); return w ? w[1] - w[0] : 0; }
@@ -226,7 +226,7 @@
   function otMonth(m, leaves, money, SH, set) {
     var L = (leaves || []).filter(function (a) { return a && a.kind === "ot" && a.status === "Approved" && String(a.from || "").slice(0, 7) === m; });
     var F = L.filter(function (a) { return a.fin && +a.fin.mins >= 0; }), mins = F.reduce(function (t, a) { return t + Math.round(+a.fin.mins); }, 0);
-    var rate = Math.max(0, +(set && set.otPay) || 0), sp = otSpan(SH && SH.s, SH && SH.e), hrs = sp ? (sp[1] - sp[0]) / 60 : 8;
+    var rate = set && set.otPay != null && set.otPay !== "" ? Math.max(0, +set.otPay || 0) : 1, sp = otSpan(SH && SH.s, SH && SH.e), hrs = sp ? (sp[1] - sp[0]) / 60 : 8;
     var hour = money && hrs > 0 ? money.perDay / hrs : 0;
     return { n: L.length, done: F.length, wait: L.length - F.length, mins: mins, rate: rate, hour: Math.round(hour * 100) / 100, amt: rate ? Math.round(mins / 60 * hour * rate) : 0 };
   }
