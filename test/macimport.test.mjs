@@ -41,7 +41,7 @@ assert.deepEqual(P.dups, [{ code: "VMC/10", names: ["VMC", "CMM"] }]);
 assert.equal(maciInst(new Date(2021, 2, 5)), "05-03-2021"); assert.equal(maciInst("2019-11-02"), "02-11-2019"); assert.equal(maciCrit("cr"), "Critical"); assert.equal(maciType("UPS120KVA"), "Electrical (UPS, stabiliser, transformer)");
 
 // first upload: one machine typed in the app earlier with the same Asset ID is matched, not doubled; its own name is kept
-const macs = [{ id: "a1", code: "VMC/01", name: "VMC 1 BFW", plant: "P1", loc: "", incharge: "Raju", status: "Working" }];
+const macs = [{ id: "a1", code: "VMC/01", name: "VMC 1 BFW", plant: "P2", loc: "", incharge: "Raju", status: "Working" }];
 let k = 0; const next = () => "M0" + ++k;
 let R = maciMerge(macs, P.recs, { apply: true, plant: "P2", who: "Owner", at: "t1", fname: "MACHINE ASSET LIST.xlsx", nextNo: next, deptFix: (d) => (d === "QA" ? "Quality" : d) });
 assert.equal(macs.length, 8, "7 new + the one already there");
@@ -58,7 +58,7 @@ d.code = "DB/01";
 // the file changes too: SG/03 condition, a new compressor
 const rows2 = rows.map((r) => r.slice()); rows2[3][15] = "GOOD"; rows2[3][6] = "SG"; rows2.push(row(30, "UTL/01", "NXSERA", "SCREW AIR COMPRESSOR", "DBVX-30"));
 const P2 = maciParse([{ sn: "ASSET LIST", rows: rows2 }]);
-R = maciMerge(macs, P2.recs, { apply: true, plant: "P1", who: "Raju", at: "t2", nextNo: next, deptFix: (x) => (x === "QA" ? "Quality" : x) });
+R = maciMerge(macs, P2.recs, { apply: true, plant: "P2", who: "Raju", at: "t2", nextNo: next, deptFix: (x) => (x === "QA" ? "Quality" : x) });
 assert.equal(macs.length, 9, "only the compressor is new; nothing doubled, nothing deleted");
 assert.equal(sg.loc, "SG bay 2"); assert.equal(sg.crit, "Key"); assert.equal(sg.incharge, "Suresh"); assert.equal(sg.cond, "GOOD", "a change in the file still comes in");
 assert.deepEqual(R[1].ch, ["cond"]); assert.deepEqual(R[1].kept.sort(), ["crit", "loc"]);
@@ -66,15 +66,54 @@ assert.equal(c.code, "CMM/01", "renamed Asset ID kept, matched by what the file 
 assert.equal(d.code, "DB/01");
 assert.equal(R.filter((x) => x.act === "new").length, 1); assert.equal(R.at(-1).m.code, "UTL/01"); assert.equal(R.at(-1).m.type, "Compressor");
 // a third upload of the same file changes nothing
-R = maciMerge(macs, P2.recs, { apply: true, plant: "P1", nextNo: next, deptFix: (x) => (x === "QA" ? "Quality" : x) });
+R = maciMerge(macs, P2.recs, { apply: true, plant: "P2", nextNo: next, deptFix: (x) => (x === "QA" ? "Quality" : x) });
 assert.ok(R.every((x) => x.act === "same")); assert.equal(macs.length, 9);
 // without the edit right (only add), existing machines are not changed
-const L2 = [{ id: "z", code: "SG/03", name: "SURFACE GRINDER", plant: "P1" }];
-R = maciMerge(L2, P.recs.slice(1, 2), { apply: true, canUpd: false });
+const L2 = [{ id: "z", code: "SG/03", name: "SURFACE GRINDER", plant: "P2" }];
+R = maciMerge(L2, P.recs.slice(1, 2), { apply: true, plant: "P2", canUpd: false });
 assert.equal(R[0].act, "same"); assert.equal(L2[0].make, undefined);
+
+// Plant 1 and Plant 2 both number machines VMC/01, SG/03 ...: the Plant 2 list must not touch Plant 1 machines
+const both = [{ id: "p1a", code: "VMC/01", name: "VMC", plant: "P1", make: "HAAS", src: { code: "VMC/01", name: "VMC", make: "HAAS" } },
+  { id: "p1b", code: "SG/03", name: "SURFACE GRINDER", plant: "P1" }];
+R = maciMerge(both, P.recs, { apply: true, plant: "P2", nextNo: next });
+assert.ok(R.every((x) => x.act === "new"), "every Plant 2 row is new, none matched with Plant 1");
+assert.equal(both.length, 10); assert.equal(both[0].make, "HAAS", "Plant 1 VMC/01 untouched"); assert.equal(both[1].make, undefined);
+assert.ok(both.slice(2).every((m) => m.plant === "P2"));
+// a Plant column in the file wins over the picked plant
+R = maciMerge([], [Object.assign({}, P.recs[0], { plant: "P1" })], { plant: "P2", nextNo: next });
+assert.equal(R[0].m.plant, "P1");
+
+// the Plant 2 list uploaded into Plant 1 by mistake: uploading it again for Plant 2 offers to move those machines, keeping their history
+const wrong = [];
+maciMerge(wrong, P.recs, { apply: true, plant: "P1", nextNo: next, deptFix: (x) => x });
+const ids = wrong.map((m) => m.id); wrong[0].loc = "Bay 1";
+R = maciMerge(wrong, P.recs, { plant: "P2", nextNo: next });
+assert.ok(R.every((x) => x.act === "new" && x.elsewhere === "P1"), "not moved unless asked; preview says they are in Plant 1");
+assert.ok(wrong.every((m) => m.plant === "P1"), "preview changes nothing");
+R = maciMerge(wrong, P.recs, { apply: true, plant: "P2", move: true, nextNo: next, deptFix: (x) => x });
+assert.ok(R.every((x) => x.act === "move" && x.from === "P1")); assert.equal(wrong.length, 8, "moved, not doubled");
+assert.ok(wrong.every((m) => m.plant === "P2")); assert.deepEqual(wrong.map((m) => m.id), ids, "same machines (breakdowns stay linked)");
+assert.equal(wrong[0].loc, "Bay 1", "app edits kept on move");
+R = maciMerge(wrong, P.recs, { apply: true, plant: "P2", move: true, nextNo: next, deptFix: (x) => x });
+assert.ok(R.every((x) => x.act === "same"));
+// the tidied list (new Asset IDs for duplicates, spelling fixed, Plant column) still finds the machines put into Plant 1 by mistake
+const w3 = []; maciMerge(w3, P.recs, { apply: true, plant: "P1", nextNo: () => "M01" });
+const T = P.recs.map((r) => Object.assign({}, r, { plant: "P2" }));
+T[5] = Object.assign({}, T[5], { code: "CMM/01" }); T[6] = Object.assign({}, T[6], { code: "DBR/01", name: "DEBURRING MACHINE" });
+T[2] = Object.assign({}, T[2], { name: "SURFACE GRINDER", type: "Surface grinder" });
+R = maciMerge(w3, T, { apply: true, plant: "P1", move: true, nextNo: next });
+assert.deepEqual(R.map((x) => x.act), Array(8).fill("move")); assert.equal(w3.length, 8); assert.ok(w3.every((m) => m.plant === "P2"));
+assert.equal(w3.find((m) => m.name === "CMM").code, "CMM/01"); assert.equal(w3.find((m) => m.type === "Deburring").code, "DBR/01", "auto M-number replaced by the new Asset ID");
+// without the edit right nothing is moved
+const w2 = []; maciMerge(w2, P.recs.slice(0, 1), { apply: true, plant: "P1", nextNo: next });
+R = maciMerge(w2, P.recs.slice(0, 1), { apply: true, plant: "P2", move: true, canUpd: false, nextNo: next });
+assert.equal(R[0].act, "new"); assert.equal(w2[0].plant, "P1");
 
 // app wiring: upload button for Admin / maintenance, form keeps every field editable, duplicate Asset IDs still save
 assert.ok(app.includes('$("#btn-mac-imp").hidden=!has("mnt.create")&&!has("mnt.edit")'));
+assert.ok(app.includes('<b>This list is for</b><select id="maci-plant">'), "plant picked for every upload, not only when there are new machines");
+assert.ok(app.includes('move:!!maciPv.move'));
 assert.ok(app.includes('if((!m.id||key(o.code)!==key(m.code||""))&&macs.some('));
 ["crit", "width", "length", "cap", "travel", "power", "cond", "pmf"].forEach((f) => assert.ok(app.includes(`["${f}",`), f));
 console.log("macimport ok");
