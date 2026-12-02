@@ -7,7 +7,7 @@ const cut = (a, b) => { const i = app.indexOf(a), j = app.indexOf(b, i); assert.
 const one = a => { const i = app.indexOf(a); assert.ok(i > 0, "missing " + a); return app.slice(i, app.indexOf("\n", i)) };
 const code = one("function poCur(") + "\n" + one("function poPendAppr(") + "\n" + cut("const AGES=", "function ageBars(");
 const P = ["d10", "today", "inPlant", "reqs", "saved", "grns", "rgps", "fups", "deals", "sorders", "jobs", "jwins", "mreqs", "capa", "invoices", "has", "can", "canCheckReq", "canApproveReq", "REQ_DIRECT",
-  "pendToOrder", "hAt", "pendingLines", "soStatus", "jwOutPend", "jwSentUnbilled", "mrInMy", "mrOpen", "pmDueList", "reqPOs", "invDue", "me", "capaInPl"];
+  "pendToOrder", "hAt", "pendingLines", "soStatus", "jwOutPend", "jwSentUnbilled", "mrInMy", "mrOpen", "mrAmHod", "mrHodWait", "mrToClose", "pmDueList", "reqPOs", "invDue", "me", "capaInPl"];
 const mk = o => new Function(...P, code + "return{clearItems,ageOf,ageIx,getMe:()=>me}")(...P.map(k => o[k]));
 const day = n => { const d = new Date(); d.setDate(d.getDate() - n); return d.toISOString().slice(0, 10) };
 const base = rights => ({
@@ -15,7 +15,7 @@ const base = rights => ({
   reqs: [], saved: [], grns: [], rgps: [], fups: [], deals: [], sorders: [], jobs: [], jwins: [], mreqs: [], capa: [], invoices: [],
   has: r => rights.includes(r), can: v => rights.includes("page." + v), canCheckReq: r => rights.includes("req.check") && r.status === "Submitted", canApproveReq: () => false, REQ_DIRECT: false,
   pendToOrder: () => [], hAt: (p, a) => ((p.history || []).find(h => h.action === a) || {}).at || "", pendingLines: p => p.lines || [], soStatus: s => s.st, jwOutPend: () => [], jwSentUnbilled: () => 0,
-  mrInMy: () => true, mrOpen: r => r.status === "Open" || r.status === "Working", pmDueList: () => [], reqPOs: () => [], invDue: x => x.due || 0, me: { name: "Boss" }, capaInPl: () => true
+  mrInMy: () => true, mrOpen: r => r.status === "Open" || r.status === "Working", mrAmHod: () => false, mrHodWait: r => !!r.hod && !r.hodOk && !r.closed, mrToClose: r => r.status === "Done" && !!r.cl && !r.closed, pmDueList: () => [], reqPOs: () => [], invDue: x => x.due || 0, me: { name: "Boss" }, capaInPl: () => true
 });
 const kinds = G => Object.fromEntries(G.map(g => [g.k, g.ds.length]));
 
@@ -33,6 +33,15 @@ const kinds = G => Object.fromEntries(G.map(g => [g.k, g.ds.length]));
   assert.deepEqual(kinds(C.wait), { "Requests with HOD": 1, "Requests with Purchase": 1, "Maintenance requests": 1, "CAPAs raised, with QC": 1 });
   assert.deepEqual(C.wait.find(g => g.k === "Requests with Purchase").ds, [20]);
   assert.equal(F.getMe().name, "Boss", "the viewer is put back after working it out") }
+
+// maintenance HOD confirm and closing (owner 2026-12-02): the HOD confirms, the raiser checks the work and closes; Done before this needs nothing
+{ const o = base([]);
+  o.mreqs = [{ by: "Niksal", hod: "MK", status: "Open", at: day(1) }, { by: "Niksal", hod: "MK", hodOk: { by: "MK" }, status: "Done", cl: 1, doneAt: day(2) }, { by: "Niksal", status: "Done", doneAt: day(5) }, { by: "Niksal", hod: "MK", status: "Done", cl: 1, closed: { by: "Niksal" } }];
+  const N = mk(o).clearItems({ name: "Niksal" });
+  assert.deepEqual(kinds(N.on), { "Maintenance: check and close": 1 });
+  assert.deepEqual(kinds(N.wait), { "Maintenance requests": 1, "Maintenance: HOD to confirm": 1 });
+  const H = mk({ ...o, mrAmHod: r => r.hod === "MK" }).clearItems({ name: "MK" });
+  assert.deepEqual(kinds(H.on), { "Maintenance: confirm as HOD": 1 }) }
 
 // HOD, PO approver, store, accounts, maintenance team and QC each see their own queue
 { const o = base(["req.check", "po.approve", "grn.create", "rgp.manage", "acct.book", "mnt.edit", "qc.edit"]);

@@ -76,3 +76,11 @@ const app = readFileSync(new URL("../app.html", import.meta.url), "utf8"), my = 
 assert.ok(app.includes('id="btn-att-shifts"') && app.includes("function attShiftsHtml") && app.includes('["sgrp","Shift group"'));
 assert.ok(app.includes("next:") && my.includes("next:D.attNext") && ess.includes("sgrp: e.sgrp") && ess.includes("attNext"));
 console.log("shifts ok");
+// today, before a night shift starts: not marked (nothing cut), flagged notYet so the screens show "🌙 8:30 PM"
+{ const R = H.month("2026-12", { set, emp: suresh, rec: H.withBio(null, { d: { "01": { in: "20:27", p: ["20:27"] }, "02": { in: "08:32", p: ["08:32"] } } }), sal: { type: "Monthly", rate: 31000 }, upto: "2026-12-02" });
+  assert.equal(R.days[0].st, "P"); assert.equal(R.days[1].st, "NM"); assert.equal(R.days[1].notYet, "20:30"); assert.equal(R.sum.notYet, 1); assert.equal(R.money.lost, 0);
+  const D = H.month("2026-12", { set, emp: ravi, rec: { d: {} }, upto: "2026-12-02" }); assert.ok(!D.days[1].notYet, "day shift: no flag");
+  assert.equal(H.ampm("20:30"), "8:30 PM"); assert.equal(H.ampm("08:05"), "8:05 AM"); assert.equal(H.ampm("00:15"), "12:15 AM");
+  const app2 = readFileSync(new URL("../app.html", import.meta.url), "utf8"), my2 = readFileSync(new URL("../public/my.html", import.meta.url), "utf8");
+  assert.ok(app2.includes("x.notYet?") && app2.includes("night shift from tonight") && my2.includes("Nothing is cut before then")); }
+console.log("night not started ok");
