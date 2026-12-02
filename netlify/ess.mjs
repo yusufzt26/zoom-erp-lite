@@ -66,6 +66,18 @@ export function hodFor(md, emp) {
   const u = (md?.users || []).find((x) => x && ["Department head", "Checker", "HOD"].includes(x.role) && ukey(x.dept) === d);
   return u ? u.name : "";
 }
+// a maintenance request as the employee app shows it (only what the raiser needs)
+export const mrForEmp = (r) => ({ no: r.no, at: r.at, by: r.by || "", what: r.macName || r.area || "", prob: r.prob, type: r.type, status: r.status, who: r.who || "", action: r.action || "", img: r.img || "",
+  doneAt: r.doneAt || "", hold: r.status === "On hold" && r.hold ? { by: r.hold.by, note: r.hold.note || "" } : null, hod: r.hod || "", hodOk: r.hodOk ? { by: r.hodOk.by, at: r.hodOk.at } : null, cl: !!r.cl, closed: r.closed ? { by: r.closed.by, at: r.closed.at, note: r.closed.note || "" } : null, log: Array.isArray(r.log) ? r.log.map((l) => ({ st: l.st, by: l.by, at: l.at })) : [] });
+// the raiser (employee app) closes a request maintenance marked Done, or says it is not fixed (back to maintenance as Working)
+export function mrCloseEmp(r, e, b, by, at) {
+  if (!r || !e || String(r.eid || "") !== String(e.id)) return { error: "Not found", code: 404 };
+  if (r.status !== "Done" || !r.cl || r.closed) return { error: r.closed || r.status === "Closed" ? "This request is already closed" : "Maintenance has not marked this done yet" };
+  const note = String((b && b.note) || "").trim().slice(0, 500), x = { ...r, log: Array.isArray(r.log) ? r.log.slice() : [] };
+  if (b && b.ok) { x.closed = { by, at, how: "raiser" }; x.log.push({ st: "Confirmed and closed", by, at }); }
+  else { Object.assign(x, { status: "Working", doneBy: "", doneAt: "", downHrs: null, nf: { by, at, note } }); x.log.push({ st: "Not fixed: back to maintenance" + (note ? ": " + note : ""), by, at }); }
+  return { mr: x };
+}
 // HR people (leave right lv.edit): they approve applications; Admins are told about every application
 export const hrUsers = (md, pl) => (md?.users || []).filter((u) => u && u.role !== "Admin" && hrHasIn(u, "lv.edit", pl)).map((u) => u.name);
 export const admins = (md) => (md?.users || []).filter((u) => u && u.role === "Admin").map((u) => u.name);
@@ -239,7 +251,7 @@ export function essApi(ctx) {
       notices: ntc.map((x) => x.data).filter((n) => n && (!n.plant || n.plant === pl) && (!n.from || n.from <= todayIST()) && (!n.to || n.to >= todayIST())).sort((a, b) => String(b.at || "").localeCompare(String(a.at || ""))).slice(0, 10),
       macs: macs.map((x) => x.data).filter((x) => x && (x.plant || "P1") === pl && x.status !== "Scrapped").map((x) => ({ id: x.id, code: x.code || "", name: x.name || "" })).sort((a, b) => String(a.code).localeCompare(String(b.code), undefined, { numeric: true })),
       capas: cp.map((x) => capaForEmp(x.data)),
-      mreqs: mr.map((x) => x.data).map((r) => ({ no: r.no, at: r.at, what: r.macName || r.area || "", prob: r.prob, type: r.type, status: r.status, who: r.who || "", action: r.action || "", img: r.img || "" })),
+      mreqs: mr.map((x) => x.data).map(mrForEmp),
     };
   }
 
@@ -399,13 +411,22 @@ export function essApi(ctx) {
       if (!prob) return json({ error: "Write what the problem is" }, 400);
       const at = new Date().toISOString(), stop = !!b.stop, md = await mastersDoc();
       const x = { at, by, eid: String(e.id), dept: e.dept || "", plant: e.plant || "P1", mac: mac ? mac.id : "", macName: mac ? [mac.code, mac.name].filter(Boolean).join(" · ") : "", mdept: mac ? mac.dept || "" : "", area: mac ? "" : area, prob,
-        type: stop ? "Breakdown" : (["Problem / complaint", "Electrical", "Utility (air, water, power)", "Building / other"].includes(b.type) ? b.type : "Problem / complaint"), urg: stop ? "Urgent" : "Normal", downFrom: stop ? istLocal() : "", status: "Open", log: [{ st: "Open", by, at }] };
+        type: stop ? "Breakdown" : (["Problem / complaint", "Electrical", "Utility (air, water, power)", "Building / other"].includes(b.type) ? b.type : "Problem / complaint"), urg: stop ? "Urgent" : "Normal", downFrom: stop ? istLocal() : "", status: "Open", log: [{ st: "Open", by, at }], cl: 1 };
+      // the employee's HOD is asked to confirm at the same time; this never holds up maintenance or its alerts
+      { const h = hodFor(md, e); if (h && ukey(h) !== ukey(e.name)) x.hod = h; }
       // an optional photo of the problem: kept apart (never in the synced data), the request only carries its key
       if (b.img) { if (!imgOk(b.img)) return json({ error: "That photo could not be sent. Take it again, or send without a photo." }, 400);
         x.img = mrImgId(); await put("mrimg", x.img, { img: b.img, plant: x.plant, at, by }, by); }
       const saved = await insertNew("mreqs", x, by);
       await notify("mreqs", null, saved, md, by).catch(() => {});
       return json({ ok: true, no: saved.no });
+    }
+    // the raiser checks the work maintenance marked Done: close it, or send it back as not fixed
+    if (path === "ess/mrclose" && m === "POST") {
+      const b = await body(req); const id = String(b.no || ""); const r0 = id && (await one("mreqs", id));
+      const r = mrCloseEmp(r0, e, b, by, new Date().toISOString()); if (r.error) return json({ error: r.error }, r.code || 400);
+      await put("mreqs", id, r.mr, by); await notify("mreqs", r0, r.mr, await mastersDoc(), by).catch(() => {});
+      return json({ ok: true, mr: mrForEmp(r.mr) });
     }
     // CAPA allotted to this employee by QC: they write the RCA (root cause, corrective and preventive action); QC then corrects and closes it in the ERP
     if (path === "ess/rca" && m === "POST") {
