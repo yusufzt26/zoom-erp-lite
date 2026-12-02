@@ -14,6 +14,7 @@ export const ALERTS = [
   { k: "pay_due", label: "Supplier payments due (daily, 9:30 AM)", who: "right:acct.view", def: true, group: true },
   { k: "mnt_new", label: "New breakdown or maintenance request", who: "right:mnt.edit", def: true, group: true },
   { k: "my_mnt", label: "My maintenance request taken up or done", who: "named", def: true, group: false },
+  { k: "mnt_hod", label: "Maintenance request from my team to confirm (HOD)", who: "named", def: true, group: false },
   { k: "lv_new", label: "Leave, short leave or gate pass applied (employee's HOD, HR and Admin)", who: "named", def: true, group: true },
   { k: "gp_gate", label: "Gate pass approved: let the employee out", who: "right:gate.edit", def: true, group: true },
   { k: "adv_new", label: "Salary advance asked, approved or to pay (HOD, Admin, HR)", who: "named", def: true, group: false },
@@ -57,7 +58,7 @@ export function wants(u, prefs, k) {
   if (!eligible(u).includes(k)) return false;
   const p = prefs && typeof prefs === "object" ? prefs[k] : undefined;
   if (typeof p === "boolean") return p;
-  if (u && u.role === "Admin" && !["po_approval", "pay_due", "my_req", "my_po", "mnt_new", "my_mnt", "lv_new", "adv_new", "kz_new", "fb_new"].includes(k)) return false;
+  if (u && u.role === "Admin" && !["po_approval", "pay_due", "my_req", "my_po", "mnt_new", "my_mnt", "mnt_hod", "lv_new", "adv_new", "kz_new", "fb_new"].includes(k)) return false;
   return !!AL[k].def;
 }
 
@@ -73,6 +74,7 @@ export function alertsFor(coll, before, after, masters, me) {
   if (!after || after.old) return [];
   if (coll === "leaves") return leaveAlerts(before, after, masters, me);
   if (coll === "adv" || coll === "kz" || coll === "fb") return hrAlerts(coll, before, after, masters, me);
+  if (coll === "mreqs") return mntAlerts(before, after, masters, me);
   const was = before ? String(before.status || "") : "", st = String(after.status || "");
   if (was === st) return [];
   const users = (masters && Array.isArray(masters.users) ? masters.users : []).filter(Boolean);
@@ -98,14 +100,30 @@ export function alertsFor(coll, before, after, masters, me) {
     if (st === "Approved" && was && maker) out.push({ k: "my_po", to: [maker], text: `✅ ${head}\nApproved${me ? " by " + esc(me) : ""}.` });
     if (st === "Sent back" && maker) out.push({ k: "my_po", to: [maker], text: `↩️ ${head}\nSent back${me ? " by " + esc(me) : ""}${after.backNote ? ": " + esc(after.backNote) : "."}` });
   }
-  if (coll === "mreqs") {
-    const head = `<b>${after.type === "Breakdown" ? "Breakdown" : "Maintenance request"} MR-${esc(after.no)}</b>${plant}\n${esc(after.macName || after.area || "")}${after.prob ? "\n" + esc(String(after.prob).slice(0, 140)) : ""}`;
-    if (st === "Open" && !before) out.push({ k: "mnt_new", to: withRight("mnt.edit"), text: `${after.urg === "Urgent" ? "🔴" : "🟡"} ${head}\nReported by ${esc(after.by || "")}${after.dept ? " (" + esc(after.dept) + ")" : ""}${after.urg === "Urgent" ? ". Urgent." : "."}` });
-    if (st === "Working" && after.by) out.push({ k: "my_mnt", to: [after.by], text: `🛠️ ${head}\nTaken up by ${esc(after.who || me || "maintenance")}.` });
-    if (st === "Done" && after.by) out.push({ k: "my_mnt", to: [after.by], text: `✅ ${head}\nDone${after.who ? " by " + esc(after.who) : ""}${after.action ? ": " + esc(after.action) : "."}` });
-  }
   // nobody is told about what they did themselves
   return out.map((a) => ({ ...a, to: [...new Set(a.to.filter((n) => n && n !== me))] })).filter((a) => a.to.length || !["my_req", "my_po", "my_mnt"].includes(a.k));
+}
+
+// Maintenance requests: new -> maintenance team (and, at the same time, the raiser's HOD to confirm: never holds anything up);
+// taken up / done / closed -> the raiser; "not fixed" from the raiser -> the maintenance team again.
+function mntAlerts(before, after, masters, me) {
+  const users = (masters && Array.isArray(masters.users) ? masters.users : []).filter(Boolean);
+  const withRight = (k) => { const a = users.filter((u) => u.role !== "Admin" && userHas(u, k)).map((u) => u.name); return a.length ? a : users.filter((u) => u.role === "Admin").map((u) => u.name); };
+  const was = before ? String(before.status || "") : "", st = String(after.status || ""), out = [], plant = after.plant ? ` · ${esc(after.plant)}` : "";
+  const head = `<b>${after.type === "Breakdown" ? "Breakdown" : "Maintenance request"} MR-${esc(after.no)}</b>${plant}\n${esc(after.macName || after.area || "")}${after.prob ? "\n" + esc(String(after.prob).slice(0, 140)) : ""}`;
+  const from = `${esc(after.by || "")}${after.dept ? " (" + esc(after.dept) + ")" : ""}`;
+  if (!before && st === "Open") {
+    out.push({ k: "mnt_new", to: withRight("mnt.edit"), text: `${after.urg === "Urgent" ? "🔴" : "🟡"} ${head}\nReported by ${from}${after.urg === "Urgent" ? ". Urgent." : "."}` });
+    if (after.hod) out.push({ k: "mnt_hod", to: [after.hod], text: `🟡 ${head}\nReported by ${from}. Please confirm as HOD. Maintenance is already told and works on it.` });
+  }
+  const closedNow = !!after.closed && !(before && before.closed);
+  if (was !== st) {
+    if (st === "Working" && was === "Done" && after.nf) out.push({ k: "mnt_new", to: [after.who, ...withRight("mnt.edit")], text: `↩️ ${head}\nNot fixed, says ${esc(after.nf.by || after.by || "")}${after.nf.note ? ": " + esc(after.nf.note) : "."} Back to maintenance.` });
+    else if (st === "Working" && after.by) out.push({ k: "my_mnt", to: [after.by], text: `🛠️ ${head}\nTaken up by ${esc(after.who || me || "maintenance")}.` });
+    if (st === "Done" && after.by) out.push({ k: "my_mnt", to: [after.by], text: `✅ ${head}\nDone${after.who ? " by " + esc(after.who) : ""}${after.action ? ": " + esc(after.action) : "."}${after.cl ? "\nPlease check the work and close the request (or say Not fixed)." : ""}` });
+  }
+  if (closedNow && after.by) out.push({ k: "my_mnt", to: [after.by], text: `🔒 ${head}\nClosed by ${esc(after.closed.by || me || "")}${after.closed.note ? ": " + esc(after.closed.note) : "."}` });
+  return out.map((a) => ({ ...a, to: [...new Set(a.to.filter((n) => n && n !== me))] })).filter((a) => a.to.length || a.k === "mnt_new");
 }
 
 // Employee applications (leave, short leave, gate pass) from the employee app or HR:

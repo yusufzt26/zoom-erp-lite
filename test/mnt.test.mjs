@@ -88,9 +88,56 @@ assert.equal(S.req, 4); assert.equal(S.brk, 3); assert.equal(S.hrs, 6); assert.e
 assert.deepEqual([S.macs[0].name, S.macs[0].n, S.macs[0].hrs, S.macs[0].cost], ["M01", 2, 6, 500]); assert.equal(S.macs[1].open, 1);
 assert.equal(S.mon.length, 6); assert.equal(S.mon[5].m, "2026-11"); assert.equal(S.mon[5].hrs, 6); assert.equal(S.mon[3].brk, 1);
 // department heads see their department's requests (raised by its people or on its machines) and its PM tasks; machines carry a department
-assert.ok(app.includes("const mrCanSee=r=>mrSeesAll()||mrMine(r)||mrMyDept(r);") && app.includes('["dept","Department (uses the machine)","depts"]') && app.includes('mdept:m?m.dept||"":""'));
+assert.ok(app.includes("const mrCanSee=r=>mrSeesAll()||mrMine(r)||mrMyDept(r)||mrAmHod(r);") && app.includes('["dept","Department (uses the machine)","depts"]') && app.includes('mdept:m?m.dept||"":""'));
 // maintenance people add a missing machine from the picker
 assert.ok(app.includes('<option value="__new">+ Add a machine not in the list</option>') && app.includes("function macQuick(pl){if(!has(\"mnt.create\"))return null;"));
 // HR department, HODs, Admin and Director see all maintenance, both plants, with a Home summary
 assert.ok(app.includes('const mrSeesAll=()=>has("mnt.view")||has("mnt.edit")||(!!me&&isHrDept(me))||mntIsHod();') && app.includes('"Machines down (maintenance)"'));
 console.log("mnt ok");
+
+// HOD confirmation and closing (owner 2026-12-02): the HOD is asked alongside (never holds up maintenance); once Done the raiser closes it
+{
+  const { mrCloseEmp, mrForEmp } = await import("../netlify/ess.mjs");
+  const MH = { users: [...M.users, { name: "MK", role: "Department head", dept: "Tool room" }] };
+  const n0 = { ...r0, hod: "MK", cl: 1 };
+  let a = alertsFor("mreqs", null, n0, MH, "Ravi");
+  assert.deepEqual(a.map((x) => [x.k, x.to.sort()]), [["mnt_new", ["Raju", "V2"]], ["mnt_hod", ["MK"]]], "maintenance is told exactly as before, the HOD at the same time");
+  assert.match(a[1].text, /Please confirm as HOD/);
+  assert.equal(pushPayload("mnt_hod", "x").url, "/#go=mnt");
+  assert.ok(eligible(U("Ravi")).includes("mnt_hod") && app.includes('["mnt_hod","Maintenance request from my team to confirm (HOD)",0]'));
+  // HOD confirming changes no status and tells nobody
+  assert.equal(alertsFor("mreqs", n0, { ...n0, hodOk: { by: "MK" } }, MH, "MK").length, 0);
+  // done -> raiser asked to close
+  a = alertsFor("mreqs", { ...n0, status: "Working" }, { ...n0, status: "Done", who: "Raju" }, MH, "Raju");
+  assert.equal(a[0].k, "my_mnt"); assert.match(a[0].text, /Please check the work and close/);
+  // closed by HOD -> raiser told; raiser's own close tells nobody
+  const dn = { ...n0, status: "Done", who: "Raju" };
+  a = alertsFor("mreqs", dn, { ...dn, closed: { by: "MK" } }, MH, "MK"); assert.deepEqual(a.map((x) => [x.k, x.to]), [["my_mnt", ["Ravi"]]]); assert.match(a[0].text, /Closed by MK/);
+  assert.equal(alertsFor("mreqs", dn, { ...dn, closed: { by: "Ravi" } }, MH, "Ravi").length, 0);
+  // not fixed -> back to maintenance
+  a = alertsFor("mreqs", dn, { ...dn, status: "Working", nf: { by: "Ravi", note: "still noisy" } }, MH, "Ravi");
+  assert.equal(a[0].k, "mnt_new"); assert.ok(a[0].to.includes("Raju")); assert.match(a[0].text, /Not fixed.*still noisy/);
+
+  // employee app: only their own, only once Done, close or not fixed
+  const e = { id: "e1", name: "Ravi" }, rr = { no: 9, eid: "e1", by: "Ravi (Z1)", status: "Done", cl: 1, log: [] };
+  assert.equal(mrCloseEmp({ ...rr, eid: "e2" }, e, { ok: true }, "Ravi (Z1)", "t").code, 404);
+  assert.match(mrCloseEmp({ ...rr, status: "Working" }, e, { ok: true }, "Ravi (Z1)", "t").error, /not marked this done/);
+  assert.match(mrCloseEmp({ ...rr, closed: { by: "MK" } }, e, { ok: true }, "Ravi (Z1)", "t").error, /already closed/);
+  let c = mrCloseEmp(rr, e, { ok: true }, "Ravi (Z1)", "t").mr; assert.deepEqual(c.closed, { by: "Ravi (Z1)", at: "t", how: "raiser" }); assert.equal(c.status, "Done"); assert.equal(rr.log.length, 0, "the stored copy is not changed in place");
+  c = mrCloseEmp(rr, e, { ok: false, note: "leak again" }, "Ravi (Z1)", "t").mr; assert.equal(c.status, "Working"); assert.equal(c.nf.note, "leak again"); assert.ok(!c.closed);
+  const v = mrForEmp({ ...rr, hod: "MK", hodOk: { by: "MK", at: "x", extra: 1 }, closed: { by: "MK", at: "y" } });
+  assert.deepEqual([v.hod, v.hodOk, v.cl, v.closed.by], ["MK", { by: "MK", at: "x" }, true, "MK"]);
+  const ess = readFileSync(new URL("../netlify/ess.mjs", import.meta.url), "utf8");
+  assert.ok(ess.includes('cl: 1 };') && ess.includes("const h = hodFor(md, e); if (h && ukey(h) !== ukey(e.name)) x.hod = h;") && ess.includes('path === "ess/mrclose"'));
+  // ERP: new requests carry the HOD and need closing; the list shows HOD and closing states
+  assert.ok(app.includes('log:[{st:"Open",by:me.name,at:now}],cl:1};if(img)x.img=img;{const h=mrHodFor(me);if(h)x.hod=h}'));
+  assert.ok(app.includes('<option value="hod">HOD to confirm</option><option value="toclose">Done: to close</option>'));
+  assert.ok(my.includes('data-mrok=') && my.includes('api("mrclose",{no,ok,note})'));
+  // state helpers
+  const sh = app.slice(app.indexOf("const mrClosed="), app.indexOf("const mrAmHod="));
+  const { mrClosed, mrToClose, mrHodWait } = new Function(`${sh};return{mrClosed,mrToClose,mrHodWait}`)();
+  assert.equal(mrToClose({ status: "Done", cl: 1 }), true); assert.equal(mrToClose({ status: "Done" }), false, "requests from before need no closing");
+  assert.equal(mrToClose({ status: "Done", cl: 1, closed: {} }), false); assert.equal(mrClosed({ status: "Closed" }), true);
+  assert.equal(mrHodWait({ hod: "MK" }), true); assert.equal(mrHodWait({ hod: "MK", hodOk: {} }), false); assert.equal(mrHodWait({ hod: "MK", status: "Closed" }), false); assert.equal(mrHodWait({}), false);
+  console.log("mnt hod/close ok");
+}

@@ -43,7 +43,7 @@ textarea{min-height:70px;resize:vertical}
 .tiles.t2{grid-template-columns:1fr 1fr;margin-top:8px}
 .legend{display:flex;flex-wrap:wrap;gap:6px 12px;font-size:12px;color:var(--muted);margin-top:8px}.legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:4px;vertical-align:-1px}
 .chips{display:flex;flex-wrap:wrap;gap:8px}.chip{border-radius:999px;padding:4px 10px;font-size:13px;background:var(--off-bg)}.chip b{font-size:14px}
-.st{font-size:12px;font-weight:600;border-radius:999px;padding:2px 8px;white-space:nowrap}.st.Pending{background:var(--warn-bg);color:var(--warn)}.st.Approved{background:var(--ok-bg);color:var(--ok)}.st.Rejected,.st.Cancelled{background:var(--off-bg);color:var(--muted)}.st.Open{background:var(--warn-bg);color:var(--warn)}.st.Working{background:var(--lv-bg);color:var(--lv)}.st.Done{background:var(--ok-bg);color:var(--ok)}
+.st{font-size:12px;font-weight:600;border-radius:999px;padding:2px 8px;white-space:nowrap}.st.Pending{background:var(--warn-bg);color:var(--warn)}.st.Approved{background:var(--ok-bg);color:var(--ok)}.st.Rejected,.st.Cancelled{background:var(--off-bg);color:var(--muted)}.st.Open{background:var(--warn-bg);color:var(--warn)}.st.Working{background:var(--lv-bg);color:var(--lv)}.st.Done{background:var(--ok-bg);color:var(--ok)}.st.Closed{background:var(--off-bg);color:var(--muted)}
 .list>div{border-top:1px solid var(--line);padding:10px 0}.list>div:first-child{border-top:0}
 .money{display:grid;grid-template-columns:1fr 1fr;gap:10px}.money .m{border-radius:12px;padding:10px;background:var(--off-bg)}.money .m .n{font-size:22px;font-weight:800;display:block}.money .m .t{font-size:12px;color:var(--muted)}
 .money .m.ok{background:var(--ok-bg)}.money .m.ok .n{color:var(--ok)}.money .m.bad{background:var(--bad-bg)}.money .m.bad .n{color:var(--bad)}.money .m.big{grid-column:1/-1;background:var(--lv-bg)}.money .m.big .n{color:var(--lv);font-size:26px}
@@ -415,7 +415,13 @@ function lvTrail(a){const rej=a.status==="Rejected",cx=a.status==="Cancelled",se
 function advTrail(a,left){const rej=a.status==="Rejected",cx=a.status==="Cancelled",paid=["Paid","Closed"].includes(a.status),rb=rej?(logBy(a,/reject/i)||true):false;
   const R=rej&&logBy(a,/reject/i)||{},st=R.st||"",hodNo=rej&&a.hod&&!a.hodOk&&(/HOD/.test(st)||R.by===a.hod),hrNo=rej&&!hodNo&&/HR/.test(st),admNo=rej&&!hodNo&&!hrNo;
   return trail([["Asked",{by:a.by&&a.by!=="self"?a.by:"You",at:a.at}]].concat(a.hod?[["HOD "+a.hod,a.hodOk||(hodNo?rb:false),hodNo]]:[]).concat([["HR",a.hrOk||(hrNo?rb:false),hrNo],["Admin or Director",a.admOk||(admNo?rb:false),admNo],["Accounts paid",paid?{by:a.paidBy||"",at:a.paidOn?a.paidOn+"T00:00":""}:false],["Paid back",a.status==="Closed"||(paid&&left<=0)]]).concat(cx?[["Cancelled",true,"no"]]:[]),rej||cx)}
-const mrTrail=r=>trail([["Reported",{by:"You",at:r.at}],["Taken up",r.status!=="Open"?{by:r.who||"",at:(logBy(r,/^Working/)||{}).at}:false],["Done",r.status==="Done"?{by:r.doneBy||r.who||"",at:r.doneAt}:false]]);
+/* maintenance request: steps to Done, then you close it (requests from 2 Dec 2026 on). Your HOD confirms alongside: that never holds up the repair. */
+const mrShut=r=>r.status==="Closed"||!!r.closed,mrToClose=r=>r.status==="Done"&&r.cl&&!r.closed;
+const mrSt=r=>mrShut(r)?"Closed":mrToClose(r)?"Done: check and close":r.status;
+const mrTrail=r=>trail([["Reported",{by:"You",at:r.at}],["Taken up",r.status!=="Open"&&r.status!=="Closed"?{by:r.who||"",at:(logBy(r,/^Working/)||{}).at}:false],["Done",r.status==="Done"?{by:r.doneBy||r.who||"",at:r.doneAt}:false]].concat(r.cl||r.closed?[["Closed",r.closed?{by:r.closed.by===r.by?"You":r.closed.by,at:r.closed.at}:false]]:[]))
+  +(r.hod?`<div class="muted">HOD ${esc(r.hod)}: ${r.hodOk?"confirmed ✓":mrShut(r)?"did not confirm":"to confirm (maintenance works on it anyway)"}</div>`:"")
+  +(r.closed&&r.closed.note?`<div class="muted">Closed: ${esc(r.closed.note)}</div>`:"")
+  +(mrToClose(r)?`<div class="row" style="gap:8px;margin-top:6px"><button class="btn" type="button" data-mrok="${esc(r.no)}" style="margin:0">✅ Work OK: close</button><button class="btn" type="button" data-mrnf="${esc(r.no)}" style="margin:0">❌ Not fixed</button></div>`:"");
 const capaTrail=c=>trail([["Given to you",{by:c.allotBy||"QC",at:c.allotAt}],["RCA sent",c.rcaAt?{by:"You",at:c.rcaAt}:false],["QC approved",c.apprAt?{by:c.apprBy||"QC",at:c.apprAt}:false],["Closed",c.status==="Closed"?{by:"",at:c.closed?c.closed+"T00:00":""}:false]]);
 const kzTrail=k=>{const no=k.status==="Rejected";return trail([["Sent",{by:"You",at:k.at}]].concat(k.hod?[["HOD "+k.hod,k.hodEv?{by:k.hodEv.by,at:k.hodEv.at}:false]]:[]).concat([["HR",k.hrEv?{by:k.hrEv.by,at:k.hrEv.at}:false],["Admin / Director",k.fin?{by:k.fin.by,at:k.fin.at}:no,no]]),no)};
 
@@ -509,11 +515,15 @@ function mnt(){$("#app").innerHTML=`<div class="card"><h2>Report a machine probl
     <label for="mr-ph">📷 Photo (if you want)</label><input type="file" accept="image/*" id="mr-ph"><div class="pin-ph" id="mr-phv"></div>
     <div class="err" id="mr-err"></div>
     <button class="btn red wide" type="button" id="mr-stop">🔴 Machine stopped: send</button><button class="btn wide" type="button" id="mr-norm">🟡 Not urgent: send</button></div>
-    <div class="card"><h2>My requests</h2><div class="list">${D.mreqs.map(r=>`<div><div class="row"><b class="grow">MR-${esc(r.no)} · ${esc(r.what)}</b><span class="st ${esc(r.status)}">${esc(r.status)}</span></div><div class="muted">${esc(r.prob)}</div>${r.img?`<img class="mrp" data-mrimg="${esc(r.img)}" alt="Photo of the problem">`:""}${r.who?`<div class="muted">${esc(r.who)}${r.action?": "+esc(r.action):""}</div>`:""}${mrTrail(r)}</div>`).join("")||`<div class="muted">None yet.</div>`}</div></div>`;
+    <div class="card"><h2>My requests</h2><div class="list">${D.mreqs.map(r=>`<div><div class="row"><b class="grow">MR-${esc(r.no)} · ${esc(r.what)}</b><span class="st ${esc(mrShut(r)?"Closed":r.status)}">${esc(mrSt(r))}</span></div><div class="muted">${esc(r.prob)}</div>${r.img?`<img class="mrp" data-mrimg="${esc(r.img)}" alt="Photo of the problem">`:""}${r.who?`<div class="muted">${esc(r.who)}${r.action?": "+esc(r.action):""}</div>`:""}${mrTrail(r)}</div>`).join("")||`<div class="muted">None yet.</div>`}</div></div>`;
   $("#mr-mac").onchange=e=>$("#mr-areaL").hidden=!!e.target.value;mrFill();
   let ph="";$("#mr-ph").onchange=async e=>{const f=e.target.files[0];ph="";$("#mr-phv").innerHTML="";if(!f)return;try{ph=await kzShrink(f);$("#mr-phv").innerHTML=`<img src="${ph}" alt=""><span class="muted">Photo ready</span> <button class="btn" type="button" id="mr-phx" style="margin:0;padding:6px 12px">Remove</button>`;$("#mr-phx").onclick=()=>{ph="";$("#mr-ph").value="";$("#mr-phv").innerHTML=""}}catch(err){$("#mr-err").textContent=err.message}};
   const send=async stop=>{const b={mac:$("#mr-mac").value,area:$("#mr-area").value.trim(),prob:$("#mr-prob").value.trim(),stop};if(ph)b.img=ph;["#mr-stop","#mr-norm"].forEach(x=>$(x).disabled=true);try{const j=await api("mr",b);toast(`MR-${j.no} sent to maintenance`);await load(mon)}catch(e){$("#mr-err").textContent=e.message;["#mr-stop","#mr-norm"].forEach(x=>$(x).disabled=false)}};
-  $("#mr-stop").onclick=()=>send(true);$("#mr-norm").onclick=()=>send(false)}
+  $("#mr-stop").onclick=()=>send(true);$("#mr-norm").onclick=()=>send(false);
+  /* close after checking the work, or send it back to maintenance as not fixed */
+  $("#app").onclick=async e=>{const b=e.target.closest("[data-mrok],[data-mrnf]");if(!b)return;const ok=!!b.dataset.mrok,no=b.dataset.mrok||b.dataset.mrnf;let note="";
+    if(!ok){note=prompt("What is still wrong? It goes back to maintenance.","");if(note==null)return}
+    b.disabled=true;try{await api("mrclose",{no,ok,note});toast(ok?`MR-${no} closed. Thank you.`:`MR-${no} sent back to maintenance`);await load(mon)}catch(err){toast(err.message);b.disabled=false}}}
 
 /* ---------- CAPA (QC): RCA allotted to me ---------- */
 /* QC gives a customer complaint or internal complaint to the person responsible; they write why it happened and what was / will be done.
