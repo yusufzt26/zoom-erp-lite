@@ -320,6 +320,7 @@
   var KZ_CATS = ["Safety", "Quality", "Productivity", "Cost saving", "5S / workplace", "Machine / tool", "Other"];
   var ST_LABEL = { P: "Present", HD: "Half day", A: "Absent", L: "Leave", LWP: "Unpaid leave", WO: "Weekly off", H: "Holiday", NM: "Not marked", NA: "Not on rolls", coming: "" };
   var KIND_LABEL = { leave: "Leave", short: "Short leave", gate: "Gate pass" };
-  var H = { DEF: DEF, LEAVE_TYPES: LEAVE_TYPES, ST_LABEL: ST_LABEL, KIND_LABEL: KIND_LABEL, settings: settings, addMon: addMon, advPlan: advPlan, advDue: advDue, slip: slip, oldSlip: oldSlip, withBio: withBio, slipDoc: slipDoc, words: words, kzWaiting: kzWaiting, KZ_CATS: KZ_CATS, shiftOf: shiftOf, pkey: pkey, dur: dur, dim: dim, dow: dow, days: days, addDays: addDays, toMin: toMin, hm: hm, code: code, leaveDays: leaveDays, isOff: isOff, woOn: woOn, month: month, balance: balance, waitingOn: waitingOn, approve: approve };
+  var H = { DEF: DEF, LEAVE_TYPES: LEAVE_TYPES, ST_LABEL: ST_LABEL, KIND_LABEL: KIND_LABEL, settings: settings, addMon: addMon, advPlan: advPlan, advDue: advDue, slip: slip, oldSlip: oldSlip, slipDoc: slipDoc, words: words, kzWaiting: kzWaiting, KZ_CATS: KZ_CATS, shiftOf: shiftOf, pkey: pkey, dur: dur, dim: dim, dow: dow, days: days, addDays: addDays, toMin: toMin, hm: hm, code: code, leaveDays: leaveDays, isOff: isOff, woOn: woOn, month: month, balance: balance, waitingOn: waitingOn, approve: approve };
   G.HRC = H;
+  H.withBio = withBio; // biometric machine punches under attendance (netlify/bio.mjs)
 })(typeof window !== "undefined" ? window : globalThis);
