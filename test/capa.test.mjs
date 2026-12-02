@@ -16,7 +16,7 @@ assert.ok(!ROLE_RIGHTS.Staff.includes("qc.view") && !ROLE_RIGHTS.Staff.includes(
 assert.ok(ROLE_RIGHTS.Director.includes("qc.view") && !ROLE_RIGHTS.Director.includes("qc.edit"));
 const qc = baseRights({ role: "Staff", dept: "Quality" });
 assert.ok(qc.includes("qc.view") && qc.includes("qc.create") && qc.includes("qc.edit") && !qc.includes("qc.delete"));
-assert.ok(/"page\.qc":\["qc\.view","qc\.create"\]/.test(app), "raising alone opens the page");
+assert.ok(/"page\.qc":\["qc\.view","qc\.create","qc\.edit"\]/.test(app), "raising alone opens the page, and so does acting on CAPAs");
 // import + dashboard helpers
 const a = app.indexOf("const CAPA_LOSS="), b = app.indexOf("const capaSeen=");
 const key = (s) => String(s || "").toUpperCase().replace(/[^A-Z0-9]+/g, " ").trim();
@@ -26,6 +26,9 @@ assert.equal(f.capaJob("ZT-1619"), "ZT1619");
 assert.equal(f.capaJob("NA"), "");
 assert.equal(f.capaLoss("No Losses - but System By Pass"), "No loss (system bypass)");
 assert.equal(f.capaLoss(" Raw Material"), "Raw material");
+assert.equal(f.capaLoss("Rejected"), "Rejected / scrapped");
+assert.equal(f.capaLoss("Scrap"), "Rejected / scrapped");
+assert.ok(app.includes('"Rework","Rejected / scrapped"'), "tick box on the form");
 const hdr = ["Timestamp", "Date", "Registered By", "\nInternal/Customer", "Project Number (If Not Applicable enter NA)", "Problem Description", "Mould / Part (If Not Applicable enter NA)", "Type of Loss", "Responsible Person to solve the CAPA", "Responsible Department ", "Exact Project Number as per our list", "Customer Name", "What is the Corrective Action?", "Deadine Date for Corrective Action", "Name of the Actual Responsible Person", "If Identified, What is the Root Cause?", "What is the Preventive Action?", "Total Cost Impact (in Rs)", "Status", "If Closed, Date of Closure", "Action Taken", "SOP Changes (if any)", "Time Taken for Closure"];
 const rows = f.capaFromSheet([hdr,
   ["2025-06-10 13:44", "2025-06-10", "Saurabh shukla", "Customer", "ZT1614", "Main pillar are loose", "Main guide pillar", "Manufacturing", "Mr. Sohail", "QC & CMM", "ZT1614", "Teknic Engineering", "Manufacturing new Pillars", "2025-06-13", "SOHAIL MUJAWAR", "Diameter of H7 increased", "Boring in tolerance", 3000, "Closed", "2025-06-15", "Made new pillar", "", 5],
@@ -74,4 +77,19 @@ assert.ok(/<div class="cheer" id="cheer">(&nbsp;)?<\/div><\/div>\$\{capaCard\(\)
  assert.deepEqual(g.capaRcaList("VMC", "P1").map((x) => x.name), ["OLD", "SUNIL", "Admin", "Talwade desk"]);
  assert.deepEqual(g.capaRcaList("VMC", "P2").map((x) => x.name), ["AKASH", "Admin", "Jadhav desk"]);
  assert.ok(app.includes("const em=capaEmpOf(R.rcaTo,R.dept,R.plant);"), "allotting checks the plant");}
+// QC dashboard for a QC person (owner 2026-12-02: numbers not right for QC)
+{const a3 = app.indexOf("const capaNoPl="), b3 = app.indexOf("const capaSeen=");
+ const mk = (cur, rights) => new Function("curPlant", "has", `${app.slice(a3, b3)};return{capaNoPl,capaInPl,capaAll}`)(cur, (r) => rights.includes(r));
+ const p2 = mk("P2", ["qc.edit"]);
+ assert.ok(p2.capaInPl({ old: 1, plant: "P1" }), "old sheet CAPAs (no plant in the form) count in both plants");
+ assert.ok(!p2.capaInPl({ old: 1, plant: "P1", plantOk: 1 }), "once QC sets the plant, it counts only there");
+ assert.ok(!p2.capaInPl({ plant: "P1" }) && p2.capaInPl({ plant: "P2" }));
+ assert.ok(mk("", []).capaInPl({ plant: "P2" }), "all plants");
+ assert.ok(p2.capaAll(), "qc.edit alone sees every CAPA and the dashboard");
+ assert.ok(!mk("P2", ["qc.create"]).capaAll());
+ assert.ok(app.includes("if(c.old)o2.plantOk=1"), "saving an old CAPA from the form fixes its plant");
+ assert.ok(!/capa\.filter\(inPlant\)|capa\.filter\(c=>(inPlant|pl)\(c\)/.test(app), "every CAPA count uses the same plant rule");
+ assert.ok(app.includes('chartBox("Open CAPAs by step"') && app.includes('"Still open",`${fmt0(n("Open"))} to allot'), "My dashboard shows the same five steps");}
+assert.ok(!/internal rework/i.test(app) && !/internal rework/i.test(my), "owner 2026-12-02: Internal complaint, not internal rework");
+assert.ok(app.includes('s==="Internal"?"Internal complaint":"Customer complaint"'), "stored value stays Internal");
 console.log("capa ok");
