@@ -198,7 +198,7 @@ export function rcaSubmit(c, e, b, by, at) {
 }
 
 export function essApi(ctx) {
-  const { q, HIST, json, body, hashPass, checkPass, sha, randomBytes, randomInt, mastersDoc, notify, todayIST } = ctx;
+  const { q, HIST, json, body, hashPass, checkPass, sha, randomBytes, randomInt, mastersDoc, notify, todayIST, help } = ctx;
   const put = async (coll, id, data, by) => (await q(HIST("INSERT INTO records(coll,id,data,deleted,rev,created_rev,updated_by) VALUES($1,$2,$3,FALSE,nextval('rev_seq'),currval('rev_seq'),$4) ON CONFLICT (coll,id) DO UPDATE SET data=EXCLUDED.data,deleted=FALSE,rev=EXCLUDED.rev,updated_at=NOW(),updated_by=EXCLUDED.updated_by"), [coll, id, JSON.stringify(data), by]))[0];
   const one = async (coll, id) => { const r = await q("SELECT data FROM records WHERE coll=$1 AND id=$2 AND NOT deleted", [coll, id]); return r[0] ? r[0].data : null; };
   const empById = async (id) => { const r = await q("SELECT id,data FROM records WHERE coll='emps' AND id=$1 AND NOT deleted", [String(id)]); return r[0] ? { ...r[0].data, id: r[0].id } : null; };
@@ -302,6 +302,7 @@ export function essApi(ctx) {
       return json({ ok: true });
     }
     if (path === "ess/push" && m === "DELETE") { const b = await body(req); await q("DELETE FROM push_subs WHERE name=$1 AND ($2='' OR endpoint=$2)", ["emp:" + e.id, String((b && b.endpoint) || "")]); return json({ ok: true }); }
+    if (path === "ess/help" && (m === "GET" || m === "POST") && help) return await help().emp(e, m, req);
     if (path === "ess/me" && m === "GET") {
       let mo = String(url.searchParams.get("m") || ""); if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(mo)) mo = todayIST().slice(0, 7);
       return json(await me(e, mo));

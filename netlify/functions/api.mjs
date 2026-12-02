@@ -14,6 +14,7 @@ import { subOk, deviceName, pushPayload } from "../push.mjs";
 import { guessService, smtpCandidates, savesSent, sealer, cleanSend, fromLine, smtpWhy, EMAIL_RE, SERVICE_LIST } from "../mail.mjs";
 import { promises as dns } from "node:dns";
 import { bioApi, bioKeyApi } from "../bio.mjs";
+import { helpApi } from "../help.mjs";
 import { essApi, hrHas, hrHasIn, acctIn, todayIST, imgOk, MRIMG_RE, mrImgId } from "../ess.mjs";
 
 const COLLS = new Set(["reqs", "saved", "grns", "pays", "rgps", "slips", "deletedPOs", "suppliers", "rates", "bins", "masters", "costing", "items", "customers", "deals", "fups", "sorders", "dchallans", "invoices", "jobs", "dnotes", "cnotes", "obills", "bank", "jwins", "tallymap", "tallyout", "cash", "emps", "macs", "mreqs", "pms", "capa", "att", "leaves", "lvbal", "hols", "hrset", "sal", "adv", "kz", "kzimg", "fb", "ntc", "pcr"]);
@@ -24,7 +25,7 @@ const COLLS = new Set(["reqs", "saved", "grns", "pays", "rgps", "slips", "delete
 const PRIVATE = { sal: { view: "sal.view", edit: "sal.edit", msg: "Only HR or the Admin can change salaries" }, adv: { view: "adv.view", edit: "adv.edit", hod: true, msg: "Only HR, the Admin or the employee's HOD can change a salary advance" }, fb: { view: "fb.view", edit: "fb.edit", msg: "Only HR, the Director or the Admin can see feedback" } };
 // HR records (employees, cash book, attendance, leave, salary, advances, kaizen, feedback, notices, holidays): only the Admin may delete them
 const HR_NODEL = new Set(["cash", "emps", "att", "leaves", "lvbal", "hols", "hrset", "sal", "adv", "kz", "fb", "ntc", "pcr"]);
-const NOSYNC = ["kzimg", "mrimg", "steps", "essnews"]; // steps: an employee's own walking steps, read only by their MY ZT app; essnews: MY ZT alert snapshots
+const NOSYNC = ["kzimg", "mrimg", "steps", "essnews", "helpq", "helpadd"]; // helpq / helpadd: Help questions and Admin-added answers (/api/help); steps: an employee's own walking steps, read only by their MY ZT app; essnews: MY ZT alert snapshots
 const SESSION_DAYS = 30;
 let db;
 const pool = () => (db = db || getDatabase(process.env.ZPO_DB_URL ? { connectionString: process.env.ZPO_DB_URL } : {})).pool;
@@ -428,7 +429,8 @@ async function telegramApi(me, m, req, url) {
 const PUSH = () => pushService(q);
 // alerts for a document written outside /api/sync (employee app): same alerts, same senders
 async function notifyDoc(coll, before, after, md, by) { const al = alertsFor(coll, before, after, md, by); if (al.length) await Promise.all([TG().dispatch(al, md).catch((e) => console.error("telegram", e && e.message)), PUSH().dispatch(al, md).catch((e) => console.error("push", e && e.message))]); }
-let ess; const ESS = () => (ess = ess || essApi({ q, HIST, json, body, hashPass, checkPass, sha, randomBytes, randomInt, mastersDoc, notify: notifyDoc, todayIST }));
+let help; const HELP = () => (help = help || helpApi({ q, HIST, json, body }));
+let ess; const ESS = () => (ess = ess || essApi({ q, HIST, json, body, hashPass, checkPass, sha, randomBytes, randomInt, mastersDoc, notify: notifyDoc, todayIST, help: HELP }));
 // ---------- email from each person's own mailbox (Users & rights email). One-time setup: their app password ----------
 let mailSeal = null;
 async function mailSealer() {
@@ -627,6 +629,8 @@ export default async (req, context) => {
     const me = await auth(req);
     if (!me) return json({ error: "Please log in" }, 401);
     if (path === "esslogins" && (m === "GET" || m === "POST")) return await ESS().logins(me, m, req);
+    // Help: answers added by the Admin, and questions nobody found an answer for (only the Admin reads them)
+    if (path === "help" && (m === "GET" || m === "POST")) return await HELP().erp(me, await isAdmin(me), m, req);
     if (path === "kz" && m === "POST") return await ESS().kzNew(me, req);
     // a kaizen photo for the ERP pages (any logged-in user: kaizens are shown to everyone)
     if (path === "kzimg" && m === "GET") { const id = String(url.searchParams.get("id") || ""); if (!/^\d+\|(a|b)$/.test(id)) return json({ error: "Not found" }, 404); const r = await q("SELECT data FROM records WHERE coll='kzimg' AND id=$1 AND NOT deleted", [id]); return json({ img: r[0] ? r[0].data.img || "" : "" }); }
