@@ -25,6 +25,17 @@ const PRIVATE = { sal: { view: "sal.view", edit: "sal.edit", msg: "Only HR or th
   // payout: HR of the plant, the Director and the Admin see it; only the Director (and the Admin) change or approve it (owner 2026-12-03)
   pout: { view: "sal.view", edit: "pout.none", dir: true, msg: "Only the Director can change or approve the payout" } };
 // HR records (employees, cash book, attendance, leave, salary, advances, kaizen, feedback, notices, holidays): only the Admin may delete them
+// Daily production log: entry is a user right per log (gundrill / VMC / CAM) and per plant (owner 2026-12-03: "we can assign it to any user", "diffrent for both plant").
+// Older rights (production create/edit, salary edit) still allow it. Someone still on their job's default rights (no rights ticked) is not checked here, as before.
+const PLOG_R = { gd: "plgd", vmc: "plvmc", cam: "plcam" };
+export function plogWriteOK(u, rec, id) {
+  if (!u) return false; if (u.role === "Admin") return true;
+  const explicit = (Array.isArray(u.rights) && u.rights.includes("v2")) || (u.prights && typeof u.prights === "object" && Object.values(u.prights).some(Array.isArray));
+  if (!explicit) return true;
+  const parts = String(id || "").split("|"), k = (rec && rec.kind) || parts[0], pl = (rec && rec.plant) || parts[1] || "P1", r = PLOG_R[k];
+  return [r && r + ".create", r && r + ".edit", "prod.create", "prod.edit", "sal.edit"].filter(Boolean).some((x) => hrHasIn(u, x, pl));
+}
+const PLOG_MSG = "You do not have the right to enter this production log in this plant";
 const HR_NODEL = new Set(["cash", "emps", "att", "leaves", "lvbal", "hols", "hrset", "sal", "adv", "kz", "fb", "ntc", "pcr", "pout"]);
 const NOSYNC = ["kzimg", "mrimg", "steps", "essnews"]; // steps: an employee's own walking steps, read only by their MY ZT app; essnews: MY ZT alert snapshots
 const SESSION_DAYS = 30;
@@ -663,8 +674,9 @@ export default async (req, context) => {
       // a purchase request may be deleted by the admin, or by its requester or department head before any PO is made from it
       const reqDelOK = new Set();
       if (!admin) for (const c of list) if (c && c.coll === "reqs" && c.deleted && c.id && (await canDelReq(me, String(c.id)))) reqDelOK.add(String(c.id));
-      const privOK = new Set(); if (!admin && list.some((c) => c && PRIVATE[c.coll])) { const u = await profile(me);
-        for (const c of list) { if (!c || !PRIVATE[c.coll]) continue; const P = PRIVATE[c.coll];
+      const privOK = new Set(); if (!admin && list.some((c) => c && (PRIVATE[c.coll] || c.coll === "plog"))) { const u = await profile(me);
+        for (const c of list) { if (c && c.coll === "plog") { if (plogWriteOK(u, c.data, c.id)) privOK.add("plog\u0001" + c.id); continue; }
+          if (!c || !PRIVATE[c.coll]) continue; const P = PRIVATE[c.coll];
           if (hrHasIn(u, P.edit, (c.data && c.data.plant) || "P1")) { privOK.add(c.coll + "\u0001" + c.id); continue; }
           if (P.dir && u && u.role === "Director") { privOK.add(c.coll + "\u0001" + c.id); continue; }
           // the HOD may record their own approval on an advance of someone who reports to them; nothing else on it may change
@@ -675,7 +687,7 @@ export default async (req, context) => {
             if (u.role === "Director" && ex && ex.data.status === "Pending" && same(["eid", "amt", "months", "plant", "hod", "hodOk", "hrOk", "paidOn"]) && (c.data.status === "Rejected" || (c.data.status === "Pending" || c.data.status === "Approved") && (!ex.data.hod || ex.data.hodOk) && ex.data.hrOk)) { privOK.add(c.coll + "\u0001" + c.id); continue; }
             if (ex && ex.data.status === "Approved" && c.data.status === "Paid" && acctIn(u, (ex.data && ex.data.plant) || "P1") && same(["eid", "amt", "plant", "hod", "hodOk", "hrOk", "admOk"])) privOK.add(c.coll + "\u0001" + c.id); } } }
       const hrDelBlocked = (c) => !admin && !!c && !!c.deleted && HR_NODEL.has(String(c.coll || ""));
-      const reqDelBlocked = (c) => (hrDelBlocked(c) || !admin && c.coll === "reqs" && c.deleted && !reqDelOK.has(String(c.id))) || (!admin && !!PRIVATE[c.coll] && !privOK.has(c.coll + "\u0001" + c.id));
+      const reqDelBlocked = (c) => (hrDelBlocked(c) || !admin && c.coll === "reqs" && c.deleted && !reqDelOK.has(String(c.id))) || (!admin && (!!PRIVATE[c.coll] || c.coll === "plog") && !privOK.has(c.coll + "\u0001" + c.id));
       const plain = list.filter((c) => COLLS.has(String(c.coll || "")) && c.id && String(c.id).length <= 200 && !c.isNew && c.coll !== "masters" && !reqDelBlocked(c));
       // Telegram alerts: note the status of requests and POs before this save, to see what changed
       const watch = list.filter((c) => c && ["reqs", "saved", "mreqs", "leaves", "adv", "kz"].includes(c.coll) && c.id && !c.deleted && c.data && typeof c.data === "object");
@@ -696,7 +708,7 @@ export default async (req, context) => {
         const coll = String(c.coll || ""), id = String(c.id || "");
         if (!COLLS.has(coll) || !id || id.length > 200) { results.push({ coll, id, error: "bad" }); continue; }
         if (hrDelBlocked(c)) { results.push({ coll, id, error: "Only the Admin can delete HR records" }); continue; }
-        if (PRIVATE[coll] && reqDelBlocked(c)) { results.push({ coll, id, error: PRIVATE[coll].msg }); continue; }
+        if ((PRIVATE[coll] || coll === "plog") && reqDelBlocked(c)) { results.push({ coll, id, error: coll === "plog" ? PLOG_MSG : PRIVATE[coll].msg }); continue; }
         if (reqDelBlocked(c)) { results.push({ coll, id, error: "Only the requester or department head (before a PO is made) or the admin can delete a purchase request" }); continue; }
         if (coll === "masters" && !admin) {
           // Non-admins with project rights may change only the projects (Job Nos.) list; everything else is kept as stored.
