@@ -38,7 +38,7 @@ assert.equal(R.total, 25200);
 assert.equal(H.payout({ ...fig, tw: 10, people: [{ id: "O2", w: 2, tot: 25, act: 25 }] }, {}, "P2").val, 840 + 1680, "total weightage typed by the Director wins");
 
 // daily production log points
-assert.equal(H.plogPts("gd", { str: 1000, ang: 10, set: 8, rej: 100 }), 2380, "(1000 × 1.2 + 10 × 4) × 2 for 8 settings − ₹100 rejection");
+assert.equal(H.plogPts("gd", { str: 1000, ang: 10, set: 8, rej: 100 }), 2480, "(1000 × 1.2 + 10 × 4) × 2 for 8 settings; rejection ₹ is not cut (owner 2026-12-03)");
 assert.deepEqual([0, 5, 6, 12, 18, 25, 30].map(H.setF), [1, 1, 2, 3, 4, 5, 6]);
 assert.equal(H.plogPts("gd", { str: 1000, set: 8, sdod: 1 }), 1200, "the Setting DOD typed in the sheet wins over the settings count");
 assert.equal(H.plogPts("vmc", { prog: 7, sett: 1, d2: 2 }, 0.85), 8.5); assert.equal(H.plogPts("vmc", { prog: 7, sett: 1, d2: 2, dod: 1 }, 0.85), 10, "the line's own factor wins");

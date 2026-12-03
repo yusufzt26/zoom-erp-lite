@@ -592,13 +592,13 @@
     Object.keys(rows).forEach(function (k) { rows[k].amt = r(rows[k].amt); out.total += rows[k].amt; });
     return out;
   }
-  /* daily production log points (one line of a day sheet). Gundrill (P1): (straight × 1.2 + angular × 4) × settings factor − rejection ₹,
+  /* daily production log points (one line of a day sheet). Gundrill (P1): (straight × 1.2 + angular × 4) × settings factor (rejection ₹ is not cut, owner 2026-12-03),
      settings factor (the line's own Setting DOD when the sheet typed one, else by the number of settings): under 6 settings 1, under 12 2, under 18 3, under 25 4, under 30 5, else 6.
      VMC (P2): (programme + setting + 2D hours) × the machine's factor (0.85 or 1). CAM programming (P2): hours × job difficulty (1 to 4). */
   var setF = function (n) { n = num(n); return n < 6 ? 1 : n < 12 ? 2 : n < 18 ? 3 : n < 25 ? 4 : n < 30 ? 5 : 6; };
   function plogPts(kind, x, macDod) {
     x = x || {};
-    if (kind === "gd") return (num(x.str) * 1.2 + num(x.ang) * 4) * (num(x.sdod) > 0 ? num(x.sdod) : setF(x.set)) - num(x.rej);
+    if (kind === "gd") return (num(x.str) * 1.2 + num(x.ang) * 4) * (num(x.sdod) > 0 ? num(x.sdod) : setF(x.set)); // rejection ₹ is kept on the line but not cut (owner 2026-12-03)
     if (kind === "vmc") { var f = num(x.dod) || num(macDod) || 1; return (num(x.prog) + num(x.sett) + num(x.d2)) * f; }
     if (kind === "cam") return num(x.hrs) * (num(x.dod) || 1);
     return 0;
