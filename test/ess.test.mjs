@@ -4,7 +4,15 @@ import { readFileSync, readdirSync } from "node:fs";
 import { createHash } from "node:crypto";
 import pg from "pg";
 import webpush from "web-push";
-import { cleanApp, hodFor, mob10, salFor, userInPlant, hrHasIn } from "../netlify/ess.mjs";
+import { cleanApp, hodFor, mob10, salFor, userInPlant, hrHasIn, advOver, guarList } from "../netlify/ess.mjs";
+// advance above HR's eligibility needs a guarantor: amount asked + still to recover from earlier advances
+assert.equal(advOver({}, [], 90000, "2026-12-03"), false, "no eligibility set: never");
+assert.equal(advOver({ advLim: 10000 }, [], 10000, "2026-12-03"), false, "up to the limit: no guarantor");
+assert.equal(advOver({ advLim: 10000 }, [], 10001, "2026-12-03"), true);
+assert.equal(advOver({ advLim: 10000 }, [{ status: "Paid", amt: 6000, months: 3, from: "2026-11" }], 5000, "2026-12-03"), false, "4000 still owed (Dec and Jan parts) + 5000 = 9000");
+assert.equal(advOver({ advLim: 10000 }, [{ status: "Paid", amt: 6000, months: 3, from: "2026-11" }], 6001, "2026-12-03"), true, "4000 owed + 6001");
+assert.deepEqual(guarList([{ id: "a", name: "Me", plant: "P1" }, { id: "b", name: "Zed", plant: "P1" }, { id: "c", name: "Ali", plant: "P1", status: "Left" }, { id: "d", name: "Bob", plant: "P2" }, { id: "e", name: "Amy" }], { id: "a", plant: "P1" }).map((g) => g.id), ["e", "b"], "same plant, working, not self");
+
 // pure parts first (no database)
 assert.equal(mob10("+91 98220-12345"), "9822012345");
 const md0 = { users: [{ name: "Singh", role: "Department head", dept: "Tool Room" }, { name: "Patil", role: "Staff", dept: "Design" }], depts: [{ name: "TOOL ROOM", hod: "" }, { name: "Design", hod: "Gone" }] };
@@ -160,6 +168,21 @@ r = await call(tok.Kiran, "sync", { changes: [{ coll: "adv", id: "1", data: { ..
 r = await call(tok.Kiran, "sync", { changes: [{ coll: "adv", id: "1", data: { ...adv, status: "Paid", paidOn: "2026-11-20", from: "2026-12", paidBy: "Kiran" } }] }); assert.ok(r.j.results[0].rev, "Accounts pay and close");
 r = await call(t1, "ess/me?m=2026-12"); assert.equal(r.j.advs[0].status, "Paid"); assert.deepEqual(r.j.ded, { pf: false, esic: false, pt: false });
 { const { default: _ } = await import("../public/hr-calc.js"); const H = globalThis.HRC; assert.equal(H.advDue(r.j.advs, "2026-12").due, 2000); assert.equal(H.advDue(r.j.advs, "2027-02").left, 0); }
+// guarantor: HR sets eligibility on the salary (never sent to MY ZT); above it the employee must pick another working employee of the plant
+await put("emps", "e9", { id: "e9", code: "E009", name: "Anil More", dept: "Store", mobile: "9822012349", plant: "P1", status: "Active" });
+await sql(`UPDATE records SET data=data||'{"advLim":10000}'::jsonb WHERE coll='sal' AND id='e1'`);
+assert.ok(!JSON.stringify((await call(t1, "ess/me?m=2026-12")).j).includes("advLim"), "eligibility never reaches the phone");
+r = await call(t1, "ess/advneed", { amt: 4000 }); assert.deepEqual(r.j, { need: false, list: [] }, "6000 owed + 4000 = limit");
+r = await call(t1, "ess/advneed", { amt: 4001 }); assert.equal(r.j.need, true); assert.deepEqual(r.j.list.map((g) => g.id), ["e9"]); assert.ok(!JSON.stringify(r.j).includes("10000"));
+assert.match((await call(t1, "ess/adv", { amt: 5000, months: 2, reason: "House repair work" })).j.error, /guarantor/);
+assert.match((await call(t1, "ess/adv", { amt: 5000, months: 2, reason: "House repair work", g: "e2" })).j.error, /guarantor/, "other plant");
+assert.match((await call(t1, "ess/adv", { amt: 5000, months: 2, reason: "House repair work", g: "e1" })).j.error, /guarantor/, "not self");
+pushed.length = 0; r = await call(t1, "ess/adv", { amt: 5000, months: 2, reason: "House repair work", g: "e9" }); assert.equal(r.j.adv.gName, "Anil More"); assert.equal(r.j.adv.gCode, "E009");
+assert.ok(pushed.length && pushed.every((x) => /Guarantor: Anil More \(E009\)/.test(x.body)), "approvers are told who stands guarantee");
+assert.equal((await call(t1, "ess/advcancel", { no: r.j.adv.no })).j.ok, true);
+r = await call(t1, "ess/adv", { amt: 3000, months: 1, reason: "Small need at home", g: "e9" }); assert.equal(r.j.adv.gName, undefined, "within limit: no guarantor kept"); await call(t1, "ess/advcancel", { no: r.j.adv.no });
+await sql(`UPDATE records SET data=data-'advLim' WHERE coll='sal' AND id='e1'`); await sql("DELETE FROM records WHERE coll='emps' AND id='e9'");
+r = await call(t1, "ess/me?m=2026-12");
 // kaizen: needs both photos; goes to HOD and that plant's HR; photos not in /api/sync
 const img = "data:image/jpeg;base64," + "A".repeat(400);
 assert.match((await call(t1, "ess/kz", { title: "Tool stand", before: "Walked to store", after: "Stand made near machine" })).j.error, /photo/);

@@ -171,7 +171,7 @@ function hrAlerts(coll, before, a, masters, me) {
   const hrOf = (k) => users.filter((u) => u.role !== "Admin" && hasIn(u, k, a.plant)).map((u) => u.name), adm = users.filter((u) => u.role === "Admin").map((u) => u.name), dir = users.filter((u) => u.role === "Director").map((u) => u.name);
   const st = String(a.status || ""), was = before ? String(before.status || "") : "", out = [];
   if (coll === "adv") {
-    const head = `<b>Salary advance ADV-${esc(a.no)}</b>\n${esc(a.name || "")} (${esc(a.emp || "")})${a.dept ? ", " + esc(a.dept) : ""}\n${inr(a.amt)}, recovered in ${esc(a.months)} month${+a.months === 1 ? "" : "s"}${a.reason ? "\n" + esc(String(a.reason).slice(0, 140)) : ""}`;
+    const head = `<b>Salary advance ADV-${esc(a.no)}</b>\n${esc(a.name || "")} (${esc(a.emp || "")})${a.dept ? ", " + esc(a.dept) : ""}\n${inr(a.amt)}, recovered in ${esc(a.months)} month${+a.months === 1 ? "" : "s"}${a.reason ? "\n" + esc(String(a.reason).slice(0, 140)) : ""}${a.gName ? `\nAbove eligibility. Guarantor: ${esc(a.gName)} (${esc(a.gCode || "")})` : ""}`;
     // steps: HOD (if any) and HR, then the Admin or Director, then Accounts pay and close
     const hodHr = (x) => x && (!x.hod || x.hodOk) && x.hrOk;
     if (!before && st === "Pending") { const w = [a.hod && !a.hodOk ? "HOD (" + esc(a.hod) + ")" : "", a.hrOk ? "" : "HR"].filter(Boolean); out.push(w.length ? { k: "adv_new", to: [a.hod && !a.hodOk ? a.hod : "", ...(a.hrOk ? [] : hrOf("adv.edit"))], text: `🟡 ${head}\nWaiting for ${w.join(" and ")}.` } : { k: "adv_new", to: [...adm, ...dir], text: `🟡 ${head}\nWaiting for the Admin or Director.` }); }

@@ -160,6 +160,15 @@ export function cleanAdv(b, emp) {
   const reason = text(b.reason, 500); if (!reasonOk(reason)) return { error: "Write the reason (at least a few words)" };
   return { adv: { amt, months, reason, eid: String(emp.id), emp: String(emp.code || ""), name: String(emp.name || ""), dept: String(emp.dept || ""), plant: String(emp.plant || "P1") } };
 }
+// advance above the eligibility HR set on the salary (sal.advLim, never sent to MY ZT): the employee must name a guarantor,
+// another working employee of the same plant. The amount asked plus what is still to recover from earlier advances is checked.
+export function advOver(sal, paidAdvs, amt, today) {
+  const lim = Math.round(+(sal && sal.advLim) || 0); if (!(lim > 0)) return false;
+  const owed = HRC.advDue((paidAdvs || []).filter((a) => a && a.status === "Paid"), HRC.addMon(String(today).slice(0, 7), -1)).left;
+  return Math.round(+amt || 0) + owed > lim;
+}
+export const guarList = (emps, e) => (emps || []).filter((g) => g && String(g.id) !== String(e.id) && (g.status || "Active") !== "Left" && (g.plant || "P1") === (e.plant || "P1"))
+  .map((g) => ({ id: String(g.id), name: String(g.name || ""), code: String(g.code || ""), dept: String(g.dept || "") })).sort((a, b) => a.name.localeCompare(b.name));
 // a photo from the phone: a JPEG or PNG data URL, already made small by the app (about 100 KB)
 export const imgOk = (v) => typeof v === "string" && /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(v) && v.length <= 600000;
 import { randomBytes as cryptoRandom } from "node:crypto";
@@ -352,8 +361,20 @@ export function essApi(ctx) {
       if (was === "Approved") await notify("leaves", { ...a, status: was }, a, await mastersDoc(), by).catch(() => {});
       return json({ ok: true });
     }
+    // is this amount above the employee's eligibility? Only yes or no goes back (with the people who can stand guarantee), never the limit
+    const advIsOver = async (amt) => { const [sal, pd] = await Promise.all([one("sal", String(e.id)), q("SELECT data FROM records WHERE coll='adv' AND NOT deleted AND data->>'eid'=$1 AND data->>'status'='Paid'", [String(e.id)])]); return advOver(sal, pd.map((x) => x.data), amt, todayIST()); };
+    const guars = async () => guarList((await q("SELECT id,data FROM records WHERE coll='emps' AND NOT deleted")).map((r) => ({ ...r.data, id: r.id })), e);
+    if (path === "ess/advneed" && m === "POST") {
+      const b = await body(req); const need = await advIsOver(b && b.amt);
+      return json({ need, list: need ? await guars() : [] });
+    }
     if (path === "ess/adv" && m === "POST") {
-      const r = cleanAdv(await body(req), e); if (r.error) return json({ error: r.error }, 400);
+      const b = await body(req); const r = cleanAdv(b, e); if (r.error) return json({ error: r.error }, 400);
+      if (await advIsOver(r.adv.amt)) {
+        const g = (await guars()).find((x) => x.id === String(b.g || ""));
+        if (!g) return json({ error: "This amount needs a guarantor. Pick the employee who stands guarantee for you." }, 400);
+        Object.assign(r.adv, { gEid: g.id, gName: g.name, gCode: g.code, gDept: g.dept });
+      }
       const open = await q("SELECT data FROM records WHERE coll='adv' AND NOT deleted AND data->>'eid'=$1 AND data->>'status' IN ('Pending','Approved')", [String(e.id)]);
       if (open.length) return json({ error: `Your advance ADV-${open[0].data.no} is not finished yet (${open[0].data.status === "Pending" ? "waiting for approval" : "approved, not paid yet"})` }, 409);
       const md = await mastersDoc(), at = new Date().toISOString();
