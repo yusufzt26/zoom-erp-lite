@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#1d3346">
-<meta name="zt-build" content="12305d89c92d">
+<meta name="zt-build" content="ee92a1c2f2d5">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/favicon.png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
@@ -4744,6 +4744,7 @@ $("#btn-sal-imp").onclick=()=>{hrFileKind="sal";$("#hr-file").click()};$("#btn-s
    The rules are in public/hr-calc.js (HRC.payout, HRC.plogPts). */
 let pouts=store.get("pout",[]);const savePout=()=>store.set("pout",pouts);
 let plogs=store.get("plog",[]);const savePlog=()=>store.set("plog",plogs);
+const poutMonBefore=m=>{const[y,n]=m.split("-").map(Number);return n===1?`${y-1}-12`:`${y}-${String(n-1).padStart(2,"0")}`};
 const poutPrevMon=()=>{const[y,m]=today().slice(0,7).split("-").map(Number);return m===1?`${y-1}-12`:`${y}-${String(m-1).padStart(2,"0")}`};
 let poutMon=poutPrevMon(),poutPl="",poutF=null,poutOnly=false;
 const poutDir=()=>isRole("Director","Admin");
@@ -4773,8 +4774,9 @@ function poutAuto(pl,m){const H=HC(),who=plogWho(pl),SC=H.plogScores(plogs,m,pl,
     const tot=S?S.workDays:0,act=S?S.present+S.half/2+S.offShifts:0,pay=S?Math.max(0,dim-na-S.absent-S.lwp-S.half/2-S.lateCutDays-S.notMarked-S.coming):0;
     const by=e.pby||"",sc=SC.by[e.id]||{},score=by==="prod"?sc.gd:by==="vmc"?sc.vmc:by==="cam"?sc.cam:0;
     return{id:e.id,e,w:+e.pw||0,by,sup:e.psup==="1",dept:e.dept||"",tot,act,pay,score:Math.round((score||0)*100)/100,sheet:Math.round(+adj.payout||0)}});
-  const reg=k=>{const nm=plantName(pl);return Math.round(gstRegRows(k,m).filter(r=>!nm||r.Plant===nm).reduce((a,r)=>a+(+r["Taxable value"]||0),0))};
-  return{people,SC,ctc:Math.round(ctc),ctcN,ctcReg,ctcFull:Math.round(ctcFull),sale:reg("sales"),cogs:reg("pur")}}
+  /* owner 2026-12-03: a month's payout takes that month's sales and CTC, and the PREVIOUS month's purchases (December payout = December sales and CTC, November purchases) */
+  const reg=(k,mm)=>{const nm=plantName(pl);return Math.round(gstRegRows(k,mm).filter(r=>!nm||r.Plant===nm).reduce((a,r)=>a+(+r["Taxable value"]||0),0))},cm=poutMonBefore(m);
+  return{people,SC,ctc:Math.round(ctc),ctcN,ctcReg,ctcFull:Math.round(ctcFull),sale:reg("sales",m),cogs:reg("pur",cm),cogsMon:cm}}
 function poutCalc(pl,m){const A=poutAuto(pl,m),r=poutRec(pl,m)||{},S=poutSetOf(pl),v=(k,d)=>r[k]===""||r[k]==null?d:+r[k];
   const inp={sale:v("sale",A.sale),cogs:v("cogs",A.cogs),pct:v("pct",S.pct),ctc:v("ctc",A.ctc),tw:v("tw",0),people:A.people};
   const R=HC().payout(inp,poutSetRec(pl),pl),chg=r.chg||{};
@@ -4793,18 +4795,14 @@ function poutCalc(pl,m){const A=poutAuto(pl,m),r=poutRec(pl,m)||{},S=poutSetOf(p
    Pace is shown from the 5th, when a few days of billing are in. Shares use the scores so far and assume full attendance for the rest of the month. */
 function poutFcast(pl,m){const t=today(),cm=t.slice(0,7);if(m!==cm)return null;const dim=new Date(+m.slice(0,4),+m.slice(5,7),0).getDate(),el=+t.slice(8,10),f=el/dim;
   const A=poutAuto(pl,m),r=poutRec(pl,m)||{},S=poutSetOf(pl),v=(k,d)=>r[k]===""||r[k]==null?d:+r[k];
-  /* purchases (owner 2026-12-03: "purchase should be cosidered from november"): the running month's purchases are booked late, so unless the Director typed this month's COGS,
-     the estimate takes last month's purchase-to-sale ratio (typed or ERP) on this month's sales; this month's own ratio only when last month has no sales */
-  const PM=poutPrevMon(),PA=poutAuto(pl,PM),PR=poutRec(pl,PM)||{},pv=(k,d)=>PR[k]===""||PR[k]==null?d:+PR[k],pS=pv("sale",PA.sale),pC=pv("cogs",PA.cogs);
-  const sale=v("sale",A.sale),pct=v("pct",S.pct),ctc=v("ctc",A.ctcReg?A.ctc:A.ctcFull||A.ctc),cogsTyped=r.cogs!==""&&r.cogs!=null;
-  let ratio=cogsTyped?(sale>0?+r.cogs/sale:0):pS>0?pC/pS:(sale>0?A.cogs/sale:0);const ratioFrom=cogsTyped?"typed":pS>0?"prev":"this";
-  const cogs=cogsTyped?+r.cogs:sale*ratio;
+  /* purchases = last month's (owner 2026-12-03), a full month's amount: "so far" takes the same share of it as of the month gone, like the CTC */
+  const sale=v("sale",A.sale),cogs=v("cogs",A.cogs),pct=v("pct",S.pct),ctc=v("ctc",A.ctcReg?A.ctc:A.ctcFull||A.ctc),ratio=sale>0?cogs/sale:0;
   const people=A.people.map(p=>Object.assign({},p,{act:p.tot,pay:Math.max(p.pay,p.tot)}));
   const run=(sl,cg,ct)=>HC().payout({sale:sl,cogs:cg,pct,ctc:ct,people},poutSetRec(pl),pl);
-  const now=run(sale,cogs,ctc*f),pace=el>=5?run(sale/f,cogs/f,ctc):null,tg=+r.tgt>0?run(+r.tgt,+r.tgt*ratio,ctc):null;
+  const now=run(sale,cogs*f,ctc*f),pace=el>=5?run(sale/f,cogs,ctc):null,tg=+r.tgt>0?run(+r.tgt,cogs,ctc):null;
   const per={};people.forEach(p=>{const a=x=>x?Math.round((x.rows[p.id]||{}).amt||0):null;const n=a(now),pc=a(pace),tt=a(tg);if(n||pc||tt)per[p.id]={now:n,pace:pc,tgt:tt,s:p.by?Math.round(p.score):null,by:p.by||""}});
   const sum=x=>x?Object.values(x.rows).reduce((a,q)=>a+(q.amt||0),0):null;
-  return{m,day:t,el,dim,sale,cogs,ratio,ratioFrom,prevMon:PM,tgt:+r.tgt||0,ctc,per,tot:{now:sum(now),pace:sum(pace),tgt:sum(tg)},pot:{now:now.pot.pot,pace:pace?pace.pot.pot:null,tgt:tg?tg.pot.pot:null}}}
+  return{m,day:t,el,dim,sale,cogs,ratio,cogsMon:A.cogsMon,tgt:+r.tgt||0,ctc,per,tot:{now:sum(now),pace:sum(pace),tgt:sum(tg)},pot:{now:now.pot.pot,pace:pace?pace.pot.pot:null,tgt:tg?tg.pot.pot:null}}}
 /* the day's estimate kept in pout "est-<plant>-<month>" (only each person's own row reaches MY ZT); hist keeps the "so far" amount of each day */
 function poutSnap(pl,force){if(!poutDir())return;const F=poutFcast(pl,today().slice(0,7));if(!F)return;const id="est-"+pl+"-"+F.m;let r=pouts.find(x=>x.id===id);
   if(!force&&r&&r.day===F.day&&Date.now()-Date.parse(r.at||0)<3600e3)return;
@@ -4823,7 +4821,7 @@ function renderPout(){const B=$("#poutBody");if(!B)return;const H=HC();if(!H||!H
   const line=(l,v,how,edit,strong)=>`<tr><td>${strong?`<b>${l}</b>`:l}${how?`<div class="note">${how}</div>`:""}</td><td class="num">${strong?`<b>${v}</b>`:v}</td><td>${edit||""}</td></tr>`;
   const potT=`<table class="mt" style="min-width:0;max-width:760px"><thead><tr><th>The pot, ${esc(monName(m))}</th><th class="num">Used</th><th>${dir?"Director: type to change (blank = ERP figure)":""}</th></tr></thead><tbody>
     ${line("Sale",inr0(T.sale),`ERP sales register (invoices less credit notes, before GST): ${inr0(C.A.sale)}`,inpt("sale",C.A.sale,"Sale"))}
-    ${line("COGS",inr0(T.cogs),`ERP purchase register (booked GRNs less debit notes): ${inr0(C.A.cogs)} · COGS ratio ${T.ratio.toFixed(1)}%`,inpt("cogs",C.A.cogs,"COGS"))}
+    ${line("COGS",inr0(T.cogs),`Purchases of the month before, ${esc(monName(C.A.cogsMon))} (ERP purchase register, booked GRNs less debit notes): ${inr0(C.A.cogs)} · COGS ratio ${T.ratio.toFixed(1)}%`,inpt("cogs",C.A.cogs,"COGS"))}
     ${line("Contribution = sale − COGS",inr0(T.contrib))}
     ${line(`Budget %`,T.pct+"%",`Director sets it each month, ${S.pmin}% to ${S.pmax}% (usually ${S.pct}%)`,inpt("pct",S.pct,"Budget %",{ph:S.pct,min:S.pmin,max:S.pmax}))}
     ${line("Salary budget = contribution × budget %",inr0(T.budget))}
@@ -4840,7 +4838,7 @@ function renderPout(){const B=$("#poutBody");if(!B)return;const H=HC();if(!H||!H
   const F=poutFcast(pl,m),FE=F?F.per:{},fc=v=>v==null?"–":fmt0(v);
   const fcT=F?`<div class="panel stack" style="max-width:760px"><h2 class="sec" style="margin:0">Expected this month (estimate) · day ${F.el} of ${F.dim}</h2>
     <div class="kpis">${kpi("So far",inr0(F.tot.now),`pot ${inr0(F.pot.now)} from sales and purchases booked till today`)}${kpi("At this pace",F.tot.pace==null?"–":inr0(F.tot.pace),F.tot.pace==null?"shown from the 5th of the month":`pot ${inr0(F.pot.pace)} if the month ends like this`)}${kpi("If the target is reached",F.tot.tgt==null?"–":inr0(F.tot.tgt),F.tgt?`pot ${inr0(F.pot.tgt)} at a sale of ${inr0(F.tgt)}`:"type the sales target above")}</div>
-    <div class="note" style="white-space:normal">Pace is shown from the 5th, when a few days of billing are in. Shares use the scores so far and assume everyone comes every remaining working day. Purchases: ${F.ratioFrom==="typed"?"this month's COGS typed above":F.ratioFrom==="prev"?`${esc(monName(F.prevMon))} purchase-to-sale ratio, ${Math.round(F.ratio*1000)/10}% of sales`:"this month's purchases booked so far (last month has no sales)"}. ${!MYZT_POUT?"<b>Not shown in MY ZT yet</b>: the MY ZT part is released after the back-tests are agreed.":S.est?"<b>MY ZT shows each employee their own estimate</b>, updated every hour while the Director or the Admin has the ERP open, with a reminder every Friday.":"MY ZT does not show it yet: the Director can turn it on in ⚙️ Settings."}</div></div>`:"";
+    <div class="note" style="white-space:normal">Pace is shown from the 5th, when a few days of billing are in. Shares use the scores so far and assume everyone comes every remaining working day. Purchases: ${esc(monName(F.cogsMon))} (or the COGS typed above) ${inr0(F.cogs)}; "so far" takes the share of it for the days gone. ${!MYZT_POUT?"<b>Not shown in MY ZT yet</b>: the MY ZT part is released after the back-tests are agreed.":S.est?"<b>MY ZT shows each employee their own estimate</b>, updated every hour while the Director or the Admin has the ERP open, with a reminder every Friday.":"MY ZT does not show it yet: the Director can turn it on in ⚙️ Settings."}</div></div>`:"";
   const match=C.rows.filter(x=>x.sheet||x.fin).filter(x=>poutNear(x.fin,x.sheet)).length,withAny=C.rows.filter(x=>x.sheet||x.fin).length;
   const bad=Object.entries(C.A.SC.bad);
   const kp=`<div class="kpis">${kpi("Pot",inr0(T.pot),`${T.pct}% budget`)}${kpi("ERP payout",inr0(C.tot),`${C.rows.filter(x=>x.fin).length} people${C.rows.some(x=>x.chg)?", with the Director's changes":""}`)}${kpi("Sheet payout",inr0(C.sheet),C.sheet?"from the salary sheet HR imported":"salary sheet not imported for this month")}${kpi("Difference",(C.tot<C.sheet?"− ":C.tot>C.sheet?"+ ":"")+inr0(Math.abs(C.tot-C.sheet)),C.sheet?`${match} of ${withAny} people within ₹50 or 5%`:"",{tone:C.sheet&&Math.abs(C.tot-C.sheet)>Math.max(500,0.02*C.sheet)?"warn":""})}</div>`;
