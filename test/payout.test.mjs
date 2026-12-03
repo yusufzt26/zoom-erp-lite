@@ -26,6 +26,9 @@ assert.equal(R.rows.S.supx, 1985); assert.equal(R.rows.Q.pts, 4); assert.equal(R
 // a supervisor-operator with no other supervisor in the department keeps it all
 R = H.payout({ ...fig, people: [{ id: "A", by: "prod", sup: 1, dept: "GD", score: 1 }, { id: "Q", w: 1, tot: 25, act: 25, pay: 30 }] }, {}, "P1");
 assert.equal(R.rows.A.amt, 15876);
+// a supervisor who also runs machines and has a weightage gets both shares, as the sheet paid (owner 2026-12-03): 15,876 + 9,324 ÷ 2
+R = H.payout({ ...fig, people: [{ id: "A", by: "prod", sup: 1, w: 1, dept: "GD", score: 1, tot: 25, act: 25, pay: 30 }, { id: "Q", w: 1, tot: 25, act: 25, pay: 30 }] }, {}, "P1");
+assert.equal(R.rows.A.amt, 15876 + 4662); assert.equal(R.rows.Q.amt, 4662);
 
 // Plant 2 style: value of one weightage = 8,400 ÷ 8 + 16,800 ÷ 8 = 3,150. VMC (3 people, 9,450) by hours share less 10 % of the gap to the top,
 // the 315 left back by attendance points; CAM alone takes its 6,300; others weightage × value × days ÷ payout days + 315 a point

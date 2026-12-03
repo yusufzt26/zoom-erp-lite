@@ -566,7 +566,8 @@
         if (p.sup && m && oth.length) { keep = m * (100 - s.supCut) / 100; oth.forEach(function (x) { gets[x.id] = (gets[x.id] || 0) + (m - keep) / oth.length; }); }
         rows[p.id].amt = keep; rows[p.id].how = p.score > 0 ? "production share" + (keep !== m ? ", " + s.supCut + "% to supervisors" : "") : "no production points"; });
       Object.keys(gets).forEach(function (id) { var q = rows[id]; q.amt += gets[id]; q.supx = r(gets[id]); q.how += (q.how ? "; " : "") + "supervision share"; });
-      var ind = P.filter(function (p) { return p.by !== "prod" && p.w > 0; }), tw = ind.reduce(function (a, p) { return a + p.w; }, 0), part = tw ? r((pot - direct) / tw) : 0;
+      /* indirect staff share by weightage; a supervisor who also runs machines (production + supervisor + a weightage) gets this share too, as the sheet paid (owner 2026-12-03) */
+      var ind = P.filter(function (p) { return (p.by !== "prod" || p.sup) && p.w > 0; }), tw = ind.reduce(function (a, p) { return a + p.w; }, 0), part = tw ? r((pot - direct) / tw) : 0;
       var S = 0, U = 0, Y = 0, X = ind.map(function (p) { var e = p.w * part, g = !p.tot || p.pay >= p.tot ? e : p.pay * p.tot, y = short(p); S += e; U += g; Y += y; return [p, g, y]; });
       var z = Y ? r((S - U) / Y) : 0;
       X.forEach(function (x) { var q = rows[x[0].id]; q.amt += x[1] + x[2] * z; q.pts = x[2]; q.how += (q.how ? "; " : "") + "weightage" + (x[0].tot && x[0].pay < x[0].tot ? ", under payout days" : ""); });
