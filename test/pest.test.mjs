@@ -1,7 +1,8 @@
 // node test/pest.test.mjs : the running month's expected payout in MY ZT: only when the Director turned it on, only the caller's own row,
 // with the "so far" amount of each day; a Friday reminder from 10 am (India time), once a Friday
 import assert from "node:assert/strict";
-import { pestOf } from "../netlify/ess.mjs";
+import { pestOf, MYZT_PAYOUT } from "../netlify/ess.mjs";
+assert.equal(MYZT_PAYOUT, false, "MY ZT payout parts are held back until the owner OKs the back-tests");
 import { newsItems, newsDiff } from "../netlify/essnews.mjs";
 const est = { id: "est-P1-2026-12", m: "2026-12", day: "2026-12-04", at: "2026-12-04T06:00:00Z", tgt: 3000000,
   per: { e1: { now: 1250.4, pace: 4100, tgt: 6200, s: 2480, by: "prod" }, e2: { now: 900, pace: 2000, tgt: null, s: null, by: "" } },

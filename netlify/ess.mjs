@@ -95,6 +95,9 @@ const ADJ_F = ["payout", "add1", "add2", "can", "tds", "d1", "d2"];
 export function adjOf(s, m) { const p = s && s.adj && s.adj[m]; if (!p) return null; const o = {}; ADJ_F.forEach((f) => { if (+p[f] > 0) o[f] = Math.round(+p[f]); }); return Object.keys(o).length ? o : null; }
 // payout (HR > Payout): once the Director has switched payslips over (settings "set-P1": live from a month) and approved the month,
 // the employee gets only their own approved amount, score and attendance points; null while the sheet's payout is used
+// MY ZT payout parts (own payout, expected payout, Payout tab, Friday reminder) are held back (owner 2026-12-03:
+// "keep changes only up to erp ... once we are ok with back tests we shall deploy updates to my zt"). Release = set this to true.
+export const MYZT_PAYOUT = false;
 export function poutOf(set, rec, eid, m) {
   if (!set || !set.live || (set.from && m < set.from) || !rec || !rec.ok || !rec.ok.per) return null;
   const q = rec.ok.per[eid] || { a: 0 }; const n = (v) => (v == null || v === "" || !isFinite(+v) ? null : +v);
@@ -257,7 +260,7 @@ export function essApi(ctx) {
       one("pout", "set-" + (e.plant || "P1")), one("pout", (e.plant || "P1") + "-" + m),
       one("pout", "est-" + (e.plant || "P1") + "-" + m),
     ]);
-    const pv = poutOf(pset, prec, e.id, m), adj = pv ? { ...(adjOf(sal, m) || {}), payout: pv.a } : adjOf(sal, m);
+    const pv = MYZT_PAYOUT ? poutOf(pset, prec, e.id, m) : null, adj = pv ? { ...(adjOf(sal, m) || {}), payout: pv.a } : adjOf(sal, m);
     if (pv && !pv.a) delete adj.payout;
     const pl = e.plant || "P1";
     return {
@@ -265,7 +268,7 @@ export function essApi(ctx) {
       hod: hodFor(md, e), plantName: ((md?.plants || []).find((p) => p && p.id === pl) || {}).name || "", plantAddr: (() => { const p = (md?.plants || []).find((x) => x && x.id === pl) || {}; return [p.addr1, p.addr2, [p.loc, p.pin].filter(Boolean).join(" ")].filter(Boolean).join(", "); })(),
       month: m, today: todayIST(), set: set || {}, att: att || null, attNext: attNext || null, leaves: lv.map((x) => x.data), bal: bal || null,
       hols: hols.map((x) => x.data).filter((h) => h && (!h.plant || h.plant === pl)).sort((a, b) => String(a.date).localeCompare(String(b.date))),
-      sal: salFor(sal, m), paid: paidOf(sal, m), paidList: Object.keys((sal && sal.paid) || {}).filter((k) => /^\d{4}-\d{2}$/.test(k)).sort().reverse().slice(0, 36).map((k) => ({ m: k, ...paidOf(sal, k) })), ded: sal ? { pf: !!sal.pf, esic: !!sal.esic, pt: !!sal.pt } : null, adj: adj && Object.keys(adj).length ? adj : null, pout: pv, pest: pestOf(pset, pest, String(e.id), m), poutTab: !!(pset && (pset.est || pset.live)), ctc: sal && +sal.ctc > 0 ? Math.round(+sal.ctc) : 0, gender: e.gender || "",
+      sal: salFor(sal, m), paid: paidOf(sal, m), paidList: Object.keys((sal && sal.paid) || {}).filter((k) => /^\d{4}-\d{2}$/.test(k)).sort().reverse().slice(0, 36).map((k) => ({ m: k, ...paidOf(sal, k) })), ded: sal ? { pf: !!sal.pf, esic: !!sal.esic, pt: !!sal.pt } : null, adj: adj && Object.keys(adj).length ? adj : null, pout: pv, pest: MYZT_PAYOUT ? pestOf(pset, pest, String(e.id), m) : null, poutTab: MYZT_PAYOUT && !!(pset && (pset.est || pset.live)), ctc: sal && +sal.ctc > 0 ? Math.round(+sal.ctc) : 0, gender: e.gender || "",
       advs: adv.map((x) => x.data), kz: kz.map((x) => x.data), steps: stepsMap(stp), stepsPh: stepsPhone(stp),
       notices: ntc.map((x) => x.data).filter((n) => n && (!n.plant || n.plant === pl) && (!n.from || n.from <= todayIST()) && (!n.to || n.to >= todayIST())).sort((a, b) => String(b.at || "").localeCompare(String(a.at || ""))).slice(0, 10),
       macs: macs.map((x) => x.data).filter((x) => x && (x.plant || "P1") === pl && x.status !== "Scrapped").map((x) => ({ id: x.id, code: x.code || "", name: x.name || "" })).sort((a, b) => String(a.code).localeCompare(String(b.code), undefined, { numeric: true })),
