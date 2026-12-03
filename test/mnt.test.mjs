@@ -78,13 +78,16 @@ assert.ok(app.includes('const pmAdmin=()=>!!me&&(isRole("Admin")||has("mnt.edit"
 assert.ok(app.includes('if(!note){toast("Write what was done")'), "PM done needs what was done");
 // dashboard figures
 const ms = app.slice(app.indexOf("function mntStats("), app.indexOf("function renderMntDash("));
-const mntStats = new Function(`${ms};return mntStats`)();
-const S = mntStats([{ at: "2026-11-03T05:00:00Z", type: "Breakdown", mac: "a", macName: "M01", status: "Done", downHrs: 4, cost: 500 },
+const fx = app.slice(app.indexOf("const mrFix="), app.indexOf("const hTxt="));
+const mntStats = new Function("mrHrs", "dtl", `${fx};${ms};return mntStats`)(mrHrs, (d) => d.toISOString().slice(0, 16));
+const S = mntStats([{ at: "2026-11-03T05:00:00Z", type: "Breakdown", mac: "a", macName: "M01", status: "Done", downHrs: 4, cost: 500, doneAt: "2026-11-03T11:00:00Z" },
   { at: "2026-11-20T05:00:00Z", type: "Breakdown", mac: "a", macName: "M01", status: "Done", downHrs: 2 },
   { at: "2026-11-21T05:00:00Z", type: "Breakdown", mac: "b", macName: "M02", status: "Working" },
-  { at: "2026-11-22T05:00:00Z", type: "Electrical", area: "Bay 2", status: "Open" }, { at: "2026-09-01T05:00:00Z", type: "Breakdown", mac: "b", status: "Done", downHrs: 9 }],
+  { at: "2026-11-22T05:00:00Z", type: "Electrical", area: "Bay 2", status: "Open" }, { at: "2026-11-23T05:00:00Z", type: "Electrical", area: "Bay 3", status: "Done", doneAt: "2026-11-23T07:00:00Z" }, { at: "2026-09-01T05:00:00Z", type: "Breakdown", mac: "b", status: "Done", downHrs: 9 }],
   (d) => d >= "2026-11-01", new Date("2026-11-30T12:00:00Z").getTime());
-assert.equal(S.req, 4); assert.equal(S.brk, 3); assert.equal(S.hrs, 6); assert.equal(S.avg, 3); assert.equal(S.open, 2); assert.equal(S.cost, 500);
+// completion time counts every done request (machine running too); downtime only breakdowns (owner 2026-12-02)
+assert.equal(S.fixN, 2); assert.equal(S.fixAvg, 4); assert.equal(S.mon[5].fix, 4);
+assert.equal(S.req, 5); assert.equal(S.brk, 3); assert.equal(S.hrs, 6); assert.equal(S.avg, 3); assert.equal(S.open, 2); assert.equal(S.cost, 500);
 assert.deepEqual([S.macs[0].name, S.macs[0].n, S.macs[0].hrs, S.macs[0].cost], ["M01", 2, 6, 500]); assert.equal(S.macs[1].open, 1);
 assert.equal(S.mon.length, 6); assert.equal(S.mon[5].m, "2026-11"); assert.equal(S.mon[5].hrs, 6); assert.equal(S.mon[3].brk, 1);
 // department heads see their department's requests (raised by its people or on its machines) and its PM tasks; machines carry a department
@@ -149,5 +152,15 @@ console.log("mnt ok");
   assert.equal(mrClosed({ status: "Cancelled" }), true); assert.equal(mrHodWait({ hod: "MK", status: "Cancelled" }), false);
   assert.ok(app.includes("const mrCanHold=r=>!!me&&!mrClosed(r)&&r.status!==\"Done\"&&(isRole(\"Admin\")||mrAmHod(r));"), "only Admin or the raiser's HOD, before the work is done");
   assert.ok(app.includes("${ed&&mrOpen(x)?`<button class=\"btn primary\" type=\"button\" id=\"mr-todone\""), "maintenance cannot mark a held or cancelled request done");
+  // downtime only while the machine is off (owner 2026-12-02): stopped = Breakdown with down-since; maintenance / HOD / Admin can correct it
+  const sx = app.slice(app.indexOf("function mrSetStop("), app.indexOf("const mrStopRow="));
+  let saved = 0; const mk = (ok) => new Function("mrCanStop", "dtl", "saveMr", "renderBadges", "toast", "me", "dtShow", "mrNo", `${sx};return mrSetStop`)(() => ok, () => "2026-12-02T10:00", () => saved++, () => {}, () => {}, { name: "Raju" }, (x) => x, (r) => "MR");
+  const run = { type: "Electrical", urg: "Normal", log: [] }; assert.equal(mk(true)(run, true), true);
+  assert.deepEqual([run.type, run.urg, run.downFrom, run.type0], ["Breakdown", "Urgent", "2026-12-02T10:00", "Electrical"]);
+  assert.equal(mk(true)(run, true), false, "already stopped: nothing to do");
+  assert.equal(mk(true)(run, false), true); assert.deepEqual([run.type, run.urg, run.downFrom, run.downHrs], ["Electrical", "Normal", "", null]);
+  assert.equal(mk(false)(run, true), false, "only maintenance, the HOD or Admin");
+  assert.equal(saved, 2); assert.equal(run.log.length, 2);
+  assert.ok(app.includes('🔴 Machine is off / stopped: send</button>') && my.includes('🟡 Machine running / not urgent: send</button>'));
   console.log("mnt hod/close ok");
 }

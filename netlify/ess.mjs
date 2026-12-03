@@ -89,10 +89,28 @@ export function salFor(s, m) {
 }
 
 // salary actually paid in an old month (imported by HR): only the amounts, not who entered it
-const PAID_F = ["days", "gross", "pf", "esic", "pt", "adv", "other", "ded", "net"];
+const PAID_F = ["days", "gross", "pf", "esic", "pt", "adv", "other", "ded", "net", "ctcp", "pout"];
 // payslip amounts HR imported for a month (payout, other additions, canteen, TDS, other deductions): numbers only
 const ADJ_F = ["payout", "add1", "add2", "can", "tds", "d1", "d2"];
 export function adjOf(s, m) { const p = s && s.adj && s.adj[m]; if (!p) return null; const o = {}; ADJ_F.forEach((f) => { if (+p[f] > 0) o[f] = Math.round(+p[f]); }); return Object.keys(o).length ? o : null; }
+// payout (HR > Payout): once the Director has switched payslips over (settings "set-P1": live from a month) and approved the month,
+// the employee gets only their own approved amount, score and attendance points; null while the sheet's payout is used
+// MY ZT payout parts (own payout, expected payout, Payout tab, Friday reminder) are held back (owner 2026-12-03:
+// "keep changes only up to erp ... once we are ok with back tests we shall deploy updates to my zt"). Release = set this to true.
+export const MYZT_PAYOUT = false;
+export function poutOf(set, rec, eid, m) {
+  if (!set || !set.live || (set.from && m < set.from) || !rec || !rec.ok || !rec.ok.per) return null;
+  const q = rec.ok.per[eid] || { a: 0 }; const n = (v) => (v == null || v === "" || !isFinite(+v) ? null : +v);
+  return { a: Math.max(0, Math.round(+q.a || 0)), s: n(q.s), p: n(q.p), by: ["prod", "vmc", "cam"].includes(q.by) ? q.by : "" };
+}
+// the running month's expected payout of one employee (pout "est-<plant>-<month>", kept by the ERP while the Director has it open):
+// only when the Director turned "Show each employee their expected payout" on, only the caller's own row, only the month it is for
+export function pestOf(set, est, eid, m) {
+  if (!set || !set.est || !est || est.m !== m || !est.per || !est.per[eid]) return null;
+  const q = est.per[eid], n = (v) => (v == null || v === "" || !isFinite(+v) ? null : Math.max(0, Math.round(+v)));
+  const h = (est.hist && est.hist[eid]) || {}, days = Object.keys(h).filter((d) => /^\d{2}$/.test(d)).sort().map((d) => [m + "-" + d, n(h[d]) || 0]);
+  return { now: n(q.now), pace: n(q.pace), tgt: n(q.tgt), s: q.s == null ? null : Math.round(+q.s || 0), by: ["prod", "vmc", "cam"].includes(q.by) ? q.by : "", day: String(est.day || ""), at: String(est.at || ""), days: days.slice(-31) };
+}
 export function paidOf(s, m) { const p = s && s.paid && s.paid[m]; if (!p) return null; const o = {}; PAID_F.forEach((f) => { if (p[f] != null && p[f] !== "") o[f] = +p[f] || 0; }); return o; }
 
 // an application typed by the employee, checked and made into the record kept in collection "leaves"
@@ -198,7 +216,7 @@ export function rcaSubmit(c, e, b, by, at) {
 }
 
 export function essApi(ctx) {
-  const { q, HIST, json, body, hashPass, checkPass, sha, randomBytes, randomInt, mastersDoc, notify, todayIST } = ctx;
+  const { q, HIST, json, body, hashPass, checkPass, sha, randomBytes, randomInt, mastersDoc, notify, todayIST, help } = ctx;
   const put = async (coll, id, data, by) => (await q(HIST("INSERT INTO records(coll,id,data,deleted,rev,created_rev,updated_by) VALUES($1,$2,$3,FALSE,nextval('rev_seq'),currval('rev_seq'),$4) ON CONFLICT (coll,id) DO UPDATE SET data=EXCLUDED.data,deleted=FALSE,rev=EXCLUDED.rev,updated_at=NOW(),updated_by=EXCLUDED.updated_by"), [coll, id, JSON.stringify(data), by]))[0];
   const one = async (coll, id) => { const r = await q("SELECT data FROM records WHERE coll=$1 AND id=$2 AND NOT deleted", [coll, id]); return r[0] ? r[0].data : null; };
   const empById = async (id) => { const r = await q("SELECT id,data FROM records WHERE coll='emps' AND id=$1 AND NOT deleted", [String(id)]); return r[0] ? { ...r[0].data, id: r[0].id } : null; };
@@ -224,7 +242,7 @@ export function essApi(ctx) {
 
   async function me(e, m) {
     const md = await mastersDoc(); const y = m.slice(0, 4);
-    const [set, att, lv, bal, hols, sal, macs, mr, adv, kz, ntc, stp, cp, attNext] = await Promise.all([
+    const [set, att, lv, bal, hols, sal, macs, mr, adv, kz, ntc, stp, cp, attNext, pset, prec, pest] = await Promise.all([
       one("hrset", "_"), Promise.all([one("att", attId(e.code, m)), one("bio", attId(e.code, m))]).then(([a, b]) => HRC.withBio(a, b)),
       q("SELECT data FROM records WHERE coll='leaves' AND NOT deleted AND data->>'eid'=$1 ORDER BY (data->>'from') DESC LIMIT 400", [String(e.id)]),
       one("lvbal", ukey(e.code).replace(/ /g, "") + "|" + y),
@@ -239,14 +257,18 @@ export function essApi(ctx) {
       q("SELECT data FROM records WHERE coll='capa' AND NOT deleted AND data->>'rcaEid'=$1 ORDER BY (data->>'allotAt') DESC NULLS LAST LIMIT 30", [String(e.id)]),
       // next month's first morning: the out-punch of a night shift that starts on the last day of this month
       Promise.all([one("att", attId(e.code, HRC.addMon(m, 1))), one("bio", attId(e.code, HRC.addMon(m, 1)))]).then(([a, b]) => { const r = HRC.withBio(a, b); return r && r.d && r.d["01"] ? { d: { "01": r.d["01"] } } : null; }),
+      one("pout", "set-" + (e.plant || "P1")), one("pout", (e.plant || "P1") + "-" + m),
+      one("pout", "est-" + (e.plant || "P1") + "-" + m),
     ]);
+    const pv = MYZT_PAYOUT ? poutOf(pset, prec, e.id, m) : null, adj = pv ? { ...(adjOf(sal, m) || {}), payout: pv.a } : adjOf(sal, m);
+    if (pv && !pv.a) delete adj.payout;
     const pl = e.plant || "P1";
     return {
       emp: { id: e.id, code: e.code, name: e.name, dept: e.dept, desig: e.desig, plant: pl, photo: e.photo || "", doj: e.doj || "", dol: e.dol || "", shift: e.shift || "", shiftEnd: e.shiftEnd || "", rules: e.rules || null, sgrp: e.sgrp || "", etype: e.etype || "", uan: e.uan || "", esic: e.esic || "", pan: e.pan || "" },
       hod: hodFor(md, e), plantName: ((md?.plants || []).find((p) => p && p.id === pl) || {}).name || "", plantAddr: (() => { const p = (md?.plants || []).find((x) => x && x.id === pl) || {}; return [p.addr1, p.addr2, [p.loc, p.pin].filter(Boolean).join(" ")].filter(Boolean).join(", "); })(),
       month: m, today: todayIST(), set: set || {}, att: att || null, attNext: attNext || null, leaves: lv.map((x) => x.data), bal: bal || null,
       hols: hols.map((x) => x.data).filter((h) => h && (!h.plant || h.plant === pl)).sort((a, b) => String(a.date).localeCompare(String(b.date))),
-      sal: salFor(sal, m), paid: paidOf(sal, m), paidList: Object.keys((sal && sal.paid) || {}).filter((k) => /^\d{4}-\d{2}$/.test(k)).sort().reverse().slice(0, 36).map((k) => ({ m: k, ...paidOf(sal, k) })), ded: sal ? { pf: !!sal.pf, esic: !!sal.esic, pt: !!sal.pt } : null, adj: adjOf(sal, m), ctc: sal && +sal.ctc > 0 ? Math.round(+sal.ctc) : 0, gender: e.gender || "",
+      sal: salFor(sal, m), paid: paidOf(sal, m), paidList: Object.keys((sal && sal.paid) || {}).filter((k) => /^\d{4}-\d{2}$/.test(k)).sort().reverse().slice(0, 36).map((k) => ({ m: k, ...paidOf(sal, k) })), ded: sal ? { pf: !!sal.pf, esic: !!sal.esic, pt: !!sal.pt } : null, adj: adj && Object.keys(adj).length ? adj : null, pout: pv, pest: MYZT_PAYOUT ? pestOf(pset, pest, String(e.id), m) : null, poutTab: MYZT_PAYOUT && !!(pset && (pset.est || pset.live)), ctc: sal && +sal.ctc > 0 ? Math.round(+sal.ctc) : 0, gender: e.gender || "",
       advs: adv.map((x) => x.data), kz: kz.map((x) => x.data), steps: stepsMap(stp), stepsPh: stepsPhone(stp),
       notices: ntc.map((x) => x.data).filter((n) => n && (!n.plant || n.plant === pl) && (!n.from || n.from <= todayIST()) && (!n.to || n.to >= todayIST())).sort((a, b) => String(b.at || "").localeCompare(String(a.at || ""))).slice(0, 10),
       macs: macs.map((x) => x.data).filter((x) => x && (x.plant || "P1") === pl && x.status !== "Scrapped").map((x) => ({ id: x.id, code: x.code || "", name: x.name || "" })).sort((a, b) => String(a.code).localeCompare(String(b.code), undefined, { numeric: true })),
@@ -302,6 +324,7 @@ export function essApi(ctx) {
       return json({ ok: true });
     }
     if (path === "ess/push" && m === "DELETE") { const b = await body(req); await q("DELETE FROM push_subs WHERE name=$1 AND ($2='' OR endpoint=$2)", ["emp:" + e.id, String((b && b.endpoint) || "")]); return json({ ok: true }); }
+    if (path === "ess/help" && (m === "GET" || m === "POST") && help) return await help().emp(e, m, req);
     if (path === "ess/me" && m === "GET") {
       let mo = String(url.searchParams.get("m") || ""); if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(mo)) mo = todayIST().slice(0, 7);
       return json(await me(e, mo));
@@ -533,7 +556,7 @@ export function essApi(ctx) {
   // what is new for this employee on one channel since its last look (see netlify/essnews.mjs)
   async function news(e, chan) {
     const today = todayIST(), D = await me(e, today.slice(0, 7)); const id = String(e.id) + "|" + chan;
-    const prev = await one("essnews", id); const r = newsDiff(prev && prev.s, newsItems(D, today));
+    const prev = await one("essnews", id); const r = newsDiff(prev && prev.s, newsItems(D, today, +new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(11, 13)));
     if (!prev || JSON.stringify(prev.s) !== JSON.stringify(r.snap)) await put("essnews", id, { eid: String(e.id), plant: e.plant || "P1", s: r.snap, at: new Date().toISOString() }, label(e));
     return r.out;
   }
