@@ -1,0 +1,20 @@
+// node test/plogrights.test.mjs : Daily production log entry is a right per log and per plant (owner 2026-12-03)
+import assert from "node:assert/strict";
+process.env.ZPO_DB_URL = process.env.ZPO_DB_URL || "postgres://x@localhost/none";
+const { plogWriteOK } = await import("../netlify/functions/api.mjs");
+const gd1 = { kind: "gd", plant: "P1" }, vmc2 = { kind: "vmc", plant: "P2" }, cam2 = { kind: "cam", plant: "P2" };
+const a = { name: "A", role: "Staff", plants: "both", prights: { P1: ["plgd.create"], P2: ["plvmc.edit"] } };
+assert.equal(plogWriteOK(a, gd1, "gd|P1|2026-12-01"), true, "P1 gundrill given");
+assert.equal(plogWriteOK(a, { kind: "gd", plant: "P2" }, "gd|P2|2026-12-01"), false, "gundrill not given in P2");
+assert.equal(plogWriteOK(a, vmc2, "vmc|P2|2026-12-01"), true, "P2 VMC given");
+assert.equal(plogWriteOK(a, { kind: "vmc", plant: "P1" }, "vmc|P1|2026-12-01"), false, "VMC not given in P1");
+assert.equal(plogWriteOK(a, cam2, "cam|P2|2026-12-01"), false, "CAM not given");
+assert.equal(plogWriteOK(a, null, "gd|P1|2026-12-01"), true, "a delete is checked from the id");
+assert.equal(plogWriteOK(a, null, "cam|P1|2026-12-01"), false);
+const b = { name: "B", role: "Staff", plants: "both", rights: ["v2", "plcam.create"] };
+assert.equal(plogWriteOK(b, cam2, "cam|P2|2026-12-01"), true, "same rights in both plants");
+assert.equal(plogWriteOK(b, gd1, "gd|P1|2026-12-01"), false);
+assert.equal(plogWriteOK({ name: "C", role: "Staff", rights: ["v2", "prod.edit"] }, gd1, "gd|P1|x"), true, "older production right still works");
+assert.equal(plogWriteOK({ name: "D", role: "Production" }, gd1, "gd|P1|x"), true, "job default rights: not checked, as before");
+assert.equal(plogWriteOK({ name: "E", role: "Admin" }, cam2, "cam|P2|x"), true);
+console.log("plogrights ok"); process.exit(0);

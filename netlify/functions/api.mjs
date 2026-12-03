@@ -14,17 +14,31 @@ import { subOk, deviceName, pushPayload } from "../push.mjs";
 import { guessService, smtpCandidates, savesSent, sealer, cleanSend, fromLine, smtpWhy, EMAIL_RE, SERVICE_LIST } from "../mail.mjs";
 import { promises as dns } from "node:dns";
 import { bioApi, bioKeyApi } from "../bio.mjs";
+import { helpApi } from "../help.mjs";
 import { essApi, hrHas, hrHasIn, acctIn, todayIST, imgOk, MRIMG_RE, mrImgId } from "../ess.mjs";
 
-const COLLS = new Set(["reqs", "saved", "grns", "pays", "rgps", "slips", "deletedPOs", "suppliers", "rates", "bins", "masters", "costing", "items", "customers", "deals", "fups", "sorders", "dchallans", "invoices", "jobs", "dnotes", "cnotes", "obills", "bank", "jwins", "tallymap", "tallyout", "cash", "emps", "macs", "mreqs", "pms", "capa", "att", "leaves", "lvbal", "hols", "hrset", "sal", "adv", "kz", "kzimg", "fb", "ntc", "pcr"]);
+const COLLS = new Set(["reqs", "saved", "grns", "pays", "rgps", "slips", "deletedPOs", "suppliers", "rates", "bins", "masters", "costing", "items", "customers", "deals", "fups", "sorders", "dchallans", "invoices", "jobs", "dnotes", "cnotes", "obills", "bank", "jwins", "tallymap", "tallyout", "cash", "emps", "macs", "mreqs", "pms", "capa", "att", "leaves", "lvbal", "hols", "hrset", "sal", "adv", "kz", "kzimg", "fb", "ntc", "pcr", "pout", "plog"]);
 // salary rates: sent to and saved by HR / Admin / Director only (sal.view / sal.edit), never to everyone's browser
 // collections only some people may read or change (by right, in the record's plant). adv: the employee's HOD also sees it and may approve it.
 // kzimg: kaizen photos are never sent in /api/sync (too big); the page fetches each one from /api/kzimg.
 // mrimg: maintenance request photos, the same way (/api/mrimg); written only through /api/mrimg and the phone app, never through sync.
-const PRIVATE = { sal: { view: "sal.view", edit: "sal.edit", msg: "Only HR or the Admin can change salaries" }, adv: { view: "adv.view", edit: "adv.edit", hod: true, msg: "Only HR, the Admin or the employee's HOD can change a salary advance" }, fb: { view: "fb.view", edit: "fb.edit", msg: "Only HR, the Director or the Admin can see feedback" } };
+const PRIVATE = { sal: { view: "sal.view", edit: "sal.edit", msg: "Only HR or the Admin can change salaries" }, adv: { view: "adv.view", edit: "adv.edit", hod: true, msg: "Only HR, the Admin or the employee's HOD can change a salary advance" }, fb: { view: "fb.view", edit: "fb.edit", msg: "Only HR, the Director or the Admin can see feedback" },
+  // payout: HR of the plant, the Director and the Admin see it; only the Director (and the Admin) change or approve it (owner 2026-12-03)
+  pout: { view: "sal.view", edit: "pout.none", dir: true, msg: "Only the Director can change or approve the payout" } };
 // HR records (employees, cash book, attendance, leave, salary, advances, kaizen, feedback, notices, holidays): only the Admin may delete them
-const HR_NODEL = new Set(["cash", "emps", "att", "leaves", "lvbal", "hols", "hrset", "sal", "adv", "kz", "fb", "ntc", "pcr"]);
-const NOSYNC = ["kzimg", "mrimg", "steps", "essnews"]; // steps: an employee's own walking steps, read only by their MY ZT app; essnews: MY ZT alert snapshots
+// Daily production log: entry is a user right per log (gundrill / VMC / CAM) and per plant (owner 2026-12-03: "we can assign it to any user", "diffrent for both plant").
+// Older rights (production create/edit, salary edit) still allow it. Someone still on their job's default rights (no rights ticked) is not checked here, as before.
+const PLOG_R = { gd: "plgd", vmc: "plvmc", cam: "plcam" };
+export function plogWriteOK(u, rec, id) {
+  if (!u) return false; if (u.role === "Admin") return true;
+  const explicit = (Array.isArray(u.rights) && u.rights.includes("v2")) || (u.prights && typeof u.prights === "object" && Object.values(u.prights).some(Array.isArray));
+  if (!explicit) return true;
+  const parts = String(id || "").split("|"), k = (rec && rec.kind) || parts[0], pl = (rec && rec.plant) || parts[1] || "P1", r = PLOG_R[k];
+  return [r && r + ".create", r && r + ".edit", "prod.create", "prod.edit", "sal.edit"].filter(Boolean).some((x) => hrHasIn(u, x, pl));
+}
+const PLOG_MSG = "You do not have the right to enter this production log in this plant";
+const HR_NODEL = new Set(["cash", "emps", "att", "leaves", "lvbal", "hols", "hrset", "sal", "adv", "kz", "fb", "ntc", "pcr", "pout"]);
+const NOSYNC = ["kzimg", "mrimg", "steps", "essnews", "helpq", "helpadd"]; // helpq / helpadd: Help questions and Admin-added answers (/api/help); steps: an employee's own walking steps, read only by their MY ZT app; essnews: MY ZT alert snapshots
 const SESSION_DAYS = 30;
 let db;
 const pool = () => (db = db || getDatabase(process.env.ZPO_DB_URL ? { connectionString: process.env.ZPO_DB_URL } : {})).pool;
@@ -428,7 +442,8 @@ async function telegramApi(me, m, req, url) {
 const PUSH = () => pushService(q);
 // alerts for a document written outside /api/sync (employee app): same alerts, same senders
 async function notifyDoc(coll, before, after, md, by) { const al = alertsFor(coll, before, after, md, by); if (al.length) await Promise.all([TG().dispatch(al, md).catch((e) => console.error("telegram", e && e.message)), PUSH().dispatch(al, md).catch((e) => console.error("push", e && e.message))]); }
-let ess; const ESS = () => (ess = ess || essApi({ q, HIST, json, body, hashPass, checkPass, sha, randomBytes, randomInt, mastersDoc, notify: notifyDoc, todayIST }));
+let help; const HELP = () => (help = help || helpApi({ q, HIST, json, body }));
+let ess; const ESS = () => (ess = ess || essApi({ q, HIST, json, body, hashPass, checkPass, sha, randomBytes, randomInt, mastersDoc, notify: notifyDoc, todayIST, help: HELP }));
 // ---------- email from each person's own mailbox (Users & rights email). One-time setup: their app password ----------
 let mailSeal = null;
 async function mailSealer() {
@@ -627,6 +642,8 @@ export default async (req, context) => {
     const me = await auth(req);
     if (!me) return json({ error: "Please log in" }, 401);
     if (path === "esslogins" && (m === "GET" || m === "POST")) return await ESS().logins(me, m, req);
+    // Help: answers added by the Admin, and questions nobody found an answer for (only the Admin reads them)
+    if (path === "help" && (m === "GET" || m === "POST")) return await HELP().erp(me, await isAdmin(me), m, req);
     if (path === "kz" && m === "POST") return await ESS().kzNew(me, req);
     // a kaizen photo for the ERP pages (any logged-in user: kaizens are shown to everyone)
     if (path === "kzimg" && m === "GET") { const id = String(url.searchParams.get("id") || ""); if (!/^\d+\|(a|b)$/.test(id)) return json({ error: "Not found" }, 404); const r = await q("SELECT data FROM records WHERE coll='kzimg' AND id=$1 AND NOT deleted", [id]); return json({ img: r[0] ? r[0].data.img || "" : "" }); }
@@ -644,7 +661,7 @@ export default async (req, context) => {
       // limit: the browser loads everything in pages (a few MB each), so the answer never grows past the size and time limits of a function
       const limit = Math.min(20000, Math.max(0, parseInt(url.searchParams.get("limit") || "0", 10) || 0));
       let rows = await q("SELECT coll,id,data,deleted,rev,created_rev FROM records WHERE rev>$1 AND coll<>ALL($2) ORDER BY rev" + (limit ? " LIMIT " + limit : ""), [since, NOSYNC]);
-      if (rows.some((r) => PRIVATE[r.coll])) { const u = await profile(me); const pl = (r) => (r.data && r.data.plant) || "P1"; rows = rows.map((r) => (PRIVATE[r.coll] && !hrHasIn(u, PRIVATE[r.coll].view, pl(r)) && !hrHasIn(u, PRIVATE[r.coll].edit, pl(r)) && !(PRIVATE[r.coll].hod && r.data && r.data.hod === me) && !(r.coll === "adv" && r.data && (u && u.role === "Director" || ["Approved", "Paid", "Closed"].includes(r.data.status) && acctIn(u, pl(r)))) ? { ...r, data: null, deleted: true } : r)); }
+      if (rows.some((r) => PRIVATE[r.coll])) { const u = await profile(me); const pl = (r) => (r.data && r.data.plant) || "P1"; rows = rows.map((r) => (PRIVATE[r.coll] && !hrHasIn(u, PRIVATE[r.coll].view, pl(r)) && !hrHasIn(u, PRIVATE[r.coll].edit, pl(r)) && !(PRIVATE[r.coll].hod && r.data && r.data.hod === me) && !(PRIVATE[r.coll].dir && u && u.role === "Director") && !(r.coll === "adv" && r.data && (u && u.role === "Director" || ["Approved", "Paid", "Closed"].includes(r.data.status) && acctIn(u, pl(r)))) ? { ...r, data: null, deleted: true } : r)); }
       const top = await q("SELECT COALESCE(MAX(rev),0)::bigint AS r FROM records");
       const logins = await q("SELECT name,active FROM logins");
       const out = { me, rev: Number(top[0].r), records: rows.map((r) => ({ ...r, rev: Number(r.rev), created_rev: Number(r.created_rev) })), logins };
@@ -661,9 +678,11 @@ export default async (req, context) => {
       // a purchase request may be deleted by the admin, or by its requester or department head before any PO is made from it
       const reqDelOK = new Set();
       if (!admin) for (const c of list) if (c && c.coll === "reqs" && c.deleted && c.id && (await canDelReq(me, String(c.id)))) reqDelOK.add(String(c.id));
-      const privOK = new Set(); if (!admin && list.some((c) => c && PRIVATE[c.coll])) { const u = await profile(me);
-        for (const c of list) { if (!c || !PRIVATE[c.coll]) continue; const P = PRIVATE[c.coll];
+      const privOK = new Set(); if (!admin && list.some((c) => c && (PRIVATE[c.coll] || c.coll === "plog"))) { const u = await profile(me);
+        for (const c of list) { if (c && c.coll === "plog") { if (plogWriteOK(u, c.data, c.id)) privOK.add("plog\u0001" + c.id); continue; }
+          if (!c || !PRIVATE[c.coll]) continue; const P = PRIVATE[c.coll];
           if (hrHasIn(u, P.edit, (c.data && c.data.plant) || "P1")) { privOK.add(c.coll + "\u0001" + c.id); continue; }
+          if (P.dir && u && u.role === "Director") { privOK.add(c.coll + "\u0001" + c.id); continue; }
           // the HOD may record their own approval on an advance of someone who reports to them; nothing else on it may change
           if (P.hod && !c.deleted && c.data && c.data.hod === me) { const ex = (await q("SELECT data FROM records WHERE coll=$1 AND id=$2 AND NOT deleted", [c.coll, String(c.id)]))[0];
             if (ex && ex.data.hod === me && ["eid", "amt", "months", "plant", "admOk", "hrOk", "paidOn"].every((k) => JSON.stringify(ex.data[k] ?? null) === JSON.stringify(c.data[k] ?? null)) && ["Pending", "Rejected"].includes(c.data.status)) { privOK.add(c.coll + "\u0001" + c.id); continue; } }
@@ -672,7 +691,7 @@ export default async (req, context) => {
             if (u.role === "Director" && ex && ex.data.status === "Pending" && same(["eid", "amt", "months", "plant", "hod", "hodOk", "hrOk", "paidOn"]) && (c.data.status === "Rejected" || (c.data.status === "Pending" || c.data.status === "Approved") && (!ex.data.hod || ex.data.hodOk) && ex.data.hrOk)) { privOK.add(c.coll + "\u0001" + c.id); continue; }
             if (ex && ex.data.status === "Approved" && c.data.status === "Paid" && acctIn(u, (ex.data && ex.data.plant) || "P1") && same(["eid", "amt", "plant", "hod", "hodOk", "hrOk", "admOk"])) privOK.add(c.coll + "\u0001" + c.id); } } }
       const hrDelBlocked = (c) => !admin && !!c && !!c.deleted && HR_NODEL.has(String(c.coll || ""));
-      const reqDelBlocked = (c) => (hrDelBlocked(c) || !admin && c.coll === "reqs" && c.deleted && !reqDelOK.has(String(c.id))) || (!admin && !!PRIVATE[c.coll] && !privOK.has(c.coll + "\u0001" + c.id));
+      const reqDelBlocked = (c) => (hrDelBlocked(c) || !admin && c.coll === "reqs" && c.deleted && !reqDelOK.has(String(c.id))) || (!admin && (!!PRIVATE[c.coll] || c.coll === "plog") && !privOK.has(c.coll + "\u0001" + c.id));
       const plain = list.filter((c) => COLLS.has(String(c.coll || "")) && c.id && String(c.id).length <= 200 && !c.isNew && c.coll !== "masters" && !reqDelBlocked(c));
       // Telegram alerts: note the status of requests and POs before this save, to see what changed
       const watch = list.filter((c) => c && ["reqs", "saved", "mreqs", "leaves", "adv", "kz"].includes(c.coll) && c.id && !c.deleted && c.data && typeof c.data === "object");
@@ -693,7 +712,7 @@ export default async (req, context) => {
         const coll = String(c.coll || ""), id = String(c.id || "");
         if (!COLLS.has(coll) || !id || id.length > 200) { results.push({ coll, id, error: "bad" }); continue; }
         if (hrDelBlocked(c)) { results.push({ coll, id, error: "Only the Admin can delete HR records" }); continue; }
-        if (PRIVATE[coll] && reqDelBlocked(c)) { results.push({ coll, id, error: PRIVATE[coll].msg }); continue; }
+        if ((PRIVATE[coll] || coll === "plog") && reqDelBlocked(c)) { results.push({ coll, id, error: coll === "plog" ? PLOG_MSG : PRIVATE[coll].msg }); continue; }
         if (reqDelBlocked(c)) { results.push({ coll, id, error: "Only the requester or department head (before a PO is made) or the admin can delete a purchase request" }); continue; }
         if (coll === "masters" && !admin) {
           // Non-admins with project rights may change only the projects (Job Nos.) list; everything else is kept as stored.
