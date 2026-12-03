@@ -538,7 +538,7 @@
   function poutSet(s, plant) {
     var o = {}, k; for (k in PDEF) o[k] = PDEF[k]; if (s && typeof s === "object") for (k in PDEF) if (s[k] !== undefined && s[k] !== null && s[k] !== "" && isFinite(+s[k])) o[k] = Math.max(0, +s[k]);
     if (o.pmax < o.pmin) o.pmax = o.pmin; o.rule = s && (s.rule === "p1" || s.rule === "p2") ? s.rule : (plant || "P1") === "P1" ? "p1" : "p2";
-    o.live = !!(s && s.live); o.from = s && /^\d{4}-\d{2}$/.test(s.from || "") ? s.from : ""; return o;
+    o.live = !!(s && s.live); o.est = !!(s && s.est); o.from = s && /^\d{4}-\d{2}$/.test(s.from || "") ? s.from : ""; return o;
   }
   var pslab = function (short) { return short < 0 ? 4 : short < 2 ? 2 : short < 3 ? 1 : short < 4 ? 0.5 : 0; };
   /* the pot from the month's figures { sale, cogs, pct, ctc } */

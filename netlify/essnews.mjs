@@ -11,7 +11,7 @@ const addDays = (d, n) => { const t = new Date(d + "T00:00:00Z"); t.setUTCDate(t
 const cut = (s, n = 120) => { s = String(s || "").replace(/\s+/g, " ").trim(); return s.length > n ? s.slice(0, n - 1) + "…" : s; };
 
 // items: [{ key, sig, notify, title, body, t }]; t = MY ZT tab the alert opens (home, pay, apply, kz, mnt, more)
-export function newsItems(D, today) {
+export function newsItems(D, today, hour = 12) {
   const I = [], add = (o) => I.push(o);
   const KL = { leave: "Leave", short: "Short leave", gate: "Gate pass" };
   for (const a of D.leaves || []) {
@@ -53,6 +53,11 @@ export function newsItems(D, today) {
     if (!p || !p.m) continue;
     add({ key: "slip:" + p.m, sig: "1", notify: true, t: "pay", title: `Salary slip for ${mon(p.m)} is ready 💰`, body: "Open MY ZT to see or download it." });
   }
+  // every Friday from 10 am (India time): the expected payout of the month, once a Friday
+  const p = D.pest, dow = new Date(today + "T00:00:00Z").getUTCDay();
+  if (p && dow === 5 && hour >= 10 && (p.now || p.pace || p.tgt))
+    add({ key: "pest:" + today, sig: "1", notify: true, t: "pay", title: `🎯 Your payout this month so far: ${rs(p.now)}`,
+      body: [p.pace ? `At this pace ${rs(p.pace)}` : "", p.tgt ? `if we reach the target ${rs(p.tgt)}` : ""].filter(Boolean).join(" · ") + ". Estimate, keep it going! 💪" });
   return I;
 }
 
