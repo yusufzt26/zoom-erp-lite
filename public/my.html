@@ -135,6 +135,7 @@ body.hp-open{overflow:hidden}
 <nav class="tabs" id="tabs" hidden>
   <button type="button" data-t="home"><span aria-hidden="true">🏠</span>Home</button>
   <button type="button" data-t="pay"><span aria-hidden="true">💰</span>Salary</button>
+  <button type="button" data-t="pout" hidden><span aria-hidden="true">🎯</span>Payout</button>
   <button type="button" data-t="apply"><span aria-hidden="true">📝</span>Apply</button>
   <button type="button" data-t="kz"><span aria-hidden="true">💡</span>Kaizen</button>
   <button type="button" data-t="mnt"><span aria-hidden="true">🛠️</span>Machine</button>
@@ -184,7 +185,7 @@ async function api(p,b){const r=await fetch("/api/ess/"+p,{method:b?"POST":"GET"
   const j=await r.json().catch(()=>({}));if(r.status===401&&p!=="login"){setTok("");D=null;login();throw new Error(j.error||"Please sign in")}if(!r.ok)throw new Error(j.error||"Something went wrong. Check the internet and try again.");return j}
 let D=null,tab="home",mon="",kind="leave";
 try{tab=sessionStorage.getItem("zt-ess-tab")||"home"}catch(e){}
-{const h=/[#&]t=(home|pay|apply|kz|mnt|more)\b/.exec(location.hash);if(h){tab=h[1];try{history.replaceState(null,"",location.pathname+location.search)}catch(e){}}}
+{const h=/[#&]t=(home|pay|pout|apply|kz|mnt|more)\b/.exec(location.hash);if(h){tab=h[1];try{history.replaceState(null,"",location.pathname+location.search)}catch(e){}}}
 
 /* ---------- sign in ---------- */
 function login(msg){$("#tabs").hidden=true;$("#hOut").hidden=true;
@@ -220,8 +221,8 @@ function still(fn,sel){const kids=()=>[...document.querySelectorAll("#app > *")]
   const r=fn();
   if(key!=null){const a=typeof key==="number"?kids()[key]:$(key);if(a){const d=a.getBoundingClientRect().top-y;if(Math.abs(d)>1)window.scrollBy(0,d)}}
   return r}
-function show(t,hold){tab=t;try{sessionStorage.setItem("zt-ess-tab",t)}catch(e){}document.querySelectorAll("#tabs [data-t]").forEach(b=>b.setAttribute("aria-current",String(b.dataset.t===t)));
-  const draw=()=>{({home,pay,apply,kz,mnt,more}[t]||home)();if(AL.st)alertsDraw();else alertsInit()};if(hold)still(draw,hold===true?null:hold);else{draw();window.scrollTo(0,0)}}
+function show(t,hold){const pb=document.querySelector('#tabs [data-t="pout"]');if(pb)pb.hidden=!(D&&D.poutTab);if(t==="pout"&&!(D&&D.poutTab))t="home";tab=t;try{sessionStorage.setItem("zt-ess-tab",t)}catch(e){}document.querySelectorAll("#tabs [data-t]").forEach(b=>b.setAttribute("aria-current",String(b.dataset.t===t)));
+  const draw=()=>{({home,pay,pout:poutTab,apply,kz,mnt,more}[t]||home)();if(AL.st)alertsDraw();else alertsInit()};if(hold)still(draw,hold===true?null:hold);else{draw();window.scrollTo(0,0)}}
 $("#tabs").onclick=e=>{const b=e.target.closest("[data-t]");if(b)show(b.dataset.t)};
 $("#hOut").onclick=async()=>{if(!confirm("Sign out of MY ZT on this phone?"))return;try{await api("logout",{})}catch(e){}setTok("");D=null;login()};
 /* ---------- Help: "how do I..." answers (public/help.js), searched on the phone; "Couldn't find it?" tells the Admin ---------- */
@@ -251,7 +252,7 @@ $("#hHelp").onclick=hpOpen;
 document.addEventListener("click",e=>{if(e.target.closest("[data-hpopen]"))hpOpen()});
 document.addEventListener("keydown",e=>{if(e.key==="Escape"&&$("#hpSheet")&&!$("#hpSheet").hidden)hpClose()});
 const monBar=()=>`<div class="mon"><button type="button" data-mon="-1" aria-label="Previous month">‹</button><button type="button" class="mname" data-mpick aria-haspopup="dialog" aria-label="Pick a month">${monName(mon)} <span aria-hidden="true">▾</span></button><button type="button" data-mon="1" aria-label="Next month"${mon>=D.today.slice(0,7)?" disabled":""}>›</button></div>`;
-document.addEventListener("click",e=>{if(e.target.closest("[data-goapply]")){const t=document.querySelector('[data-t="apply"]');if(t)t.click();return}});
+document.addEventListener("click",e=>{if(e.target.closest("[data-gopout]")){show("pout");return}if(e.target.closest("[data-goapply]")){const t=document.querySelector('[data-t="apply"]');if(t)t.click();return}});
 document.addEventListener("click",e=>{const b=e.target.closest("[data-mon]");if(!b||!D||b.disabled)return;const bar=b.closest(".mon");
   /* show the new month name at once; quick taps keep counting from the month asked for last */
   goMon(addMon((bar&&bar.dataset.to)||mon,+b.dataset.mon),bar)});
@@ -282,7 +283,7 @@ function home(){const R=calc(),S=R.sum,t=D.today;const first=HRC.dow(mon+"-01");
   const AW=R.days.filter(x=>x.awi);
   const alarm=AW.length?`<div class="alarm" role="alert"><span class="big">⚠️ ABSENT WITHOUT INFORMATION: ${AW.length} DAY${AW.length>1?"S":""}</span><span class="sm">${AW.map(x=>dShort(x.date)).join(", ")}. You did not apply for leave or tell your HOD / HR. This is noted and the day's pay is cut.</span><button type="button" data-goapply="1">Apply leave now</button></div>`:"";
   const NT=(D.notices||[]).map(n=>`<div class="card ntc"><b>📢 ${esc(n.title)}</b>${n.text?`<div style="white-space:pre-wrap;margin-top:4px">${esc(n.text)}</div>`:""}<div class="muted" style="margin-top:4px">HR${n.to?` · until ${dShort(n.to)}`:""}</div></div>`).join("");
-  $("#app").innerHTML=dash(R)+alarm+NT+`<div class="card"><h2>📅 Attendance</h2>${monBar()}
+  $("#app").innerHTML=dash(R)+estMini()+alarm+NT+`<div class="card"><h2>📅 Attendance</h2>${monBar()}
     <div class="tiles"><div class="tile ok"><span class="n">${S.present+S.half/2}</span><span class="t">Present</span></div><div class="tile bad"><span class="n">${S.absent}</span><span class="t">Absent</span></div><div class="tile warn"><span class="n">${S.late}</span><span class="t">Late</span></div><div class="tile lv"><span class="n">${S.leave+S.lwp}</span><span class="t">Leave</span></div></div>
     <div class="tiles t2"><div class="tile warn"><span class="n">${HRC.dur(S.lateMin)||"0"}</span><span class="t">Late punching, in all</span></div><div class="tile lv"><span class="n">${HRC.dur(S.otMin)||"0"}</span><span class="t">Extra working${S.otDays?` · ${S.otDays} day${S.otDays>1?"s":""}`:""}</span></div></div>
     ${S.notMarked-(S.notYet||0)?`<div class="muted" style="margin-top:8px">${S.notMarked-(S.notYet||0)} day${S.notMarked-(S.notYet||0)>1?"s":""} not marked yet by HR.</div>`:""}
@@ -451,10 +452,33 @@ function pay(){const R=calc(),M=R.money;
     <div class="card"><h2>${M.lost>0.5?"What made the jar leak":"No leaks this month"}</h2>${lostDays.length?lostDays.map(([d,t,a])=>`<div class="cut"><span>${dShort(d)} · ${esc(t)}</span><b>− ${rs(a)}</b></div>`).join(""):cuts.length?cuts.map(([n,t,a])=>`<div class="cut"><span>${n} ${t}${n===1?"":"s"}</span><b>− ${rs(a)}</b></div>`).join(""):`<div class="muted">Nothing lost this month. Well done! 👏</div>`}
     ${S.late&&!c.late?`<div class="muted" style="margin-top:6px">${S.late} late mark${S.late>1?"s":""}: ${R.set.lateCut?`at ${R.set.lateCut} late marks, half a day's pay is cut.`:"no pay cut, but it is noted."}</div>`:""}
     <div class="muted" style="margin-top:6px">One day's pay: ${rs(per)}${M.type==="Daily"?"":` (salary ÷ ${HRC.dim(mon)} days)`}. Amounts are before advances, PF and other deductions.</div>${D.paid?"":INDIC}</div>
-    ${D.paid?paidCard():slipCard(R)}
+    ${D.poutTab?"":poutCard()}${D.paid?paidCard():slipCard(R)}
     <div class="card"><h2>Day by day</h2>${D2.map(x=>{const lbl=x.awi?"ABSENT WITHOUT INFORMATION":x.sw?x.note:x.st==="L"?(x.lv||"Leave")+" (paid)":x.st==="P"&&x.off?x.note:HRC.ST_LABEL[x.st]||x.st;const amt=x.loss>0.5?`<span class="amt minus" style="text-align:right">${x.earn>0.5?`<span class="plus">+ ${rs(x.earn)}</span><br>`:""}− ${rs(x.loss)}</span>`:x.earn>0.5?`<span class="amt plus">+ ${rs(x.earn)}</span>`:`<span class="amt muted">${x.st==="NM"?"…":"₹0"}</span>`;
       return`<div class="day"><span><b>${dShort(x.date)}</b><br><span class="muted">${DAY[HRC.dow(x.date)]}</span></span><span>${x.awi?`<b style="color:var(--bad)">⚠️ ${esc(lbl)}</b>`:esc(lbl)}${x.lateMin||x.late?` <span class="st Pending">Late${x.lateMin?" "+HRC.dur(x.lateMin):""}${x.late?"":x.soft?", no late mark":", covered"}</span>`:""}${x.otMin?` <span class="st Approved">Extra ${HRC.dur(x.otMin)}</span>`:""}${x.lateCut?`<div class="muted">Late marks: half day cut</div>`:""}${x.in?`<div class="muted">In ${esc(x.in)}${x.out?" · Out "+esc(x.out):""}</div>`:""}</span>${amt}</div>`}).join("")||`<div class="muted">No days yet this month.</div>`}</div>${paidHist()}`}
 
+/* payout: only this employee's own approved amount, score and attendance points (owner 2026-12-03), once HR > Payout is used on payslips */
+/* Payout tab (shown when the Director turned on the expected payout or payslips use the ERP payout): this month's estimate, the approved payout of the month picked */
+function poutTab(){const cur=mon===D.today.slice(0,7),e=estCard(),p=poutCard();
+  $("#app").innerHTML=`<div class="card" style="padding:10px 14px 0">${monBar()}</div>${e}${p}${e||p?"":`<div class="card"><h2>🎯 Payout ${monName(mon)}</h2><div class="muted">${cur?"Your estimate for this month shows here once the Director has worked it out.":"No approved payout for this month in MY ZT. Your salary slip shows what was paid."}</div></div>`}
+    <div class="card"><h2>How it works</h2><div class="muted">Each month the company shares part of what it earns (sales less purchases, after fixed salaries) as payout: by your weightage${D.pest&&D.pest.by||D.pout&&D.pout.by?", your score":""} and your attendance. The more the company bills and the more you come, the more it grows.</div></div>`}
+/* Home: one line for this month's estimate, opens the Payout tab */
+function estMini(){const p=D.pest;if(!p||!D.poutTab||mon!==D.today.slice(0,7))return"";
+  return`<button type="button" class="card" data-gopout style="display:flex;align-items:center;gap:10px;width:100%;text-align:left;font:inherit;color:inherit;cursor:pointer"><span style="font-size:26px" aria-hidden="true">🎯</span><span style="flex:1"><b>Payout this month so far</b><div class="muted">${p.tgt!=null?`If we reach the target: ${rs(p.tgt)}`:p.pace!=null?`At this pace: ${rs(p.pace)}`:"Estimate"}</div></span><b style="color:var(--ok);font-size:20px">${rs(p.now||0)}</b><span aria-hidden="true">›</span></button>`}
+/* the running month's expected payout (only the employee's own, sent when the Director turned it on): so far, pace, target, added each day */
+function estCard(){const p=D.pest;if(!p||mon!==D.today.slice(0,7))return"";const sc={prod:"Production points",vmc:"VMC hours (with machine factor)",cam:"Programming hours × difficulty"}[p.by];
+  const L=p.days||[],last=L.length?L[L.length-1]:null,prev=L.length>1?L[L.length-2]:null,add=last&&prev?last[1]-prev[1]:0;
+  const top=Math.max(p.tgt||0,p.pace||0,p.now||0,1),bar=(v,c)=>`<div style="height:10px;border-radius:6px;background:var(--line);overflow:hidden"><div style="height:100%;width:${Math.max(2,Math.min(100,(v||0)/top*100))}%;background:${c}"></div></div>`;
+  const W=L.slice(-14),mx=Math.max(1,...W.map(x=>x[1]));
+  return`<div class="card"><h2>🎯 Your payout this month <span class="muted" style="font-weight:400">(estimate)</span></h2>
+    <div class="cut"><span>So far</span><b style="color:var(--ok);font-size:22px">${rs(p.now||0)}</b></div>${add?`<div class="muted" style="margin:-2px 0 6px;color:${add>0?"var(--ok)":"var(--bad)"}">${add>0?"▲ +":"▼ −"}${rs(Math.abs(add))} since ${dShort(prev[0])}</div>`:""}${bar(p.now,"var(--ok)")}
+    ${p.pace!=null?`<div class="cut" style="margin-top:8px"><span>If the month ends at this pace</span><b style="color:var(--accent)">${rs(p.pace)}</b></div>${bar(p.pace,"var(--accent)")}`:""}
+    ${p.tgt!=null?`<div class="cut" style="margin-top:8px"><span>🏁 If we reach this month's target</span><b style="color:var(--hol)">${rs(p.tgt)}</b></div>${bar(p.tgt,"var(--hol)")}`:""}
+    ${W.length>1?`<div class="muted" style="margin-top:10px">Day by day</div><div style="display:flex;align-items:flex-end;gap:3px;height:48px;margin-top:4px">${W.map(x=>`<div title="${dShort(x[0])}: ${rs(x[1])}" style="flex:1;background:var(--ok);opacity:.75;border-radius:3px 3px 0 0;height:${Math.max(4,x[1]/mx*100)}%"></div>`).join("")}</div><div class="muted" style="display:flex;justify-content:space-between;font-size:11px"><span>${dShort(W[0][0])}</span><span>${dShort(W[W.length-1][0])}</span></div>`:""}
+    ${sc&&p.s!=null?`<div class="cut" style="margin-top:8px"><span>Your score so far: ${esc(sc)}</span><b style="color:inherit">${Math.round(p.s).toLocaleString("en-IN")}</b></div>`:""}
+    <div class="muted" style="margin-top:6px">It grows as the company bills more this month, ${sc?"as your score grows, ":""}and if you come every remaining working day. Estimate only: the payout is worked out after the month and approved by the Director.${p.at?` Updated ${dShort(p.at.slice(0,10))}.`:""}</div></div>`}
+function poutCard(){const p=D.pout;if(!p)return"";const sc={prod:"Production points",vmc:"VMC hours (with machine factor)",cam:"Programming hours × difficulty"}[p.by];
+  return`<div class="card"><h2>🎯 Payout ${monName(mon)}</h2><div class="cut"><span>Your payout</span><b style="color:var(--ok);font-size:20px">${rs(p.a)}</b></div>${sc&&p.s!=null?`<div class="cut"><span>Your score: ${esc(sc)}</span><b>${Math.round(p.s).toLocaleString("en-IN")}</b></div>`:""}${p.p!=null?`<div class="cut"><span>Attendance points (out of 4)</span><b style="color:inherit">${p.p}</b></div>`:""}
+    <div class="muted" style="margin-top:6px">Shared from the company's monthly contribution by your weightage${sc?", your score":""} and attendance. It is on your salary slip.</div></div>`}
 /* salary slip: the same slip HR prints (HRC.slip / HRC.slipDoc) */
 const mySlip=R=>HRC.slip(R,{advs:D.advs||[],pf:D.ded&&D.ded.pf,esic:D.ded&&D.ded.esic,pt:D.ded&&D.ded.pt,gender:D.gender,adj:D.adj,ctc:D.ctc,extra:(D.kz||[]).filter(k=>k.status==="Approved"&&k.fin&&k.fin.rm===mon&&+k.fin.reward>0).map(k=>["Kaizen reward KZ-"+k.no,+k.fin.reward])});
 function slipCard(R){const s=mySlip(R);if(!s)return"";const now=mon>=D.today.slice(0,7);
@@ -685,7 +709,7 @@ document.addEventListener("click",async e=>{const b=e.target.closest("[data-al]"
   if(k==="settings"){if(APP&&APP.openNotifySettings)APP.openNotifySettings();return}
   b.disabled=true;try{k==="on"?await alertsOn():await alertsOff()}catch(err){toast(err.message||"Could not turn on alerts");b.disabled=false}});
 /* tapping an alert while MY ZT is open: go to its screen */
-if("serviceWorker" in navigator)navigator.serviceWorker.addEventListener("message",e=>{const d=e.data||{};if(d.type!=="zt-go"||!D)return;const h=/[#&]t=(home|pay|apply|kz|mnt|more)\b/.exec(String(d.url||""));load(mon).then(()=>{if(h)show(h[1])})});
+if("serviceWorker" in navigator)navigator.serviceWorker.addEventListener("message",e=>{const d=e.data||{};if(d.type!=="zt-go"||!D)return;const h=/[#&]t=(home|pay|pout|apply|kz|mnt|more)\b/.exec(String(d.url||""));load(mon).then(()=>{if(h)show(h[1])})});
 window.addEventListener("ztapp-tab",e=>{if(D&&e.detail)load(mon).then(()=>show(e.detail))});
 
 /* ---------- MY ZT Android app file, served from this site (public/myzt.apk, built from android/) ---------- */

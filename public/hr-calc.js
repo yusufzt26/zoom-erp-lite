@@ -517,3 +517,103 @@
     return Object.assign({}, rec || {}, { d: d });
   };
 })(typeof window !== "undefined" ? window : globalThis);
+
+(function (G) {
+  "use strict";
+  /* Monthly payout (owner's model, 2026-12-03), worked out the same way as each plant's Google Sheets.
+     The pot: contribution = sale − COGS; salary budget = contribution × budget % (Director sets it each month, 25 to 30);
+       left = budget − fixed CTC (earned salary without payout) − inflation 8 % of CTC, never below 0; CPP = 20 % of left, IPP = 40 % (the company keeps 40 %).
+     Attendance points (both plants), on days short = payout days − actual days: worked extra 4, under 2 short 2, under 3 short 1, under 4 short 0.5, else 0.
+       Money not earned for absence is shared back by these points.
+     Plant 1 style ("p1"): 63 % of the pot goes to operators (production log) by their share of the month's production points;
+       an operator marked supervisor keeps 50 % and the cut goes in equal shares to the other supervisors of their department.
+       The other 37 % goes to everyone else by weightage; under the payout days they get pay days × payout days in rupees
+       (as the sheet does, owner's choice), the rest is shared back by attendance points.
+     Plant 2 style ("p2"): value of one weightage = CPP ÷ total weightage + IPP ÷ total weightage.
+       VMC and CAM: the group's entitlement (weightage × value) is split by each person's share of the month's hours (machine or programming log),
+       less 10 % of their gap to the top earner; what is left is shared back by attendance points.
+       Everyone else: weightage × value × actual days ÷ payout days, plus their attendance points' share. */
+  var PDEF = { pct: 25, pmin: 25, pmax: 30, infl: 8, cpp: 20, ipp: 40, dir: 63, supCut: 50, gap: 10 };
+  var r = Math.round, num = function (v) { v = +v; return isFinite(v) ? v : 0; };
+  function poutSet(s, plant) {
+    var o = {}, k; for (k in PDEF) o[k] = PDEF[k]; if (s && typeof s === "object") for (k in PDEF) if (s[k] !== undefined && s[k] !== null && s[k] !== "" && isFinite(+s[k])) o[k] = Math.max(0, +s[k]);
+    if (o.pmax < o.pmin) o.pmax = o.pmin; o.rule = s && (s.rule === "p1" || s.rule === "p2") ? s.rule : (plant || "P1") === "P1" ? "p1" : "p2";
+    o.live = !!(s && s.live); o.est = !!(s && s.est); o.from = s && /^\d{4}-\d{2}$/.test(s.from || "") ? s.from : ""; return o;
+  }
+  var pslab = function (short) { return short < 0 ? 4 : short < 2 ? 2 : short < 3 ? 1 : short < 4 ? 0.5 : 0; };
+  /* the pot from the month's figures { sale, cogs, pct, ctc } */
+  function potOf(i, s) {
+    var pct = i.pct === "" || i.pct == null ? s.pct : num(i.pct); pct = Math.min(s.pmax, Math.max(s.pmin, pct));
+    var sale = num(i.sale), cogs = num(i.cogs), ctc = num(i.ctc), contrib = sale - cogs, budget = contrib * pct / 100, infl = ctc * s.infl / 100, left = Math.max(0, budget - ctc - infl);
+    var cpp = r(left * s.cpp / 100), ipp = r(left * s.ipp / 100);
+    return { sale: sale, cogs: cogs, ratio: sale ? cogs / sale * 100 : 0, contrib: contrib, pct: pct, budget: r(budget), ctc: ctc, infl: r(infl), left: r(left), cpp: cpp, ipp: ipp, pot: cpp + ipp };
+  }
+  var dkey = function (d) { return String(d || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim(); };
+  /* i: { sale, cogs, pct, ctc, tw, people: [{ id, w, by: "" | "prod" | "vmc" | "cam", sup, dept, tot, act, pay, score }] }
+     → { pot, val, part, rows: { id: { amt, pts, score, how } }, total } */
+  function payout(i, set, plant) {
+    var s = poutSet(set, plant), P = (i.people || []).map(function (p) { return { id: p.id, w: num(p.w), by: p.by || "", sup: !!p.sup, dept: dkey(p.dept), tot: num(p.tot), act: num(p.act), pay: num(p.pay), score: num(p.score) }; });
+    var T = potOf(i, s); if (i.potFix) { T.cpp = r(num(i.potFix.cpp)); T.ipp = r(num(i.potFix.ipp)); T.pot = T.cpp + T.ipp; } /* potFix: a pot given as it is (back-tests) */
+    var pot = T.pot, rows = {}, out = { pot: T, set: s, rows: rows, val: 0, part: 0, total: 0 };
+    P.forEach(function (p) { rows[p.id] = { amt: 0, pts: 0, score: p.score, how: "" }; });
+    var short = function (p) { return p.tot > 0 ? pslab(p.tot - p.act) : 0; };
+    if (s.rule === "p1") {
+      var direct = r(pot * s.dir / 100), ops = P.filter(function (p) { return p.by === "prod"; }), tsc = ops.reduce(function (a, p) { return a + (p.score > 0 ? p.score : 0); }, 0);
+      var sups = {}; P.forEach(function (p) { if (p.sup) (sups[p.dept] = sups[p.dept] || []).push(p); });
+      var gets = {};
+      ops.forEach(function (p) { var m = p.score > 0 && tsc ? r(p.score / tsc * direct) : 0, keep = m, oth = (sups[p.dept] || []).filter(function (x) { return x.id !== p.id; });
+        // an operator who is also a supervisor keeps 50 %; the cut goes in equal shares to the other supervisors of the department (none: no cut)
+        if (p.sup && m && oth.length) { keep = m * (100 - s.supCut) / 100; oth.forEach(function (x) { gets[x.id] = (gets[x.id] || 0) + (m - keep) / oth.length; }); }
+        rows[p.id].amt = keep; rows[p.id].how = p.score > 0 ? "production share" + (keep !== m ? ", " + s.supCut + "% to supervisors" : "") : "no production points"; });
+      Object.keys(gets).forEach(function (id) { var q = rows[id]; q.amt += gets[id]; q.supx = r(gets[id]); q.how += (q.how ? "; " : "") + "supervision share"; });
+      /* indirect staff share by weightage; a supervisor who also runs machines (production + supervisor + a weightage) gets this share too, as the sheet paid (owner 2026-12-03) */
+      var ind = P.filter(function (p) { return (p.by !== "prod" || p.sup) && p.w > 0; }), tw = ind.reduce(function (a, p) { return a + p.w; }, 0), part = tw ? r((pot - direct) / tw) : 0;
+      var S = 0, U = 0, Y = 0, X = ind.map(function (p) { var e = p.w * part, g = !p.tot || p.pay >= p.tot ? e : p.pay * p.tot, y = short(p); S += e; U += g; Y += y; return [p, g, y]; });
+      var z = Y ? r((S - U) / Y) : 0;
+      X.forEach(function (x) { var q = rows[x[0].id]; q.amt += x[1] + x[2] * z; q.pts = x[2]; q.how += (q.how ? "; " : "") + "weightage" + (x[0].tot && x[0].pay < x[0].tot ? ", under payout days" : ""); });
+      out.part = part; out.direct = direct; out.z = z;
+    } else {
+      var tw2 = num(i.tw) > 0 ? num(i.tw) : P.reduce(function (a, p) { return a + (p.w > 0 ? p.w : 0); }, 0);
+      var val = tw2 ? r(T.cpp / tw2) + r(T.ipp / tw2) : 0; out.val = val; out.tw = tw2;
+      ["vmc", "cam"].forEach(function (g) {
+        var mem = P.filter(function (p) { return p.by === g; }), eff = mem.filter(function (p) { return p.score > 0; }); if (!eff.length) { mem.forEach(function (p) { rows[p.id].how = "no " + g.toUpperCase() + " hours"; }); return; }
+        var pool = mem.reduce(function (a, p) { return a + p.w; }, 0) * val, tsc = eff.reduce(function (a, p) { return a + p.score; }, 0);
+        var Pk = eff.map(function (p) { return r(p.score / tsc * pool); }), mx = Math.max.apply(null, Pk), R = Pk.map(function (v) { return v - s.gap / 100 * (mx - v); }), Z = eff.map(short);
+        var sR = R.reduce(function (a, v) { return a + v; }, 0), sZ = Z.reduce(function (a, v) { return a + v; }, 0);
+        var a = sZ ? r(((g === "vmc" ? pool : eff.reduce(function (t, p) { return t + p.w * val; }, 0)) - sR) / sZ) : 0;
+        eff.forEach(function (p, k) { var q = rows[p.id]; q.amt = g === "vmc" ? (R[k] < 1 ? 0 : r(R[k] + Z[k] * a)) : Math.max(0, r(R[k] + Z[k] * a)); q.pts = Z[k]; q.how = g.toUpperCase() + " hours share"; });
+        mem.forEach(function (p) { if (!(p.score > 0)) rows[p.id].how = "no " + g.toUpperCase() + " hours"; });
+      });
+      var oth = P.filter(function (p) { return p.by !== "vmc" && p.by !== "cam" && p.w > 0; }), sF = 0, sG = 0, sY = 0;
+      var O = oth.map(function (p) { var f = r(p.w * val), g = p.tot ? r(f * p.act / p.tot) : f, y = short(p); sF += f; sG += g; sY += y; return [p, g, y]; });
+      var a2 = sY ? r((sF - sG) / sY) : 0;
+      O.forEach(function (x) { var q = rows[x[0].id]; q.amt = r(x[1] + x[2] * a2); q.pts = x[2]; q.how = "weightage × days"; });
+      out.z = a2;
+    }
+    Object.keys(rows).forEach(function (k) { rows[k].amt = r(rows[k].amt); out.total += rows[k].amt; });
+    return out;
+  }
+  /* daily production log points (one line of a day sheet). Gundrill (P1): (straight × 1.2 + angular × 4) × settings factor (rejection ₹ is not cut, owner 2026-12-03),
+     settings factor (the line's own Setting DOD when the sheet typed one, else by the number of settings): under 6 settings 1, under 12 2, under 18 3, under 25 4, under 30 5, else 6.
+     VMC (P2): (programme + setting + 2D hours) × the machine's factor (0.85 or 1). CAM programming (P2): hours × job difficulty (1 to 4). */
+  var setF = function (n) { n = num(n); return n < 6 ? 1 : n < 12 ? 2 : n < 18 ? 3 : n < 25 ? 4 : n < 30 ? 5 : 6; };
+  function plogPts(kind, x, macDod) {
+    x = x || {};
+    if (kind === "gd") return (num(x.str) * 1.2 + num(x.ang) * 4) * (num(x.sdod) > 0 ? num(x.sdod) : setF(x.set)); // rejection ₹ is kept on the line but not cut (owner 2026-12-03)
+    if (kind === "vmc") { var f = num(x.dod) || num(macDod) || 1; return (num(x.prog) + num(x.sett) + num(x.d2)) * f; }
+    if (kind === "cam") return num(x.hrs) * (num(x.dod) || 1);
+    return 0;
+  }
+  var PLOG_KINDS = { gd: "Gundrill production", vmc: "VMC machine hours", cam: "CAM programming" };
+  /* month score per operator from the day sheets: days [{ kind, plant, date, rows: [{ op, opn, ... }] }], who(row) → employee id or "" */
+  function plogScores(days, m, plant, who, macDod) {
+    var sc = {}, bad = {}, n = 0;
+    (days || []).forEach(function (d) { if (!d || String(d.date || "").slice(0, 7) !== m || (d.plant || "P1") !== (plant || "P1")) return;
+      (d.rows || []).forEach(function (x) { var id = who ? who(x) : x.op, pt = plogPts(d.kind, x, macDod ? macDod(x.mac) : 0); n++;
+        if (!id) { var k = String(x.opn || "(no name)"); bad[k] = (bad[k] || 0) + 1; return; }
+        var o = sc[id] || (sc[id] = { gd: 0, vmc: 0, cam: 0, rows: 0 }); o[d.kind] += pt; o.rows++; }); });
+    return { by: sc, bad: bad, rows: n };
+  }
+  G.HRC.PDEF = PDEF; G.HRC.poutSet = poutSet; G.HRC.pslab = pslab; G.HRC.potOf = potOf; G.HRC.payout = payout;
+  G.HRC.setF = setF; G.HRC.plogPts = plogPts; G.HRC.plogScores = plogScores; G.HRC.PLOG_KINDS = PLOG_KINDS;
+})(typeof window !== "undefined" ? window : globalThis);
