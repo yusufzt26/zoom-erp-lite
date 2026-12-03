@@ -89,7 +89,7 @@ export function salFor(s, m) {
 }
 
 // salary actually paid in an old month (imported by HR): only the amounts, not who entered it
-const PAID_F = ["days", "gross", "pf", "esic", "pt", "adv", "other", "ded", "net"];
+const PAID_F = ["days", "gross", "pf", "esic", "pt", "adv", "other", "ded", "net", "ctcp"];
 // payslip amounts HR imported for a month (payout, other additions, canteen, TDS, other deductions): numbers only
 const ADJ_F = ["payout", "add1", "add2", "can", "tds", "d1", "d2"];
 export function adjOf(s, m) { const p = s && s.adj && s.adj[m]; if (!p) return null; const o = {}; ADJ_F.forEach((f) => { if (+p[f] > 0) o[f] = Math.round(+p[f]); }); return Object.keys(o).length ? o : null; }
