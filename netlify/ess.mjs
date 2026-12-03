@@ -89,7 +89,7 @@ export function salFor(s, m) {
 }
 
 // salary actually paid in an old month (imported by HR): only the amounts, not who entered it
-const PAID_F = ["days", "gross", "pf", "esic", "pt", "adv", "other", "ded", "net", "ctcp"];
+const PAID_F = ["days", "gross", "pf", "esic", "pt", "adv", "other", "ded", "net", "ctcp", "pout"];
 // payslip amounts HR imported for a month (payout, other additions, canteen, TDS, other deductions): numbers only
 const ADJ_F = ["payout", "add1", "add2", "can", "tds", "d1", "d2"];
 export function adjOf(s, m) { const p = s && s.adj && s.adj[m]; if (!p) return null; const o = {}; ADJ_F.forEach((f) => { if (+p[f] > 0) o[f] = Math.round(+p[f]); }); return Object.keys(o).length ? o : null; }
@@ -265,7 +265,7 @@ export function essApi(ctx) {
       hod: hodFor(md, e), plantName: ((md?.plants || []).find((p) => p && p.id === pl) || {}).name || "", plantAddr: (() => { const p = (md?.plants || []).find((x) => x && x.id === pl) || {}; return [p.addr1, p.addr2, [p.loc, p.pin].filter(Boolean).join(" ")].filter(Boolean).join(", "); })(),
       month: m, today: todayIST(), set: set || {}, att: att || null, attNext: attNext || null, leaves: lv.map((x) => x.data), bal: bal || null,
       hols: hols.map((x) => x.data).filter((h) => h && (!h.plant || h.plant === pl)).sort((a, b) => String(a.date).localeCompare(String(b.date))),
-      sal: salFor(sal, m), paid: paidOf(sal, m), paidList: Object.keys((sal && sal.paid) || {}).filter((k) => /^\d{4}-\d{2}$/.test(k)).sort().reverse().slice(0, 36).map((k) => ({ m: k, ...paidOf(sal, k) })), ded: sal ? { pf: !!sal.pf, esic: !!sal.esic, pt: !!sal.pt } : null, adj: adj && Object.keys(adj).length ? adj : null, pout: pv, pest: pestOf(pset, pest, String(e.id), m), ctc: sal && +sal.ctc > 0 ? Math.round(+sal.ctc) : 0, gender: e.gender || "",
+      sal: salFor(sal, m), paid: paidOf(sal, m), paidList: Object.keys((sal && sal.paid) || {}).filter((k) => /^\d{4}-\d{2}$/.test(k)).sort().reverse().slice(0, 36).map((k) => ({ m: k, ...paidOf(sal, k) })), ded: sal ? { pf: !!sal.pf, esic: !!sal.esic, pt: !!sal.pt } : null, adj: adj && Object.keys(adj).length ? adj : null, pout: pv, pest: pestOf(pset, pest, String(e.id), m), poutTab: !!(pset && (pset.est || pset.live)), ctc: sal && +sal.ctc > 0 ? Math.round(+sal.ctc) : 0, gender: e.gender || "",
       advs: adv.map((x) => x.data), kz: kz.map((x) => x.data), steps: stepsMap(stp), stepsPh: stepsPhone(stp),
       notices: ntc.map((x) => x.data).filter((n) => n && (!n.plant || n.plant === pl) && (!n.from || n.from <= todayIST()) && (!n.to || n.to >= todayIST())).sort((a, b) => String(b.at || "").localeCompare(String(a.at || ""))).slice(0, 10),
       macs: macs.map((x) => x.data).filter((x) => x && (x.plant || "P1") === pl && x.status !== "Scrapped").map((x) => ({ id: x.id, code: x.code || "", name: x.name || "" })).sort((a, b) => String(a.code).localeCompare(String(b.code), undefined, { numeric: true })),

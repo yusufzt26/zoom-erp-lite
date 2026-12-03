@@ -56,7 +56,7 @@ export function newsItems(D, today, hour = 12) {
   // every Friday from 10 am (India time): the expected payout of the month, once a Friday
   const p = D.pest, dow = new Date(today + "T00:00:00Z").getUTCDay();
   if (p && dow === 5 && hour >= 10 && (p.now || p.pace || p.tgt))
-    add({ key: "pest:" + today, sig: "1", notify: true, t: "pay", title: `🎯 Your payout this month so far: ${rs(p.now)}`,
+    add({ key: "pest:" + today, sig: "1", notify: true, t: "pout", title: `🎯 Your payout this month so far: ${rs(p.now)}`,
       body: [p.pace ? `At this pace ${rs(p.pace)}` : "", p.tgt ? `if we reach the target ${rs(p.tgt)}` : ""].filter(Boolean).join(" · ") + ". Estimate, keep it going! 💪" });
   return I;
 }

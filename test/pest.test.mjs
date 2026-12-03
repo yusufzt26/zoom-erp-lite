@@ -19,7 +19,7 @@ const D = { pest: p }, fri = "2026-12-04", thu = "2026-12-03";
 assert.equal(newsItems(D, thu, 12).filter((i) => i.key.startsWith("pest:")).length, 0, "not on Thursday");
 assert.equal(newsItems(D, fri, 9).filter((i) => i.key.startsWith("pest:")).length, 0, "not before 10 am");
 const I = newsItems(D, fri, 10).filter((i) => i.key.startsWith("pest:"));
-assert.equal(I.length, 1); assert.match(I[0].title, /₹1,250/); assert.match(I[0].body, /₹4,100.*₹6,200/);
+assert.equal(I.length, 1); assert.equal(I[0].t, "pout", "opens the Payout tab"); assert.match(I[0].title, /₹1,250/); assert.match(I[0].body, /₹4,100.*₹6,200/);
 const snap = newsDiff(null, newsItems(D, fri, 9)).snap; const out = newsDiff(snap, newsItems(D, fri, 10)).out;
 assert.equal(out.length, 1, "pops up once at 10 am"); assert.equal(newsDiff(newsDiff(snap, newsItems(D, fri, 10)).snap, newsItems(D, fri, 11)).out.length, 0, "only once that Friday");
 console.log("pest ok");
