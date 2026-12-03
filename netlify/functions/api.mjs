@@ -16,14 +16,16 @@ import { promises as dns } from "node:dns";
 import { bioApi, bioKeyApi } from "../bio.mjs";
 import { essApi, hrHas, hrHasIn, acctIn, todayIST, imgOk, MRIMG_RE, mrImgId } from "../ess.mjs";
 
-const COLLS = new Set(["reqs", "saved", "grns", "pays", "rgps", "slips", "deletedPOs", "suppliers", "rates", "bins", "masters", "costing", "items", "customers", "deals", "fups", "sorders", "dchallans", "invoices", "jobs", "dnotes", "cnotes", "obills", "bank", "jwins", "tallymap", "tallyout", "cash", "emps", "macs", "mreqs", "pms", "capa", "att", "leaves", "lvbal", "hols", "hrset", "sal", "adv", "kz", "kzimg", "fb", "ntc", "pcr"]);
+const COLLS = new Set(["reqs", "saved", "grns", "pays", "rgps", "slips", "deletedPOs", "suppliers", "rates", "bins", "masters", "costing", "items", "customers", "deals", "fups", "sorders", "dchallans", "invoices", "jobs", "dnotes", "cnotes", "obills", "bank", "jwins", "tallymap", "tallyout", "cash", "emps", "macs", "mreqs", "pms", "capa", "att", "leaves", "lvbal", "hols", "hrset", "sal", "adv", "kz", "kzimg", "fb", "ntc", "pcr", "pout", "plog"]);
 // salary rates: sent to and saved by HR / Admin / Director only (sal.view / sal.edit), never to everyone's browser
 // collections only some people may read or change (by right, in the record's plant). adv: the employee's HOD also sees it and may approve it.
 // kzimg: kaizen photos are never sent in /api/sync (too big); the page fetches each one from /api/kzimg.
 // mrimg: maintenance request photos, the same way (/api/mrimg); written only through /api/mrimg and the phone app, never through sync.
-const PRIVATE = { sal: { view: "sal.view", edit: "sal.edit", msg: "Only HR or the Admin can change salaries" }, adv: { view: "adv.view", edit: "adv.edit", hod: true, msg: "Only HR, the Admin or the employee's HOD can change a salary advance" }, fb: { view: "fb.view", edit: "fb.edit", msg: "Only HR, the Director or the Admin can see feedback" } };
+const PRIVATE = { sal: { view: "sal.view", edit: "sal.edit", msg: "Only HR or the Admin can change salaries" }, adv: { view: "adv.view", edit: "adv.edit", hod: true, msg: "Only HR, the Admin or the employee's HOD can change a salary advance" }, fb: { view: "fb.view", edit: "fb.edit", msg: "Only HR, the Director or the Admin can see feedback" },
+  // payout: HR of the plant, the Director and the Admin see it; only the Director (and the Admin) change or approve it (owner 2026-12-03)
+  pout: { view: "sal.view", edit: "pout.none", dir: true, msg: "Only the Director can change or approve the payout" } };
 // HR records (employees, cash book, attendance, leave, salary, advances, kaizen, feedback, notices, holidays): only the Admin may delete them
-const HR_NODEL = new Set(["cash", "emps", "att", "leaves", "lvbal", "hols", "hrset", "sal", "adv", "kz", "fb", "ntc", "pcr"]);
+const HR_NODEL = new Set(["cash", "emps", "att", "leaves", "lvbal", "hols", "hrset", "sal", "adv", "kz", "fb", "ntc", "pcr", "pout"]);
 const NOSYNC = ["kzimg", "mrimg", "steps", "essnews"]; // steps: an employee's own walking steps, read only by their MY ZT app; essnews: MY ZT alert snapshots
 const SESSION_DAYS = 30;
 let db;
@@ -644,7 +646,7 @@ export default async (req, context) => {
       // limit: the browser loads everything in pages (a few MB each), so the answer never grows past the size and time limits of a function
       const limit = Math.min(20000, Math.max(0, parseInt(url.searchParams.get("limit") || "0", 10) || 0));
       let rows = await q("SELECT coll,id,data,deleted,rev,created_rev FROM records WHERE rev>$1 AND coll<>ALL($2) ORDER BY rev" + (limit ? " LIMIT " + limit : ""), [since, NOSYNC]);
-      if (rows.some((r) => PRIVATE[r.coll])) { const u = await profile(me); const pl = (r) => (r.data && r.data.plant) || "P1"; rows = rows.map((r) => (PRIVATE[r.coll] && !hrHasIn(u, PRIVATE[r.coll].view, pl(r)) && !hrHasIn(u, PRIVATE[r.coll].edit, pl(r)) && !(PRIVATE[r.coll].hod && r.data && r.data.hod === me) && !(r.coll === "adv" && r.data && (u && u.role === "Director" || ["Approved", "Paid", "Closed"].includes(r.data.status) && acctIn(u, pl(r)))) ? { ...r, data: null, deleted: true } : r)); }
+      if (rows.some((r) => PRIVATE[r.coll])) { const u = await profile(me); const pl = (r) => (r.data && r.data.plant) || "P1"; rows = rows.map((r) => (PRIVATE[r.coll] && !hrHasIn(u, PRIVATE[r.coll].view, pl(r)) && !hrHasIn(u, PRIVATE[r.coll].edit, pl(r)) && !(PRIVATE[r.coll].hod && r.data && r.data.hod === me) && !(PRIVATE[r.coll].dir && u && u.role === "Director") && !(r.coll === "adv" && r.data && (u && u.role === "Director" || ["Approved", "Paid", "Closed"].includes(r.data.status) && acctIn(u, pl(r)))) ? { ...r, data: null, deleted: true } : r)); }
       const top = await q("SELECT COALESCE(MAX(rev),0)::bigint AS r FROM records");
       const logins = await q("SELECT name,active FROM logins");
       const out = { me, rev: Number(top[0].r), records: rows.map((r) => ({ ...r, rev: Number(r.rev), created_rev: Number(r.created_rev) })), logins };
@@ -664,6 +666,7 @@ export default async (req, context) => {
       const privOK = new Set(); if (!admin && list.some((c) => c && PRIVATE[c.coll])) { const u = await profile(me);
         for (const c of list) { if (!c || !PRIVATE[c.coll]) continue; const P = PRIVATE[c.coll];
           if (hrHasIn(u, P.edit, (c.data && c.data.plant) || "P1")) { privOK.add(c.coll + "\u0001" + c.id); continue; }
+          if (P.dir && u && u.role === "Director") { privOK.add(c.coll + "\u0001" + c.id); continue; }
           // the HOD may record their own approval on an advance of someone who reports to them; nothing else on it may change
           if (P.hod && !c.deleted && c.data && c.data.hod === me) { const ex = (await q("SELECT data FROM records WHERE coll=$1 AND id=$2 AND NOT deleted", [c.coll, String(c.id)]))[0];
             if (ex && ex.data.hod === me && ["eid", "amt", "months", "plant", "admOk", "hrOk", "paidOn"].every((k) => JSON.stringify(ex.data[k] ?? null) === JSON.stringify(c.data[k] ?? null)) && ["Pending", "Rejected"].includes(c.data.status)) { privOK.add(c.coll + "\u0001" + c.id); continue; } }
