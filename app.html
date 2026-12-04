@@ -900,6 +900,7 @@ setTimeout(function(){var b=document.body;if(b&&!b.classList.contains("ready")&&
   <div class="stack" data-gpane="rgp" hidden>
   <div class="panel stack" id="rgpForm" hidden></div>
   <div class="panel stack" id="rgpSec"><div class="row"><h2 class="sec">Returnable challans</h2><span class="note">Material sent out for job work, repair or trial. Stays open until all of it is received back.</span><span style="flex:1"></span><button class="btn primary" id="btn-rgp-new">+ New returnable challan</button></div>
+    <div class="row" style="gap:8px"><input class="lq" id="rgp-q" type="search" placeholder="Search RC no., party, process, job, item, date" style="max-width:320px" aria-label="Search returnable challans"><select id="rgp-f" style="width:auto" aria-label="Show"><option value="">All challans</option><option value="open">Open (material still out)</option><option value="late">Overdue for return</option><option value="closed">Closed (all received back)</option></select><span class="note">Sent</span><select class="per" id="per-rgp" aria-label="Sent date" style="width:auto"></select><span class="note" id="rgp-n"></span></div>
     <div id="rgpList"></div></div>
 </div>
   <div class="stack" data-gpane="jw" hidden>
@@ -3621,7 +3622,22 @@ function renderRgp(){
   $("#btn-rgp-new").hidden=!mk;$("#rgp-open-n").textContent=open?`(${open} open)`:"";
   $("#rgpList").innerHTML=RP.length?byNew(RP).map((c,_j,_a,i=rgps.indexOf(c))=>{const late=c.status!=="Closed"&&c.expected&&c.expected<today(),le=(c.edits||[]).slice(-1)[0];return`<div class="listrow"><b style="font-family:var(--mono)">${rcLbl(c)}</b><span class="wide">${esc(c.party)} · ${esc(c.purpose||"")}${c.po?" · PO "+esc(c.po):""}${docJob(c)?" · Job "+esc(docJob(c)):""} · <span class="note">sent ${dmy(c.date)} · return by <span style="${late?"color:var(--danger);font-weight:600":""}">${dmy(c.expected)}${late?" (overdue)":""}</span> · ${fmt0(rgpPend(c))} pending${le?` · edited ${c.edits.length>1?c.edits.length+" times, last ":""}by ${esc(le.by||"")} on ${dmy(String(le.at).slice(0,10))}`:""}</span>${rgpLogHtml(c)}</span><span>${stChip(c.status)}</span><span class="row" style="gap:6px;flex-wrap:nowrap"><button class="btn" data-rview="${i}">View</button><button class="btn" data-rpdf="${i}">PDF</button>${sendBtns("rc",c.no,true)}${ed&&rgpEditable(c)?`<button class="btn" data-redit="${i}" title="Correct this challan. Possible until material is received back.">Edit</button>`:""}${c.status!=="Closed"&&mk?`<button class="btn primary" data-rret="${i}">Receive back</button>`:""}</span></div>`}).join(""):`<div class="empty">No returnable challans yet. Click <b>+ New returnable challan</b> to send material out.</div>`;
   renderRgpForm();
+  rgpFilter();
 }
+/* search and filters on the returnable challan list (owner asked 2026-12-04): the rows drawn above that do not match are taken out,
+   so Export to Excel gets only what is shown. Every typed word (a date like 04/12/2026 counts as one word) must appear in the challan: RC no., party, process, PO, job, items, remarks,
+   vehicle, their challan no. on a receipt, or a sent / return-by / received date (typed as 04/12/2026, 04-12-2026 or 2026-12-04). */
+function rgpTxt(c){const d=x=>x?[x,dmy(x),dmy(x).replace(/\//g,"-")]:[];
+  return key([rcLbl(c),c.no,c.party,c.addr,c.purpose,c.po?"PO "+c.po:"",docJob(c),c.job,c.vehicle,c.status,...d(c.date),...d(c.expected),
+    ...(c.lines||[]).flatMap(l=>[l.item,l.desc,l.hsn,l.remark,l.job]),...(c.returns||[]).flatMap(r=>[r.dc,...d(r.date)])].filter(Boolean).join(" "))}
+function rgpFilter(){const L=$("#rgpList"),n=$("#rgp-n");if(!L)return;const W=String(($("#rgp-q")||{}).value||"").split(/\s+/).map(key).filter(Boolean),f=($("#rgp-f")||{}).value||"",t=today();
+  const ok=c=>!!c&&(!W.length||(T=>W.every(w=>T.includes(w)))(rgpTxt(c)))&&(f!=="open"||c.status!=="Closed")&&(f!=="closed"||c.status==="Closed")
+    &&(f!=="late"||(c.status!=="Closed"&&!!c.expected&&c.expected<t))&&inPer(c.date,"rgp");
+  const R=[...L.querySelectorAll(":scope>.listrow")];let k=0;R.forEach(r=>{const b=r.querySelector("[data-rview]");if(ok(rgps[b?+b.dataset.rview:-1]))k++;else r.remove()});
+  const on=W.length||f||perOf("rgp")!=="all";if(on&&R.length&&!k)L.innerHTML=lfNone.replace("project or period","filter or sent date");
+  if(n)n.textContent=on&&R.length?`${k} of ${R.length} shown`:""}
+PER_RENDER.rgp=()=>renderRgp();
+{const q=$("#rgp-q"),f=$("#rgp-f");if(q)q.addEventListener("input",()=>renderRgp());if(f)f.addEventListener("change",()=>renderRgp())}
 function renderRgpForm(){
   const F=$("#rgpForm");if(!rgp){F.hidden=true;return}F.hidden=false;{const d=$("#suppliers");if(d)d.innerHTML=partyOpts(suppliers)}fillJpList();
   if(rgpMode==="ret"){const c=rgp;
