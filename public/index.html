@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#1d3346">
-<meta name="zt-build" content="b3db4b43c770">
+<meta name="zt-build" content="4d771ef0d517">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/favicon.png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
@@ -3718,9 +3718,13 @@ const GRIDS=[
   {is:tb=>!!tb.closest("#costBody")&&!!tb.querySelector("[data-ci]"),q:()=>$("#costBody tbody"),add:()=>false},
   {is:tb=>!!tb.closest("#rgpForm"),q:()=>$("#rgpForm tbody"),add:()=>{const b=$("#btn-r-line");if(!b)return false;b.click();return true}},
   {is:tb=>!!tb.closest("#slipForm"),q:()=>$("#slipForm tbody"),add:()=>{const b=$("#btn-sl-line");if(!b)return false;b.click();return true}}];
-const gCells=tr=>[...tr.querySelectorAll("input:not([type=file]):not([type=checkbox]),select")];
-const gRows=tb=>tb?[...tb.children].filter(tr=>!tr.classList.contains("bgrp")&&tr.querySelector("input,select")):[];
-function gPos(el){if(!el||!el.matches||!el.matches("input,select"))return null;const tb=el.closest("tbody");if(!tb)return null;const g=GRIDS.find(x=>x.is(tb));if(!g)return null;
+const gCells=tr=>[...tr.querySelectorAll("input:not([type=file]):not([type=checkbox]):not([type=radio]):not([type=hidden]),select:not(.cb-h),textarea")];
+const gRows=tb=>tb?[...tb.children].filter(tr=>!tr.classList.contains("bgrp")&&tr.querySelector("input,select,textarea")):[];
+/* every other line table (quotation, SO, challan, invoice, notes, job work, …: tables with class "est") gets the same keys:
+   Up / Down = same column in the line above / below, Enter = same column in the next line. One grid per tbody, kept while it lives. */
+const GGEN=new WeakMap();
+function gGen(tb){if(!tb.closest("table.est")||tb.closest("[data-nogrid]"))return null;let g=GGEN.get(tb);if(!g){g={gen:true,is:x=>x===tb,q:()=>tb,add:()=>false};GGEN.set(tb,g)}return g}
+function gPos(el){if(!el||!el.matches||!el.matches("input,select,textarea"))return null;const tb=el.closest("tbody");if(!tb)return null;const g=GRIDS.find(x=>x.is(tb))||gGen(tb);if(!g)return null;
   const tr=el.closest("tr"),r=gRows(tb).indexOf(tr),c=gCells(tr).indexOf(el);return r<0||c<0?null:{g,tb,r,c}}
 const gCell=(g,r,c)=>{const tr=gRows(g.q())[r];return tr?gCells(tr)[c]||null:null};
 const gVal=el=>el.tagName==="SELECT"?(el.selectedIndex>0?el.options[el.selectedIndex].text:""):el.value;
@@ -3761,19 +3765,26 @@ document.addEventListener("click",e=>{const th=e.target.closest("thead th");if(!
   if(e.shiftKey&&gSel&&gSel.g===g){gSel.c=c;gSel.r=rows.length-1;gSel.ar=0}else{gSel={g,ar:0,ac:c,r:rows.length-1,c,keep:true}}
   gSel.keep=true;el.focus();gSel.keep=false;gPaint();toast("Column selected. Ctrl+C to copy, or paste to fill it")});
 document.addEventListener("keydown",e=>{const p=gPos(e.target);if(!p)return;const{g,r,c}=p;const AR=["ArrowUp","ArrowDown","ArrowLeft","ArrowRight"];
-  const mv=(nr,nc)=>{const el=gCell(g,nr,nc);if(el){el.focus();if(el.tagName==="INPUT")try{el.select()}catch(_){}}return!!el};
+  /* leave the box first: its change can redraw the lines (an item picked from the list fills HSN and unit), then find the cell again in the new lines */
+  const mv=(nr,nc)=>{if(!gCell(g,nr,nc))return false;const t=e.target,id=t.id;let G=g;t.blur();if(!t.isConnected){const n=id&&document.getElementById(id),q=n&&gPos(n);if(!q)return false;G=q.g}
+    const el=gCell(G,nr,nc);if(el){el.focus();if(el.tagName==="INPUT"||el.tagName==="TEXTAREA")try{el.select()}catch(_){}}return!!el};
   if(e.key==="F2"){gEdit=true;try{const L=e.target.value.length;e.target.setSelectionRange(L,L)}catch(_){}e.preventDefault();return}
   if(e.key==="Escape"){gSel=null;gPaint();return}
   const sel=e.target.tagName==="SELECT";
   if(e.shiftKey&&AR.includes(e.key)&&(!gEdit||e.key==="ArrowUp"||e.key==="ArrowDown")){e.preventDefault();
     if(!gSel||gSel.g!==g)gSel={g,ar:r,ac:c,r,c};const nr=gSel.r+(e.key==="ArrowDown")-(e.key==="ArrowUp"),nc=gSel.c+(e.key==="ArrowRight")-(e.key==="ArrowLeft");if(gCell(g,nr,nc)){gSel.r=nr;gSel.c=nc;gPaint();gShow(gCell(g,nr,nc))}return}
   if(gMulti()&&(e.key==="Delete"||e.key==="Backspace")){e.preventDefault();const[r0,r1,c0,c1]=gRect();for(let i=r0;i<=r1;i++)for(let j=c0;j<=c1;j++)gSet(gCell(g,i,j),"");gPaint();return}
+  const ta=e.target.tagName==="TEXTAREA";
+  if(ta&&e.key==="Enter"&&(e.altKey||e.ctrlKey)){e.preventDefault();try{e.target.setRangeText("\n",e.target.selectionStart,e.target.selectionEnd,"end");e.target.dispatchEvent(new Event("input",{bubbles:true}))}catch(_){}gEdit=true;return}
+  if(ta&&(e.key==="ArrowUp"||e.key==="ArrowDown")){const v=e.target.value,a=e.target.selectionStart,b=e.target.selectionEnd;if(a!=null&&(e.key==="ArrowUp"?v.slice(0,a).includes("\n"):v.slice(b).includes("\n")))return}
   if(e.key==="Enter"&&!e.altKey){e.preventDefault();const nr=r+(e.shiftKey?-1:1);if(nr<0)return;if(!gCell(g,nr,c)&&!e.shiftKey){if(!gGrow(g,nr))return}mv(nr,c);return}
   if(e.key==="Tab"&&gCell(g,r,c+(e.shiftKey?-1:1))){e.preventDefault();mv(r,c+(e.shiftKey?-1:1));return}
   if(sel&&!(e.key==="ArrowLeft"||e.key==="ArrowRight"))return;
   if(e.key==="ArrowDown"||e.key==="ArrowUp"){e.preventDefault();mv(r+(e.key==="ArrowDown"?1:-1),c);return}
   if(e.key==="ArrowRight"||e.key==="ArrowLeft"){const d=e.key==="ArrowRight"?1:-1;if(gEdit&&!sel){let edge=true;try{const s0=e.target.selectionStart,s1=e.target.selectionEnd,L=e.target.value.length;if(s0!=null)edge=d>0?(s1>=L&&s0===s1):(s0<=0&&s0===s1)}catch(_){}if(!edge)return}
     if(gCell(g,r,c+d)){e.preventDefault();mv(r,c+d)}}});
+document.addEventListener("keydown",e=>{const t=e.target;if((e.key==="ArrowUp"||e.key==="ArrowDown")&&t&&t.tagName==="INPUT"&&t.type==="number"&&!e.defaultPrevented)e.preventDefault()});
+document.addEventListener("wheel",e=>{const a=document.activeElement;if(a&&a.tagName==="INPUT"&&a.type==="number"&&(e.target===a||a.contains(e.target)))a.blur()},{passive:true});
 document.addEventListener("copy",e=>{const p=gPos(document.activeElement);if(!p)return;const el=document.activeElement;
   if(!gMulti()){let has=false;try{has=el.selectionStart!=null&&el.selectionStart!==el.selectionEnd}catch(_){}if(has)return;e.clipboardData.setData("text/plain",gVal(el));e.preventDefault();return}
   const[r0,r1,c0,c1]=gRect();const out=[];for(let i=r0;i<=r1;i++){const row=[];for(let j=c0;j<=c1;j++){const x=gCell(p.g,i,j);row.push(x?gVal(x).replace(/[\t\n]/g," "):"")}out.push(row.join("\t"))}
