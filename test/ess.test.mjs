@@ -218,6 +218,18 @@ assert.equal((await call(t2, "ess/fbmine", { codes: ["wrong"] })).j.list.length,
 await call(tok.Priya, "sync", { changes: [{ coll: "ntc", id: "N1", data: { id: "N1", title: "Medical camp on Friday", plant: "P1", from: "2020-01-01", to: "2099-01-01" } }, { coll: "ntc", id: "N2", data: { id: "N2", title: "Old", from: "2020-01-01", to: "2020-02-01" } }] });
 assert.deepEqual((await call(t1, "ess/me")).j.notices.map((n) => n.id), ["N1"]); assert.deepEqual((await call(t2, "ess/me")).j.notices, []);
 
+// MY ZT pages per employee (Employee master > MY ZT pages): by default all on except Payout; a page turned off is hidden and refused
+r = await call(t1, "ess/me?m=2026-12"); assert.equal(r.j.pg.pout, false, "payout off by default"); assert.equal(r.j.pg.pay, true); assert.equal(r.j.poutTab, false);
+await sql(`UPDATE records SET data=jsonb_set(data,'{mypg}','{"pay":0,"kz":0,"adv":0,"mnt":0,"fb":0,"gate":0,"rank":0,"pout":1}') WHERE coll='emps' AND id='e1'`);
+r = await call(t1, "ess/me?m=2026-12"); assert.equal(r.j.pg.pay, false); assert.equal(r.j.pg.pout, true); assert.equal(r.j.pg.leave, true);
+assert.equal(r.j.sal, null, "no salary sent while Salary is off"); assert.deepEqual([r.j.paidList, r.j.kz, r.j.advs, r.j.mreqs, r.j.macs], [[], [], [], [], []]);
+for (const [p, b] of [["ess/kz", { title: "x" }], ["ess/adv", { amt: 500 }], ["ess/advneed", { amt: 500 }], ["ess/mr", { prob: "x" }], ["ess/fb", { text: "x" }], ["ess/apply", { kind: "gate", from: "2026-12-04" }]])
+  assert.equal((await call(t1, p, b)).status, 403, p + " refused while off");
+assert.equal((await call(t1, "ess/rank?m=2026-12")).j.cur, null, "no rank while off");
+assert.notEqual((await call(t1, "ess/apply", { kind: "leave", from: "2026-12-04", reason: "x" })).status, 403, "leave still on");
+await sql(`UPDATE records SET data=data-'mypg' WHERE coll='emps' AND id='e1'`);
+assert.equal((await call(t1, "ess/me?m=2026-12")).j.pg.kz, true, "back to the default");
+
 // stop a login: signed out at once
 await call(tok.Priya, "esslogins", { action: "stop", ids: ["e1"] }); assert.equal((await call(t1, "ess/me")).status, 401);
 assert.equal((await call(tok.Priya, "esslogins", { action: "stop", ids: ["e2"] })).status, 403, "other plant");
