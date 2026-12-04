@@ -1389,7 +1389,8 @@ const ljHint=(root,v)=>{if(root)root.querySelectorAll("[data-ljob]").forEach(el=
 const byLineJob=(x,fn)=>{const m=new Map(),add=(j,a)=>{if(!j)return;const k=key(j),r=m.get(k)||{job:j,amt:0};r.amt+=a;m.set(k,r)};
   (x.lines||[]).forEach(l=>{const J=lnJobs(l),a=fn(l)||0;if(J){const t=J.reduce((s,j)=>s+(+j.q||0),0)||1;J.forEach(j=>add(j.job,a*(+j.q||0)/t))}else add(lnJob(l,x),a)});return[...m.values()]};
 const jobMatch=(job,p)=>key(job)===key(p)||jobsOf(job).includes(key(p).replace(/\s+/g,""));
-const lfOk=(k,job,parts,x)=>{const pe=$("#prj-"+k),p=pe?pe.value:"";if(p&&!jobMatch(job,p))return false;if(x&&x.oldRef)parts=parts.concat(x.oldRef);
+/* every list with a project / plant picker also keeps to the plant at the top of the screen (own-plant users never see the other plant) */
+const lfOk=(k,job,parts,x)=>{if(x&&!inPlant(x))return false;const pe=$("#prj-"+k),p=pe?pe.value:"";if(p&&!jobMatch(job,p))return false;if(x&&x.oldRef)parts=parts.concat(x.oldRef);
   const pl=($("#pl-"+k)||{}).value;if(pl&&x&&(x.plant||"P1")!==pl)return false;const dp=($("#dep-"+k)||{}).value;if(dp&&recDept(k,x)!==dp)return false;
   const q=key(($("#"+k+"-q")||{}).value||"");if(!q)return true;const t=" "+key(parts.filter(x=>x!=null&&x!=="").join(" "));return q.split(" ").every(w=>t.includes(w))};
 /* document lists shown as tables: cols [label, class], rows {c:[cells], a:" attrs"} */
@@ -3616,9 +3617,9 @@ function rgpDiff(a,b){const out=[],v=x=>String(x==null?"":x).trim();
   return out}
 const rgpLogHtml=c=>(c.edits||[]).length?`<details class="note"><summary>Edit log (${c.edits.length})</summary>${c.edits.slice().reverse().map(e=>`<div style="margin:4px 0"><b>${dmy(String(e.at).slice(0,10))} ${new Date(e.at).toLocaleTimeString("en-IN",{hour:"2-digit",minute:"2-digit"})} · ${esc(e.by||"")}</b><br>${e.ch.map(esc).join("<br>")}</div>`).join("")}</details>`:"";
 function renderRgp(){
-  const mk=has("rgp.manage"),ed=has("rgp.edit")||mk,open=rgps.filter(c=>c.status!=="Closed").length;
+  const RP=rgps.filter(inPlant),mk=has("rgp.manage"),ed=has("rgp.edit")||mk,open=RP.filter(c=>c.status!=="Closed").length;
   $("#btn-rgp-new").hidden=!mk;$("#rgp-open-n").textContent=open?`(${open} open)`:"";
-  $("#rgpList").innerHTML=rgps.length?byNew(rgps).map((c,_j,_a,i=rgps.indexOf(c))=>{const late=c.status!=="Closed"&&c.expected&&c.expected<today(),le=(c.edits||[]).slice(-1)[0];return`<div class="listrow"><b style="font-family:var(--mono)">${rcLbl(c)}</b><span class="wide">${esc(c.party)} · ${esc(c.purpose||"")}${c.po?" · PO "+esc(c.po):""}${docJob(c)?" · Job "+esc(docJob(c)):""} · <span class="note">sent ${dmy(c.date)} · return by <span style="${late?"color:var(--danger);font-weight:600":""}">${dmy(c.expected)}${late?" (overdue)":""}</span> · ${fmt0(rgpPend(c))} pending${le?` · edited ${c.edits.length>1?c.edits.length+" times, last ":""}by ${esc(le.by||"")} on ${dmy(String(le.at).slice(0,10))}`:""}</span>${rgpLogHtml(c)}</span><span>${stChip(c.status)}</span><span class="row" style="gap:6px;flex-wrap:nowrap"><button class="btn" data-rview="${i}">View</button><button class="btn" data-rpdf="${i}">PDF</button>${sendBtns("rc",c.no,true)}${ed&&rgpEditable(c)?`<button class="btn" data-redit="${i}" title="Correct this challan. Possible until material is received back.">Edit</button>`:""}${c.status!=="Closed"&&mk?`<button class="btn primary" data-rret="${i}">Receive back</button>`:""}</span></div>`}).join(""):`<div class="empty">No returnable challans yet. Click <b>+ New returnable challan</b> to send material out.</div>`;
+  $("#rgpList").innerHTML=RP.length?byNew(RP).map((c,_j,_a,i=rgps.indexOf(c))=>{const late=c.status!=="Closed"&&c.expected&&c.expected<today(),le=(c.edits||[]).slice(-1)[0];return`<div class="listrow"><b style="font-family:var(--mono)">${rcLbl(c)}</b><span class="wide">${esc(c.party)} · ${esc(c.purpose||"")}${c.po?" · PO "+esc(c.po):""}${docJob(c)?" · Job "+esc(docJob(c)):""} · <span class="note">sent ${dmy(c.date)} · return by <span style="${late?"color:var(--danger);font-weight:600":""}">${dmy(c.expected)}${late?" (overdue)":""}</span> · ${fmt0(rgpPend(c))} pending${le?` · edited ${c.edits.length>1?c.edits.length+" times, last ":""}by ${esc(le.by||"")} on ${dmy(String(le.at).slice(0,10))}`:""}</span>${rgpLogHtml(c)}</span><span>${stChip(c.status)}</span><span class="row" style="gap:6px;flex-wrap:nowrap"><button class="btn" data-rview="${i}">View</button><button class="btn" data-rpdf="${i}">PDF</button>${sendBtns("rc",c.no,true)}${ed&&rgpEditable(c)?`<button class="btn" data-redit="${i}" title="Correct this challan. Possible until material is received back.">Edit</button>`:""}${c.status!=="Closed"&&mk?`<button class="btn primary" data-rret="${i}">Receive back</button>`:""}</span></div>`}).join(""):`<div class="empty">No returnable challans yet. Click <b>+ New returnable challan</b> to send material out.</div>`;
   renderRgpForm();
 }
 function renderRgpForm(){
@@ -6178,7 +6179,7 @@ function dueDate(g){const d=parseInt(g.terms,10);const base=g.invDate||g.date;if
 function acctRow(g){return`<div class="listrow"><b style="font-family:var(--mono)">GRN ${g.no}</b><span class="wide">${esc(g.sup)} · PO ${esc(g.poNo)} · <span class="note">Inv ${esc(g.inv||"-")}${dueDate(g)?" · due "+dmy(dueDate(g)):""}</span></span><span>${stChip(g.status)}</span><span style="font-family:var(--mono);text-align:right">₹ ${fmt(grnBill(g))}</span><button class="btn${g.status==="With accounts"?" primary":""}" data-acct="${g.no}">Open</button></div>`}
 function renderAcct(){
   renderBank();renderAdv();renderCustSt();
-  const pend=byNew(grns.filter(g=>g.status==="With accounts")),done=byNew(grns.filter(g=>g.status!=="With accounts"));
+  const pend=byNew(grns.filter(g=>inPlant(g)&&g.status==="With accounts")),done=byNew(grns.filter(g=>inPlant(g)&&g.status!=="With accounts"));
   const vs=vendSummary();
   $("#vendList").innerHTML=vs.length?`<div class="tablebox"><table class="est" style="min-width:640px"><thead><tr><th>Supplier</th><th class="num">Booked</th><th class="num">Paid</th><th class="num">Outstanding</th><th class="num">Overdue</th><th class="num">Due in 7 days</th><th></th></tr></thead><tbody>${vs.map(v=>`<tr><td><b>${esc(v.sup)}</b></td><td class="num">${fmt(v.booked)}</td><td class="num">${fmt(v.paid)}</td><td class="num"><b>${fmt(v.booked-v.paid)}</b>${v.booked-v.paid<-0.004?` <span class="note">advance</span>`:""}</td><td class="num" style="${v.overdue>0?"color:var(--danger);font-weight:600":""}">${fmt(v.overdue)}</td><td class="num">${fmt(v.due7)}</td><td><button class="btn${v.booked-v.paid>0.004?" primary":""}" data-vend="${esc(v.sup)}">${v.booked-v.paid>0.004&&has("acct.book")?"Pay / ledger":"Ledger"}</button></td></tr>`).join("")}</tbody></table></div>`:`<div class="empty">No booked GRNs yet. Book a GRN above and the supplier appears here.</div>`;
   renderVend();
@@ -6370,17 +6371,17 @@ function renderRep(){
 
 /* ---------- home ---------- */
 function workItems(){
-  const W=[];const add=(n,t,d,v,warn)=>W.push({n,t,d,v,warn});
-  if(has("req.create")){add(reqs.filter(r=>r.by===me.name&&r.status==="Sent back").length,"My requests sent back","Correct and resubmit","req",true);
-    add(reqs.filter(r=>r.by===me.name&&["Submitted","Checked","Approved","Estimated","PO raised"].includes(r.status)).length,"My open requests","Waiting with your department head or Purchase","req")}
-  if(has("req.check")||reqs.some(r=>canCheckReq(r)))add(reqs.filter(r=>canCheckReq(r)).length,"Requests to approve","From your department, then they go to Purchase","req",true);
-  if(!REQ_DIRECT&&has("req.approve"))add(reqs.filter(r=>canApproveReq(r)).length,"Requests to approve","Checked, waiting for you as approver","req",true);
-  if(has("po.create")){add(new Set(pendToOrder().map(x=>x.r.no)).size,"Lines to buy","Approved request lines not on a PO yet: open the Pre-estimate","buy",true);
-    add(saved.filter(p=>p.status==="Sent back").length,"POs sent back","Correct and resend","saved",true);
-    add(saved.filter(p=>p.status==="Draft").length,"Draft POs","Not yet sent for approval","saved");
-    add(saved.filter(p=>p.status==="Approved"&&!p.sentAt&&!p.closed&&!p.recv).length,"Approved POs to send","Send to the vendor by email or WhatsApp","saved",true);
-    add(saved.filter(poPendAppr).length,"POs with approver","Waiting for approval","saved");
-    add(saved.filter(p=>!p.closed&&p.needBy&&p.needBy<today()&&p.status!=="Draft").length,"POs past required date","Material is late, follow up with the supplier","saved",true)}
+  const W=[];const IP=A=>A.filter(inPlant);const add=(n,t,d,v,warn)=>W.push({n,t,d,v,warn});
+  if(has("req.create")){add(IP(reqs).filter(r=>r.by===me.name&&r.status==="Sent back").length,"My requests sent back","Correct and resubmit","req",true);
+    add(IP(reqs).filter(r=>r.by===me.name&&["Submitted","Checked","Approved","Estimated","PO raised"].includes(r.status)).length,"My open requests","Waiting with your department head or Purchase","req")}
+  if(has("req.check")||IP(reqs).some(r=>canCheckReq(r)))add(IP(reqs).filter(r=>canCheckReq(r)).length,"Requests to approve","From your department, then they go to Purchase","req",true);
+  if(!REQ_DIRECT&&has("req.approve"))add(IP(reqs).filter(r=>canApproveReq(r)).length,"Requests to approve","Checked, waiting for you as approver","req",true);
+  if(has("po.create")){add(new Set(pendToOrder().filter(x=>inPlant(x.r)).map(x=>x.r.no)).size,"Lines to buy","Approved request lines not on a PO yet: open the Pre-estimate","buy",true);
+    add(IP(saved).filter(p=>p.status==="Sent back").length,"POs sent back","Correct and resend","saved",true);
+    add(IP(saved).filter(p=>p.status==="Draft").length,"Draft POs","Not yet sent for approval","saved");
+    add(IP(saved).filter(p=>p.status==="Approved"&&!p.sentAt&&!p.closed&&!p.recv).length,"Approved POs to send","Send to the vendor by email or WhatsApp","saved",true);
+    add(IP(saved).filter(poPendAppr).length,"POs with approver","Waiting for approval","saved");
+    add(IP(saved).filter(p=>!p.closed&&p.needBy&&p.needBy<today()&&p.status!=="Draft").length,"POs past required date","Material is late, follow up with the supplier","saved",true)}
   {const H=mreqs.filter(r=>mrAmHod(r)&&mrHodWait(r)).length,C=mreqs.filter(r=>mrMine(r)&&mrToClose(r)).length;
    if(H)add(H,"Maintenance requests to confirm (HOD)","Raised by your people. Maintenance is already on them","mnt",true);
    if(C)add(C,"Maintenance done: check and close","Check the work, then close the request (or say Not fixed)","mnt",true)}
@@ -6392,17 +6393,17 @@ function workItems(){
   if(typeof pcrToMe==="function"){const a=pcrToMe().length;if(a)add(a,"Petty cash to approve","HR's petty cash requests waiting for you","hr",true);const p=pcrToPay().length;if(p)add(p,"Petty cash to give HR","Approved: give the cash and close","acct",true);
     if(has("hr.create")){const o=pcrs.filter(x=>inPlant(x)&&["Pending","Approved"].includes(x.status)).length;if(o)add(o,"Petty cash requests open","Waiting for approval or for Accounts","hr")}}
   if(has("gate.edit")){const g=gateToday();if(g.length)add(g.filter(a=>!a.gOut).length,"Gate passes to let out","Approved for today: note the time out and back","lv",true)}
-  if(has("po.approve"))add(saved.filter(poPendAppr).length,"POs to approve","Review, approve and sign","appr",true);
+  if(has("po.approve"))add(IP(saved).filter(poPendAppr).length,"POs to approve","Review, approve and sign","appr",true);
   if(can("jw")){const A=jwins.filter(inPlant);add(A.filter(c=>jwOutPend(c).some(x=>x>0.0001)).length,"Customer material with us","Job work to finish, send back and bill","jw");add(A.filter(c=>jwSentUnbilled(c)>0.0001).length,"Job work sent back, not billed","Make the invoice","jw",true)}
-  if(has("rgp.manage")){add(rgps.filter(c=>c.status!=="Closed").length,"Returnable challans open","Material out, not yet back","grn");
-    add(rgps.filter(c=>c.status!=="Closed"&&c.expected&&c.expected<today()).length,"Challans overdue for return","Follow up with the party","grn",true)}
-  if(has("grn.create")||has("page.grn"))add(saved.filter(p=>p.status==="Approved"&&!p.closed&&pendingLines(p).length).length,"POs waiting for material","Create GRN when material arrives","grn",true);
+  if(has("rgp.manage")){add(IP(rgps).filter(c=>c.status!=="Closed").length,"Returnable challans open","Material out, not yet back","grn");
+    add(IP(rgps).filter(c=>c.status!=="Closed"&&c.expected&&c.expected<today()).length,"Challans overdue for return","Follow up with the party","grn",true)}
+  if(has("grn.create")||has("page.grn"))add(IP(saved).filter(p=>p.status==="Approved"&&!p.closed&&pendingLines(p).length).length,"POs waiting for material","Create GRN when material arrives","grn",true);
   if(has("page.prod")){const t=today(),A=jobs.filter(j=>j.status!=="Completed");add(A.filter(j=>j.due&&j.due<t).length,"Jobs past due date","Production behind plan","prod",true);add(A.filter(j=>j.status==="In progress"||j.status==="Trial").length,"Jobs in progress","Job cards on the shop floor","prod")}
   if(has("page.sales")){const t=today(),F=fups.filter(f=>!f.done&&myFup(f)&&f.date<=t);add(F.length,"Sales follow-ups due",F.some(f=>f.date<t)?"Some are overdue":"Calls and visits for today","sales",true);
     add(deals.filter(d=>myDeal(d)&&!["Won","Lost"].includes(d.stage)).length,"Open enquiries","Quote and follow up","sales")}
   if(has("stock.issue")){const I=stockItems();W.push({n:I.filter(i=>i.bal>0.0001).length,t:"Items in stock",d:"Issue material against a Job No.",v:"stock"});W.push({n:"₹"+fmt0(Math.round(I.reduce((a,i)=>a+i.value,0))),t:"Stock value",d:"At average purchase rate",v:"stock"});const lo=lowStock().length;W.push({n:lo,t:"Below minimum stock",d:"Raise a purchase request",v:"stock",warn:true})}
   if(has("acct.book")||has("page.acct")){const vs=vendSummary();
-    add(grns.filter(g=>g.status==="With accounts").length,"GRNs to book","Enter voucher number","acct",true);
+    add(IP(grns).filter(g=>g.status==="With accounts").length,"GRNs to book","Enter voucher number","acct",true);
     const od=vs.reduce((a,v)=>a+v.overdue,0),d7=vs.reduce((a,v)=>a+v.due7,0),out=vs.reduce((a,v)=>a+v.booked-v.paid,0);
     W.push({n:"₹"+fmt0(Math.round(od)),t:"Overdue to vendors",d:"Past payment terms",v:"acct",warn:od>0,zero:od<=0});
     W.push({n:"₹"+fmt0(Math.round(d7)),t:"Due in next 7 days",d:"Plan payments",v:"acct",zero:d7<=0});

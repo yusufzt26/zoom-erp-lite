@@ -19,4 +19,10 @@ assert.deepEqual(deals.filter(R.myDeal).map(d => d.no), [3]);
 R = make({ cur: "", me: { name: "Boss" }, all: true, deals });
 assert.deepEqual(deals.filter(R.myDeal).map(d => d.no), [1, 2, 3]);
 assert.equal(fups.filter(R.myFup).length, 3);
+// other lists that mixed plants: PO approvals and POs to receive (lfOk), Home to-do counts and menu badges, returnable challans, Accounts GRN lists
+assert.ok(app.includes("const lfOk=(k,job,parts,x)=>{if(x&&!inPlant(x))return false;"), "lists with project / plant pickers keep to the header plant");
+assert.ok(app.includes("const W=[];const IP=A=>A.filter(inPlant);"), "Home to-do counts use the header plant");
+assert.ok(app.includes("add(IP(saved).filter(poPendAppr).length,\"POs to approve\""), "POs to approve count");
+assert.ok(app.includes("const RP=rgps.filter(inPlant)"), "returnable challans list");
+assert.ok(app.includes('grns.filter(g=>inPlant(g)&&g.status==="With accounts")'), "Accounts GRNs to book");
 console.log("qtplant ok");
