@@ -3,8 +3,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 const app = readFileSync(new URL("../app.html", import.meta.url), "utf8");
 const cut = (a, b) => { const i = app.indexOf(a), j = app.indexOf(b, i); assert.ok(i > 0 && j > i, "missing " + a); return app.slice(i, j) };
-const code = cut("function poCur(", "function poRevShow(");
-const F = new Function("po", "acceptedSoFar", "fmt", "fmt0", "dmy", "toast", "store", "renderPO", code + "\nreturn{poCur,poEdit,poPendAppr,poMark,poRevChanges,poRevFinal,poPrevLines};")(
+const code = cut("function poCur(", "const poRepMark=");
+const F = new Function("po", "acceptedSoFar", "fmt", "fmt0", "dmy", "toast", "store", "renderPO", code + "\nreturn{poCur,poEdit,poPendAppr,poMark,poRevChanges,poRevFinal,poPrevLines,poOldVer,poVerDate};")(
   null, () => 0, n => (+n).toFixed(2), n => String(+n), d => d, () => {}, { set() {} }, () => {});
 const L = (desc, qty, rate) => ({ desc, qty, rate, dis: 0, tax: 18, unit: "NOS" });
 const old = { no: "Z/2056/26-27", status: "Approved", approvedBy: "Yusuf", approvedAt: "2026-11-21", sentAt: "2026-11-21", total: 40000, needBy: "2026-12-10",
@@ -35,4 +35,10 @@ assert.deepEqual(f.history.map(h => h.action), ["Approved", "Sent to vendor by m
 // approved Rev 1 still lists its changes against Rev 0 (for the PDF)
 assert.deepEqual(F.poRevChanges(f), ch);
 assert.deepEqual(F.poRevChanges({ ...f, lines: f.lines.map(l => ({ ...l })), revs: [...f.revs, { lines: f.lines }] }), []);
+// PO list: the replaced version rebuilt as its own row, linked to the current one; revised PO dated by its revision
+const o0 = F.poOldVer(f, 0);
+assert.equal(o0.total, 40000); assert.equal(o0.lines.length, 3); assert.equal(o0.approvedBy, "Yusuf"); assert.equal(o0.rev, undefined);
+assert.equal(o0.repBy, 1); assert.equal(o0.repAt, "2026-12-02"); assert.equal(o0.recv, undefined); assert.equal(o0.revs, undefined);
+assert.equal(F.poOldVer(f, 1), null);
+assert.equal(F.poVerDate({ ...f, date: "2026-11-20" }), "2026-12-02"); assert.equal(F.poVerDate({ ...f, date: "2026-11-20" }, 0), "2026-11-20");
 console.log("porev: ok");
