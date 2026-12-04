@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#1d3346">
-<meta name="zt-build" content="e0550afafdd6">
+<meta name="zt-build" content="469b5b0c7045">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/favicon.png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
@@ -8801,7 +8801,7 @@ const IMP_LIST=[
   ["items","Items and services","Item and Service Master: name, HSN, GST %, unit, rate. An opening stock column sets opening stock.","Excel (.xlsx, .xls), CSV, PDF","Mast"],
   ["obc","Customers' unpaid bills","Outstanding receivables on the start date: party, bill no., date, amount, received, credit days.","Excel (.xlsx, .xls), CSV, PDF","Acct"],
   ["obs","Suppliers' unpaid bills","Outstanding payables on the start date, same columns as customers' bills.","Excel (.xlsx, .xls), CSV, PDF","Acct"],
-  ["opo","Old purchase orders","One row per PO line: PO no., date, supplier, item, qty, unit, rate, GST %, received qty. Fully received POs come in closed; the rest stay open for a GRN.","Excel (.xlsx, .xls), CSV, PDF","PO"],
+  ["opo","Old purchase orders","One row per PO line: PO no., date, supplier, item, qty, unit, rate, GST %, received qty. Fully received POs come in closed; the rest stay open for a GRN. A newer file brings received qty up to date on old POs already in.","Excel (.xlsx, .xls), CSV, PDF","PO"],
   ["ogrn","Old GRNs","One row per GRN line: GRN no., date, supplier, supplier invoice no., PO no., item, qty, unit, rate, GST %. Kept as history: they do not add stock, do not add to vendor dues, and do not change PO received qty.","Excel (.xlsx, .xls), CSV, PDF","PO"],
   ["ojw","Old job work inward","One row per line of customer material received for job work: inward no., date, customer, their challan no. and date, material, qty, unit, job work, rate, qty sent back, qty billed. Material not yet sent back shows in Store > Job work inward, ready for Send back and Make invoice.","Excel (.xlsx, .xls), CSV, PDF","PO"],
   ["odc","Old outward challans","One row per challan line, one sheet per kind (Delivery challans, Job work returns, Inter-plant transfers, Job work out): challan no., date, plant, party, GSTIN, item, description, qty, unit, rate, job no., qty received back, invoice no. Delivery challans come in as history; job work out comes into Returnable challans with what is still out.","Excel (.xlsx, .xls), CSV","PO"],
@@ -9434,10 +9434,15 @@ const OPO_FIELDS=[["po","PO No",["pono","ponumber","purchaseorderno","purchaseor
   ["need","Delivery date",["deliverydate","requiredby","needby","duedate","deliveryby","schedule"]],
   ["plant","Plant",["plant","branch"]]];
 let opoPv=null;
+/* an old PO already in the app, imported again from a fresher old-ERP file: received qty only goes up, line by line (same line, same item), never down.
+   POs made in this app are never touched. Returns [[line index, new received qty], ...] */
+function opoRecvUpd(ex,P){if(!ex||!ex.old)return[];const out=[],k=v=>String(v||"").toUpperCase().replace(/[^A-Z0-9]+/g,"");
+  P.lines.forEach((l,i)=>{const e=ex.lines[i];if(!e||k(e.desc||e.spec||e.item)!==k(l.desc))return;const q=+e.qty||0,nr=Math.min(q,+l.oldRecv||0);if(nr>(+e.oldRecv||0)+0.0001)out.push([i,r2(nr)])});return out}
+/* OPO_UPD_END */
 async function opoTemplate(){if(!window.XLSX){toast("Excel tools did not load. Check the connection and reload.");return}
   const wb=XLSX.utils.book_new(),ws=XLSX.utils.aoa_to_sheet([OPO_FIELDS.filter(f=>!["pend","status"].includes(f[0])).map(f=>f[1]),["1840","12/10/2026","Shree Steels","EN31 round 40 dia x 120","72286000","25","KG","98","","18","25","ZT2350","20/10/2026","P1"],["1840","12/10/2026","Shree Steels","D2 flat 60 x 25 x 200","72286000","40","KG","210","","18","10","ZT2350","20/10/2026","P1"]]);
   ws["!cols"]=[{wch:10},{wch:12},{wch:28},{wch:34},{wch:10},{wch:8},{wch:7},{wch:9},{wch:11},{wch:7},{wch:13},{wch:16},{wch:13},{wch:7}];XLSX.utils.book_append_sheet(wb,ws,"Old POs");
-  XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet([["How to fill"],["One row for each line of each PO. Repeat the PO No, date and supplier on every line of the same PO."],["Received qty is what has already come in. A PO whose lines are all fully received comes in closed; any other PO stays open so the store can make a GRN for the rest."],["Instead of Received qty you can give a Pending qty column, or a Status column (Open / Closed)."],["Dates as DD/MM/YYYY. GST % blank means 18. Plant is P1 or P2; blank means P1."],["POs whose number is already in the app are skipped, so importing the same file again is safe."]]),"Read me");
+  XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet([["How to fill"],["One row for each line of each PO. Repeat the PO No, date and supplier on every line of the same PO."],["Received qty is what has already come in. A PO whose lines are all fully received comes in closed; any other PO stays open so the store can make a GRN for the rest."],["Instead of Received qty you can give a Pending qty column, or a Status column (Open / Closed)."],["Dates as DD/MM/YYYY. GST % blank means 18. Plant is P1 or P2; blank means P1."],["POs whose number is already in the app are not added again, so importing the same file again is safe. For old POs already in, a higher Received qty in the file is brought in (never lowered)."]]),"Read me");
   const blob=new Blob([XLSX.write(wb,{bookType:"xlsx",type:"array"})],{type:"application/octet-stream"});
   if(await deliver(blob,"Old-PO-template.xlsx"))toast("Template downloaded")}
 async function opoImport(f){if(!window.XLSX){toast("Excel tools did not load. Check the connection and reload.");return}
@@ -9465,24 +9470,28 @@ async function opoImport(f){if(!window.XLSX){toast("Excel tools did not load. Ch
       const gs=String(g("gst")??"").trim(),tax=gs===""?18:Math.abs(obNum(gs))<1&&Math.abs(obNum(gs))>0?Math.round(Math.abs(obNum(gs))*100):Math.abs(obNum(gs));
       const it=itemByName(desc);
       P.lines.push({desc,item:it?it.name:"",spec:it?"":desc,hsn:String(g("hsn")??"").trim()||(it&&it.hsn)||"84801000",tax,qty:r2(qty),unit:String(g("unit")??"").trim().toUpperCase()||(it&&it.unit)||"NOS",rate:Math.abs(obNum(g("rate"))),dis:Math.abs(obNum(g("dis"))),oldRecv:r2(rec)})});
-    const out=[],dup=[];
-    G.forEach(P=>{if(have.has(key(P.no))){dup.push(P.no);return}if(!P.date){bad.push(`PO ${P.no}: PO date missing or not readable`);return}if(!P.sup){bad.push(`PO ${P.no}: no supplier`);return}
+    const out=[],dup=[],upd=[];
+    G.forEach(P=>{if(have.has(key(P.no))){dup.push(P.no);const ex=saved.find(p=>key(p.no)===key(P.no)),ch=opoRecvUpd(ex,P);if(ch.length)upd.push({no:ex.no,ch,full:ex.lines.every((e,i)=>{const c=ch.find(x=>x[0]===i);return(c?c[1]:+e.oldRecv||0)>=(+e.qty||0)-0.0001})});return}if(!P.date){bad.push(`PO ${P.no}: PO date missing or not readable`);return}if(!P.sup){bad.push(`PO ${P.no}: no supplier`);return}
       P.plant=ohPlant(P.plant,P.no);P.closed=P.lines.every(l=>l.oldRecv>=l.qty-0.0001)||/cancel|short.?clos/i.test(P.st);
       P.total=Math.round(P.lines.reduce((a,l)=>a+l.qty*l.rate*(1-l.dis/100)*(1+l.tax/100),0));const sp=supOf(P.sup);P.known=!!sp;if(sp)P.sup=sp.name;out.push(P)});
     out.sort((a,b)=>a.date.localeCompare(b.date)||String(a.no).localeCompare(String(b.no),undefined,{numeric:true}));
-    opoPv={fname:f.name,sn:best.sn,map:M,pos:out,bad,dup};renderOpo();const el=$("#opoPrev");if(el)el.scrollIntoView({block:"start"})}
+    opoPv={fname:f.name,sn:best.sn,map:M,pos:out,bad,dup,upd};renderOpo();const el=$("#opoPrev");if(el)el.scrollIntoView({block:"start"})}
   catch(err){console.error(err);toast(err&&err.user?err.user:"Could not read that file. Save it as .xlsx, .csv or a text PDF and try again.")}}
 function renderOpo(){const P=$("#opoPrev");if(!P)return;if(!opoPv){P.innerHTML="";return}const R=opoPv.pos,open=R.filter(p=>!p.closed),unk=[...new Set(R.filter(p=>!p.known).map(p=>p.sup))];
   const recvNote=opoPv.map.recv==null&&opoPv.map.pend==null?(opoPv.map.status==null?`<div class="note" style="color:var(--danger)">The file has no Received qty, Pending qty or Status column, so every PO is taken as fully received and comes in closed. Add a Received qty column to keep open POs open.</div>`:`<div class="note">No Received qty column: POs marked Open or Pending in the Status column come in open with nothing received.</div>`):"";
   P.innerHTML=`<div class="panel stack" style="border:2px solid var(--accent,#0e6e8c);margin-top:12px"><h3 class="rg" style="margin:0">Check before importing: old POs from ${esc(opoPv.fname)}</h3>
   <div class="note">Sheet "${esc(opoPv.sn)}". Columns found: ${OPO_FIELDS.filter(([f])=>opoPv.map[f]!=null).map(([,l])=>l).join(", ")}.</div>
-  <div class="row" style="gap:8px;flex-wrap:wrap"><span class="chip calc">${R.length} POs, ${R.reduce((a,p)=>a+p.lines.length,0)} lines</span><span class="chip sugg">${R.length-open.length} closed · ${open.length} open for GRN</span><span class="chip">₹ ${fmt(R.reduce((a,p)=>a+p.total,0))} incl. GST</span>${opoPv.dup.length?`<span class="chip">${opoPv.dup.length} already in the app, skipped</span>`:""}${opoPv.bad.length?`<span class="chip st-Draft">${opoPv.bad.length} problems, skipped</span>`:""}</div>
+  <div class="row" style="gap:8px;flex-wrap:wrap"><span class="chip calc">${R.length} POs, ${R.reduce((a,p)=>a+p.lines.length,0)} lines</span><span class="chip sugg">${R.length-open.length} closed · ${open.length} open for GRN</span><span class="chip">₹ ${fmt(R.reduce((a,p)=>a+p.total,0))} incl. GST</span>${opoPv.dup.length?`<span class="chip">${opoPv.dup.length} already in the app${opoPv.upd.length?`, ${opoPv.upd.length} with more received`:", nothing new"}</span>`:""}${opoPv.bad.length?`<span class="chip st-Draft">${opoPv.bad.length} problems, skipped</span>`:""}</div>
   ${recvNote}
+  ${opoPv.upd.length?`<div class="note">Old POs already in the app: received qty goes up on ${opoPv.upd.length} PO${opoPv.upd.length===1?"":"s"} (${opoPv.upd.reduce((a,u)=>a+u.ch.length,0)} lines) to match this file; ${opoPv.upd.filter(u=>u.full).length} of them are then fully received and close. Received qty never goes down, and POs made in this app are not changed. ${opoPv.upd.slice(0,12).map(u=>esc(u.no)).join(", ")}${opoPv.upd.length>12?" …":""}</div>`:""}
   ${opoPv.bad.length?`<div class="note" style="color:var(--danger)">${opoPv.bad.slice(0,8).map(esc).join("<br>")}${opoPv.bad.length>8?"<br>…":""}</div>`:""}
   ${unk.length?`<div class="note">${unk.length} supplier${unk.length===1?" is":"s are"} not in the supplier master and will be added by the name in the file: ${unk.slice(0,6).map(esc).join("; ")}${unk.length>6?" …":""}</div>`:""}
   ${R.length?`<div class="tablebox"><table class="mt" style="min-width:760px"><thead><tr><th>PO</th><th>Date</th><th>Supplier</th><th>Project</th><th class="num">Lines</th><th class="num">Total ₹</th><th>Status after import</th></tr></thead><tbody>${R.slice(0,150).map(p=>{const pend=p.lines.filter(l=>l.qty-l.oldRecv>0.0001).length;return`<tr><td style="font-family:var(--mono)">${esc(p.no)}</td><td>${dmy(p.date)}</td><td>${esc(p.sup)}</td><td>${esc(p.job)}</td><td class="num">${p.lines.length}</td><td class="num">${fmt(p.total)}</td><td>${p.closed?`<span class="chip">Closed</span>`:`<span class="chip st-Pending">Open · ${pend} line${pend>1?"s":""} to receive</span>`}</td></tr>`}).join("")}</tbody></table></div>${R.length>150?`<div class="note">Showing the first 150.</div>`:""}`:""}
-  <div class="row"><span style="flex:1"></span><button class="btn" type="button" data-imp="opo-cancel">Cancel</button>${R.length?`<button class="btn primary" type="button" data-imp="opo-go">Import ${R.length} POs</button>`:""}</div></div>`}
-function opoSave(){if(!opoPv)return;const at=new Date().toISOString(),have=new Set(saved.map(p=>key(p.no)));let n=0;
+  <div class="row"><span style="flex:1"></span><button class="btn" type="button" data-imp="opo-cancel">Cancel</button>${R.length||opoPv.upd.length?`<button class="btn primary" type="button" data-imp="opo-go">${[R.length?`Import ${R.length} POs`:"",opoPv.upd.length?`update ${opoPv.upd.length}`:""].filter(Boolean).join(", ").replace(/^u/,"U")}</button>`:""}</div></div>`}
+function opoSave(){if(!opoPv)return;const at=new Date().toISOString(),have=new Set(saved.map(p=>key(p.no)));let n=0,nu=0;
+  (opoPv.upd||[]).forEach(u=>{const p=saved.find(x=>key(x.no)===key(u.no));if(!p||!p.old)return;const ch=[];u.ch.forEach(([i,q])=>{const l=p.lines[i];if(l&&q>(+l.oldRecv||0)+0.0001){ch.push(`${l.desc||l.item}: ${fmt0(+l.oldRecv||0)} → ${fmt0(q)}`);l.oldRecv=q}});
+    if(ch.length){p.history=(p.history||[]).concat([{by:me.name,action:"Received qty updated from the old ERP ("+opoPv.fname+")",at,comment:ch.join("; ")}]);nu++}});
+  if(nu)oldPoRecalc();
   opoPv.pos.forEach(P=>{if(have.has(key(P.no)))return;let sp=supOf(P.sup);if(!sp){sp={name:P.sup,addr:"",state:"27"};suppliers.push(sp)}
     const anyR=P.lines.some(l=>l.oldRecv>0);
     const jr=oldJob(P.job);const rec={no:P.no,date:P.date,sup:sp.name,supAddr:sp.addr||"",ref:jr.job,oldRef:jr.oldRef,refDate:P.date,attn:"",venCode:sp.gstin||"",terms:sp.terms||"",transport:"",validity:"",reqNo:"",needBy:P.need,plant:P.plant,deliv:plantAddr(P.plant),gstmode:sp.state&&sp.state!=="27"?"inter":"intra",remark:"",xcols:[],
@@ -9492,7 +9501,7 @@ function opoSave(){if(!opoPv)return;const at=new Date().toISOString(),have=new S
     saved.push(rec);n++;
     P.lines.forEach(l=>{if(!(l.rate>0))return;const k=rkey(l.item||l.desc,l.item?l.spec:""),o=rates[k];if(!o||String(o.date||"")<=P.date)rates[k]={name:l.item||l.desc,rate:+l.rate,date:P.date,src:"PO "+P.no+" (old ERP)"}})});
   store.set("saved",saved);store.set("rates",rates);store.set("suppliers",suppliers);bindHeader();
-  toast(`${n} old POs imported. Open ones are ready for a GRN in Store.`);opoPv=null;renderOpo()}
+  toast(`${n} old POs imported${nu?`, received qty updated on ${nu} already in`:""}.${n?" Open ones are ready for a GRN in Store.":""}`);opoPv=null;renderOpo()}
 /* masters: one list at a time, customer master */
 const projCan=a=>has("proj."+a)||has("mast.edit");const projOnly=()=>!has("mast.view");
 let mastSel="items";try{mastSel=localStorage.getItem("zpo:mastPick")||"items"}catch(e){}
