@@ -151,32 +151,46 @@
   function shiftOn(emp, set, d) { return shiftPlan(emp, set, d, d)[d]; }
   /* biometric punches laid on dates by the shift of each date. A night shift's in-punch is on its date and its out-punch on the next
      morning, which is then not that next day's in-time. rec: the month (HRC.withBio), next: next month's (for the last night).
-     Only days that came from the machine alone (src "bio") are paired; a day HR entered keeps HR's times.
+     Days that came from the machine alone (src "bio") or from an uploaded attendance file (src "import") are paired; a day HR
+     typed in keeps HR's times.
      Someone in a group who punches in near another of the group's shifts (3 hours or more from the planned one, within 2 hours of
      the other) is taken to be on that shift that day, shown as guessed. */
   function pairPunches(m, rec, next, plan, set, emp) {
     var D = days(m), g = groupOf(set, emp), alt = [], out = {}, k;
     if (g && Array.isArray(g.steps)) g.steps.forEach(function (id) { var s = shiftById(set, id); if (s && !alt.some(function (a) { return a.id === s.id; })) alt.push(s); });
     for (k in rec) out[k] = rec[k];
-    var punches = function (r) { return r && r.src === "bio" && Array.isArray(r.bio) ? r.bio.slice().sort() : null; };
+    // the punches of a day: the machine's list, or an uploaded day's in and out (old reports list the first and last punch of each
+    // calendar day). An uploaded day whose out is earlier than its in is already a night (in at night, out next morning): kept as it is.
+    var ready = function (r) { return r && r.src === "import" && r.in && r.out && toMin(r.out) < toMin(r.in); };
+    var punches = function (r) { if (!r) return null; if (r.src === "bio" && Array.isArray(r.bio)) return r.bio.slice().sort();
+      if (r.src === "import" && r.in && !ready(r)) return [r.in, r.out].filter(function (t) { return toMin(t) != null; }).sort(); return null; };
+    var gFrom = g && /^\d{4}-\d{2}-\d{2}$/.test(g.from || "") ? g.from : "";
     var gap = function (a, b) { var x = Math.abs(a - b) % 1440; return Math.min(x, 1440 - x); };
+    // before the group started (old months) the rotation then is not known: the punch-in time picks the group's shift.
+    // Planned by the group: changed only when the punch is far (3 hours) from the plan and near (2 hours) another group shift.
+    var guess = function (d, sh, tIn) {
+      if (alt.length < 2 || !(sh.by === "group" || (sh.by !== "change" && (!gFrom || d < gFrom)))) return sh;
+      var t0 = toMin(tIn), best = null; if (t0 == null) return sh;
+      alt.forEach(function (a) { if (!best || gap(t0, toMin(a.s)) < gap(t0, toMin(best.s))) best = a; });
+      if (best && gap(t0, toMin(best.s)) <= 120 && best.id !== sh.id && (sh.by === "group" ? gap(t0, toMin(sh.s)) >= 180 : best.s !== sh.s || best.e !== sh.e))
+        sh = plan[d] = { id: best.id, name: best.name, s: best.s, e: best.e, night: best.night, by: "guess", grp: sh.grp };
+      return sh;
+    };
     // a night that really started (in-punch on its date): its next morning's punches are its exit. The first of the month looks at
     // the plan only (last month's punches are not here); a weekly off with no punch is not a night worked.
     var started = {}, pd = addDays(D[0], -1); started[pd] = !!(plan[pd] && plan[pd].night && woOn(set, pd, emp && emp.plant).indexOf(dow(pd)) < 0);
     D.forEach(function (d, i) {
       var dd = d.slice(8), r = rec[dd], P = punches(r), sh = plan[d], prev = plan[addDays(d, -1)], keep = P;
+      if (sh && ready(r)) { sh = guess(d, sh, r.in); started[d] = !!(sh.night && r.in); return; }
       if (!P || !sh) { started[d] = !!(sh && sh.night && r && r.in); return; }
       if (prev && prev.night && started[addDays(d, -1)]) {
         var cut = toMin(prev.e) + 240; if (!sh.night && toMin(sh.s) <= cut) cut = toMin(prev.e) + 60;
         keep = P.filter(function (t) { return toMin(t) > cut; });
       }
-      if (alt.length > 1 && keep.length && sh.by === "group") {
-        var t0 = toMin(keep[0]), best = null; alt.forEach(function (a) { if (!best || gap(t0, toMin(a.s)) < gap(t0, toMin(best.s))) best = a; });
-        if (best && best.id !== sh.id && gap(t0, toMin(sh.s)) >= 180 && gap(t0, toMin(best.s)) <= 120) { sh = plan[d] = { id: best.id, name: best.name, s: best.s, e: best.e, night: best.night, by: "guess", grp: sh.grp }; }
-      }
+      if (keep.length) sh = guess(d, sh, keep[0]);
       var x = Object.assign({}, r), tin = keep[0] || "", tout = "";
       if (sh.night) {
-        var nd = addDays(d, 1), nr = i === D.length - 1 ? next && next.d && next.d[nd.slice(8)] : rec[nd.slice(8)], NP = nr && Array.isArray(nr.bio) ? nr.bio.slice().sort() : [];
+        var nd = addDays(d, 1), nr = i === D.length - 1 ? next && next.d && next.d[nd.slice(8)] : rec[nd.slice(8)], NP = punches(nr) || (ready(nr) ? [nr.in] : []);
         var lim = toMin(sh.e) + 240, mor = NP.filter(function (t) { return toMin(t) <= lim; });
         tout = mor.length ? mor[mor.length - 1] : keep.length > 1 ? keep[keep.length - 1] : "";
         x.nx = mor.length ? 1 : 0;

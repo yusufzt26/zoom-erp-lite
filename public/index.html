@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#1d3346">
-<meta name="zt-build" content="7b443c767a41">
+<meta name="zt-build" content="b3db4b43c770">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/favicon.png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
@@ -4776,7 +4776,7 @@ function poutAuto(pl,m){const H=HC(),who=plogWho(pl),SC=H.plogScores(plogs,m,pl,
     const by=e.pby||"",sc=SC.by[e.id]||{},score=by==="prod"?sc.gd:by==="vmc"?sc.vmc:by==="cam"?sc.cam:0;
     return{id:e.id,e,w:+e.pw||0,by,sup:e.psup==="1",dept:e.dept||"",tot,act,pay,score:Math.round((score||0)*100)/100,sheet:Math.round(+adj.payout||0)}});
   /* owner 2026-12-03: a month's payout takes that month's sales and CTC, and the PREVIOUS month's purchases (December payout = December sales and CTC, November purchases) */
-  const reg=(k,mm)=>{const nm=plantName(pl);return Math.round(gstRegRows(k,mm).filter(r=>!nm||r.Plant===nm).reduce((a,r)=>a+(+r["Taxable value"]||0),0))},cm=poutMonBefore(m);
+  const reg=(k,mm)=>{const nm=plantName(pl);return Math.round(gstRegRows(k,mm).filter(r=>!nm||r.Plant===nm).reduce((a,r)=>a+(+r["Taxable value"]||0),0))},cm=(()=>{const x=(poutRec(pl,m)||{}).cogsM;return/^\d{4}-\d{2}$/.test(x||"")?x:poutMonBefore(m)})();
   return{people,SC,ctc:Math.round(ctc),ctcN,ctcReg,ctcFull:Math.round(ctcFull),sale:reg("sales",m),cogs:reg("pur",cm),cogsMon:cm}}
 function poutCalc(pl,m){const A=poutAuto(pl,m),r=poutRec(pl,m)||{},S=poutSetOf(pl),v=(k,d)=>r[k]===""||r[k]==null?d:+r[k];
   const inp={sale:v("sale",A.sale),cogs:v("cogs",A.cogs),pct:v("pct",S.pct),ctc:v("ctc",A.ctc),tw:v("tw",0),people:A.people};
@@ -4822,7 +4822,7 @@ function renderPout(){const B=$("#poutBody");if(!B)return;const H=HC();if(!H||!H
   const line=(l,v,how,edit,strong)=>`<tr><td>${strong?`<b>${l}</b>`:l}${how?`<div class="note">${how}</div>`:""}</td><td class="num">${strong?`<b>${v}</b>`:v}</td><td>${edit||""}</td></tr>`;
   const potT=`<table class="mt" style="min-width:0;max-width:760px"><thead><tr><th>The pot, ${esc(monName(m))}</th><th class="num">Used</th><th>${dir?"Director: type to change (blank = ERP figure)":""}</th></tr></thead><tbody>
     ${line("Sale",inr0(T.sale),`ERP sales register (invoices less credit notes, before GST): ${inr0(C.A.sale)}`,inpt("sale",C.A.sale,"Sale"))}
-    ${line("COGS",inr0(T.cogs),`Purchases of the month before, ${esc(monName(C.A.cogsMon))} (ERP purchase register, booked GRNs less debit notes): ${inr0(C.A.cogs)} · COGS ratio ${T.ratio.toFixed(1)}%`,inpt("cogs",C.A.cogs,"COGS"))}
+    ${line("COGS",inr0(T.cogs),`Purchases of ${dir?`<input type="month" id="po-cogsM" value="${esc(C.A.cogsMon)}" aria-label="Month of purchases to take" title="Which month's purchases this payout takes (usually the month before)" style="width:auto;padding:2px 4px">`:esc(monName(C.A.cogsMon))}${C.A.cogsMon===poutMonBefore(m)?" (the month before)":""} (ERP purchase register, booked GRNs less debit notes): ${inr0(C.A.cogs)} · COGS ratio ${T.ratio.toFixed(1)}%`,inpt("cogs",C.A.cogs,"COGS"))}
     ${line("Contribution = sale − COGS",inr0(T.contrib))}
     ${line(`Budget %`,T.pct+"%",`Director sets it each month, ${S.pmin}% to ${S.pmax}% (usually ${S.pct}%)`,inpt("pct",S.pct,"Budget %",{ph:S.pct,min:S.pmin,max:S.pmax}))}
     ${line("Salary budget = contribution × budget %",inr0(T.budget))}
@@ -4835,7 +4835,7 @@ function renderPout(){const B=$("#poutBody");if(!B)return;const H=HC();if(!H||!H
     ${line("Pot to pay out",inr0(T.pot),"",dir?`<button class="btn primary" type="button" id="po-save">Save figures</button>`:"",1)}
     ${S.rule==="p1"?line(`Operators ${S.dir}% (by production points) · others ${100-S.dir}%`,`${inr0(C.R.direct)} · ${inr0(T.pot-C.R.direct)}`,`One weightage: ${inr0(C.R.part)} · shared back for attendance: ${inr0(C.R.z)} a point`)
       :line("Value of one weightage = CPP ÷ total weightage + IPP ÷ total weightage",inr0(C.R.val),`Total weightage ${fmt0(C.R.tw)}${r.tw===""||r.tw==null?" (employees working this month)":" (typed)"}`,inpt("tw",C.R.tw,"Total weightage",{ph:fmt0(C.R.tw)}))}
-    </tbody></table>${(r.flog||[]).length?`<details style="max-width:760px"><summary class="note">Changes to the figures (${r.flog.length})</summary><table class="mt" style="min-width:0"><thead><tr><th>When</th><th>Who</th><th>Figure</th><th class="num">From</th><th class="num">To</th><th>Reason</th></tr></thead><tbody>${r.flog.slice().reverse().map(x=>{const n={sale:"Sale",cogs:"COGS",ctc:"Fixed CTC",pct:"Budget %",tw:"Total weightage",tgt:"Sales target"}[x.k]||x.k,v=y=>y===""||y==null?(x.k==="tgt"?"none":"ERP figure"):x.k==="pct"?y+"%":x.k==="tw"?String(y):inr0(y);return`<tr><td style="white-space:nowrap">${dmy(String(x.at).slice(0,10))}</td><td>${esc(x.by||"")}</td><td>${n}</td><td class="num">${v(x.from)}</td><td class="num">${v(x.to)}</td><td>${esc(x.why||"")}</td></tr>`}).join("")}</tbody></table></details>`:""}`;
+    </tbody></table>${(r.flog||[]).length?`<details style="max-width:760px"><summary class="note">Changes to the figures (${r.flog.length})</summary><table class="mt" style="min-width:0"><thead><tr><th>When</th><th>Who</th><th>Figure</th><th class="num">From</th><th class="num">To</th><th>Reason</th></tr></thead><tbody>${r.flog.slice().reverse().map(x=>{const n={sale:"Sale",cogs:"COGS",ctc:"Fixed CTC",pct:"Budget %",tw:"Total weightage",tgt:"Sales target",cogsM:"Purchases of"}[x.k]||x.k,v=y=>y===""||y==null?(x.k==="tgt"?"none":x.k==="cogsM"?"the month before":"ERP figure"):x.k==="cogsM"?esc(monName(y)):x.k==="pct"?y+"%":x.k==="tw"?String(y):inr0(y);return`<tr><td style="white-space:nowrap">${dmy(String(x.at).slice(0,10))}</td><td>${esc(x.by||"")}</td><td>${n}</td><td class="num">${v(x.from)}</td><td class="num">${v(x.to)}</td><td>${esc(x.why||"")}</td></tr>`}).join("")}</tbody></table></details>`:""}`;
   const F=poutFcast(pl,m),FE=F?F.per:{},fc=v=>v==null?"–":fmt0(v);
   const fcT=F?`<div class="panel stack" style="max-width:760px"><h2 class="sec" style="margin:0">Expected this month (estimate) · day ${F.el} of ${F.dim}</h2>
     <div class="kpis">${kpi("So far",inr0(F.tot.now),`pot ${inr0(F.pot.now)} from sales and purchases booked till today`)}${kpi("At this pace",F.tot.pace==null?"–":inr0(F.tot.pace),F.tot.pace==null?"shown from the 5th of the month":`pot ${inr0(F.pot.pace)} if the month ends like this`)}${kpi("If the target is reached",F.tot.tgt==null?"–":inr0(F.tot.tgt),F.tgt?`pot ${inr0(F.pot.tgt)} at a sale of ${inr0(F.tgt)}`:"type the sales target above")}</div>
@@ -4865,8 +4865,10 @@ function poutPut(pl,m,ch,keep){let r=poutRec(pl,m);if(!r){r={id:pl+"-"+m,plant:p
 function poutSaveFig(pl,m){const S=poutSetOf(pl),g=k=>{const el=$("#po-"+k);return el?String(el.value).trim():""},o={};
   for(const k of["sale","cogs","pct","ctc","tw","tgt"]){const v=g(k);if(v!==""&&!isFinite(+v)){toast("Type numbers only");return}o[k]=v===""?"":+v}
   if(o.pct!==""&&(o.pct<S.pmin||o.pct>S.pmax)){toast(`Budget % must be from ${S.pmin} to ${S.pmax}`);return}
+  /* which month's purchases this payout takes (owner 2026-12-04: "give option to select which month to consider for purchase"); blank = the month before */
+  {const cm=g("cogsM");o.cogsM=/^\d{4}-\d{2}$/.test(cm)&&cm!==poutMonBefore(m)?cm:""}
   const r=poutRec(pl,m)||{},why=g("why"),L=[];
-  for(const k of["sale","cogs","ctc","pct","tw","tgt"]){const a=r[k]==null?"":r[k];if(String(a)!==String(o[k]))L.push({k,from:a,to:o[k]})}
+  for(const k of["sale","cogs","ctc","pct","tw","tgt","cogsM"]){const a=r[k]==null?"":r[k];if(String(a)!==String(o[k]))L.push({k,from:a,to:o[k]})}
   if(!L.length&&why===(r.fwhy||"")){toast("Nothing changed");return}
   /* Sale, COGS or CTC typed by hand needs a reason (owner may adjust them for some months); every change is kept in flog */
   if(["sale","cogs","ctc"].some(k=>o[k]!=="")&&why.replace(/[^a-z]/gi,"").length<4){toast("Type the reason for changing Sale, COGS or CTC");const w=$("#po-why");if(w)w.focus();return}
