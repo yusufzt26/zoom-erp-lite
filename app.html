@@ -3126,6 +3126,7 @@ $("#btn-gpo-yes").onclick=()=>{$("#gpoCloseAsk").hidden=true;if(!canClosePO())re
 $("#grnPOs").addEventListener("click",e=>{const gc=e.target.closest("[data-gclose]");if(gc){const p=saved.find(x=>String(x.no)===gc.dataset.gclose);if(p)gpoConfirm([p]);return}poPdfClick(e);const n=e.target.dataset.grnpo;if(n==null)return;const p=saved.find(x=>String(x.no)===n);
   grn={no:nextGRN(p.plant),date:today(),poNo:p.no,plant:p.plant||"",sup:p.sup,job:p.ref||"",reqNo:p.reqNo||"",terms:p.terms||"",gstmode:p.gstmode,dc:"",dcDate:today(),inv:"",invDate:"",vehicle:"",by:me.name,
     lines:pendingLines(p).map(({l,i,acc})=>({i,...(String(l.job||"").trim()?{job:String(l.job).trim()}:{}),...(lnJobs(l)?{jobs:l.jobs}:{}),desc:l.desc,unit:l.unit,rate:l.rate,dis:l.dis||0,tax:l.tax,hsn:l.hsn,ordered:+l.qty,prev:acc,recv:+((+l.qty)-acc).toFixed(3),rej:0,remark:""}))};
+  if(p.atInward&&p.rgp!=null&&!grns.some(g=>String(g.poNo)===String(p.no))){grn.dc=p.rgpDc||"";grn.dcDate=p.rgpDate||today();grn.rgp=p.rgp;grn.remark="Against "+rcLbl(rgps.find(c=>c.no===p.rgp)||{no:p.rgp})}
   scanState.rec=null;grnTab("po");renderGRNForm();$("#grnForm").scrollIntoView({block:"start"})});
 $("#grnForm").addEventListener("input",e=>{const t=e.target;if(t.dataset.gk)grn[t.dataset.gk]=t.value;
   else if(t.dataset.lk){const tr=t.closest("tr"),l=grn.lines[+tr.dataset.j];l[t.dataset.lk]=t.dataset.lk==="remark"?t.value:+t.value;tr.querySelector("[data-acc]").textContent=fmt0((+l.recv||0)-(+l.rej||0));$("#grnTotal").textContent=fmt(grnCalc(grn).total)}});
@@ -3593,6 +3594,42 @@ const rgpEditable=c=>!!c&&!c.old&&c.status!=="Closed"&&!(c.returns||[]).length&&
 const rcLbl=c=>c&&c.old?String(c.no):"RC-"+(c?c.no:"");
 const rgpNextNo=()=>Math.max(300,...rgps.map(c=>+c.no||0))+1;
 const rgpLine=()=>({desc:"",hsn:"",qty:1,unit:"NOS",value:"",remark:"",ret:0});
+/* Receive back without a service PO (owner, 2026-12-04): the store makes the service PO and the GRN in one step.
+   Rate suggested from Operation rates, then Outside job work processes, then the last rate paid to this vendor for the same line (unit must match).
+   Every rate within RC_TOL of the list rate: PO auto-approved and GRN made now. Otherwise the PO waits for the approver as usual and
+   the GRN is made from Store > POs waiting once approved (their challan no. and RC are carried on the PO). */
+const RC_TOL=0.05;
+const rcUnit=u=>{u=key(u);return["NOS","NO","PCS","PC","NUMBERS","NUMBER","EA","EACH"].includes(u)?"NOS":u==="KGS"?"KG":u};
+const rcToks=s=>key(s).replace(/(\d)([A-Z])/g,"$1 $2").replace(/([A-Z])(\d)/g,"$1 $2").split(" ").filter(Boolean);
+/* how well a list name fits the challan line: share of the name's words found in the line + purpose; 0 unless all are there */
+function rcFit(name,txt){const n=rcToks(name);if(!n.length)return 0;const T=new Set(txt);return n.every(w=>T.has(w))?n.length:0}
+const rcDesc=(c,l)=>{const d=String(l.desc||"").trim(),pr=String(c.purpose||"").trim();return pr&&!key(d).includes(key(pr))?`${pr} of ${d}`:d};
+function rcRate(c,l){const u=rcUnit(l.unit),txt=rcToks(l.desc+" "+(c.purpose||""));
+  const best=(L,nm)=>{let b=null,bs=0;L.forEach(x=>{if(!(+x.rate>0)||rcUnit(x.unit||"NOS")!==u)return;const f=rcFit(nm(x),txt);if(f>bs){bs=f;b=x}});return b};
+  const op=best(costing.ops||[],x=>x.op);if(op)return{rate:+op.rate,src:`Operation rates: ${op.op}`};
+  const jp=best(jpList().filter(x=>x.active!==false),x=>x.name);if(jp)return{rate:+jp.rate,src:`Job work processes: ${jp.name}`};
+  const d=key(rcDesc(c,l));let last=null;saved.forEach(p=>{if(p.status!=="Approved"||key(p.sup)!==key(c.party))return;(p.lines||[]).forEach(x=>{if(+x.rate>0&&key(x.desc)===d&&rcUnit(x.unit)===u&&(!last||String(p.date)>String(last.p.date)))last={p,x}})});
+  if(last)return{rate:+last.x.rate,src:`Last paid: PO ${last.p.no} on ${dmy(last.p.date)}`};
+  return null}
+const rcAuto=(c,rs,qs)=>c.lines.every((l,i)=>!(qs[i]>0)||(()=>{const g=rcRate(c,l);return!!g&&+rs[i]>0&&+rs[i]<=g.rate*(1+RC_TOL)+0.005})());
+/* the PO the challan already points at, if the material can still be received against it */
+function rcLinkedPO(c){const p=c.po&&saved.find(x=>String(x.no)===String(c.po));if(!p)return null;
+  if(poPendAppr(p))return p;return p.status==="Approved"&&!p.closed&&pendingLines(p).length?p:null}
+function rcMakePO(c,qs,rs,ret){const pl=c.plant||defPlant(),sp=supOf(c.party)||{name:c.party,addr:c.addr||"",gstin:c.gstin||"",state:String(c.gstin||"").slice(0,2)||"27"};
+  const auto=rcAuto(c,rs,qs),L=c.lines.map((l,i)=>[l,i]).filter(([l,i])=>qs[i]>0),jobs=[...new Set(L.map(([l])=>String(l.job||c.job||"").trim()).filter(Boolean))];
+  const pr=String(c.purpose||"").trim(),P=pr?jpList().find(x=>key(x.name)===key(pr)):null;
+  const p={no:nextPONo(pl),status:"Pending approval",date:today(),sup:sp.name,supAddr:sp.addr||c.addr||"",ref:jobs.join(", "),refDate:today(),attn:"",venCode:sp.gstin||c.gstin||"",terms:sp.terms||"60 Days",transport:"",validity:"",
+    reqNo:"",reqNos:[],needBy:"",plant:pl,deliv:plantAddr(pl),gstmode:sp.state&&sp.state!=="27"?"inter":"intra",remark:`Made at store inward against ${rcLbl(c)}${ret.dc?", their challan "+ret.dc:""}`,notes:"",xcols:[],
+    rgp:c.no,rgpDc:ret.dc,rgpDate:ret.date,atInward:true,
+    lines:L.map(([l,i])=>{const d=rcDesc(c,l);return{desc:d,item:"",spec:d,hsn:String(l.hsn||(P&&P.sac)||"998898").trim()||"998898",tax:18,dis:0,qty:qs[i],unit:l.unit||"NOS",rate:+rs[i],cat:"Job work",remark:"",...(pr?{proc:pr}:{}),...(jobs.length>1&&String(l.job||"").trim()?{job:String(l.job).trim()}:{})}})};
+  const keep=po;po=p;recordPO("Pending approval",`Made at store inward against ${rcLbl(c)}`);
+  if(auto){po.approvedBy="Auto (rate list)";po.approvedAt=today();po.sig="";recordPO("Approved",`Auto-approved: every rate is within ${RC_TOL*100}% of the rate list`)}
+  const rec=saved.find(x=>String(x.no)===String(p.no));po=keep;store.set("po",po);
+  if(auto){const g={no:nextGRN(pl,fyOf(ret.date||today())),date:ret.date||today(),poNo:rec.no,plant:pl,sup:rec.sup,job:rec.ref||"",reqNo:"",terms:rec.terms||"",gstmode:rec.gstmode,dc:ret.dc,dcDate:ret.date||today(),inv:ret.inv||"",invDate:ret.inv?ret.date||today():"",vehicle:"",by:me.name,
+      rgp:c.no,remark:"Against "+rcLbl(c),status:"With accounts",createdAt:new Date().toISOString(),
+      lines:rec.lines.map((l,i)=>({i,...(l.job?{job:l.job}:{}),desc:l.desc,unit:l.unit,rate:l.rate,dis:0,tax:l.tax,hsn:l.hsn,ordered:+l.qty,prev:0,recv:+l.qty,rej:0,remark:""}))};
+    grns.unshift(g);saveGRNs();rec.recv="Closed";rec.closed=true;rec.closedAt=g.date;rec.firstGrnAt=g.date;store.set("saved",saved);return{p:rec,g}}
+  return{p:rec,g:null}}
 let rgpEditNo=null;
 function rgpOpenNew(){if(!has("rgp.manage"))return;if($("#view-grn").hidden)show("grn");grnTab("rgp");
   rgpMode="new";rgpEditNo=null;rgp={no:rgpNextNo(),plant:defPlant(),date:today(),expected:addDays(today(),7),party:"",addr:"",gstin:"",purpose:"",vehicle:"",job:"",by:me.name,status:"Open",returns:[],lines:[rgpLine()]};
@@ -3621,13 +3658,30 @@ function renderRgp(){
   $("#rgpList").innerHTML=rgps.length?byNew(rgps).map((c,_j,_a,i=rgps.indexOf(c))=>{const late=c.status!=="Closed"&&c.expected&&c.expected<today(),le=(c.edits||[]).slice(-1)[0];return`<div class="listrow"><b style="font-family:var(--mono)">${rcLbl(c)}</b><span class="wide">${esc(c.party)} · ${esc(c.purpose||"")}${c.po?" · PO "+esc(c.po):""}${docJob(c)?" · Job "+esc(docJob(c)):""} · <span class="note">sent ${dmy(c.date)} · return by <span style="${late?"color:var(--danger);font-weight:600":""}">${dmy(c.expected)}${late?" (overdue)":""}</span> · ${fmt0(rgpPend(c))} pending${le?` · edited ${c.edits.length>1?c.edits.length+" times, last ":""}by ${esc(le.by||"")} on ${dmy(String(le.at).slice(0,10))}`:""}</span>${rgpLogHtml(c)}</span><span>${stChip(c.status)}</span><span class="row" style="gap:6px;flex-wrap:nowrap"><button class="btn" data-rview="${i}">View</button><button class="btn" data-rpdf="${i}">PDF</button>${sendBtns("rc",c.no,true)}${ed&&rgpEditable(c)?`<button class="btn" data-redit="${i}" title="Correct this challan. Possible until material is received back.">Edit</button>`:""}${c.status!=="Closed"&&mk?`<button class="btn primary" data-rret="${i}">Receive back</button>`:""}</span></div>`}).join(""):`<div class="empty">No returnable challans yet. Click <b>+ New returnable challan</b> to send material out.</div>`;
   renderRgpForm();
 }
+/* Receive back: amounts and whether the PO is auto-approved or goes for approval, as the store types */
+function rcSum(){const c=rgp,b=$("#rr-appr");if(!b||rgpMode!=="ret"||!c)return;const on=!!($("#rr-mkpo")&&$("#rr-mkpo").checked);
+  document.querySelectorAll("#rgpForm .rcpo").forEach(e=>e.hidden=!on);$("#btn-r-ret").textContent="Save receipt";if(!on)return;
+  const qs=c.lines.map((l,i)=>Math.max(0,+$("#rr"+i).value||0)),rs=c.lines.map((l,i)=>+$("#rrr"+i).value||0);let tot=0;
+  c.lines.forEach((l,i)=>{tot+=qs[i]*rs[i];$("#rra"+i).textContent=fmt(qs[i]*rs[i])});
+  const why=c.lines.map((l,i)=>{if(!(qs[i]>0))return"";const g=rcRate(c,l);return!g?`line ${i+1} is not in the rate list`:!(rs[i]>0)?"":rs[i]>g.rate*(1+RC_TOL)+0.005?`line ${i+1} is above the list rate ₹${fmt(g.rate)}`:""}).filter(Boolean);
+  const miss=c.lines.some((l,i)=>qs[i]>0&&!(rs[i]>0)),tx=Math.round(tot*0.18);
+  b.className="banner rcpo";b.style.borderColor=why.length||miss?"var(--warn)":"var(--accent)";
+  b.innerHTML=miss?`Type the rate for every line received.`:why.length?`<b>Goes for approval</b> because ${esc(why.join(", "))}. The PO is made now and the job is marked received; the GRN is made from <b>POs waiting</b> once the PO is approved. Total ₹${fmt(tot)} + GST ₹${fmt(tx)}`
+    :`<b>Auto-approved</b>: every rate is within ${RC_TOL*100}% of the rate list. The PO and the GRN are made now and go to Accounts. Total ₹${fmt(tot)} + GST ₹${fmt(tx)}`
+  $("#btn-r-ret").textContent=miss?"Save receipt, make PO and GRN":why.length?"Save receipt, send PO for approval":"Save receipt, make PO and GRN"}
 function renderRgpForm(){
   const F=$("#rgpForm");if(!rgp){F.hidden=true;return}F.hidden=false;{const d=$("#suppliers");if(d)d.innerHTML=partyOpts(suppliers)}fillJpList();
   if(rgpMode==="ret"){const c=rgp;
+    const lp=rcLinkedPO(c),mp=!lp&&has("grn.create"),G=c.lines.map(l=>rcRate(c,l)),pc=mp?"":" hidden";
     F.innerHTML=`<div class="row"><h2 class="sec">Receive back · ${rcLbl(c)}</h2><span class="note">${esc(c.party)}</span><span style="flex:1"></span><button class="btn" id="btn-r-cancel">Cancel</button></div>
-    <div class="grid-fields"><label class="f">Received date<input id="rr-date" type="date" value="${today()}"></label><label class="f">Their challan no.<input id="rr-dc"></label></div>
-    <div class="tablebox"><table class="est" style="min-width:560px"><thead><tr><th>Description</th><th class="num">Sent</th><th class="num">Already back</th><th class="num">Received now</th></tr></thead><tbody>${c.lines.map((l,i)=>`<tr><td>${escBr(l.desc)}</td><td class="num">${fmt0(l.qty)}</td><td class="num">${fmt0(l.ret||0)}</td><td class="num"><input id="rr${i}" class="qty" type="number" step="any" min="0" value="${Math.max(0,(+l.qty||0)-(+l.ret||0))}" data-max="${Math.max(0,(+l.qty||0)-(+l.ret||0))}"></td></tr>`).join("")}</tbody></table></div>
-    <div class="row"><span style="flex:1"></span><button class="btn primary" id="btn-r-ret">Save receipt</button></div>`;return}
+    <div class="grid-fields"><label class="f">Received date<input id="rr-date" type="date" value="${today()}"></label><label class="f">Their challan no.<input id="rr-dc"></label><label class="f rcpo"${pc}>Their bill no. (if it came with the job)<input id="rr-inv"></label></div>
+    ${lp?`<div class="banner">${poPendAppr(lp)?`Service PO ${esc(lp.no)} for this job is waiting for approval. Once approved, make the GRN from <b>POs waiting</b>.`:`Service PO ${esc(lp.no)} is linked. After saving you can make its GRN.`}</div>`
+      :mp?`<label class="row rcmk" style="gap:8px;align-items:flex-start;margin:6px 0"><input type="checkbox" id="rr-mkpo" checked style="width:18px;height:18px;margin-top:2px"><span><b>No service PO for this job: make the service PO and GRN now</b><br><span class="note">Rates fill in from the rate list. Untick for free work (repair under warranty, trial) or if Purchase will make the PO.</span></span></label>`:""}
+    <div class="tablebox"><table class="est" id="rr-tbl" style="min-width:${mp?820:560}px"><thead><tr><th>Description</th><th class="num">Sent</th><th class="num">Already back</th><th class="num">Received now</th><th class="num rcpo"${pc}>Rate ₹</th><th class="num rcpo"${pc}>Amount ₹</th></tr></thead><tbody>${c.lines.map((l,i)=>{const q=Math.max(0,(+l.qty||0)-(+l.ret||0)),g=G[i];return`<tr><td>${escBr(l.desc)}${mp&&c.purpose?`<div class="note">${esc(c.purpose)}</div>`:""}</td><td class="num">${fmt0(l.qty)}</td><td class="num">${fmt0(l.ret||0)}</td><td class="num"><input id="rr${i}" class="qty" type="number" step="any" min="0" value="${q}" data-max="${q}"></td>
+      <td class="num rcpo"${pc}><input id="rrr${i}" class="rate" type="number" step="0.01" min="0" value="${g?g.rate:""}" placeholder="Rate"><div class="note" id="rrn${i}" style="white-space:normal;max-width:220px;margin-left:auto">${g?esc(g.src)+" · ₹"+fmt(g.rate)+"/"+esc(String(l.unit||"NOS").toLowerCase()):"Not in the rate list"}</div></td><td class="num rcpo"${pc} id="rra${i}">${fmt(q*(g?g.rate:0))}</td></tr>`}).join("")}</tbody></table></div>
+    <div id="rr-appr" class="banner rcpo"${pc}></div>
+    <div class="row"><span style="flex:1"></span><button class="btn primary" id="btn-r-ret">${mp?"Save receipt, make PO and GRN":"Save receipt"}</button></div>`;
+    rcSum();return}
   const c=rgp,ed=rgpMode==="edit",orig=ed?rgps.find(x=>x.no===rgpEditNo):null;
   F.innerHTML=`<div class="row"><h2 class="sec">${ed?"Edit returnable challan":"New returnable challan"} · ${rcLbl(c)}</h2>${ed?`<span class="note">Changes are kept in the edit log. You can edit until material is received back.</span>`:""}<span style="flex:1"></span><button class="btn" id="btn-r-cancel">Cancel</button></div>
   <div class="grid-fields"><label class="f">Plant<select id="rg-plant">${plantOpts(c.plant)}</select></label><label class="f">Send to<input id="rg-party" list="suppliers" value="${esc(c.party)}" placeholder="Supplier or party"></label><label class="f">Purpose<input id="rg-purpose" value="${esc(c.purpose)}" placeholder="Hardening, repair, trial..." list="jwProcList" autocomplete="off"></label><label class="f">Challan date<input id="rg-date" type="date" value="${c.date}"></label><label class="f">Expected return by<input id="rg-expected" type="date" value="${c.expected}"></label><label class="f">Vehicle / transport<input id="rg-vehicle" value="${esc(c.vehicle)}"></label><label class="f">Job No.<input id="rg-job" list="projects" value="${esc(c.job)}"></label><label class="f">Against service PO<select id="rg-po"><option value="">No PO</option>${byNew(saved.filter(p=>p.status==="Approved"&&(!c.party||key(p.sup)===key(c.party)))).map(p=>`<option value="${esc(p.no)}"${String(c.po||"")===String(p.no)?" selected":""}>PO ${esc(p.no)} · ${esc(p.sup)}${p.ref?" · "+esc(p.ref):""}</option>`).join("")}</select></label></div>
@@ -3680,11 +3734,17 @@ $("#rgpForm").addEventListener("click",e=>{const id=e.target.id;
   if(id==="btn-r-ret"){const c=rgp;const qs=c.lines.map((l,i)=>Math.max(0,+$("#rr"+i).value||0));
     if(qs.some((q,i)=>q>(+c.lines[i].qty||0)-(+c.lines[i].ret||0)+0.0001)){toast("Received qty is more than what is still out");return}
     if(!qs.some(q=>q>0)){toast("Enter the qty received back");return}
+    const mkpo=!!($("#rr-mkpo")&&$("#rr-mkpo").checked&&has("grn.create")),rs=c.lines.map((l,i)=>+(($("#rrr"+i)||{}).value)||0);
+    if(mkpo){if(c.lines.some((l,i)=>qs[i]>0&&!(rs[i]>0))){toast("Type the rate for every line received, or untick Make service PO");return}
+      if(!$("#rr-dc").value.trim()&&!$("#rr-inv").value.trim()){toast("Enter their challan no. or bill no. for the GRN");$("#rr-dc").focus();return}}
     c.lines.forEach((l,i)=>l.ret=(+l.ret||0)+qs[i]);c.returns.push({date:$("#rr-date").value||today(),dc:$("#rr-dc").value.trim(),by:me.name,qty:qs});
-    const rcPO=c.po&&saved.find(p=>String(p.no)===String(c.po)&&p.status==="Approved"&&!p.closed&&pendingLines(p).length),rcDC=c.returns[c.returns.length-1].dc;
+    let mk=null;if(mkpo){const ret=c.returns[c.returns.length-1];mk=rcMakePO(c,qs,rs,Object.assign({inv:$("#rr-inv").value.trim()},ret));ret.po=mk.p.no;if(mk.g)ret.grn=mk.g.no;if(!c.po)c.po=mk.p.no}
+    const rcPO=!mk&&c.po&&saved.find(p=>String(p.no)===String(c.po)&&p.status==="Approved"&&!p.closed&&pendingLines(p).length),rcDC=c.returns[c.returns.length-1].dc;
     if(rcPO&&has("grn.create"))setTimeout(()=>{if(!confirm(`Material is back from ${c.party}. Make the GRN for service PO ${rcPO.no} now, so their bill can be booked?`))return;const b=document.querySelector(`[data-grnpo="${rcPO.no}"]`);if(!b){toast("PO "+rcPO.no+" has nothing pending");return}b.click();if(grn){grn.dc=rcDC;grn.rgp=c.no;grn.remark=(grn.remark?grn.remark+" ":"")+"Against RC-"+c.no;renderGRNForm()}},50);
     c.status=rgpPend(c)<=0.0001?"Closed":"Partly returned";if(c.status==="Closed")c.closedAt=c.returns[c.returns.length-1].date;saveRgps();rgp=null;renderRgp();
-    toast(c.status==="Closed"?`${rcLbl(c)} fully received back and closed`:`Part received. ${rcLbl(c)} stays open`)}});
+    const rt=c.status==="Closed"?`${rcLbl(c)} fully received back and closed`:`Part received. ${rcLbl(c)} stays open`;
+    if(mk){renderGRN();renderBadges();toast(mk.g?`${rt}. Service PO ${mk.p.no} auto-approved and GRN ${mk.g.no} sent to Accounts.`:`${rt}. Service PO ${mk.p.no} sent for approval; make the GRN once it is approved.`)}else toast(rt)}});
+$("#rgpForm").addEventListener("input",()=>{if(rgpMode==="ret")rcSum()});$("#rgpForm").addEventListener("change",e=>{if(rgpMode==="ret"&&e.target.id==="rr-mkpo")rcSum()});
 
 /* ---------- stock and issue ---------- */
 let slips=store.get("slips",[]);const saveSlips=()=>store.set("slips",slips);
