@@ -704,8 +704,8 @@ setTimeout(function(){var b=document.body;if(b&&!b.classList.contains("ready")&&
 
 <section id="view-req" class="stack" hidden>
   <div id="reqNone" class="panel empty" hidden></div>
-  <div class="panel stack" id="reqForm">
-    <div class="row"><h2 class="sec" id="reqTitle">New purchase request</h2><span id="reqStatus"></span><span style="flex:1"></span><button class="btn" id="btn-req-new">New request</button></div>
+  <div class="panel stack" id="reqForm" hidden>
+    <div class="row"><h2 class="sec" id="reqTitle">New purchase request</h2><span id="reqStatus"></span><span style="flex:1"></span><button class="btn" type="button" id="btn-req-close" title="Close this form and go back to the list">Close</button></div>
     <div id="reqExample" class="example" hidden>Example request. Click "New request" to fill in your own.</div>
     <div id="reqBanner" class="banner" hidden></div>
     <div id="reqFlow" class="flowbar" aria-label="Where this request is" hidden></div>
@@ -744,7 +744,7 @@ setTimeout(function(){var b=document.body;if(b&&!b.classList.contains("ready")&&
   </div>
   <div class="panel stack" id="reqBal" hidden></div>
   <div class="panel stack">
-    <div class="row"><h2 class="sec">All requests</h2><input class="lq" id="req-q" placeholder="Search request, item, person" style="max-width:240px"><select class="prj" id="prj-req" aria-label="Project" style="width:auto"></select><select class="per" id="per-req" aria-label="Period" style="width:auto"></select><span style="flex:1"></span><span class="note" id="req-n"></span><button class="btn" id="btn-req-delsel" style="color:var(--danger);border-color:var(--danger)" hidden>Delete selected</button></div>
+    <div class="row"><h2 class="sec">All requests</h2><input class="lq" id="req-q" placeholder="Search request, item, person" style="max-width:240px"><select class="prj" id="prj-req" aria-label="Project" style="width:auto"></select><select class="per" id="per-req" aria-label="Period" style="width:auto"></select><span style="flex:1"></span><span class="note" id="req-n"></span><button class="btn primary" type="button" id="btn-req-new">+ New request</button><button class="btn" id="btn-req-delsel" style="color:var(--danger);border-color:var(--danger)" hidden>Delete selected</button></div>
     <div id="reqDelSel" class="panel stack" style="border-color:var(--danger)" hidden></div>
     <div id="reqList"></div>
   </div>
@@ -2427,9 +2427,8 @@ function visibleReqs(){
 function renderReq(){
   const vis=visibleReqs();
   if(cur&&cur.status!=="Draft"&&!vis.includes(cur))cur=null;
-  /* the page opens on a blank new request for anyone who can raise one; saved requests open from the list below */
-  if(!cur){if(has("req.create")){cur=blankReq();if(me&&!has("req.all")){cur.by=me.name;cur.dept=me.dept||""}}else cur=vis[0]||null}
-  $("#reqForm").hidden=!cur;$("#reqNone").hidden=!!cur;
+  /* the page opens on the list; the form shows only after "New request" or a click on a request in the list */
+  $("#reqForm").hidden=!cur;$("#reqNone").hidden=!!cur||has("req.create")||vis.length>0;
   $("#btn-req-new").hidden=!has("req.create");
   if(!cur){$("#reqNone").innerHTML=`No purchase requests ready for Purchase yet. Requests appear here once the department head has approved them. To buy without a request, use "Direct PO, no request" on the Purchase order tab.`;renderReqList();return}
   const r=cur;const mine=r.status==="Draft"||r.by===me.name||has("req.all");
@@ -2528,7 +2527,11 @@ $("#btn-q-clear").onclick=()=>{if(!cur)return;const n=cur.lines.filter(l=>rqText
   cur.lines=[{desc:"",spec:"",qty:1,unit:"NOS",vendor:"",remark:""}];cur.xcols=catCols(cur).slice();delete cur.ucols;cur.attach=attList(cur.attach).filter(a=>!(a.type==="xlsx"&&a.filled));
   if(cur.status!=="Draft")saveReqs();renderReq();toast("All lines cleared")};
 $("#btn-q-line").onclick=()=>{cur.lines.push({desc:"",spec:"",qty:1,unit:"NOS",vendor:"",remark:""});renderReq();const i=cur.lines.length-1;$("#q"+i+"-desc").focus()};
-$("#btn-req-new").onclick=()=>{cur=blankReq();if(!has("req.all")){cur.by=me.name;cur.dept=me.dept||""}renderReq();$("#q-job").focus()};
+/* a request typed but not submitted is kept when the form is closed; "New request" brings it back */
+let reqDraft=null;
+const reqTyped=r=>!!r&&r.status==="Draft"&&!reqs.includes(r)&&(r.lines.some(l=>String(l.desc||"").trim())||attList(r.attach).length>0||!!r.need||!!r.job);
+$("#btn-req-new").onclick=()=>{if(reqTyped(cur))reqDraft=cur;if(reqDraft&&reqTyped(reqDraft)){cur=reqDraft;toast("Your request that was not submitted yet is back. Clear all starts afresh.")}else{cur=blankReq();if(!has("req.all")){cur.by=me.name;cur.dept=me.dept||""}}reqDraft=null;renderReq();$("#reqForm").scrollIntoView({block:"start"});$("#q-job").focus()};
+$("#btn-req-close").onclick=()=>{if(reqTyped(cur)){reqDraft=cur;toast("Request not submitted yet. Click New request to carry on with it.")}cur=null;renderReq();window.scrollTo(0,0)};
 $("#btn-q-submit").onclick=()=>{
   if(!needCat())return;
   cur.lines=cur.lines.map(rqFlat).filter(l=>String(l.desc||"").trim());
@@ -3065,7 +3068,7 @@ function renderPend(){const P=$("#homePend");P.hidden=!(has("po.create")||has("r
 $("#pendTabs").addEventListener("click",e=>{const b=e.target.closest("[data-ptab]");if(b){pendTab=b.dataset.ptab;renderPend()}});
 $("#pend-q").addEventListener("input",renderPend);
 $("#pendBody").addEventListener("click",e=>{const r=e.target.dataset.preq,p=e.target.dataset.ppo;
-  if(r!=null){const x=reqs.find(y=>y.no===r);if(x){cur=x;show("req");setTimeout(()=>$("#reqBal").scrollIntoView({block:"start"}),50)}return}
+  if(r!=null){const x=reqs.find(y=>y.no===r);if(x){show("req");cur=x;renderReq();setTimeout(()=>$("#reqBal").scrollIntoView({block:"start"}),50)}return}
   if(p!=null){const x=saved.find(y=>String(y.no)===String(p));if(x){po=poEdit(x);store.set("po",po);show("po")}}});
 function grnCalc(g){const sub=g.lines.reduce((a,l)=>a+((+l.recv||0)-(+l.rej||0))*lineNet(l),0);const tax=g.lines.reduce((a,l)=>a+((+l.recv||0)-(+l.rej||0))*lineNet(l)*(+l.tax||0)/100,0);return{sub,tax,total:Math.round(sub+tax)}}
 let grn=null;
@@ -10079,7 +10082,7 @@ const briefOff=()=>{try{return localStorage.getItem(briefKey())==="1"}catch(e){r
 const briefSet=off=>{try{off?localStorage.setItem(briefKey(),"1"):localStorage.removeItem(briefKey())}catch(e){}};
 function homeTabs(){return[["day","📅","Today",!briefOff()&&Object.keys(BRIEF_SEE).some(briefSees)],["ov","🏢","Overview",true],["sal","📈","Sales",["sales","so","dc","inv","cn"].some(can)],["pur","🛒","Purchase",["req","buy","po","saved","appr"].some(can)],["store","📦","Store",["grn","stock"].some(can)],["prod","🏭","Production",can("prod")]].filter(x=>x[3])}
 const HQA=[["inv","🧾","New sales invoice","From a customer order","inv"],["prod","🏭","Production","Job cards, log what's made"],["stock","📊","Stock entry","Opening, issue, return"],["inv","💰","Payment received","From a customer"],["so","📥","New sales order","From a customer PO","so"],
-  ["grn","📦","Receive material","GRN against a PO"],["grn","📤","Returnable challan","Send material out for job work","rgp"],["req","📝","New request","Ask for material or a service"],["appr","✅","Approve POs","Review and sign"],["po","🛒","Purchase order","From a pre-estimate"],["acct","💳","Bills & payments","Book bills, pay vendors"],["sales","💬","Quotation","RFQ and quote a customer"],["mast","➕","New product","Item code is automatic"]];
+  ["grn","📦","Receive material","GRN against a PO"],["grn","📤","Returnable challan","Send material out for job work","rgp"],["req","📝","New request","Ask for material or a service","req"],["appr","✅","Approve POs","Review and sign"],["po","🛒","Purchase order","From a pre-estimate"],["acct","💳","Bills & payments","Book bills, pay vendors"],["sales","💬","Quotation","RFQ and quote a customer"],["mast","➕","New product","Item code is automatic"]];
 function renderHome(){
   renderBackup();renderPend();
   $("#homeHello").textContent=`Welcome, ${me.name}`;$("#homeDate").textContent=`${me.role}${me.dept?" · "+me.dept:""} · ${dmy(today())}`;
@@ -10254,7 +10257,7 @@ $("#homeTabBody").addEventListener("change",e=>{if(e.target.id!=="briefDate")ret
 $("#homeTabs").addEventListener("click",e=>{if(e.target.closest("[data-bshow]")){briefSet(false);homeTab="day";renderHome();return}const b=e.target.closest("[data-htab]");if(!b)return;homeTab=b.dataset.htab;try{localStorage.setItem("zpo:homeTab",homeTab)}catch(err){}renderHome()});
 $("#homeTabs").addEventListener("keydown",e=>{if(!["ArrowLeft","ArrowRight"].includes(e.key))return;const B=[...$("#homeTabs").querySelectorAll("[data-htab]")],i=B.findIndex(b=>b.dataset.htab===homeTab),n=B[(i+(e.key==="ArrowRight"?1:B.length-1))%B.length];if(n){n.click();$(`#homeTabs [data-htab="${n.dataset.htab}"]`).focus()}});
 $("#view-home").addEventListener("click",e=>{const b=e.target.closest("[data-go]");if(!b||!can(b.dataset.go))return;show(b.dataset.go);
-  const nw=b.dataset.new;if(b.dataset.go==="grn"&&!nw&&b.closest(".qact"))grnTab("po");if(nw==="rgp"){rgpOpenNew();return}if(nw&&has(nw+".create")){const nb=document.querySelector(`[data-sdnew="${nw}"]`);if(nb&&!nb.hidden)nb.click()}});
+  const nw=b.dataset.new;if(b.dataset.go==="grn"&&!nw&&b.closest(".qact"))grnTab("po");if(nw==="rgp"){rgpOpenNew();return}if(nw==="req"){if(has("req.create"))$("#btn-req-new").click();return}if(nw&&has(nw+".create")){const nb=document.querySelector(`[data-sdnew="${nw}"]`);if(nb&&!nb.hidden)nb.click()}});
 
 /* ---------- Help: search the "how to" answers (public/help.js), open the right screen, "Couldn't find it?" ----------
    Search runs in the browser. The server is called only when Help opens (answers the Admin added, once a minute at most)
