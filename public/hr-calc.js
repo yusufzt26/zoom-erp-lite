@@ -173,7 +173,7 @@
       var t0 = toMin(tIn), best = null; if (t0 == null) return sh;
       alt.forEach(function (a) { if (!best || gap(t0, toMin(a.s)) < gap(t0, toMin(best.s))) best = a; });
       if (best && gap(t0, toMin(best.s)) <= 120 && best.id !== sh.id && (sh.by === "group" ? gap(t0, toMin(sh.s)) >= 180 : best.s !== sh.s || best.e !== sh.e))
-        sh = plan[d] = { id: best.id, name: best.name, s: best.s, e: best.e, night: best.night, by: "guess", grp: sh.grp };
+        sh = plan[d] = { id: best.id, name: best.name, s: best.s, e: best.e, night: best.night, by: "guess", was: sh.by, wasId: sh.id, grp: sh.grp };
       return sh;
     };
     // a night that really started (in-punch on its date): its next morning's punches are its exit. The first of the month looks at
@@ -204,7 +204,8 @@
   /* one employee, one month.
      emp: { code, doj, dol, shift }  rec: attendance record { d: { "01": { st, in, out } } } (or null)
      leaves: this employee's applications (any status; only Approved count)  hols: holiday dates  sal: { type: "Monthly"|"Daily", rate }
-     upto: last date to count (today); later days are "coming" */
+     upto: last date to count (today); later days are "coming"
+     now: the time now ("HH:MM") on upto, to know if someone on a day shift may still come for the group's night shift */
   function month(m, o) {
     o = o || {}; var set = settings(forEmp(o.set, o.emp)), emp = o.emp || {}, rec = (o.rec && o.rec.d) || {}, hols = o.hols || [], upto = o.upto || "9999-12-31";
     var L = (o.leaves || []).filter(function (x) { return x && x.status === "Approved"; });
@@ -215,6 +216,9 @@
     // shifts by date (shift group rotation, changes for dates): each day's late, extra and pairing of punches use that day's shift
     var PL = hasPlan(set, emp) ? shiftPlan(emp, set, addDays(D[0], -1), D[D.length - 1]) : null;
     if (PL) { rec = pairPunches(m, rec, o.next, PL, set, emp); var g0 = groupOf(set, emp), f0 = PL[D[0]]; SH = { s: f0.s, e: f0.e, from: g0 ? "group" : f0.by, grp: g0 ? g0.name || g0.id : "" }; }
+    // the group's night shift: someone on a day shift today with no punch yet may have swapped to it (until 2 hours after it starts)
+    var NG = null; if (PL && g0 && Array.isArray(g0.steps)) g0.steps.some(function (id) { var z = shiftById(set, id); if (z && nightOf(z.s, z.e)) { NG = z; return true; } return false; });
+    var nowMin = /^\d{1,2}:\d{2}$/.test(o.now || "") ? toMin(o.now) : null;
     var sum = { sandwich: 0, present: 0, half: 0, absent: 0, leave: 0, lwp: 0, late: 0, lateExcused: 0, lateSoft: 0, awi: 0, lateMin: 0, otMin: 0, otDays: 0, wo: 0, hol: 0, notMarked: 0, coming: 0, workDays: 0, short: 0, gate: 0, lateCutDays: 0, offShifts: 0 };
     var shift0 = shift, shEnd0 = shEnd;
     D.forEach(function (d) {
@@ -243,6 +247,9 @@
         if (off) { x.st = hol ? "H" : "WO"; x.off = true; if (hol) sum.hol++; else sum.wo++; out.push(x); return; }
         // today, on a night shift that starts this evening: not marked yet, and not expected to be before the shift starts
         if (d === upto && ds && ds.night) { x.notYet = ds.s; sum.notYet = (sum.notYet || 0) + 1; }
+        // today, on a day shift of a group that also works nights, nothing punched yet: may have swapped to the night shift.
+        // Not absent until 2 hours after the night shift starts.
+        else if (d === upto && ds && !ds.night && NG && ds.by === "group" && (nowMin == null || nowMin < toMin(NG.s) + 120)) { x.mayNight = NG.s; x.mayTill = hm((toMin(NG.s) + 120) % 1440); sum.mayNight = (sum.mayNight || 0) + 1; }
         x.st = "NM"; sum.notMarked++; out.push(x); return;
       }
       // nothing worked and no leave on a weekly off or holiday (a register may say A there): just an off day
