@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#1d3346">
-<meta name="zt-build" content="4e984283f7b7">
+<meta name="zt-build" content="f1b0aa10efff">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/favicon.png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
@@ -642,6 +642,7 @@ body.help-open{overflow:hidden}
     <button id="tab-tally" data-view="tally">Tally sync</button>
     <button id="tab-fin" data-view="fin">Final accounts</button>
     <button id="tab-gstr" data-view="gstr">GST &amp; tax</button>
+    <button id="tab-dnv" data-view="dnv" style="display:none">Debit notes</button>
     <button id="tab-sal" data-group="sal">Sales</button>
     <button id="tab-rep" data-view="rep">Reports</button>
     <button id="tab-mast" data-view="mast">Masters</button>
@@ -1635,7 +1636,7 @@ const ALIAS={"page.req":["req.view"],"page.est":["est.view"],"page.po":["po.view
   "sales.edit":["sales.create","sales.edit"],"prod.edit":["prod.create","prod.edit"]};
 const has=r=>{const s=rightsOf(me);if(s.includes(r))return true;const a=ALIAS[r];return!!a&&a.some(x=>s.includes(x))};
 const TABS={req:["Staff","Department head","Director","Purchase","Admin"],est:["Purchase","Admin"],po:["Purchase","Director","Admin"],saved:["Purchase","Director","Admin"],appr:["Director","Admin"],grn:["Store","Admin"],acct:["Accounts","Admin"],rates:["Purchase","Admin"],mast:["Admin"]};
-const can=v=>v==="home"||(v==="pout"?poutCan():false)||(v==="plog"?plogCan():false)||v==="dash"||(v==="qc"&&typeof capa!=="undefined"&&capa.some(c=>capaRcaMine(c)))||(v==="mnt"&&!!me)||(v==="lv"?lvCan():false)||(v==="adv"?advCan():false)||(v==="kz"&&!!me)||(v==="fb"?fbCan():false)||(v==="sreg"?regCan("sales"):false)||(v==="preg"||v==="pinv"?regCan("pur"):false)||(v==="fin"?finCan():false)||(v==="gstr"?gstCan():false)||(v==="jw"?(has("page.grn")||has("rgp.manage")||has("inv.view")):false)||(v==="undo"?canUndo():false)||(v==="tally"?tlCan():false)||(v==="imp"?(()=>{try{return impRows().length>0}catch(e){return isRole("Admin")}})():false)||(v==="buy"?has("po.create"):v==="rmast"?(has("po.create")||isRole("Admin")||has("page.rates")):false)||(["so","dc","inv","cn"].includes(v)?has(v+".view"):has("page."+v));
+const can=v=>v==="home"||(v==="pout"?poutCan():false)||(v==="plog"?plogCan():false)||v==="dash"||(v==="qc"&&typeof capa!=="undefined"&&capa.some(c=>capaRcaMine(c)))||(v==="mnt"&&!!me)||(v==="lv"?lvCan():false)||(v==="adv"?advCan():false)||(v==="kz"&&!!me)||(v==="fb"?fbCan():false)||(v==="sreg"?regCan("sales"):false)||(v==="preg"||v==="pinv"?regCan("pur"):false)||(v==="dnv"?has("dn.view"):false)||(v==="fin"?finCan():false)||(v==="gstr"?gstCan():false)||(v==="jw"?(has("page.grn")||has("rgp.manage")||has("inv.view")):false)||(v==="undo"?canUndo():false)||(v==="tally"?tlCan():false)||(v==="imp"?(()=>{try{return impRows().length>0}catch(e){return isRole("Admin")}})():false)||(v==="buy"?has("po.create"):v==="rmast"?(has("po.create")||isRole("Admin")||has("page.rates")):false)||(["so","dc","inv","cn"].includes(v)?has(v+".view"):has("page."+v));
 const isRole=(...r)=>!!me&&r.includes(me.role);
 const LAND={Director:"appr",Store:"grn",Accounts:"acct"};
 const landing=()=>"home";
@@ -8207,12 +8208,16 @@ function renderPinv(){const L=$("#pinv-list");if(!L)return;const A0=pinvRows();f
   L.innerHTML=A.length?ltT(COLS,A.map(r=>({c:row(r)}))):(A0.length?lfNone:`<div class="empty">No supplier bills yet. GRNs appear here once the store makes them; booked ones count in the totals.</div>`)}
 views.push("pinv");GROUPS.pur.splice(Math.max(0,GROUPS.pur.indexOf("preg")),0,"pinv");
 {const P=(MNAV.find(s=>s[0]==="Purchase")||[,[]])[1],i=P.findIndex(x=>x[0]==="preg");P.splice(i<0?P.length:i,0,["pinv","🧾","Supplier invoices"])}
-{const s0=show;show=function(v){s0(v);if(navCur()==="pinv")renderPinv()}}
+/* "Debit notes" in the menu opens Accounts at the Debit notes box (it has no page of its own) */
+{const s0=show;show=function(v){if(v==="dnv"){s0(can("acct")?"acct":v);const L=$("#dnList"),P=L&&L.closest(".panel");if(P&&!P.hidden&&navCur()==="acct")setTimeout(()=>P.scrollIntoView({block:"start"}),0);return}s0(v);if(navCur()==="pinv")renderPinv()}}
 /* Sales register and Purchase register live under Accounts (owner 2026-12-04), after GST & tax; Supplier invoices stays in Purchase.
    Moved here, not in the shared lists above, for the same reason. Rights and show("sreg") / show("preg") links are unchanged. */
-/* Stock & accounts is two sections (owner 2026-12-04): Store (GRN, job work, stock, production) and Accounts (accounts, Tally, final accounts, GST, registers, reports) */
-{const i=MNAV.findIndex(s=>s[0]==="Stock & accounts");if(i>=0){const L=MNAV[i][1],AC=["acct","tally","fin","gstr","rep"];
-  MNAV.splice(i,1,["Store",L.filter(x=>!AC.includes(x[0]))],["Accounts",L.filter(x=>AC.includes(x[0]))])}}
+/* Stock & accounts is three sections (owner 2026-12-04): Store (GRN, job work, stock), Production (job cards, daily production log)
+   and Accounts (accounts, debit notes, Tally, final accounts, GST, registers, reports). Masters is headed "Masters & admin". */
+{const i=MNAV.findIndex(s=>s[0]==="Stock & accounts");if(i>=0){const L=MNAV[i][1],AC=["acct","tally","fin","gstr","rep"],PR=["prod","plog"];
+  MNAV.splice(i,1,["Store",L.filter(x=>!AC.includes(x[0])&&!PR.includes(x[0]))],["Production",L.filter(x=>PR.includes(x[0]))],["Accounts",L.filter(x=>AC.includes(x[0]))])}
+  const A=(MNAV.find(s=>s[0]==="Accounts")||[,[]])[1],k=A.findIndex(x=>x[0]==="acct");A.splice(k+1,0,["dnv","↩️","Debit notes"]);
+  const m=MNAV.find(s=>s[0]==="Masters");if(m)m[0]="Masters & admin"}
 {const F=MNAV.flatMap(([,L])=>L),A=(MNAV.find(s=>s[0]==="Accounts")||[,[]])[1];
   [["sal","sreg"],["pur","preg"]].forEach(([g,v])=>{const i=GROUPS[g].indexOf(v);if(i>=0)GROUPS[g].splice(i,1)});
   MNAV.forEach(([,L])=>{for(let i=L.length-1;i>=0;i--)if(L[i][0]==="sreg"||L[i][0]==="preg")L.splice(i,1)});
