@@ -137,8 +137,8 @@
     { id: "so-new", app: "erp", sec: "Sales", t: "How do I make a sales order?", k: "sales order so customer po order won job no",
       s: ["From a won quotation: open it and click **Make sales order**.", "Or open **Sales > Sales orders** and click **+ New sales order**.", "Fill the customer PO No. and date, the job No. and the lines. Save."],
       next: "Challans and invoices are made from the order, so you see what is still to dispatch and bill.", go: ["so", "[data-sdnew=so]", "Open Sales orders"] },
-    { id: "dc-new", app: "erp", sec: "Sales", t: "How do I make a delivery challan?", k: "delivery challan dc dispatch send goods",
-      s: ["Open the sales order and click **Make challan** (or **Sales > Delivery challans > + New challan**).", "Enter the qty going now. Part dispatch is fine; the balance stays pending.", "Save and print the challan."], go: ["dc", "[data-sdnew=dc]", "Open Delivery challans"] },
+    { id: "dc-new", app: "erp", sec: "Sales", t: "How do I make a sales challan?", k: "sales challan delivery challan dc dispatch send goods",
+      s: ["Open the sales order and click **Make challan** (or **Sales > Sales challans > + New challan**).", "Enter the qty going now. Part dispatch is fine; the balance stays pending.", "Save and print the challan."], go: ["dc", "[data-sdnew=dc]", "Open Sales challans"] },
     { id: "inv-new", app: "erp", sec: "Sales", img: 1, t: "How do I make a tax invoice?", k: "tax invoice bill sales invoice billing gst new invoice",
       s: ["Open **Sales > Tax invoices**, click **+ New invoice**.", "Start from a **sales order**, a **customer PO**, **job work** or **direct**. You can also make it from a challan.", "Check the lines, rates and GST (CGST + SGST for Maharashtra, IGST for others). Save.", "**Download PDF** gives the 3 copies; send with ✉ Send by mail / WhatsApp."],
       next: "Next: generate the IRN (e-invoice) and the e-way bill if goods move.", go: ["inv", "[data-sdnew=inv]", "Open Tax invoices"] },
@@ -290,7 +290,7 @@
 
   /* ---------- search ---------- */
   // words people type for the same thing (also a few Hindi / Marathi words)
-  const SYN = { po: "purchase order", grn: "goods receipt", dc: "delivery challan", so: "sales order", cn: "credit note", dn: "debit note", rgp: "returnable challan",
+  const SYN = { po: "purchase order", grn: "goods receipt", dc: "sales challan", so: "sales order", cn: "credit note", dn: "debit note", rgp: "returnable challan",
     jw: "job work", ot: "overtime", pm: "preventive", rfq: "enquiry quotation", quote: "quotation", indent: "request", requisition: "request", inquiry: "enquiry",
     chutti: "leave", pagar: "salary", hajeri: "attendance", payslip: "slip", wages: "salary", wage: "salary", vendor: "supplier", party: "customer supplier",
     bill: "invoice", sign: "approve", approval: "approve", ok: "approve", reject: "send back", breakdown: "machine", pwd: "password", passcode: "pin",
