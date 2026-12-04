@@ -664,6 +664,7 @@ body.help-open{overflow:hidden}
     <button id="tab-rmast" data-view="rmast">Rates &amp; costing</button>
     <button id="tab-rates" data-view="rates">Rate list</button>
     <button id="tab-preg" data-view="preg">Purchase register</button>
+    <button id="tab-pinv" data-view="pinv">Supplier invoices</button>
 </nav>
 <nav class="subnav" id="subnav-sal" aria-label="Sales department" hidden><span class="subnav-t">Sales department</span>
     <button id="tab-sales" data-view="sales">RFQ &amp; quotations</button>
@@ -1157,6 +1158,7 @@ setTimeout(function(){var b=document.body;if(b&&!b.classList.contains("ready")&&
 <section id="view-preg" class="stack" hidden>
   <div class="panel stack" id="pregPanel"></div>
 </section>
+<section id="view-pinv" class="stack" hidden><div class="panel stack"><div class="row"><h2 class="sec">Supplier invoices</h2><input id="pinv-q" placeholder="Search (type a few letters)" style="max-width:220px"><select class="prj" id="prj-pinv" aria-label="Project" style="width:auto"></select><select class="per" id="per-pinv" aria-label="Period" style="width:auto"></select><select id="pinv-st" aria-label="Show" style="width:auto"><option value="">All booked bills and debit notes</option><option value="topay">To pay</option><option value="over">Overdue</option><option value="paid">Paid</option><option value="dn">Debit notes</option><option value="wait">Not booked yet</option><option value="all">Everything</option></select><span style="flex:1"></span></div><div class="note">Every supplier bill: GRNs booked in Accounts, by the date on the supplier's invoice, and debit notes to suppliers. Open a bill to see it in Accounts, record a payment there or make a debit note.</div><div class="cards" id="pinv-tiles" style="grid-template-columns:repeat(auto-fill,minmax(min(100%,190px),1fr))"></div><div id="pinv-list"></div></div></section>
 <section id="view-gstr" class="stack" hidden>
   <div class="panel stack" id="gstrPanel"></div>
 </section>
@@ -1622,7 +1624,7 @@ const ALIAS={"page.req":["req.view"],"page.est":["est.view"],"page.po":["po.view
   "sales.edit":["sales.create","sales.edit"],"prod.edit":["prod.create","prod.edit"]};
 const has=r=>{const s=rightsOf(me);if(s.includes(r))return true;const a=ALIAS[r];return!!a&&a.some(x=>s.includes(x))};
 const TABS={req:["Staff","Department head","Director","Purchase","Admin"],est:["Purchase","Admin"],po:["Purchase","Director","Admin"],saved:["Purchase","Director","Admin"],appr:["Director","Admin"],grn:["Store","Admin"],acct:["Accounts","Admin"],rates:["Purchase","Admin"],mast:["Admin"]};
-const can=v=>v==="home"||(v==="pout"?poutCan():false)||(v==="plog"?plogCan():false)||v==="dash"||(v==="qc"&&typeof capa!=="undefined"&&capa.some(c=>capaRcaMine(c)))||(v==="mnt"&&!!me)||(v==="lv"?lvCan():false)||(v==="adv"?advCan():false)||(v==="kz"&&!!me)||(v==="fb"?fbCan():false)||(v==="sreg"?regCan("sales"):false)||(v==="preg"?regCan("pur"):false)||(v==="fin"?finCan():false)||(v==="gstr"?gstCan():false)||(v==="jw"?(has("page.grn")||has("rgp.manage")||has("inv.view")):false)||(v==="undo"?canUndo():false)||(v==="tally"?tlCan():false)||(v==="imp"?(()=>{try{return impRows().length>0}catch(e){return isRole("Admin")}})():false)||(v==="buy"?has("po.create"):v==="rmast"?(has("po.create")||isRole("Admin")||has("page.rates")):false)||(["so","dc","inv","cn"].includes(v)?has(v+".view"):has("page."+v));
+const can=v=>v==="home"||(v==="pout"?poutCan():false)||(v==="plog"?plogCan():false)||v==="dash"||(v==="qc"&&typeof capa!=="undefined"&&capa.some(c=>capaRcaMine(c)))||(v==="mnt"&&!!me)||(v==="lv"?lvCan():false)||(v==="adv"?advCan():false)||(v==="kz"&&!!me)||(v==="fb"?fbCan():false)||(v==="sreg"?regCan("sales"):false)||(v==="preg"||v==="pinv"?regCan("pur"):false)||(v==="fin"?finCan():false)||(v==="gstr"?gstCan():false)||(v==="jw"?(has("page.grn")||has("rgp.manage")||has("inv.view")):false)||(v==="undo"?canUndo():false)||(v==="tally"?tlCan():false)||(v==="imp"?(()=>{try{return impRows().length>0}catch(e){return isRole("Admin")}})():false)||(v==="buy"?has("po.create"):v==="rmast"?(has("po.create")||isRole("Admin")||has("page.rates")):false)||(["so","dc","inv","cn"].includes(v)?has(v+".view"):has("page."+v));
 const isRole=(...r)=>!!me&&r.includes(me.role);
 const LAND={Director:"appr",Store:"grn",Accounts:"acct"};
 const landing=()=>"home";
@@ -8150,6 +8152,45 @@ function renderReg(k){const P=$(k==="sales"?"#sregPanel":"#pregPanel");if(!P)ret
    <div class="row" style="gap:12px;flex-wrap:wrap"><label class="f" style="flex-direction:row;align-items:center;gap:8px;max-width:100%;min-width:0">Period<select id="${id}-per" style="width:auto;max-width:100%;min-width:0">${PS.map(p=>`<option value="${p.v}"${p.v===per.v?" selected":""}>${esc(p.l)}</option>`).join("")}</select></label><span style="flex:1"></span><button class="btn" type="button" id="${id}-x"${G.n?"":" disabled"}>Download Excel</button></div>
    <div class="note">${esc(per.l)}: ${esc(dmy(per.from))} to ${esc(dmy(per.to))}. ${pl} ${k==="sales"?"Tax invoices and credit notes":"Booked GRNs and debit notes"} · ${fmt0(G.n)} rows. The same register is under GST &amp; tax for the CA.</div>${G.html}`;
   $("#"+id+"-per").onchange=e=>{regUI[k]=e.target.value;renderReg(k)};$("#"+id+"-x").onclick=()=>gstExport(k,per)}
+/* ---------- Supplier invoices (Purchase): every supplier bill in one list, like Sales invoices but for purchases ----------
+   Rows: GRNs (booked ones by the supplier's invoice date, g.invDate || GRN date) and debit notes to suppliers.
+   Tiles: Billed = booked GRN bill totals less debit notes, the same as the Purchase register's Bill total for that month and plant;
+   To pay / Over 60 days = Tally supplier bills when Tally sync is on (like Home), otherwise unpaid booked GRNs plus opening bills.
+   The page is registered here (views, Purchase menu, show) so the shared one-line lists above stay as they are. */
+function supBilledIn(mo,ok=inPlant){let g=0,a=0;
+  grns.forEach(x=>{if(!ok(x)||x.status==="With accounts"||sortDay(x.invDate||x.date).slice(0,7)!==mo)return;g+=grnBill(x);a+=grnCalc(x).sub});
+  dnotes.forEach(d=>{if(!ok(d)||d.reason==="Rejected at GRN"||sortDay(d.date).slice(0,7)!==mo)return;const k=ntCalc("dn",d);g-=k.grand;a-=k.ass});return{g,a}}
+function supDues(ok=inPlant){const o60=addDays(today(),-60);
+  if(tlOn()){const B=tlData().B.filter(b=>b.kind==="sup"&&ok(b));return{TL:true,pay:B.reduce((a,b)=>a+(+b.due||0),0),old:B.filter(b=>b.date&&b.date<o60).reduce((a,b)=>a+(+b.due||0),0)}}
+  const G=grns.filter(g=>ok(g)&&g.status!=="With accounts"&&!g.old),O=obills.filter(o=>o.kind==="sup"&&ok(o)),gb=g=>Math.max(0,grnBal(g)),ob=o=>Math.max(0,obBal(o)),od=x=>sortDay(x)<o60;
+  return{TL:false,pay:G.reduce((a,g)=>a+gb(g),0)+O.reduce((a,o)=>a+ob(o),0),old:G.filter(g=>od(g.invDate||g.date)).reduce((a,g)=>a+gb(g),0)+O.filter(o=>od(o.date)).reduce((a,o)=>a+ob(o),0)}}
+function pinvRows(){const GN=new Map(grns.map(g=>[String(g.no),g])),R=[];
+  grns.forEach(g=>{const bk=g.status!=="With accounts";R.push({k:"g",x:g,bk,date:g.invDate||g.date,no:g.inv||"",sup:g.sup,job:docJob(g),grn:g.no,po:g.poNo,amt:bk?grnBill(g):(+g.invTotal>0?+g.invTotal:grnCalc(g).total),bal:bk?grnBal(g):null,due:dueDate(g),txt:[g.voucher,lineTxt(g.lines)]})});
+  dnotes.forEach(d=>{const g=GN.get(String(d.grn));R.push({k:"d",x:d,bk:true,rec:d.reason==="Rejected at GRN",date:d.date,no:"DN-"+d.no,sup:d.party,job:g?docJob(g):"",grn:d.grn||"",po:g?g.poNo:"",amt:-ntCalc("dn",d).grand,bal:null,due:"",txt:[d.reason,lineTxt(d.lines)]})});return R}
+/* paid / part / unpaid / overdue for a bill; debit notes and bills not booked yet have their own */
+const pinvSt=r=>r.k==="d"?(r.rec?"rec":"dn"):!r.bk?"wait":r.x.old?"old":r.bal<=0.004?"paid":r.due&&r.due<today()?"over":grnPaid(r.x)>0.004?"part":"unpaid";
+const PINV_SHOW={"":s=>s!=="wait","topay":s=>["unpaid","part","over"].includes(s),"over":s=>s==="over","paid":s=>s==="paid"||s==="old","dn":s=>s==="dn"||s==="rec","wait":s=>s==="wait","all":()=>true};
+const PINV_CHIP={paid:`<span class="chip calc">Paid</span>`,part:`<span class="chip sugg">Part paid</span>`,unpaid:`<span class="chip st-Draft">Unpaid</span>`,over:`<span class="chip st-Back">Overdue</span>`,old:`<span class="chip" title="Booked in the old ERP; payments were not brought over">Old ERP</span>`,
+  dn:`<span class="chip sugg" title="Reduces what we owe the supplier">Debit note</span>`,rec:`<span class="chip calc" title="Rejected quantity was already left out of the GRN value, so this note does not change what we owe">DN · for record</span>`,wait:`<span class="chip st-Submitted" title="Store has made the GRN; Accounts has not booked the bill yet">Not booked yet</span>`};
+function renderPinv(){const L=$("#pinv-list");if(!L)return;const A0=pinvRows();fillPrj("pinv",A0.map(r=>r.job));
+  const pl=($("#pl-pinv")||{}).value||"",ok=x=>inPlant(x)&&(!pl||(x.plant||"P1")===pl),mo=today().slice(0,7),B=supBilledIn(mo,ok),D=supDues(ok),scope=pl||curPlant?plantName(pl||curPlant):"Both plants";
+  $("#pinv-tiles").innerHTML=[{n:fmtL(B.g),t:"Billed in "+monName(mo),d:`With GST, less debit notes · ${fmtL(B.a)} before GST`},{n:fmtL(D.pay),t:"To pay",d:D.TL?"From Tally, all unpaid supplier bills":"Unpaid booked GRNs and opening bills",zero:!(D.pay>0.5)},{n:fmtL(D.old),t:"Over 60 days",d:D.TL?"From Tally, bills older than 60 days":"Of the To pay, bills older than 60 days",warn:D.old>0.5,zero:!(D.old>0.5)}].map(w=>`<div class="card${w.warn?" warn":""}${w.zero?" zero":""}" style="cursor:default"><span class="n">${esc(w.n)}</span><span class="t">${esc(w.t)}</span><span class="d">${esc(w.d)}</span></div>`).join("")+`<div class="note" style="grid-column:1/-1;margin:0">${esc(scope)}. Billed matches the Purchase register for the same month and plant. To pay is the same as on Home${D.TL?" (from Tally)":""}. Search, project, period and Show change only the list below.</div>`;
+  const sh=PINV_SHOW[($("#pinv-st")||{}).value||""]||PINV_SHOW[""],
+    A=A0.filter(r=>inPer(r.date,"pinv")&&inPlant(r.x)&&sh(pinvSt(r))&&lfOk("pinv",r.job,[r.no,r.sup,r.job,r.grn?"GRN "+r.grn:"",r.po?"PO "+r.po:"",...r.txt],r.x)).sort((a,b)=>sortDay(b.date).localeCompare(sortDay(a.date))||(b.k===a.k?docNum(b.k==="d"?b.x.no:b.grn)-docNum(a.k==="d"?a.x.no:a.grn):a.k==="d"?-1:1));
+  const acct=can("acct"),COLS=[["Bill date","dt"],["Supplier invoice No.","no"],["Supplier"],["Project"],["GRN"],["Amount","num"],["Balance","num"],["Due"],["Status"],["Actions","act"]];
+  const row=r=>{const st=pinvSt(r),x=r.x;return[ltD(r.date),`${r.no?esc(r.no):`<span class="note">No bill No.</span>`}<small>${esc(plantName(x.plant))}</small>`,esc(r.sup||"-"),ltPrj(r.job),r.grn?`<span title="${r.po?"PO "+esc(r.po):""}">${esc(r.grn)}</span>`:"-",
+    st==="rec"?"-":ltAmt(r.amt),r.bal==null?"-":ltAmt(r.bal),r.due&&r.k==="g"&&r.bk&&!x.old?ltD(r.due):"-",PINV_CHIP[st],
+    r.k==="g"?ltActs(acct?`<button class="btn" type="button" data-pinvg="${esc(r.grn)}">Open</button>`:""):ltActs(acct?`<button class="btn" type="button" data-pinvd="${esc(x.no)}">Open</button>`:"",`<button class="btn pdf" type="button" data-pinvp="${esc(x.no)}">PDF</button>`)]};
+  L.innerHTML=A.length?ltT(COLS,A.map(r=>({c:row(r)}))):(A0.length?lfNone:`<div class="empty">No supplier bills yet. GRNs appear here once the store makes them; booked ones count in the totals.</div>`)}
+views.push("pinv");GROUPS.pur.splice(Math.max(0,GROUPS.pur.indexOf("preg")),0,"pinv");
+{const P=(MNAV.find(s=>s[0]==="Purchase")||[,[]])[1],i=P.findIndex(x=>x[0]==="preg");P.splice(i<0?P.length:i,0,["pinv","🧾","Supplier invoices"])}
+{const s0=show;show=function(v){s0(v);if(navCur()==="pinv")renderPinv()}}
+PER_RENDER.pinv=renderPinv;["pinv-q","prj-pinv","pl-pinv","pinv-st"].forEach(id=>{const el=$("#"+id);if(el)el.addEventListener(id==="pinv-q"?"input":"change",renderPinv)});
+$("#pinv-list").addEventListener("click",e=>{const b=e.target.closest("[data-pinvg],[data-pinvd],[data-pinvp]");if(!b)return;
+  if(b.dataset.pinvg!=null){const g=grns.find(x=>String(x.no)===b.dataset.pinvg);if(!g)return;acctSel=g.no;show("acct");const D=$("#acctDetail");if(D&&!D.hidden)D.scrollIntoView({block:"start"});return}
+  const d=dnotes.find(x=>String(x.no)===(b.dataset.pinvd||b.dataset.pinvp));if(!d)return;
+  if(b.dataset.pinvp!=null){savePDF(docNote("dn",d),ntFile("dn",d));return}
+  show("acct");ntCur={t:"dn",isNew:false,rec:JSON.parse(JSON.stringify(d))};renderNoteForm();const F=$("#dnForm");if(F)F.scrollIntoView({block:"start"})});
 function renderGstr(){const P=$("#gstrPanel");if(!P)return;const per=gstPer(),PS=gstPeriods();
   const tabs=`<div class="htabs gtabs" role="tablist" aria-label="GST and tax">${GST_TABS.map(([k,t])=>`<button type="button" role="tab" data-gsttab="${k}" aria-selected="${gstUI.tab===k}" tabindex="${gstUI.tab===k?0:-1}">${esc(t)}</button>`).join("")}</div>`;
   const sel=`<label class="f" style="flex-direction:row;align-items:center;gap:8px;max-width:100%;min-width:0">Period<select id="gst-per" style="width:auto;max-width:100%;min-width:0">${PS.map(p=>`<option value="${p.v}"${p.v===per.v?" selected":""}>${esc(p.l)}</option>`).join("")}</select></label>`;

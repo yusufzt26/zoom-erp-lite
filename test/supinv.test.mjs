@@ -1,0 +1,12 @@
+// node test/supinv.test.mjs : Purchase > Supplier invoices page (booked GRNs + debit notes), tiles agree with the Purchase register and Home
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+const app = readFileSync(new URL("../app.html", import.meta.url), "utf8");
+assert.ok(app.includes('<button id="tab-pinv" data-view="pinv">Supplier invoices</button>') && app.includes('<section id="view-pinv"'), "tab and page");
+assert.ok(app.includes('views.push("pinv");GROUPS.pur.splice(') && app.includes('["pinv","🧾","Supplier invoices"]'), "registered in views, Purchase group and left menu");
+assert.ok(app.includes('(v==="preg"||v==="pinv"?regCan("pur"):false)'), "same rights as the Purchase register");
+assert.ok(app.includes('x.status==="With accounts"||sortDay(x.invDate||x.date).slice(0,7)!==mo)return;g+=grnBill(x)') && app.includes('d.reason==="Rejected at GRN"||sortDay(d.date)'), "billed = booked GRN bills by invoice date less debit notes, like the register");
+assert.ok(app.includes('if(tlOn()){const B=tlData().B.filter(b=>b.kind==="sup"&&ok(b))'), "To pay from Tally when it is on");
+assert.ok(app.includes('PER_RENDER.pinv=renderPinv') && app.includes('id="per-pinv"') && app.includes('id="prj-pinv"'), "period, project and plant filters");
+assert.ok(app.includes('{const s0=show;show=function(v){s0(v);if(navCur()==="pinv")renderPinv()}}'), "page draws when opened and on refresh");
+console.log("supinv ok");

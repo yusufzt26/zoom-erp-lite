@@ -11,6 +11,7 @@ const my = readFileSync(new URL("../public/my.html", import.meta.url), "utf8");
 // every answer is complete, ids are unique, and each "open" button names a real screen / tab
 const ids = new Set();
 const VIEWS = JSON.parse(app.match(/const views=(\[[^\]]+\])/)[1]);
+for (const m of app.matchAll(/views\.push\("(\w+)"\)/g)) VIEWS.push(m[1]); // pages registered next to their own code
 const MYTABS = ["home", "pay", "apply", "kz", "mnt", "more"];
 for (const x of H.list) {
   assert.ok(x.id && !ids.has(x.id), "id " + x.id); ids.add(x.id);
