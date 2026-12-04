@@ -84,3 +84,20 @@ console.log("shifts ok");
   const app2 = readFileSync(new URL("../app.html", import.meta.url), "utf8"), my2 = readFileSync(new URL("../public/my.html", import.meta.url), "utf8");
   assert.ok(app2.includes("x.notYet?") && app2.includes("night shift from tonight") && my2.includes("Nothing is cut before then")); }
 console.log("night not started ok");
+// uploaded old reports (src "import"): each calendar day's first and last punch, before the group started
+{ const g2 = { ...set, sgroups: [{ id: "A", name: "12-hr Group A", steps: ["D", "N"], from: "2026-12-01" }] };
+  const imp = { d: {} }; const put = (d, i, o) => { imp.d[String(d).padStart(2, "0")] = { st: "P", in: i, out: o, src: "import" }; };
+  for (let d = 2; d <= 7; d++) put(d, "08:27", "20:34");                // Day week
+  put(9, "20:26", ""); for (let d = 10; d <= 14; d++) put(d, "08:31", "20:25"); imp.d["15"] = { st: "P", in: "08:33", out: "", src: "import" }; // Night week, Sunday 15 shows only the exit
+  const R = H.month("2026-11", { set: g2, emp: ravi, rec: imp, upto: "2026-11-30" });
+  assert.equal(R.days[1].sh.id, "D"); assert.equal(R.days[1].in, "08:27");
+  assert.equal(R.days[8].sh.id, "N"); assert.equal(R.days[8].sh.by, "guess"); assert.equal(R.days[8].in, "20:26"); assert.equal(R.days[8].out, "08:31"); assert.ok(!R.days[8].lateMin);
+  assert.equal(R.days[9].in, "20:25"); assert.equal(R.days[13].out, "08:33"); assert.equal(R.days[14].st, "WO", "Sunday after the night week is a weekly off, not worked");
+  assert.equal(R.sum.late, 0); assert.equal(R.sum.otMin, 0); assert.equal(R.sum.present, 12); assert.equal(R.sum.offShifts, 0);
+  // an uploaded night already paired by the report (in 20:28, out 08:30 on the same row) is kept
+  const R2 = H.month("2026-11", { set: g2, emp: ravi, rec: { d: { "09": { st: "P", in: "20:28", out: "08:30", src: "import" }, "10": { st: "P", in: "20:29", out: "08:31", src: "import" } } }, upto: "2026-11-30" });
+  assert.equal(R2.days[8].in, "20:28"); assert.equal(R2.days[8].out, "08:30"); assert.equal(R2.days[9].in, "20:29"); assert.ok(!R2.days[8].otMin);
+  // HR's own typed day is never changed
+  const R3 = H.month("2026-11", { set: g2, emp: ravi, rec: { d: { "10": { st: "P", in: "08:31", out: "20:25", src: "hand" } } }, upto: "2026-11-30" });
+  assert.equal(R3.days[9].in, "08:31"); }
+console.log("uploaded nights ok");
