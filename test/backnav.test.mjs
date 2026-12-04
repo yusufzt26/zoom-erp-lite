@@ -5,7 +5,8 @@ const app = readFileSync(new URL("../app.html", import.meta.url), "utf8");
 const my = readFileSync(new URL("../public/my.html", import.meta.url), "utf8");
 // ERP
 assert.ok(app.includes('id="backBtn"'), "header Back button");
-assert.ok(app.includes("function show(v){hdrPad();if(!can(v))v=landing();navNote(v);"), "show() remembers the last page");
+assert.ok(app.includes("if(!can(v))v=landing();navNote(v);") && app.includes("function show(v){hdrPad();"), "show() remembers the last page");
+assert.ok(app.includes('function show(v){hdrPad();if(v==="rates"){costTab="last";v="rmast"}'), "old Rate list links open Rates & costing > Last price paid");
 assert.ok(/renderMnav\(\);navSync\(\);window\.scrollTo\(0,0\)\}/.test(app), "show() keeps the history guard");
 assert.ok(app.includes("set(k,v){dropIdx(k);NAV.dirty=false;"), "any save clears the not-saved flag");
 assert.ok(!app.includes("ztMenu"), "phone menu no longer has its own history entry");
