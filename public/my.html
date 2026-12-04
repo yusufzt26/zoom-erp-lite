@@ -224,7 +224,13 @@ function still(fn,sel){const kids=()=>[...document.querySelectorAll("#app > *")]
   const r=fn();
   if(key!=null){const a=typeof key==="number"?kids()[key]:$(key);if(a){const d=a.getBoundingClientRect().top-y;if(Math.abs(d)>1)window.scrollBy(0,d)}}
   return r}
-function show(t,hold){const pb=document.querySelector('#tabs [data-t="pout"]');if(pb)pb.hidden=!(D&&D.poutTab);if(t==="pout"&&!(D&&D.poutTab))t="home";if(t!==tab){if(!NAV.back){NAV.stack.push(tab);if(NAV.stack.length>30)NAV.stack.shift()}NAV.el=null}tab=t;navSync();try{sessionStorage.setItem("zt-ess-tab",t)}catch(e){}document.querySelectorAll("#tabs [data-t]").forEach(b=>b.setAttribute("aria-current",String(b.dataset.t===t)));
+/* MY ZT pages turned on or off for this employee by Admin, Director or HR (Employee master > MY ZT pages; D.pg from the server).
+   Home and More always show; a tab whose pages are all off is hidden, and its Home lines and buttons too */
+const pg=k=>!D||!D.pg||D.pg[k]!==false;
+const AP_KINDS=["leave","short","gate","ot","adv"],apPg=k=>k==="short"?"leave":k;
+const kindsOn=()=>AP_KINDS.filter(k=>pg(apPg(k)));
+const tabOn=t=>t==="pout"?!!(D&&D.poutTab):t==="pay"?pg("pay"):t==="apply"?kindsOn().length>0:t==="kz"?pg("kz"):t==="mnt"?pg("mnt"):true;
+function show(t,hold){document.querySelectorAll("#tabs [data-t]").forEach(b=>{const h=!tabOn(b.dataset.t);if(b.hidden!==h)b.hidden=h});if(!tabOn(t))t="home";if(t==="apply"&&!pg(apPg(kind)))kind=kindsOn()[0];if(t!==tab){if(!NAV.back){NAV.stack.push(tab);if(NAV.stack.length>30)NAV.stack.shift()}NAV.el=null}tab=t;navSync();try{sessionStorage.setItem("zt-ess-tab",t)}catch(e){}document.querySelectorAll("#tabs [data-t]").forEach(b=>b.setAttribute("aria-current",String(b.dataset.t===t)));
   const draw=()=>{({home,pay,pout:poutTab,apply,kz,mnt,more}[t]||home)();if(AL.st)alertsDraw();else alertsInit()};if(hold)still(draw,hold===true?null:hold);else{draw();window.scrollTo(0,0)}}
 $("#tabs").onclick=e=>{const b=e.target.closest("[data-t]");if(b&&(b.dataset.t===tab||navLeaveOk()))show(b.dataset.t)};
 /* ---------- Back: the header Back button, Back on each full-screen window and the phone / browser Back button go one step back:
@@ -311,7 +317,7 @@ function home(){const R=calc(),S=R.sum,t=D.today;const first=HRC.dow(mon+"-01");
   const cell=x=>{const c=x.st==="coming"||x.st==="NA"?"":x.st==="NM"?"":x.st==="L"?(x.lv||"L"):x.st==="P"&&x.off?"P":x.st;return`<div class="d ${esc(x.st)}${x.awi?" awi":""}${x.date===t?" today":""}" title="${esc(x.awi?"Absent without information":HRC.ST_LABEL[x.st]||"")}${x.late?" · late":""}"><span class="dn">${+x.date.slice(8)}</span><span class="c">${x.notYet?`<span style="color:#6a4fc4;font-size:12px;line-height:1.1">🌙<br>${esc(HRC.ampm(x.notYet))}</span>`:esc(c==="HD"?"½":c)}${x.awi?"!":""}</span>${x.sh&&x.sh.night&&x.pres>0?`<span class="x" style="color:#6a4fc4">🌙 night</span>`:""}${x.lateMin?`<span class="x lt">${x.lateMin}m late</span>`:""}${x.otMin?`<span class="x ot">+${otH(x.otMin)}</span>`:""}</div>`};
   const pend=D.leaves.filter(a=>a.status==="Pending");const nh=D.hols.find(h=>h.date>=t);
   const AW=R.days.filter(x=>x.awi);
-  const alarm=AW.length?`<div class="alarm" role="alert"><span class="big">⚠️ ABSENT WITHOUT INFORMATION: ${AW.length} DAY${AW.length>1?"S":""}</span><span class="sm">${AW.map(x=>dShort(x.date)).join(", ")}. You did not apply for leave or tell your HOD / HR. This is noted and the day's pay is cut.</span><button type="button" data-goapply="1">Apply leave now</button></div>`:"";
+  const alarm=AW.length?`<div class="alarm" role="alert"><span class="big">⚠️ ABSENT WITHOUT INFORMATION: ${AW.length} DAY${AW.length>1?"S":""}</span><span class="sm">${AW.map(x=>dShort(x.date)).join(", ")}. You did not apply for leave or tell your HOD / HR. This is noted and the day's pay is cut.</span>${pg("leave")?`<button type="button" data-goapply="1">Apply leave now</button>`:""}</div>`:"";
   const NT=(D.notices||[]).map(n=>`<div class="card ntc"><b>📢 ${esc(n.title)}</b>${n.text?`<div style="white-space:pre-wrap;margin-top:4px">${esc(n.text)}</div>`:""}<div class="muted" style="margin-top:4px">HR${n.to?` · until ${dShort(n.to)}`:""}</div></div>`).join("");
   $("#app").innerHTML=dash(R)+estMini()+alarm+NT+`<div class="card"><h2>📅 Attendance</h2>${monBar()}
     <div class="tiles"><div class="tile ok"><span class="n">${S.present+S.half/2}</span><span class="t">Present</span></div><div class="tile bad"><span class="n">${S.absent}</span><span class="t">Absent</span></div><div class="tile warn"><span class="n">${S.late}</span><span class="t">Late</span></div><div class="tile lv"><span class="n">${S.leave+S.lwp}</span><span class="t">Leave</span></div></div>
@@ -327,7 +333,7 @@ function home(){const R=calc(),S=R.sum,t=D.today;const first=HRC.dow(mon+"-01");
 /* ---------- Home dashboard: hello, my score and rank, the month at a glance, badges ---------- */
 /* the rank comes from the server (it compares the whole plant); only this employee's own rank and score parts are sent */
 const RK={};
-async function rankFill(){const m=mon;let r=RK[m];if(!r){try{r=RK[m]=await api("rank?m="+m)}catch(e){r=null}}if(tab!=="home"||m!==mon)return;const el=$("#rk"),sc=$("#score"),bd=$("#badges");if(!el)return;
+async function rankFill(){if(!pg("rank")||!$("#rk"))return;const m=mon;let r=RK[m];if(!r){try{r=RK[m]=await api("rank?m="+m)}catch(e){r=null}}if(tab!=="home"||m!==mon)return;const el=$("#rk"),sc=$("#score"),bd=$("#badges");if(!el)return;
   /* first days of a month: show last month's final rank until this month has a few days marked */
   let c=r&&r.cur,p=r&&r.prev,m2=m,lastNote="";
   if(r&&(!c||c.days<3)&&p&&p.of&&m===D.today.slice(0,7)){let q=RK[p.m];if(!q){try{q=RK[p.m]=await api("rank?m="+p.m)}catch(e){q=null}}if(tab!=="home"||m!==mon)return;if(q&&q.cur){c=q.cur;p=q.prev;m2=p?HRC.addMon(p.m,1):q.m;lastNote=`Final for ${MON[+m2.slice(5)-1]}. Your ${MON[+m.slice(5)-1]} rank starts after a few days are marked. `}}
@@ -425,21 +431,24 @@ function dash(R){const e=D.emp,S=R.sum,M=R.money,h=new Date().getHours(),first=(
   const B=HRC.balance(mon.slice(0,4),D.bal,D.leaves,HRC.forEmp(D.set,D.emp),D.hols.map(x=>x.date),e.plant),lvLeft=Object.values(B).reduce((a,x)=>a+(+x.left||0),0);
   const st=STREAK=streak(R),kzOk=(D.kz||[]).filter(k=>k.status==="Approved").length;
   return`<div class="hero"><div class="hi">${/^data:image\//.test(e.photo||"")?`<img class="pic" src="${e.photo}" alt="">`:`<span class="pic" aria-hidden="true">👤</span>`}<div class="grow"><div class="hn">${h<12?"Good morning":h<17?"Good afternoon":"Good evening"}, ${esc(first)} 👋</div><div class="hs">${esc([e.code,e.desig].filter(Boolean).join(" · "))}</div><div class="hs">${esc([e.dept,D.plantName].filter(Boolean).join(" · "))}${D.hod?` · Reports to ${esc(D.hod)}`:""}</div></div></div>
-    <div class="rk" id="rk">${ring(0)}<div class="rt"><div class="r1">My rank</div><div class="r2" style="font-size:18px">Working it out…</div><div class="mv">&nbsp;</div><div class="mv">&nbsp;</div></div></div><div class="cheer" id="cheer">&nbsp;</div></div>${capaCard()}
+    ${pg("rank")?`<div class="rk" id="rk">${ring(0)}<div class="rt"><div class="r1">My rank</div><div class="r2" style="font-size:18px">Working it out…</div><div class="mv">&nbsp;</div><div class="mv">&nbsp;</div></div></div><div class="cheer" id="cheer">&nbsp;</div>`:""}</div>${capaCard()}
     <div class="glance" style="margin-bottom:12px">
       <div class="gl"><span class="ic">✅</span><span><span class="gv">${attP==null?"–":attP+"%"}</span><span class="gt">Attendance${base>0?` · ${S.present+S.half/2} of ${base} days`:" · not marked yet"}</span></span></div>
       <div class="gl"><span class="ic">⏰</span><span><span class="gv">${onT==null?"–":onT+"%"}</span><span class="gt">On time${came?` · ${S.late} late`:""}</span></span></div>
-      <div class="gl"><span class="ic">💰</span><span><span class="gv">${M?rs(M.earned):"–"}</span><span class="gt">${M?"Earned so far (indicative*)":"Salary not entered yet"}</span></span></div>
+      ${pg("pay")?`<div class="gl"><span class="ic">💰</span><span><span class="gv">${M?rs(M.earned):"–"}</span><span class="gt">${M?"Earned so far (indicative*)":"Salary not entered yet"}</span></span></div>`:""}
       <div class="gl"><span class="ic">🌴</span><span><span class="gv">${lvLeft}</span><span class="gt">Leave days left</span></span></div>
       <div class="gl"><span class="ic">🔥</span><span><span class="gv">${st} day${st===1?"":"s"}</span><span class="gt">On time in a row</span></span></div>
-      <div class="gl"><span class="ic">💡</span><span><span class="gv">${kzOk}</span><span class="gt">Kaizens approved</span></span></div></div>${M?`<div class="indic" style="margin:-4px 0 12px"><b>* Salary shown is indicative.</b> Actual salary is shown after HR completes the calculation and corrections.</div>`:""}
-    <div class="card" id="moveup" style="border:2px solid var(--accent)"><h2>🚀 How to move up</h2><div class="muted">Loading…</div></div>
+      ${pg("kz")?`<div class="gl"><span class="ic">💡</span><span><span class="gv">${kzOk}</span><span class="gt">Kaizens approved</span></span></div>`:""}</div>${M?`<div class="indic" style="margin:-4px 0 12px"><b>* Salary shown is indicative.</b> Actual salary is shown after HR completes the calculation and corrections.</div>`:""}
+    ${pg("rank")?`<div class="card" id="moveup" style="border:2px solid var(--accent)"><h2>🚀 How to move up</h2><div class="muted">Loading…</div></div>`:""}
     <div class="card" id="alerts" hidden></div>
-    <div class="card" id="steps">${stepsCard()}</div>
-    <div class="card" id="score">${scoreWait()}</div>
-    <div class="card" id="badges">${badgeHtml(null)}</div>
-    <div class="card"><h2>Quick actions</h2><div class="qa"><button type="button" data-qa="apply"><span>📝</span>Apply leave</button><button type="button" data-qa="kz"><span>💡</span>New kaizen</button><button type="button" data-qa="mnt"><span>🛠️</span>Machine problem</button><button type="button" data-qa="pay"><span>📄</span>Salary slip</button></div></div>`}
-document.addEventListener("click",e=>{const b=e.target.closest("[data-qa]");if(!b)return;if(b.dataset.qa==="apply")kind="leave";if(b.dataset.qa==="kz")kzNew=true;show(b.dataset.qa)});
+    ${pg("steps")?`<div class="card" id="steps">${stepsCard()}</div>`:""}
+    ${pg("rank")?`<div class="card" id="score">${scoreWait()}</div>
+    <div class="card" id="badges">${badgeHtml(null)}</div>`:""}
+    ${qaCard()}`}
+/* quick actions: only for pages turned on for this employee */
+function qaCard(){const Q=[["apply","📝",pg("leave")?"Apply leave":"Apply",kindsOn().length>0],["kz","💡","New kaizen",pg("kz")],["mnt","🛠️","Machine problem",pg("mnt")],["pay","📄","Salary slip",pg("pay")]].filter(x=>x[3]);
+  return Q.length?`<div class="card"><h2>Quick actions</h2><div class="qa">${Q.map(([t,i,l])=>`<button type="button" data-qa="${t}"><span>${i}</span>${l}</button>`).join("")}</div></div>`:""}
+document.addEventListener("click",e=>{const b=e.target.closest("[data-qa]");if(!b)return;if(b.dataset.qa==="apply")kind=pg("leave")?"leave":kindsOn()[0];if(b.dataset.qa==="kz")kzNew=true;show(b.dataset.qa)});
 
 /* ---------- Salary: full vs what you get, day by day ---------- */
 /* the running salary is only indicative until HR finishes the month (owner 2026-12-02) */
@@ -577,7 +586,7 @@ function apply(){const t=D.today;if(kind==="adv")return advForm();
     if(kind==="leave")Object.assign(b,{type:"L",to:$("#ap-to").value,half:$("#ap-half").value});else Object.assign(b,{tFrom:$("#ap-tf").value,tTo:$("#ap-tt").value,gpType:$("#ap-gp")?$("#ap-gp").value:""});
     $("#ap-go").disabled=true;try{const j=await api("apply",b);toast(`${KL[kind]} LV-${j.app.no} sent`);await load(mon)}catch(e){$("#ap-err").textContent=e.message;$("#ap-go").disabled=false}}}
 
-const segBar=()=>`<div class="seg" role="group" aria-label="What to apply for">${Object.keys(KL2).map(k=>`<button type="button" data-kind="${k}" aria-pressed="${k===kind}">${KL2[k]}</button>`).join("")}</div>`;
+const segBar=()=>`<div class="seg" role="group" aria-label="What to apply for">${Object.keys(KL2).filter(k=>pg(apPg(k))).map(k=>`<button type="button" data-kind="${k}" aria-pressed="${k===kind}">${KL2[k]}</button>`).join("")}</div>`;
 /* salary advance: HOD, then Admin; HR pays; recovered from salary */
 function advRow(a){const P=HRC.advPlan(a),left=a.status==="Paid"?HRC.advDue([a],D.today.slice(0,7)).left:0;const st=a.status==="Paid"&&left<=0?"Recovered":a.status;
   const steps=advTrail(a,left);
@@ -696,13 +705,14 @@ document.addEventListener("click",e=>{const b=e.target.closest("[data-rca]");if(
 /* ---------- More ---------- */
 const fbCodes=()=>{try{return JSON.parse(localStorage.getItem("zt-fb-codes")||"[]")}catch(e){return[]}};
 function more(){const y=D.today.slice(0,4);const H=D.hols.filter(h=>h.date.slice(0,4)===y);
-  $("#app").innerHTML=head()+`<div class="card"><h2>❓ Help</h2><div class="muted">How to apply leave, OT or an advance, read your attendance, get your salary slip, report a machine and more.</div><button class="btn pri wide" type="button" data-hpopen style="margin-top:10px">Open help</button></div><div class="card" id="alerts2"></div><div class="card"><h2>✉️ Feedback without your name</h2><div class="muted">Write a suggestion or a complaint. <b>Your name, code and phone are not kept with it</b>: HR, the Director and the Admin see only the words, the date and the plant.</div>
+  $("#app").innerHTML=head()+`<div class="card"><h2>❓ Help</h2><div class="muted">How to apply leave, OT or an advance, read your attendance, get your salary slip, report a machine and more.</div><button class="btn pri wide" type="button" data-hpopen style="margin-top:10px">Open help</button></div><div class="card" id="alerts2"></div>${pg("fb")?`<div class="card"><h2>✉️ Feedback without your name</h2><div class="muted">Write a suggestion or a complaint. <b>Your name, code and phone are not kept with it</b>: HR, the Director and the Admin see only the words, the date and the plant.</div>
     <label for="fb-c">About</label><select id="fb-c">${["Suggestion","Complaint","Safety","Behaviour / harassment","Canteen / facilities","Other"].map(c=>`<option>${c}</option>`).join("")}</select>
     <label for="fb-t">Your feedback</label><textarea id="fb-t" rows="4" placeholder="Write freely. Do not write your name if you want to stay unknown."></textarea>
-    <div class="err" id="fb-err"></div><button class="btn pri wide" type="button" id="fb-go">Send without my name</button><div id="fb-mine"></div></div>`+`<div class="card"><h2>Holidays ${y}</h2><div class="list">${H.map(h=>`<div class="row"><b style="width:70px">${dShort(h.date)}</b><span class="grow">${esc(h.name||"Holiday")}</span><span class="muted">${DAY[HRC.dow(h.date)]}</span></div>`).join("")||`<div class="muted">HR has not entered the holiday list yet.</div>`}</div></div>`+thmCard()+`
+    <div class="err" id="fb-err"></div><button class="btn pri wide" type="button" id="fb-go">Send without my name</button><div id="fb-mine"></div></div>`:""}`+`<div class="card"><h2>Holidays ${y}</h2><div class="list">${H.map(h=>`<div class="row"><b style="width:70px">${dShort(h.date)}</b><span class="grow">${esc(h.name||"Holiday")}</span><span class="muted">${DAY[HRC.dow(h.date)]}</span></div>`).join("")||`<div class="muted">HR has not entered the holiday list yet.</div>`}</div></div>`+thmCard()+`
     <div class="card"><button class="btn wide" type="button" id="mo-pin" style="margin-top:0">🔑 Change my PIN</button><button class="btn wide" type="button" id="mo-out">Sign out</button>
     <div class="muted" style="margin-top:12px">To keep this on your phone: Chrome menu ⋮ > <b>Add to Home screen</b> (iPhone: Share > Add to Home Screen).</div></div>`;
   $("#mo-pin").onclick=()=>newPin("",true);$("#mo-out").onclick=()=>$("#hOut").click();
+  if(!$("#fb-go"))return;
   $("#fb-go").onclick=async()=>{const t=$("#fb-t").value.trim();if((t.match(/\p{L}/gu)||[]).length<10){$("#fb-err").textContent="Write a sentence or more";return}if(!confirm("Send this feedback? It cannot be changed or taken back."))return;
     $("#fb-go").disabled=true;try{const j=await api("fb",{cat:$("#fb-c").value,text:t});try{localStorage.setItem("zt-fb-codes",JSON.stringify(fbCodes().concat([j.code]).slice(-50)))}catch(e){}$("#fb-t").value="";toast("Sent. Thank you!");fbMine()}catch(e){$("#fb-err").textContent=e.message}finally{$("#fb-go").disabled=false}};
   fbMine()}
