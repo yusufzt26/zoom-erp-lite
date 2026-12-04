@@ -9,4 +9,6 @@ assert.ok(app.includes('x.status==="With accounts"||sortDay(x.invDate||x.date).s
 assert.ok(app.includes('if(tlOn()){const B=tlData().B.filter(b=>b.kind==="sup"&&ok(b))'), "To pay from Tally when it is on");
 assert.ok(app.includes('PER_RENDER.pinv=renderPinv') && app.includes('id="per-pinv"') && app.includes('id="prj-pinv"'), "period, project and plant filters");
 assert.ok(app.includes('{const s0=show;show=function(v){s0(v);if(navCur()==="pinv")renderPinv()}}'), "page draws when opened and on refresh");
+assert.ok(app.includes('[["sal","sreg"],["pur","preg"]].forEach(([g,v])=>{const i=GROUPS[g].indexOf(v);if(i>=0)GROUPS[g].splice(i,1)})'), "registers leave the Sales and Purchase groups");
+assert.ok(app.includes('MNAV.find(s=>s[0]==="Stock & accounts")') && app.includes('g.after(...["#tab-sreg","#tab-preg"]'), "registers go under Stock & accounts after GST & tax");
 console.log("supinv ok");
