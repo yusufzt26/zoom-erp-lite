@@ -628,6 +628,18 @@
         var o = sc[id] || (sc[id] = { gd: 0, vmc: 0, cam: 0, rows: 0 }); o[d.kind] += pt; o.rows++; }); });
     return { by: sc, bad: bad, rows: n };
   }
+  /* MY ZT pages per employee (Employee master > MY ZT pages; Admin, Director or HR with emp.edit): emp.mypg = { key: 1 | 0 }.
+     A key not set follows the default: every page on, except Payout, which stays off until it is turned on for someone
+     (owner 2026-12-03: payout ERP-only until the back-tests are agreed). Home (attendance) and More always show. */
+  var MYPG = [["pay", "Salary", "💰"], ["pout", "Payout", "🎯"], ["leave", "Leave and short leave", "🌴"], ["gate", "Gate pass", "🚪"], ["ot", "Overtime", "⏱️"],
+    ["adv", "Advance", "💵"], ["kz", "Kaizen", "💡"], ["mnt", "Machine problems", "🛠️"], ["fb", "Feedback", "✉️"], ["rank", "Rank and score", "🏆"], ["steps", "Steps", "👟"]];
+  var MYPG_OFF = { pout: 1 };
+  function myPgDef(k) { return !MYPG_OFF[k]; }
+  function myPgOn(emp, k) { var v = emp && emp.mypg && typeof emp.mypg === "object" ? emp.mypg[k] : undefined; return v === 1 || v === true || v === "1" ? true : v === 0 || v === false || v === "0" ? false : myPgDef(k); }
+  function myPages(emp) { var o = {}; MYPG.forEach(function (x) { o[x[0]] = myPgOn(emp, x[0]); }); return o; }
+  /* set one page for an employee; a value equal to the default is dropped so the record stays small */
+  function myPgSet(emp, k, on) { var m = Object.assign({}, (emp && emp.mypg) || {}); if (!!on === myPgDef(k)) delete m[k]; else m[k] = on ? 1 : 0; return Object.keys(m).length ? m : null; }
+  G.HRC.MYPG = MYPG; G.HRC.myPgOn = myPgOn; G.HRC.myPages = myPages; G.HRC.myPgSet = myPgSet; G.HRC.myPgDef = myPgDef;
   G.HRC.PDEF = PDEF; G.HRC.poutSet = poutSet; G.HRC.pslab = pslab; G.HRC.potOf = potOf; G.HRC.payout = payout;
   G.HRC.setF = setF; G.HRC.plogPts = plogPts; G.HRC.plogScores = plogScores; G.HRC.PLOG_KINDS = PLOG_KINDS;
 })(typeof window !== "undefined" ? window : globalThis);

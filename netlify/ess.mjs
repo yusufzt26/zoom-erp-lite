@@ -95,9 +95,14 @@ const ADJ_F = ["payout", "add1", "add2", "can", "tds", "d1", "d2"];
 export function adjOf(s, m) { const p = s && s.adj && s.adj[m]; if (!p) return null; const o = {}; ADJ_F.forEach((f) => { if (+p[f] > 0) o[f] = Math.round(+p[f]); }); return Object.keys(o).length ? o : null; }
 // payout (HR > Payout): once the Director has switched payslips over (settings "set-P1": live from a month) and approved the month,
 // the employee gets only their own approved amount, score and attendance points; null while the sheet's payout is used
-// MY ZT payout parts (own payout, expected payout, Payout tab, Friday reminder) are held back (owner 2026-12-03:
-// "keep changes only up to erp ... once we are ok with back tests we shall deploy updates to my zt"). Release = set this to true.
-export const MYZT_PAYOUT = false;
+// MY ZT payout parts (own payout, expected payout, Payout tab, Friday reminder) show only to employees whose Payout page is on
+// (Employee master > MY ZT pages). It is off for everyone by default (owner 2026-12-03: "keep changes only up to erp ... once we are
+// ok with back tests we shall deploy updates to my zt"), so nothing shows until Admin, Director or HR turns it on for someone.
+// MY ZT pages per employee: HRC.myPgOn(emp, key), keys in HRC.MYPG. A page that is off is hidden in MY ZT and refused here.
+export const pgOn = (e, k) => HRC.myPgOn(e, k);
+export const PG_OFF = "This is turned off for you in MY ZT. Speak to HR.";
+const APP_PG = { leave: "leave", short: "leave", gate: "gate", ot: "ot" };
+export const appPg = (kind) => APP_PG[kind] || "leave";
 export function poutOf(set, rec, eid, m) {
   if (!set || !set.live || (set.from && m < set.from) || !rec || !rec.ok || !rec.ok.per) return null;
   const q = rec.ok.per[eid] || { a: 0 }; const n = (v) => (v == null || v === "" || !isFinite(+v) ? null : +v);
@@ -269,7 +274,8 @@ export function essApi(ctx) {
       one("pout", "set-" + (e.plant || "P1")), one("pout", (e.plant || "P1") + "-" + m),
       one("pout", "est-" + (e.plant || "P1") + "-" + m),
     ]);
-    const pv = MYZT_PAYOUT ? poutOf(pset, prec, e.id, m) : null, adj = pv ? { ...(adjOf(sal, m) || {}), payout: pv.a } : adjOf(sal, m);
+    const P = HRC.myPages(e), payOn = P.pay;
+    const pv = P.pout ? poutOf(pset, prec, e.id, m) : null, adj = pv ? { ...(adjOf(sal, m) || {}), payout: pv.a } : adjOf(sal, m);
     if (pv && !pv.a) delete adj.payout;
     const pl = e.plant || "P1";
     return {
@@ -277,12 +283,13 @@ export function essApi(ctx) {
       hod: hodFor(md, e), plantName: ((md?.plants || []).find((p) => p && p.id === pl) || {}).name || "", plantAddr: (() => { const p = (md?.plants || []).find((x) => x && x.id === pl) || {}; return [p.addr1, p.addr2, [p.loc, p.pin].filter(Boolean).join(" ")].filter(Boolean).join(", "); })(),
       month: m, today: todayIST(), set: set || {}, att: att || null, attNext: attNext || null, leaves: lv.map((x) => x.data), bal: bal || null,
       hols: hols.map((x) => x.data).filter((h) => h && (!h.plant || h.plant === pl)).sort((a, b) => String(a.date).localeCompare(String(b.date))),
-      sal: salFor(sal, m), paid: paidOf(sal, m), paidList: Object.keys((sal && sal.paid) || {}).filter((k) => /^\d{4}-\d{2}$/.test(k)).sort().reverse().slice(0, 36).map((k) => ({ m: k, ...paidOf(sal, k) })), ded: sal ? { pf: !!sal.pf, esic: !!sal.esic, pt: !!sal.pt } : null, adj: adj && Object.keys(adj).length ? adj : null, pout: pv, pest: MYZT_PAYOUT ? pestOf(pset, pest, String(e.id), m) : null, poutTab: MYZT_PAYOUT && !!(pset && (pset.est || pset.live)), ctc: sal && +sal.ctc > 0 ? Math.round(+sal.ctc) : 0, gender: e.gender || "",
-      advs: adv.map((x) => x.data), kz: kz.map((x) => x.data), steps: stepsMap(stp), stepsPh: stepsPhone(stp),
+      sal: payOn ? salFor(sal, m) : null, paid: payOn ? paidOf(sal, m) : null, paidList: !payOn ? [] : Object.keys((sal && sal.paid) || {}).filter((k) => /^\d{4}-\d{2}$/.test(k)).sort().reverse().slice(0, 36).map((k) => ({ m: k, ...paidOf(sal, k) })), ded: payOn && sal ? { pf: !!sal.pf, esic: !!sal.esic, pt: !!sal.pt } : null, adj: payOn && adj && Object.keys(adj).length ? adj : null, pout: pv, pest: P.pout ? pestOf(pset, pest, String(e.id), m) : null, poutTab: P.pout && !!(pset && (pset.est || pset.live)), ctc: payOn && sal && +sal.ctc > 0 ? Math.round(+sal.ctc) : 0, gender: e.gender || "",
+      pg: P,
+      advs: P.adv ? adv.map((x) => x.data) : [], kz: P.kz ? kz.map((x) => x.data) : [], steps: stepsMap(stp), stepsPh: stepsPhone(stp),
       notices: ntc.map((x) => x.data).filter((n) => n && (!n.plant || n.plant === pl) && (!n.from || n.from <= todayIST()) && (!n.to || n.to >= todayIST())).sort((a, b) => String(b.at || "").localeCompare(String(a.at || ""))).slice(0, 10),
-      macs: macs.map((x) => x.data).filter((x) => x && (x.plant || "P1") === pl && x.status !== "Scrapped").map((x) => ({ id: x.id, code: x.code || "", name: x.name || "" })).sort((a, b) => String(a.code).localeCompare(String(b.code), undefined, { numeric: true })),
+      macs: !P.mnt ? [] : macs.map((x) => x.data).filter((x) => x && (x.plant || "P1") === pl && x.status !== "Scrapped").map((x) => ({ id: x.id, code: x.code || "", name: x.name || "" })).sort((a, b) => String(a.code).localeCompare(String(b.code), undefined, { numeric: true })),
       capas: cp.map((x) => capaForEmp(x.data)),
-      mreqs: mr.map((x) => x.data).map(mrForEmp),
+      mreqs: P.mnt ? mr.map((x) => x.data).map(mrForEmp) : [],
     };
   }
 
@@ -339,7 +346,8 @@ export function essApi(ctx) {
       return json(await me(e, mo));
     }
     if (path === "ess/apply" && m === "POST") {
-      const b = await body(req); const r = cleanApp(b, e, todayIST()); if (r.error) return json({ error: r.error }, 400);
+      const b = await body(req); if (!pgOn(e, appPg(b && b.kind))) return json({ error: PG_OFF }, 403);
+      const r = cleanApp(b, e, todayIST()); if (r.error) return json({ error: r.error }, 400);
       const md = await mastersDoc(); const a = r.app;
       if (a.kind === "leave") { const set = (await one("hrset", "_")) || {}; const H = await q("SELECT data->>'date' AS d FROM records WHERE coll='hols' AND NOT deleted AND (coalesce(data->>'plant','')='' OR data->>'plant'=$1)", [a.plant]); a.days = leaveDaysSrv(a.from, a.to, a.half, HRC.forEmp(set, e), new Set(H.map((x) => x.d)), a.plant); if (!a.days) return json({ error: "Those days are all weekly offs or holidays" }, 400); }
       const clash = await q("SELECT data FROM records WHERE coll='leaves' AND NOT deleted AND data->>'eid'=$1 AND data->>'kind'=$2 AND data->>'status' IN ('Pending','Approved') AND data->>'from'<=$4 AND coalesce(data->>'to',data->>'from')>=$3", [a.eid, a.kind, a.from, a.to]);
@@ -364,6 +372,10 @@ export function essApi(ctx) {
     // is this amount above the employee's eligibility? Only yes or no goes back (with the people who can stand guarantee), never the limit
     const advIsOver = async (amt) => { const [sal, pd] = await Promise.all([one("sal", String(e.id)), q("SELECT data FROM records WHERE coll='adv' AND NOT deleted AND data->>'eid'=$1 AND data->>'status'='Paid'", [String(e.id)])]); return advOver(sal, pd.map((x) => x.data), amt, todayIST()); };
     const guars = async () => guarList((await q("SELECT id,data FROM records WHERE coll='emps' AND NOT deleted")).map((r) => ({ ...r.data, id: r.id })), e);
+    if ((path === "ess/advneed" || path === "ess/adv") && m === "POST" && !pgOn(e, "adv")) return json({ error: PG_OFF }, 403);
+    if (path === "ess/kz" && m === "POST" && !pgOn(e, "kz")) return json({ error: PG_OFF }, 403);
+    if ((path === "ess/mr" || path === "ess/mrclose") && m === "POST" && !pgOn(e, "mnt")) return json({ error: PG_OFF }, 403);
+    if (path === "ess/fb" && m === "POST" && !pgOn(e, "fb")) return json({ error: PG_OFF }, 403);
     if (path === "ess/advneed" && m === "POST") {
       const b = await body(req); const need = await advIsOver(b && b.amt);
       return json({ need, list: need ? await guars() : [] });
@@ -422,6 +434,7 @@ export function essApi(ctx) {
     if (path === "ess/kzdash" && m === "GET") return json(await kzDash(e));
     if (path === "ess/rank" && m === "GET") {
       let mo = String(url.searchParams.get("m") || ""); if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(mo) || mo > todayIST().slice(0, 7)) mo = todayIST().slice(0, 7);
+      if (!pgOn(e, "rank")) return json({ m: mo, cur: null, prev: null, off: true });
       const prev = HRC.addMon(mo, -1); const [cur, last] = await Promise.all([rankFor(e, mo), rankFor(e, prev)]);
       return json({ m: mo, cur, prev: last && { m: prev, rank: last.rank, of: last.of, score: last.score } });
     }
