@@ -11,4 +11,6 @@ assert.ok(app.includes('PER_RENDER.pinv=renderPinv') && app.includes('id="per-pi
 assert.ok(app.includes('{const s0=show;show=function(v){s0(v);if(navCur()==="pinv")renderPinv()}}'), "page draws when opened and on refresh");
 assert.ok(app.includes('[["sal","sreg"],["pur","preg"]].forEach(([g,v])=>{const i=GROUPS[g].indexOf(v);if(i>=0)GROUPS[g].splice(i,1)})'), "registers leave the Sales and Purchase groups");
 assert.ok(app.includes('MNAV.find(s=>s[0]==="Stock & accounts")') && app.includes('g.after(...["#tab-sreg","#tab-preg"]'), "registers go under Stock & accounts after GST & tax");
+assert.ok(app.includes('const AGE_T=["0-30 days","31-60 days","61-90 days","Over 90 days"]') && app.includes("PINV_SHOW[\"a\"+i]"), "To pay split by age, each age lists its bills");
+assert.ok(app.includes('obills.filter(o=>o.kind==="sup").forEach(o=>R.push({k:"o"'), "opening bills listed under To pay");
 console.log("supinv ok");
