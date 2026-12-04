@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 const src = readFileSync(new URL("../app.html", import.meta.url), "utf8");
 const a = src.indexOf("const pdfName="), b = src.indexOf("\n", src.indexOf("const rqFile="));
 const ctx = { sorders: [{ no: 101, job: "ZT2350" }], dchallans: [{ no: 201, so: 101 }], invoices: [{ id: "Z1647", job: "ZT2401" }], grns: [{ no: 77, job: "ZT2350" }],
-  SD: { so: { name: "Sales order" }, dc: { name: "Delivery challan" }, inv: { name: "Tax invoice" } }, NT: { dn: { name: "Debit note" }, cn: { name: "Credit note" } },
+  SD: { so: { name: "Sales order" }, dc: { name: "Sales challan", doc: "Delivery challan" }, inv: { name: "Tax invoice" } }, NT: { dn: { name: "Debit note" }, cn: { name: "Credit note" } },
   sdNo: (t, x) => ({ so: "SO-" + x.no, dc: "DC-" + x.no, inv: x.no })[t], ntNo: (t, x) => t === "dn" ? "DN-" + x.no : `CN${x.no}/26-27`, ntInvId: (r) => r.id,
   jwoLbl: (c, o) => "JWO-" + c.no + "-" + o.n, rqText: (l) => [l.item, l.desc].filter(Boolean).join(" - ") };
 /* the per-line project helpers (pdfPrj gives "Multiple" when lines carry different projects) */
