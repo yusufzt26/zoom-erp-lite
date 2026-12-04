@@ -101,3 +101,19 @@ console.log("night not started ok");
   const R3 = H.month("2026-11", { set: g2, emp: ravi, rec: { d: { "10": { st: "P", in: "08:31", out: "20:25", src: "hand" } } }, upto: "2026-11-30" });
   assert.equal(R3.days[9].in, "08:31"); }
 console.log("uploaded nights ok");
+// today, on the day shift with no punch yet: may have swapped to the group's night shift, not taken as absent till 2 hours after it starts
+{ const D = (now, rec) => H.month("2026-12", { set, emp: ravi, rec: rec || { d: {} }, sal: { type: "Monthly", rate: 31000 }, upto: "2026-12-02", now });
+  const a = D("15:00"); assert.equal(a.days[1].st, "NM"); assert.equal(a.days[1].mayNight, "20:30"); assert.equal(a.days[1].mayTill, "22:30"); assert.equal(a.sum.mayNight, 1); assert.equal(a.money.lost, 0);
+  assert.ok(D("22:29").days[1].mayNight); assert.ok(!D("22:31").days[1].mayNight, "after 10:30 PM it is a normal not-marked day");
+  assert.ok(D(undefined).days[1].mayNight, "no time given: kept soft all day");
+  // came at night instead: the day is counted on the night shift, marked as a swap from the group's plan
+  const b = D("21:00", H.withBio(null, { d: { "02": { in: "20:31", p: ["20:31"] } } }));
+  assert.equal(b.days[1].sh.id, "N"); assert.equal(b.days[1].sh.by, "guess"); assert.equal(b.days[1].sh.was, "group"); assert.equal(b.days[1].sh.wasId, "D"); assert.ok(!b.days[1].mayNight);
+  // HR confirmed a change for the date: no swap, no flag
+  const c = H.month("2026-12", { set: { ...set, sx: [{ id: "x", emp: "101", from: "2026-12-02", to: "2026-12-02", shift: "N" }] }, emp: ravi, rec: H.withBio(null, { d: { "02": { in: "20:31", p: ["20:31"] } } }), upto: "2026-12-02", now: "21:00" });
+  assert.equal(c.days[1].sh.by, "change");
+  // nobody in a group: no flag
+  assert.ok(!H.month("2026-12", { set, emp: { code: "9", plant: "P1" }, rec: { d: {} }, upto: "2026-12-02", now: "15:00" }).days[1].mayNight);
+  const app3 = readFileSync(new URL("../app.html", import.meta.url), "utf8"), my3 = readFileSync(new URL("../public/my.html", import.meta.url), "utf8");
+  assert.ok(app3.includes("function attSwapRender") && app3.includes("data-swok") && app3.includes("now:nowHM()") && my3.includes("x.mayNight") && my3.includes("now:(d=>")); }
+console.log("may come for night ok");
