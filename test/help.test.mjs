@@ -37,6 +37,21 @@ assert.equal(first("e way bill"), "irn");
 assert.equal(first("chutti", "my"), "my-leave");
 assert.equal(first("forgot pin", "my"), "my-login");
 assert.equal(first("overtime", "my"), "my-ot");
+// answers for the Dec-2026 changes: Settings drop-down, Back, left menu, usual vendors, receive back, PM upload, old imports, shifts
+assert.equal(first("settings"), "erp-settings");
+assert.equal(first("dark mode"), "erp-dark");
+assert.equal(first("go back"), "erp-back");
+assert.equal(first("left menu headings"), "erp-leftmenu");
+assert.equal(first("enter new line description"), "erp-lines-keys");
+assert.equal(first("usual vendor"), "rates-vendors");
+assert.equal(first("receive back no service po"), "rgp-service-po");
+assert.equal(first("search returnable challan"), "rgp");
+assert.equal(first("upload pm schedule"), "mnt-pm-upload");
+assert.equal(first("import old challans"), "import-old-dc");
+assert.equal(first("old po received qty"), "import-old-po");
+assert.equal(first("may come for night"), "att-grid");
+assert.equal(first("page missing", "my"), "my-pages");
+assert.equal(first("back", "my"), "my-back");
 assert.deepEqual(H.search("zzqx foo", H.forApp("erp")), []);
 assert.deepEqual(H.search("", H.forApp("erp")), []);
 // answers the Admin adds are found the same way, only in their app
