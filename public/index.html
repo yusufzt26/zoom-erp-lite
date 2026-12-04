@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#1d3346">
-<meta name="zt-build" content="c8b1d249d945">
+<meta name="zt-build" content="b6c1b64b6900">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/favicon.png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
@@ -684,7 +684,6 @@ body.help-open{overflow:hidden}
     <button id="tab-saved" data-view="saved">PO list</button>
     <button id="tab-est" data-view="est" style="display:none">Old pre-estimate</button>
     <button id="tab-rmast" data-view="rmast">Rates &amp; costing</button>
-    <button id="tab-rates" data-view="rates">Rate list</button>
     <button id="tab-preg" data-view="preg">Purchase register</button>
 </nav>
 <nav class="subnav" id="subnav-sal" aria-label="Sales department" hidden><span class="subnav-t">Sales department</span>
@@ -805,7 +804,7 @@ setTimeout(function(){var b=document.body;if(b&&!b.classList.contains("ready")&&
       <input id="quick" placeholder="Quick add, like your notebook:  EGP 60+130+20 x2" autocomplete="off" list="itemnames">
       <button class="btn primary" type="submit">Add line</button>
     </form>
-    <div class="note">Type item, cost parts and qty. "EGP 60+130+20 x2" gives rate 210, amount 420. Leave out the parts ("Mold Leg x10") to use the suggested rate from the last PO or the rate list.</div>
+    <div class="note">Type item, cost parts and qty. "EGP 60+130+20 x2" gives rate 210, amount 420. Leave out the parts ("Mold Leg x10") to use the suggested rate (last price paid).</div>
     <div class="tablebox">
       <table class="est">
         <thead id="estHead"><tr><th style="width:34px">Sn</th><th>Description</th><th>Specification</th><th>Cost parts</th><th class="num" style="width:110px">Rate</th><th class="num" style="width:80px">Qty</th><th style="width:70px">Unit</th><th class="num" style="width:110px">Amount</th><th style="width:96px">Rate from</th><th style="width:32px"></th></tr></thead>
@@ -883,6 +882,15 @@ setTimeout(function(){var b=document.body;if(b&&!b.classList.contains("ready")&&
     <div class="row"><h2 class="sec">Rates &amp; costing</h2><span class="note">Used by the Pre-estimate to work out raw sizes, weights, estimates and prices. Keep it up to date; a change applies from the next PO number.</span></div>
     <div class="dseg" style="flex-wrap:wrap;align-self:flex-start" id="costTabs" role="group" aria-label="Rate lists"></div>
     <div id="costBody" class="stack"></div>
+    <div id="rateBox" class="stack" hidden>
+      <div class="note"><b>Last price paid</b> for each item. It fills itself: saving a PO writes in the rate paid, with the date and PO number. The buyer sees it as the <b>Suggested</b> rate on the pre-estimate and PO. You can also add or remove a rate here.</div>
+      <form class="quick" id="rateForm">
+        <input id="r-item" placeholder="Item name" style="font-family:var(--sans)">
+        <input id="r-rate" placeholder="Rate" type="number" step="0.01" style="flex:0 1 140px">
+        <button class="btn primary" type="submit">Save rate</button>
+      </form>
+      <div class="tablebox"><table class="est" style="min-width:480px"><thead><tr><th>Item</th><th class="num">Rate</th><th>Last updated</th><th>Source</th><th></th></tr></thead><tbody id="rateBody"></tbody></table></div>
+    </div>
   </div>
 </section>
 <datalist id="gradeList"></datalist><datalist id="pmSvcList"><option value="Milling"><option value="Surface grinding"></datalist>
@@ -990,17 +998,6 @@ setTimeout(function(){var b=document.body;if(b&&!b.classList.contains("ready")&&
 </section>
 
 <!-- RATES -->
-<section id="view-rates" class="stack" hidden>
-  <div class="panel stack">
-    <div class="note">The app suggests these rates in the pre-estimate. Saving a PO updates each item to the last rate paid. You can also edit them here.</div>
-    <form class="quick" id="rateForm">
-      <input id="r-item" placeholder="Item name" style="font-family:var(--sans)">
-      <input id="r-rate" placeholder="Rate" type="number" step="0.01" style="flex:0 1 140px">
-      <button class="btn primary" type="submit">Save rate</button>
-    </form>
-    <div class="tablebox"><table class="est" style="min-width:480px"><thead><tr><th>Item</th><th class="num">Rate</th><th>Last updated</th><th>Source</th><th></th></tr></thead><tbody id="rateBody"></tbody></table></div>
-  </div>
-</section>
 
 <!-- USERS & RIGHTS -->
 <section id="view-users" class="stack" hidden>
@@ -1604,14 +1601,14 @@ const rkey=(i,sp)=>key(i+" "+(sp||""));
 function suggest(item,spec){const r=rates[rkey(item,spec)];if(r)return r.rate;const it=typeof itemByName==="function"&&itemByName(item);return it&&+it.rate?+it.rate:null}
 
 /* ---------- views ---------- */
-const views=["home","dash","req","buy","est","po","saved","appr","grn","jw","stock","prod","acct","sales","so","dc","inv","cn","rep","rates","rmast","mast","users","imp","undo","tally","fin","gstr","sreg","preg","hr","emp","qc","mnt","att","lv","pay","pout","adv","kz","fb","plog"];
+const views=["home","dash","req","buy","est","po","saved","appr","grn","jw","stock","prod","acct","sales","so","dc","inv","cn","rep","rmast","mast","users","imp","undo","tally","fin","gstr","sreg","preg","hr","emp","qc","mnt","att","lv","pay","pout","adv","kz","fb","plog"];
 const RIGHTS=[
  ["Pages","page.req","Purchase request"],["Pages","page.est","Old pre-estimate (direct PO)"],["Pages","page.po","Purchase order"],["Pages","page.saved","PO list"],["Pages","page.appr","PO approvals"],["Pages","page.grn","Store / GRN"],["Pages","page.stock","Stock & issue"],["Pages","page.acct","Accounts"],["Pages","page.sales","Sales & CRM"],["Pages","page.prod","Production"],["Pages","page.rep","Reports"],["Pages","page.rates","Rate list"],["Pages","page.mast","Masters"],["Pages","page.users","Users & rights"],
  ["Actions","req.create","Raise purchase requests","Own requests only"],["Actions","req.check","Approve or send back requests (department head)","For their own department"],["Actions","req.approve","Approve or send back checked requests (approver)","Any department"],["Actions","req.all","See all departments' requests","Check any department if also allowed to check"],
  ["Actions","po.create","Create POs and send for approval","Includes pre-estimate and direct PO"],["Actions","po.approve","Approve and sign POs","Their signature goes on the PO"],["Actions","po.delete","Delete POs","Including approved POs, if no material received yet"],
  ["Actions","grn.create","Create GRN","Receive material against approved POs"],["Actions","acct.book","Book and mark GRNs paid","Voucher and payment reference"],["Actions","rgp.manage","Returnable challans","Send material out and receive it back"],["Actions","stock.issue","Issue and return material","Issue slips, returns to store, opening stock, bin locations"],["Actions","sales.edit","Manage enquiries, quotations and customers","Add and update the sales pipeline and follow-ups"],["Actions","prod.edit","Update job cards and inspection reports","Operations, hours, status, trial reports"],["Actions","sales.all","See all salespeople's enquiries","Otherwise only their own"]];
 /* rights v2: View / Create / Edit / Delete per module */
-const MODS=[["Purchase","req","Purchase requests","vced"],["Purchase","est","Pre-estimates","vced"],["Purchase","po","Purchase orders and PO list","vced"],["Purchase","rates","Rate list","ve"],
+const MODS=[["Purchase","req","Purchase requests","vced"],["Purchase","est","Pre-estimates","vced"],["Purchase","po","Purchase orders and PO list","vced"],["Purchase","rates","Last price paid (in Rates & costing)","ve"],
   ["Store","grn","GRN (material receipt)","vce"],["Store","rgp","Returnable challans","vce"],["Store","stock","Stock issue and return","vce"],
   ["Accounts","acct","GRN booking and vendor payments","vce"],["Accounts","dn","Debit notes","vced"],["Accounts","fin","Final accounts (Trial Balance, P&L, Balance Sheet, closing stock)","ve"],["Accounts","gst","GST and tax reports (GSTR-1, GSTR-3B, TDS)","v"],
   ["Sales","sales","RFQs, quotations and customers","vced"],["Sales","so","Sales orders","vced"],["Sales","dc","Sales challans","vced"],["Sales","inv","Tax invoices","vced"],["Sales","cn","Credit notes","vced"],["Sales","proj","Projects (Job Nos.)","vced"],
@@ -1653,14 +1650,14 @@ const LAND={Director:"appr",Store:"grn",Accounts:"acct"};
 const landing=()=>"home";
 /* forms opened with scrollIntoView stop below the sticky header instead of under it */
 const hdrPad=()=>{const h=document.querySelector("header.bar");if(h)document.documentElement.style.scrollPaddingTop=(h.offsetHeight+8)+"px"};addEventListener("resize",hdrPad);
-function show(v){hdrPad();if(!can(v))v=landing();navNote(v);if(!show.gs){show.gs=1;setTimeout(gsAuto,2500)}if(!show.pe){show.pe=1;setTimeout(poutSnapAll,6000);setInterval(poutSnapAll,3600e3)}if(isRole("Admin","Director")&&v!=="imp"&&v!=="mast"){let jf=null;try{jf=oldJobFix()}catch(e){}if(jf)setTimeout(()=>toast(`Project numbers cleaned on ${[jf.po&&jf.po+" old POs",jf.grn&&jf.grn+" old GRNs",jf.inv&&jf.inv+" old invoices"].filter(Boolean).join(", ")}: only ZT numbers stay as the project, other old ERP text is kept under it`),400)}fillPlantSels();setTimeout(renderBadges,0);views.forEach(x=>{$("#view-"+x).hidden=x!==v;$("#tab-"+x).setAttribute("aria-current",x===v?"true":"false")});if(v==="po")renderPO();if(v==="req"){if(cur&&cur.status!=="Draft")cur=null;renderReq()}if(v==="mast"||v==="users"){renderMasters();renderPlants()}if(v==="users"){renderRights();renderLogins();renderPush();renderTg()}if(v==="est")renderEstReq();if(v==="buy")renderBuy();if(v==="saved")renderSaved();if(v==="appr")renderAppr();if(v==="home")renderHome();if(v==="dash")renderDash();if(v==="rep")renderRep();if(v==="grn"){jwFormHome("grn");renderGRN();renderRgp();renderJwin();grnTab()}if(v==="jw"){jwFormHome("jw");renderJwin()}if(v==="acct"){renderAcct();renderPcr()}if(v==="stock")renderStock();if(v==="rates")renderRates();if(v==="rmast")renderCost();if(v==="tally")renderTally();if(v==="fin")renderFin();if(v==="gstr")renderGstr();if(v==="sreg")renderReg("sales");if(v==="preg")renderReg("pur");if(v==="imp"){renderImportHub();renderOpening()}if(v==="undo")renderUndo();if(v==="hr"){renderPcr();renderCash()}if(v==="emp"){renderEmp();renderEss()}if(v==="att")renderAtt();if(v==="lv")renderLv();if(v==="pay")renderSal();if(v==="pout")renderPout();if(v==="plog")renderPlog();if(v==="adv")renderSadv();if(v==="kz")renderKz();if(v==="fb")renderFb();if(v==="mnt")renderMnt();if(v==="qc")renderCapa();if(v==="sales")renderSales();if(v==="prod")renderProd();if(["so","dc","inv"].includes(v))renderSD(v);if(v==="cn")renderNotes("cn");if(v==="stock")renderReorder();if(v==="inv")renderAgeing();if(v==="rep"){renderJobCost();renderGstReg()}if(v==="home")renderOwner();if(v==="acct")renderNotes("dn");syncGroups(v);setHdrCur(v);renderMnav();navSync();window.scrollTo(0,0)}
-const GROUPS={pur:["buy","po","saved","rmast","rates","preg"],sal:["sales","so","dc","inv","cn","sreg"]};
+function show(v){hdrPad();if(v==="rates"){costTab="last";v="rmast"}if(!can(v))v=landing();navNote(v);if(!show.gs){show.gs=1;setTimeout(gsAuto,2500)}if(!show.pe){show.pe=1;setTimeout(poutSnapAll,6000);setInterval(poutSnapAll,3600e3)}if(isRole("Admin","Director")&&v!=="imp"&&v!=="mast"){let jf=null;try{jf=oldJobFix()}catch(e){}if(jf)setTimeout(()=>toast(`Project numbers cleaned on ${[jf.po&&jf.po+" old POs",jf.grn&&jf.grn+" old GRNs",jf.inv&&jf.inv+" old invoices"].filter(Boolean).join(", ")}: only ZT numbers stay as the project, other old ERP text is kept under it`),400)}fillPlantSels();setTimeout(renderBadges,0);views.forEach(x=>{$("#view-"+x).hidden=x!==v;$("#tab-"+x).setAttribute("aria-current",x===v?"true":"false")});if(v==="po")renderPO();if(v==="req"){if(cur&&cur.status!=="Draft")cur=null;renderReq()}if(v==="mast"||v==="users"){renderMasters();renderPlants()}if(v==="users"){renderRights();renderLogins();renderPush();renderTg()}if(v==="est")renderEstReq();if(v==="buy")renderBuy();if(v==="saved")renderSaved();if(v==="appr")renderAppr();if(v==="home")renderHome();if(v==="dash")renderDash();if(v==="rep")renderRep();if(v==="grn"){jwFormHome("grn");renderGRN();renderRgp();renderJwin();grnTab()}if(v==="jw"){jwFormHome("jw");renderJwin()}if(v==="acct"){renderAcct();renderPcr()}if(v==="stock")renderStock();if(v==="rmast")renderCost();if(v==="tally")renderTally();if(v==="fin")renderFin();if(v==="gstr")renderGstr();if(v==="sreg")renderReg("sales");if(v==="preg")renderReg("pur");if(v==="imp"){renderImportHub();renderOpening()}if(v==="undo")renderUndo();if(v==="hr"){renderPcr();renderCash()}if(v==="emp"){renderEmp();renderEss()}if(v==="att")renderAtt();if(v==="lv")renderLv();if(v==="pay")renderSal();if(v==="pout")renderPout();if(v==="plog")renderPlog();if(v==="adv")renderSadv();if(v==="kz")renderKz();if(v==="fb")renderFb();if(v==="mnt")renderMnt();if(v==="qc")renderCapa();if(v==="sales")renderSales();if(v==="prod")renderProd();if(["so","dc","inv"].includes(v))renderSD(v);if(v==="cn")renderNotes("cn");if(v==="stock")renderReorder();if(v==="inv")renderAgeing();if(v==="rep"){renderJobCost();renderGstReg()}if(v==="home")renderOwner();if(v==="acct")renderNotes("dn");syncGroups(v);setHdrCur(v);renderMnav();navSync();window.scrollTo(0,0)}
+const GROUPS={pur:["buy","po","saved","rmast","preg"],sal:["sales","so","dc","inv","cn","sreg"]};
 document.querySelectorAll("nav button").forEach(b=>b.onclick=()=>{if(!navLeaveOk())return;if(b.dataset.group){const v=GROUPS[b.dataset.group].find(x=>can(x));if(v)show(v);return}show(b.dataset.view)});
 /* phone menu: open/close the slide-out section menu; show the current section and a dot when anything is waiting */
 function setHdrCur(v){const el=$("#hdrCur"),b=$("#tab-"+v);if(el)el.textContent=b?[...b.childNodes].filter(n=>!(n.classList&&(n.classList.contains("step")||n.classList.contains("badge")))).map(n=>n.textContent).join("").trim():""}
 const MNAV=[["",[["home","🏠","Home"],["dash","📊","Dashboard"]]],
   ["Sales",[["sales","💬","RFQ & quotations"],["so","📥","Sales orders"],["dc","🚚","Sales challans"],["inv","🧾","Sales invoices"],["cn","↩️","Credit notes"],["sreg","📑","Sales register"]]],
-  ["Purchase",[["req","📝","Purchase requests"],["buy","🧾","Pre-estimate"],["po","🛒","Purchase orders"],["saved","📋","PO list"],["appr","✅","PO approvals"],["rmast","📐","Rates & costing"],["rates","🏷️","Rate list"],["preg","📑","Purchase register"]]],
+  ["Purchase",[["req","📝","Purchase requests"],["buy","🧾","Pre-estimate"],["po","🛒","Purchase orders"],["saved","📋","PO list"],["appr","✅","PO approvals"],["rmast","📐","Rates & costing"],["preg","📑","Purchase register"]]],
   ["Stock & accounts",[["grn","📦","Goods receipts (GRN)"],["jw","🔧","Job work desk"],["stock","📊","Stock & issue"],["prod","🏭","Production"],["plog","📓","Daily production log"],["acct","💰","Accounts"],["tally","🔗","Tally sync"],["fin","📒","Final accounts"],["gstr","🧮","GST & tax"],["rep","📈","Reports"]]],
   ["Masters",[["mast","🗂️","Masters"],["users","👥","Users & rights"],["imp","📥","Import old data"],["undo","⏪","Restore data"]]],
   ["HR",[["hr","💵","Cash book"],["emp","🪪","Employee master"],["att","🕘","Attendance"],["lv","🌴","Leave & gate pass"],["pay","💰","Salary"],["pout","🎯","Payout"],["adv","💸","Advances"],["kz","💡","Kaizen"],["fb","✉️","Feedback & notices"]]],
@@ -2750,7 +2747,8 @@ let costTab="grades";
 function renderCost(){
   const B=$("#costBody");if(!B)return;const A=document.activeElement,fk=A&&A.closest&&A.closest("#costBody [data-ci]")&&A.dataset.cf?[A.closest("[data-ci]").dataset.ci,A.dataset.cf]:null;
   if(fk)setTimeout(()=>{const f=B.querySelector(`tr[data-ci="${fk[0]}"] [data-cf="${fk[1]}"]`);if(f&&document.activeElement!==f){if(typeof gSel!=="undefined"&&gSel)gSel.keep=true;f.focus();try{f.select()}catch(_){}}if(typeof gPaint==="function")gPaint()},0);const ed=canCost();
-  $("#costTabs").innerHTML=[...Object.entries(COST_LISTS).map(([k,v])=>[k,v.t]),["calc","Calculation sheets"],["hist","Rate history"]].map(([k,t])=>`<button type="button" data-ctab="${k}" aria-pressed="${costTab===k}">${esc(t)}</button>`).join("");
+  $("#costTabs").innerHTML=[...Object.entries(COST_LISTS).map(([k,v])=>[k,v.t]),["last","Last price paid"],["calc","Calculation sheets"],["hist","Rate history"]].map(([k,t])=>`<button type="button" data-ctab="${k}" aria-pressed="${costTab===k}">${esc(t)}</button>`).join("");
+  const lp=costTab==="last";B.hidden=lp;$("#rateBox").hidden=!lp;if(lp){renderRates();return}
   if(costTab==="hist"){const H=costing.hist.slice().reverse().slice(0,300);
     B.innerHTML=H.length?`<div class="tablebox"><table class="est" style="min-width:720px"><thead><tr><th>When</th><th>By</th><th>What</th><th class="num">Old</th><th class="num">New</th><th>Applies from</th></tr></thead><tbody>${H.map(h=>`<tr><td>${dmy(String(h.at).slice(0,10))}</td><td>${esc(h.by)}</td><td>${esc(h.what)}</td><td class="num">${esc(h.o)}</td><td class="num">${esc(h.n)}</td><td>${esc(h.from)} onwards</td></tr>`).join("")}</tbody></table></div><div class="note">POs made before a change keep the rates they were made with.</div>`:`<div class="empty">No rate changes yet. Every change made here is listed with the old and new value and the PO number it applies from.</div>`;return}
   if(costTab==="calc"){const C=costing.calc;
@@ -4098,13 +4096,13 @@ async function readRestore(e){const f=e.target.files[0];e.target.value="";if(!f)
    Restore points are made automatically before big imports and bulk deletes, by hand, and before every restore (so a restore can be undone).
    Preview (no server): restore points are copies of this browser's data. */
 const canUndo=()=>!!me&&(isRole("Admin","Director","Approver")||has("page.users"));
-const UNDO_AREAS=[["pur","Purchase","requests, POs, deleted-PO log, rate list, rates & costing",["reqs","saved","deletedPOs","rates","costing"]],
+const UNDO_AREAS=[["pur","Purchase","requests, POs, deleted-PO log, rates & costing, last price paid",["reqs","saved","deletedPOs","rates","costing"]],
   ["store","Store & production","GRNs, returnable challans, issue slips, stock bins, job work inward, jobs, QC CAPAs",["grns","rgps","slips","bins","jwins","jobs","capa"]],
   ["sales","Sales","RFQs and quotations, follow-ups, sales orders, sales challans, invoices, credit notes",["deals","fups","sorders","dchallans","invoices","cnotes"]],
   ["acct","Accounts","payments, debit notes, opening bills, bank statement lines, Tally ledger links, sent-to-Tally marks, cash book",["pays","dnotes","obills","bank","tallymap","tallyout","cash","pcr"]],
   ["mast","Masters","suppliers, customers, items, departments, plants, projects, employees and settings",["suppliers","customers","items","masters","emps"]],
   ["mnt","Maintenance","machines, maintenance requests and PM plan",["macs","mreqs","pms"]]];
-const U_WORDS={reqs:"Purchase requests",saved:"POs",grns:"GRNs",pays:"Payments",rgps:"Returnable challans",slips:"Issue slips",deletedPOs:"Deleted-PO log",suppliers:"Suppliers",rates:"Rate list",bins:"Stock bins",masters:"Masters and settings",costing:"Rates & costing",items:"Items",customers:"Customers",deals:"RFQs and quotations",fups:"Follow-ups",sorders:"Sales orders",dchallans:"Sales challans",invoices:"Sales invoices",jobs:"Jobs",dnotes:"Debit notes",cnotes:"Credit notes",obills:"Opening bills",bank:"Bank statement lines",jwins:"Job work inward",tallymap:"Tally ledger links",tallyout:"Sent-to-Tally marks",cash:"Cash book",emps:"Employees",capa:"QC CAPAs",macs:"Machines (maintenance)",pms:"PM plan",mreqs:"Maintenance requests"};
+const U_WORDS={reqs:"Purchase requests",saved:"POs",grns:"GRNs",pays:"Payments",rgps:"Returnable challans",slips:"Issue slips",deletedPOs:"Deleted-PO log",suppliers:"Suppliers",rates:"Last price paid",bins:"Stock bins",masters:"Masters and settings",costing:"Rates & costing",items:"Items",customers:"Customers",deals:"RFQs and quotations",fups:"Follow-ups",sorders:"Sales orders",dchallans:"Sales challans",invoices:"Sales invoices",jobs:"Jobs",dnotes:"Debit notes",cnotes:"Credit notes",obills:"Opening bills",bank:"Bank statement lines",jwins:"Job work inward",tallymap:"Tally ledger links",tallyout:"Sent-to-Tally marks",cash:"Cash book",emps:"Employees",capa:"QC CAPAs",macs:"Machines (maintenance)",pms:"PM plan",mreqs:"Maintenance requests"};
 const U={data:null,loading:false,pick:null,all:true,areas:new Set(UNDO_AREAS.map(a=>a[0])),prev:null,ask:false,busy:false,done:null,err:"",more:false};
 try{const d=sessionStorage.getItem("zpo:_rpdone");if(d){U.done=JSON.parse(d);sessionStorage.removeItem("zpo:_rpdone")}}catch(e){}
 const dtIN=t=>new Date(t).toLocaleString("en-IN",{day:"2-digit",month:"short",year:"numeric",hour:"2-digit",minute:"2-digit"});
@@ -9962,7 +9960,7 @@ async function pushTest(){if(!CLOUD){pushMock("🔔 Test from ZT-ERP","Pop-up al
 /* preview only: what a pop-up looks like */
 function pushMock(t,b){const x=document.createElement("div");x.className="pushmock";x.innerHTML=`<img src="/icon-192.png" alt="" onerror="this.remove()"><div><b>${esc(t)}</b>${esc(b).replace(/\n/g,"<br>")}<div style="font-size:11px;color:#666;margin-top:2px">ZT-ERP · now</div></div>`;x.onclick=()=>x.remove();document.body.appendChild(x);setTimeout(()=>x.remove(),6000)}
 /* tapping a pop-up opens the page it is about (#go=appr etc.) */
-function pushGo(u){const m=/#go=(\w+)/.exec(String(u||""));if(!m)return;if(me&&views.includes(m[1]))show(m[1]);try{history.replaceState(null,"",location.pathname+location.search)}catch(e){}}
+function pushGo(u){const m=/#go=(\w+)/.exec(String(u||""));if(!m)return;if(me&&(views.includes(m[1])||m[1]==="rates"))show(m[1]);try{history.replaceState(null,"",location.pathname+location.search)}catch(e){}}
 if("serviceWorker" in navigator)navigator.serviceWorker.addEventListener("message",async e=>{const d=e.data||{};
   if(d.type==="zt-go")pushGo(d.url);
   if(d.type==="zt-resub"&&CLOUD&&d.sub){try{if(d.old)await api("push",{method:"POST",body:{action:"unsubscribe",endpoint:d.old}});await pushCall({action:"subscribe",sub:d.sub})}catch(err){}}});
