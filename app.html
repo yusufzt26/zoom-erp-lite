@@ -517,6 +517,16 @@ table.hlist{min-width:0}table.hlist td{padding:7px 6px}
   body.has-sb header .inner,body.has-sb .wrap{max-width:1440px}
 }
 @media print{body.has-sb{padding-left:0!important}.mnav{display:none!important}}
+/* left menu sections: plain headings while everything fits; heading buttons that open one section at a time when it does not (.mcol) */
+.mnav button.mh{border-left:0;cursor:default;align-items:center;gap:8px}.mnav:not(.mcol) button.mh{pointer-events:none;background:none}
+.mnav .mh .badge,.mnav .mh .mch{display:none}
+.mnav.mcol .mg:not(.on) .mgi{display:none}
+.mnav.mcol .mg{border-top:1px solid var(--line)}.mnav.mcol .mg:last-child{border-bottom:1px solid var(--line)}
+.mnav.mcol button.mh{cursor:pointer;font-size:12.5px;color:var(--ink);padding:13px 16px 13px 18px}
+.mnav.mcol .mg.on button.mh{color:var(--link)}.mnav.mcol .mg.on .mgi{padding-bottom:6px}
+.mnav.mcol .mh .mch{display:block;margin-left:auto;width:8px;height:8px;border-right:2px solid var(--muted);border-bottom:2px solid var(--muted);transform:rotate(45deg) translate(-2px,-2px);transition:transform .15s ease;flex:0 0 auto}
+.mnav.mcol .mg.on .mh .mch{transform:rotate(-135deg) translate(-2px,-2px)}
+.mnav.mcol .mg:not(.on) .mh .badge{display:inline-block;margin-left:auto;letter-spacing:0}.mnav.mcol .mg:not(.on) .mh .badge+.mch{margin-left:4px}
 @media (min-width:761px){body.has-sb{margin:0}}
 @media (max-width:760px){.qacts,.kpis{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.qact{padding:13px 12px}.kpi{padding:12px 12px 12px 13px}.kpi .t{font-size:11px}.kpi .n{font-size:22px}.hhello h1{font-size:21px}.htabs button{padding:8px 11px;font-size:14px}#homeChart .vb{height:190px}}
 /* compact lists (less scrolling): row lists share one column grid per list, so numbers never wrap and columns line up; smaller row buttons */
@@ -1641,9 +1651,22 @@ const MNAV=[["",[["home","🏠","Home"],["dash","📊","Dashboard"]]],
   ["HR",[["hr","💵","Cash book"],["emp","🪪","Employee master"],["att","🕘","Attendance"],["lv","🌴","Leave & gate pass"],["pay","💰","Salary"],["pout","🎯","Payout"],["adv","💸","Advances"],["kz","💡","Kaizen"],["fb","✉️","Feedback & notices"]]],
   ["QC",[["qc","🔍","CAPA"]]],
   ["Maintenance",[["mnt","🛠️","Maintenance"]]]];
-function renderMnav(){const cur=views.find(x=>!$("#view-"+x).hidden);const mn=$("#mnav");mn.innerHTML=MNAV.map(([h,L])=>{const vis=L.filter(([v])=>{if(v==="rgp")return can("grn")&&!$("#tab-grn").hidden;const b=$("#tab-"+v);return b&&!b.hidden&&can(v)});if(!vis.length)return"";
-  return (h?`<div class="mh">${esc(h)}</div>`:"")+vis.map(([v,ic,t])=>{const bd=v==="rgp"?null:$("#tab-"+v).querySelector(".badge");return `<button type="button" data-mv="${v}"${v===cur?' aria-current="true"':""}><span class="mi" aria-hidden="true">${ic}</span>${esc(t)}${bd?`<span class="badge">${esc(bd.textContent)}</span>`:""}</button>`}).join("")}).join("");document.body.classList.toggle("has-sb",!!me&&!!mn.children.length)}
-$("#mnav").addEventListener("click",e=>{const b=e.target.closest("[data-mv]");if(b){if(!navLeaveOk())return;setMenu(false);if(b.dataset.mv==="rgp"){rgpGoList();return}show(b.dataset.mv)}});
+/* left menu: when all of a user's sections do not fit on one screen (Admin, Director, anyone with many rights) only the section headings show;
+   a click on a heading opens that section and closes the others. The open section is remembered in this browser, the section of the page
+   being shown opens by itself, and a closed heading shows the red counts of its items added up. Menus that fit stay fully open. */
+const MNAV_K="zt-mnav-open";
+function mnavOpen(g){if(g===undefined){try{return localStorage.getItem(MNAV_K)||""}catch(e){return""}}try{localStorage.setItem(MNAV_K,g)}catch(e){}}
+function renderMnav(){const cur=views.find(x=>!$("#view-"+x).hidden);const mn=$("#mnav");
+  const G=MNAV.map(([h,L])=>[h,L.filter(([v])=>{if(v==="rgp")return can("grn")&&!$("#tab-grn").hidden;const b=$("#tab-"+v);return b&&!b.hidden&&can(v)})]).filter(([,L])=>L.length);
+  const curG=(G.find(([h,L])=>h&&L.some(([v])=>v===cur))||[])[0]||"";if(cur!==renderMnav.cur){renderMnav.cur=cur;if(curG)mnavOpen(curG)}const open=mnavOpen();
+  mn.innerHTML=G.map(([h,L])=>{let sum=0;const items=L.map(([v,ic,t])=>{const bd=v==="rgp"?null:$("#tab-"+v).querySelector(".badge");if(bd)sum+=parseInt(bd.textContent,10)||0;return `<button type="button" data-mv="${v}"${v===cur?' aria-current="true"':""}><span class="mi" aria-hidden="true">${ic}</span>${esc(t)}${bd?`<span class="badge">${esc(bd.textContent)}</span>`:""}</button>`}).join("");
+    return h?`<div class="mg${h===open?" on":""}"><button type="button" class="mh" data-mg="${esc(h)}" aria-expanded="${h===open}"><span class="mht">${esc(h)}</span>${sum?`<span class="badge">${sum}</span>`:""}<span class="mch" aria-hidden="true"></span></button><div class="mgi">${items}</div></div>`:items}).join("");
+  document.body.classList.toggle("has-sb",!!me&&!!mn.children.length);mnavFit()}
+/* headings only when the fully open menu is taller than the sidebar (PC) or the slide-out menu (phone) */
+function mnavFit(){const mn=$("#mnav");if(!mn)return;mn.classList.remove("mcol");if(!mn.querySelector(".mg"))return;const ph=matchMedia("(max-width:760px)").matches,box=ph?mn.closest(".hdrmenu"):mn;if(!box||!box.clientHeight)return;
+  mn.classList.toggle("mcol",mn.scrollHeight>box.clientHeight-(ph?16:0)+2)}
+addEventListener("resize",()=>{clearTimeout(mnavFit.t);mnavFit.t=setTimeout(mnavFit,150)});
+$("#mnav").addEventListener("click",e=>{const h=e.target.closest("[data-mg]");if(h){if(!$("#mnav").classList.contains("mcol"))return;const g=h.dataset.mg,on=h.getAttribute("aria-expanded")==="true";mnavOpen(on?"":g);const mn=$("#mnav");mn.querySelectorAll(".mg").forEach(x=>{const b=x.querySelector(".mh"),o=!on&&b.dataset.mg===g;x.classList.toggle("on",o);b.setAttribute("aria-expanded",o?"true":"false")});if(!on){const x=h.parentNode;if(x.getBoundingClientRect().bottom>innerHeight)x.scrollIntoView({block:"nearest"})}return}const b=e.target.closest("[data-mv]");if(b){if(!navLeaveOk())return;setMenu(false);if(b.dataset.mv==="rgp"){rgpGoList();return}show(b.dataset.mv)}});
 function setMenu(o){if(o)renderMnav();const was=document.body.classList.contains("menu-open");if(o===was)return;document.body.classList.toggle("menu-open",o);$("#menuBtn").setAttribute("aria-expanded",o?"true":"false");navSync()}
 /* ---------- Back: the header Back button, the Back button on each pop-up window, and the browser / phone Back button all go one step back:
    phone menu, then the top pop-up window, then a form opened on this page (its own Cancel / Close), then the last page.
