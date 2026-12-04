@@ -1035,11 +1035,11 @@ setTimeout(function(){var b=document.body;if(b&&!b.classList.contains("ready")&&
     <div class="panel stack" id="pcrForm" hidden style="background:var(--sb-hover,transparent)"></div>
     <div id="pcrList"></div>
     <div class="note" style="white-space:normal">HR asks for petty cash. The Director or Admin approves it, then it goes to Accounts, who give the cash and close it. A closed request goes into the cash book below as cash received.</div></div>
-  <div class="panel stack"><div class="row"><h2 class="sec">Cash book</h2><select class="per" id="per-cash" aria-label="Period" style="width:auto"></select><span style="flex:1"></span><button class="btn primary" type="button" id="btn-cash-in">+ Cash received</button><button class="btn" type="button" id="btn-cash-out">− Cash paid</button></div>
+  <div class="panel stack"><div class="row"><h2 class="sec">Cash book</h2><select class="per" id="per-cash" aria-label="Period" style="width:auto"></select><select id="cash-st" aria-label="Open or closed" style="width:auto"><option value="">Open and closed</option><option value="Open">Open only</option><option value="Closed">Closed only</option></select><span style="flex:1"></span><button class="btn primary" type="button" id="btn-cash-in">+ Cash received</button><button class="btn" type="button" id="btn-cash-out">− Cash paid</button></div>
     <div class="kpis" id="cashKpi"></div>
     <div class="panel stack" id="cashForm" hidden style="background:var(--sb-hover,transparent)"></div>
     <div class="tablebox" id="cashList"></div>
-    <div class="note" style="white-space:normal">Daily cash: money received (from bank, from the office, refunds) and money paid out (daily expenses, advances, petty purchases). Cash in hand is everything received minus everything paid, for the plant chosen at the top.</div></div>
+    <div class="note" style="white-space:normal">Daily cash: money received (from bank, from the office, refunds) and money paid out (daily expenses, advances, petty purchases). Cash in hand is everything received minus everything paid, for the plant chosen at the top. An entry stays <b>Open</b> until it is settled (bill handed in, balance returned, advance recovered); then press <b>Close</b>. A closed entry can only be changed or reopened by the Admin.</div></div>
 </section>
 <section id="view-emp" class="stack" hidden>
   <div class="panel stack" id="empForm" hidden></div>
@@ -3966,22 +3966,28 @@ function uRows(){const D=U.data||{points:[],days:[]};const td=new Date().toLocal
   return R.sort((a,b)=>String(b.at).localeCompare(String(a.at)))}
 const U_KIND={start:["calc","Start"],auto:["sugg","Automatic"],manual:["man","Made by hand"],"before-restore":["st-Back","Before a restore"],day:["calc","End of day"]};
 /* HR cash book: daily cash received and paid, with the running cash in hand. Collection "cash", one row per entry:
-   {id,date,type:"in"|"out",amt,party,head,note,plant,by,at}. View with hr.view; add / change with hr.create / hr.edit; delete with hr.delete. */
+   {id,date,type:"in"|"out",amt,party,head,note,plant,by,at,st:"Open"|"Closed",clBy,clAt,clNote}. View with hr.view; add / change with hr.create / hr.edit; delete with hr.delete.
+   Open / closed (owner 2026-12-04): an entry stays Open until it is settled (bill in, balance back), then hr.edit closes it with a note.
+   Entries saved before this have no st and count as Closed. Closed entries are changed or reopened by the Admin only. */
 let cash=store.get("cash",[]);const saveCash=()=>store.set("cash",cash);let cashF=null;
 const CASH_HEADS={in:["Cash withdrawn from bank","Cash from office","Advance returned","Refund","Other receipt"],out:["Tea and snacks","Staff welfare","Travel and conveyance","Courier and postage","Petty purchase","Repairs","Staff advance","Wages","Other expense"]};
 const cashAmt=c=>(c.type==="out"?-1:1)*(+c.amt||0);
+const cashOpen=c=>c.st==="Open";
+const cashStChip=c=>cashOpen(c)?`<span class="chip st-Submitted" title="Not settled yet">Open</span>`:`<span class="chip st-Estimated"${c.clBy?` title="Closed by ${esc(c.clBy)}${c.clAt?" on "+dmy(c.clAt.slice(0,10)):""}"`:""}>Closed</span>`;
+const cashLocked=c=>!cashOpen(c)&&!isRole("Admin");
 const cashSort=(a,b)=>String(a.date).localeCompare(String(b.date))||String(a.at||"").localeCompare(String(b.at||""));
 /* rows of the period with a running balance; opening = cash in hand before the period */
 function cashBook(L,inP){L=L.slice().sort(cashSort);let bal=0,open=0;const rows=[];L.forEach(c=>{bal+=cashAmt(c);if(inP(c))rows.push({c,bal});else if(!rows.length)open=bal});return{open,rows,close:bal}}
 function renderCash(){const K=$("#cashKpi"),B=$("#cashList");if(!K||!B)return;const L=cash.filter(inPlant),bk=cashBook(L,c=>inPer(c.date,"cash"));
+  const fs=$("#cash-st")?$("#cash-st").value:"",show=bk.rows.filter(r=>!fs||(fs==="Open")===cashOpen(r.c)),OP=L.filter(cashOpen),opAmt=sum(OP.map(c=>+c.amt||0));
   const rin=bk.rows.reduce((a,r)=>a+(r.c.type==="in"?+r.c.amt||0:0),0),rout=bk.rows.reduce((a,r)=>a+(r.c.type==="out"?+r.c.amt||0:0),0),bal=L.reduce((a,c)=>a+cashAmt(c),0);
-  K.innerHTML=kpi("Cash in hand","₹ "+fmt(bal),curPlant?esc(plantName(curPlant)):"All plants",{tone:bal<-0.005?"warn":""})+kpi("Received","₹ "+fmt(rin),"in this period")+kpi("Paid","₹ "+fmt(rout),"in this period");
+  K.innerHTML=kpi("Cash in hand","₹ "+fmt(bal),curPlant?esc(plantName(curPlant)):"All plants",{tone:bal<-0.005?"warn":""})+kpi("Received","₹ "+fmt(rin),"in this period")+kpi("Paid","₹ "+fmt(rout),"in this period")+kpi("Open entries",String(OP.length),OP.length?"₹ "+fmt(opAmt)+" not settled yet":"all settled",{tone:OP.length?"warn":""});
   ["in","out"].forEach(t=>{const b=$("#btn-cash-"+t);if(b)b.hidden=!has("hr.create")});
   const ed=has("hr.edit"),del=isRole("Admin"),pc=!curPlant&&plants().length>1;
-  B.innerHTML=bk.rows.length||bk.open?`<table class="mt" style="min-width:0"><thead><tr><th>Date</th><th>Particulars</th>${pc?"<th>Plant</th>":""}<th class="num">Received</th><th class="num">Paid</th><th class="num">Balance</th><th></th></tr></thead><tbody>
-    <tr><td></td><td><i>Opening cash in hand</i></td>${pc?"<td></td>":""}<td></td><td></td><td class="num"><b>${fmt(bk.open)}</b></td><td></td></tr>
-    ${bk.rows.slice().reverse().map(({c,bal})=>`<tr><td style="white-space:nowrap">${dmy(c.date)}</td><td><b>${esc(c.head||(c.type==="in"?"Received":"Paid"))}</b>${c.party?` · ${c.type==="in"?"from":"to"} ${esc(c.party)}`:""}${c.note?`<div class="note">${esc(c.note)}</div>`:""}${c.by?`<div class="note">by ${esc(c.by)}</div>`:""}</td>${pc?`<td>${esc(plantName(c.plant||"P1"))}</td>`:""}<td class="num">${c.type==="in"?fmt(c.amt):""}</td><td class="num">${c.type==="out"?fmt(c.amt):""}</td><td class="num">${fmt(bal)}</td><td style="white-space:nowrap">${ed?`<button class="btn" type="button" data-cashed="${esc(c.id)}">Edit</button> `:""}${del?`<button class="btn" type="button" data-cashdel="${esc(c.id)}">Delete</button>`:""}</td></tr>`).join("")}
-    </tbody></table>`:`<div class="note">No cash entries ${perOf("cash")==="all"?"yet":"in this period"}. Use <b>+ Cash received</b> or <b>− Cash paid</b>.</div>`;
+  B.innerHTML=show.length||(!fs&&bk.open)?`<table class="mt" style="min-width:0"><thead><tr><th>Date</th><th>Particulars</th>${pc?"<th>Plant</th>":""}<th class="num">Received</th><th class="num">Paid</th><th class="num">Balance</th><th>Status</th><th></th></tr></thead><tbody>
+    ${fs?"":`<tr><td></td><td><i>Opening cash in hand</i></td>${pc?"<td></td>":""}<td></td><td></td><td class="num"><b>${fmt(bk.open)}</b></td><td></td><td></td></tr>`}
+    ${show.slice().reverse().map(({c,bal})=>`<tr><td style="white-space:nowrap">${dmy(c.date)}</td><td><b>${esc(c.head||(c.type==="in"?"Received":"Paid"))}</b>${c.party?` · ${c.type==="in"?"from":"to"} ${esc(c.party)}`:""}${c.note?`<div class="note">${esc(c.note)}</div>`:""}${c.by?`<div class="note">by ${esc(c.by)}</div>`:""}${!cashOpen(c)&&c.clNote?`<div class="note">Closed: ${esc(c.clNote)}</div>`:""}</td>${pc?`<td>${esc(plantName(c.plant||"P1"))}</td>`:""}<td class="num">${c.type==="in"?fmt(c.amt):""}</td><td class="num">${c.type==="out"?fmt(c.amt):""}</td><td class="num">${fmt(bal)}</td><td>${cashStChip(c)}</td><td style="white-space:nowrap">${ed&&cashOpen(c)?`<button class="btn primary" type="button" data-cashcl="${esc(c.id)}">Close</button> `:""}${del&&!cashOpen(c)?`<button class="btn" type="button" data-cashro="${esc(c.id)}">Reopen</button> `:""}${ed&&!cashLocked(c)?`<button class="btn" type="button" data-cashed="${esc(c.id)}">Edit</button> `:""}${del?`<button class="btn" type="button" data-cashdel="${esc(c.id)}">Delete</button>`:""}</td></tr>`).join("")}
+    </tbody></table>`:fs?`<div class="note">No ${fs.toLowerCase()} cash entries ${perOf("cash")==="all"?"":"in this period"}.</div>`:`<div class="note">No cash entries ${perOf("cash")==="all"?"yet":"in this period"}. Use <b>+ Cash received</b> or <b>− Cash paid</b>.</div>`;
   renderCashForm()}
 function renderCashForm(){const F=$("#cashForm");if(!F)return;F.hidden=!cashF;if(!cashF)return;const c=cashF,t=c.type;
   F.innerHTML=`<h3 class="sec" style="margin:0">${c.id?"Change":"New"} entry: cash ${t==="in"?"received":"paid"}</h3>
@@ -3991,6 +3997,7 @@ function renderCashForm(){const F=$("#cashForm");if(!F)return;F.hidden=!cashF;if
     <label>${t==="in"?"Received from":"Paid to"}<input id="cf-party" value="${esc(c.party||"")}" list="allusers"></label>
     <label>${t==="in"?"Type":"Expense head"}<input id="cf-head" value="${esc(c.head||"")}" list="cashHeads"></label>
     ${plants().length>1?`<label>Plant<select id="cf-plant">${plantOpts(c.plant||defPlant())}</select></label>`:""}
+    <label>Status<select id="cf-st"><option value="Open"${cashOpen(c)?" selected":""}>Open: to be settled</option><option value="Closed"${cashOpen(c)?"":" selected"}>Closed: settled</option></select></label>
     <label style="grid-column:1/-1">Note<input id="cf-note" value="${esc(c.note||"")}" placeholder="Bill no., purpose ..."></label></div>
     <datalist id="cashHeads">${[...new Set([...CASH_HEADS[t],...cash.filter(x=>x.type===t).map(x=>x.head).filter(Boolean)])].map(h=>`<option value="${esc(h)}">`).join("")}</datalist>
     <div class="row"><button class="btn primary" type="button" id="cf-save">Save</button><button class="btn" type="button" id="cf-cancel">Cancel</button></div>`;
@@ -3998,12 +4005,17 @@ function renderCashForm(){const F=$("#cashForm");if(!F)return;F.hidden=!cashF;if
   $("#cf-save").onclick=()=>{const amt=Math.round((+$("#cf-amt").value||0)*100)/100,date=$("#cf-date").value;if(!date){toast("Pick the date");return}if(!(amt>0)){toast("Type the amount");return}
     const head=$("#cf-head").value.trim();if(!head&&!$("#cf-party").value.trim()){toast(t==="in"?"Type who it was received from or the type":"Type who it was paid to or the expense head");return}
     const o=Object.assign(c.id?cash.find(x=>x.id===c.id)||{}:{},{type:t,date,amt,party:$("#cf-party").value.trim(),head,note:$("#cf-note").value.trim(),plant:$("#cf-plant")?$("#cf-plant").value:(c.plant||defPlant())});
+    const st=$("#cf-st").value;if(st!==(o.st||"Closed")||!c.id){if(st==="Closed"&&!o.clAt){o.clBy=me&&me.name||"";o.clAt=new Date().toISOString()}if(st==="Open"){delete o.clBy;delete o.clAt;delete o.clNote}}o.st=st;
     if(!c.id){o.id=itId();o.by=me&&me.name||"";o.at=new Date().toISOString();cash.push(o)}else{o.edBy=me&&me.name||"";o.edAt=new Date().toISOString()}
     saveCash();cashF=null;renderCash();toast(`Cash ${t==="in"?"received":"paid"} ₹ ${fmt(amt)} saved`)};
   setTimeout(()=>{const a=$("#cf-amt");if(a&&!c.id)a.focus()},0)}
-["in","out"].forEach(t=>{const b=$("#btn-cash-"+t);if(b)b.onclick=()=>{cashF={type:t,date:today(),plant:defPlant()};renderCashForm();$("#cashForm").scrollIntoView({block:"nearest"})}});
-$("#cashList").addEventListener("click",e=>{const ed=e.target.dataset.cashed,dl=e.target.dataset.cashdel;
-  if(ed){const c=cash.find(x=>x.id===ed);if(c){cashF=Object.assign({},c);renderCashForm();$("#cashForm").scrollIntoView({block:"nearest"})}}
+["in","out"].forEach(t=>{const b=$("#btn-cash-"+t);if(b)b.onclick=()=>{cashF={type:t,date:today(),plant:defPlant(),st:"Open"};renderCashForm();$("#cashForm").scrollIntoView({block:"nearest"})}});
+$("#cash-st").addEventListener("change",renderCash);
+$("#cashList").addEventListener("click",e=>{const ed=e.target.dataset.cashed,dl=e.target.dataset.cashdel,cl=e.target.dataset.cashcl,ro=e.target.dataset.cashro;
+  if(cl&&has("hr.edit")){const c=cash.find(x=>x.id===cl);if(!c||!cashOpen(c))return;const n=prompt(`Close cash ${c.type==="in"?"received":"paid"} ₹ ${fmt(c.amt)} (${c.head||c.party||""})?\nHow was it settled? (bill no., balance returned ...) You can leave this empty.`,"");if(n===null)return;
+    Object.assign(c,{st:"Closed",clBy:me&&me.name||"",clAt:new Date().toISOString(),clNote:n.trim()});saveCash();renderCash();toast(`Closed: ₹ ${fmt(c.amt)} ${c.head||""}`)}
+  if(ro&&isRole("Admin")){const c=cash.find(x=>x.id===ro);if(!c||cashOpen(c)||!confirm(`Reopen cash ${c.type==="in"?"received":"paid"} ₹ ${fmt(c.amt)} on ${dmy(c.date)}?`))return;c.st="Open";delete c.clBy;delete c.clAt;delete c.clNote;saveCash();renderCash()}
+  if(ed){const c=cash.find(x=>x.id===ed);if(c&&!cashLocked(c)){cashF=Object.assign({},c);renderCashForm();$("#cashForm").scrollIntoView({block:"nearest"})}}
   if(dl&&isRole("Admin")){const c=cash.find(x=>x.id===dl);if(!c||!confirm(`Delete cash ${c.type==="in"?"received":"paid"} ₹ ${fmt(c.amt)} on ${dmy(c.date)}?`))return;cash.splice(cash.indexOf(c),1);saveCash();renderCash()}});
 /* Petty cash requests (HR > Cash book, and Accounts). Collection "pcr", one row per request:
    {no,date,amt,purpose,plant,status:"Pending"|"Approved"|"Rejected"|"Cancelled"|"Closed",by,at,okBy:{by,at},noBy:{by,at,note},paidOn,paidAmt,mode,ref,paidBy,cash,log:[{st,by,at}]}
@@ -9814,7 +9826,7 @@ function dashMine(U){const MS=dashMonths(),inP=inMS(MS),t=today(),cm=t.slice(0,7
   /* HR: cash book */
   if(hasR("hr.create")){const C=cash.filter(inPlant),CP=C.filter(c=>inP(c.date)),inn=sum(CP.filter(c=>c.type!=="out").map(c=>c.amt)),out=sum(CP.filter(c=>c.type==="out").map(c=>c.amt)),bal=sum(C.map(cashAmt));
     const heads={};CP.filter(c=>c.type==="out").forEach(c=>{const k=c.head||"Other";heads[k]=(heads[k]||0)+(+c.amt||0)});
-    S("HR: cash book",[tile(amtH(bal),"Cash in hand","As of today",bal<0,go("hr")),tile(amtH(inn),"Cash received","In the period"),tile(amtH(out),"Cash paid","In the period"),tile(fmt0(CP.length),"Entries","In the period")],
+    S("HR: cash book",[tile(amtH(bal),"Cash in hand","As of today",bal<0,go("hr")),tile(amtH(inn),"Cash received","In the period"),tile(amtH(out),"Cash paid","In the period"),tile(fmt0(CP.length),"Entries","In the period"),tile(fmt0(C.filter(cashOpen).length),"Open entries","Not settled yet",C.some(cashOpen),go("hr"))],
       [chartBox("Cash received and paid by month","",vBars(MS,[{name:"Received",c:"var(--s3)",vals:byMonth(MS,C.filter(c=>c.type!=="out"),c=>c.date,c=>c.amt)},{name:"Paid",c:"var(--s2)",vals:byMonth(MS,C.filter(c=>c.type==="out"),c=>c.date,c=>c.amt)}],{money:true})),
        chartBox("Where the cash went","Paid in the period, by head",hBars(Object.entries(heads).sort((a,b)=>b[1]-a[1]).slice(0,8).map(([k,v],i)=>({label:k,val:v,c:SC[i%8]})),{money:true,empty:"No cash paid in this period."}))])}
 
