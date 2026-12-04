@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#1d3346">
-<meta name="zt-build" content="819682eba928">
+<meta name="zt-build" content="5fbbeaadaec7">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/favicon.png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
@@ -1328,7 +1328,7 @@ window.ztUpd={saving:()=>!!(cloud.pending.size||cloud.busy),flush:()=>cloudFlush
 
 const store0=CLOUD?{get(k,d){if(k==="me")return BOOT.me;return SYNC[k]?cloud.get(k,d):local.get(k,d)},set(k,v){if(k==="me")return;if(SYNC[k])cloud.set(k,v);else local.set(k,v)}}:local;
 /* Back navigation state (see navBack below): pages visited, and whether a form has typing that is not saved yet; any save clears it */
-const NAV={stack:[],dirty:false,seq:0,armed:false,arrive:0,back:false};
+const NAV={pk:{},stack:[],dirty:false,seq:0,armed:false,arrive:0,back:false};
 const store={get:(k,d)=>store0.get(k,d),set(k,v){dropIdx(k);NAV.dirty=false;return store0.set(k,v)}};
 cloudStart();
 /* one number formatter each, made once (same result as toLocaleString, which makes a new one on every call) */
@@ -1648,14 +1648,14 @@ function setMenu(o){if(o)renderMnav();const was=document.body.classList.contains
    phone menu, then the top pop-up window, then a form opened on this page (its own Cancel / Close), then the last page.
    One history entry ("guard") sits above the app while there is somewhere to go back to, so the phone Back button comes here instead of leaving.
    Typing that is not saved yet (in a form or a window) asks before it is thrown away. */
-const NAV_FORMS=["#grnForm","#rgpForm","#slipForm","#acctDetail","#vendDetail","#dealForm","#jobForm","#dnForm","#cnForm","#so-form","#dc-form","#inv-form","#mrForm","#macForm","#capaForm","#lvForm","#salForm","#attSide","#cashForm","#pcrForm","#pcrAcctForm","#empForm","#essPanel","#advForm","#kzOpen","#pmForm","#jwForm","#jwbForm","#poutForm","#plogPv"];
+const NAV_FORMS=["#reqForm","#grnForm","#rgpForm","#slipForm","#acctDetail","#vendDetail","#dealForm","#jobForm","#dnForm","#cnForm","#so-form","#dc-form","#inv-form","#mrForm","#macForm","#capaForm","#lvForm","#salForm","#attSide","#cashForm","#pcrForm","#pcrAcctForm","#empForm","#essPanel","#advForm","#kzOpen","#pmForm","#jwForm","#jwbForm","#poutForm","#plogPv"];
 const NAV_FORMVIEWS=["po","est","buy"];
 const navCur=()=>views.find(x=>!$("#view-"+x).hidden)||"";
 function navNote(v){const p=navCur();if(!p||p===v)return;if(!NAV.back){NAV.stack.push(p);if(NAV.stack.length>40)NAV.stack.shift()}NAV.arrive=Date.now();NAV.dirty=false}
 /* pop-up windows open now, top one last */
 const navLayers=()=>[...document.querySelectorAll("body>.modal,body>.helpdlg:not([hidden]),body>.mr-big")].map((el,i)=>[el,+(getComputedStyle(el).zIndex)||0,i]).sort((a,b)=>a[1]-b[1]||a[2]-b[2]).map(x=>x[0]);
 /* a form opened on this page after the page itself was opened (a form that came with the page goes back with it) */
-function navForm(){const V=$("#view-"+navCur());if(!V)return null;return NAV_FORMS.map(s=>$(s)).find(f=>f&&!f.hidden&&V.contains(f)&&(f._ztOpenAt||0)>NAV.arrive+400)||null}
+function navForm(){const V=$("#view-"+navCur());if(!V)return null;return NAV_FORMS.map(s=>$(s)).find(f=>f&&!f.hidden&&V.contains(f)&&(f._ztOpenAt||0)>NAV.arrive+100)||null}
 function navDirty(){if(!NAV.dirty)return false;const v=navCur(),V=$("#view-"+v);
   if(NAV_FORMVIEWS.includes(v)||(v==="req"&&typeof cur!=="undefined"&&cur&&["Draft","Sent back"].includes(cur.status))||NAV_FORMS.some(s=>{const f=$(s);return f&&!f.hidden&&V&&V.contains(f)}))return true;
   NAV.dirty=false;return false}
@@ -1675,17 +1675,40 @@ function navBack(){
   if(typeof amOpen!=="undefined"&&amOpen){amClose();return true}
   const L=navLayers();if(L.length){const el=L[L.length-1];if(el.dataset.ztDirty&&!confirm(NAV_ASK))return true;navCloseLayer(el);return true}
   const f=navForm();if(f){if(navDirty()&&!confirm(NAV_ASK))return true;if(navCloseEl(f)){NAV.dirty=false;f._ztOpenAt=0;return true}}
-  if(NAV.stack.length){if(navDirty()&&!confirm(NAV_ASK))return true;const p=NAV.stack.pop();NAV.back=true;try{show(p)}finally{NAV.back=false}return true}
+  while(NAV.stack.length){const p=NAV.stack[NAV.stack.length-1];
+    if(p.cancel){const b=navPanelBtn(p);if(!b){NAV.stack.pop();continue}if((navDirty()||navPanelTyped(b))&&!confirm(NAV_ASK))return true;NAV.stack.pop();NAV.back=true;try{b.click()}finally{NAV.back=false}return true}
+    if(navDirty()&&!confirm(NAV_ASK))return true;NAV.stack.pop();NAV.back=true;try{if(typeof p==="string")show(p);else navTabBack(p)}finally{NAV.back=false}return true}
   return false}
+/* tabs inside a page (GRN, registers, Home, Tally, Final accounts, GST, HR lists, Maintenance...) and the Masters list picker are Back steps too */
+const NAV_TABKEYS=["htab","dtab","btab","ctab","gtab","ptab","plk","tltab","fintab","gsttab","lvt","advt","kzt","fbt","ct","mntab"],NAV_PICKS=["mast-pick"];
+const navTabOn=b=>b.getAttribute("aria-pressed")==="true"||b.getAttribute("aria-selected")==="true";
+function navTabBtn(V,k,val){return V&&[...V.querySelectorAll("button")].find(b=>b.dataset[k]===val&&(b.hasAttribute("aria-pressed")||b.hasAttribute("aria-selected")))}
+document.addEventListener("click",e=>{if(NAV.back)return;const b=e.target.closest&&e.target.closest("main button");if(!b||!(b.hasAttribute("aria-pressed")||b.hasAttribute("aria-selected")))return;
+  const k=NAV_TABKEYS.find(x=>b.dataset[x]!=null);if(!k||navTabOn(b))return;const v=navCur(),V=$("#view-"+v);if(!V||!V.contains(b))return;
+  const was=[...V.querySelectorAll("button")].find(x=>x.dataset[k]!=null&&navTabOn(x)&&x.parentElement===b.parentElement)||[...V.querySelectorAll("button")].find(x=>x.dataset[k]!=null&&navTabOn(x));
+  if(!was||was.dataset[k]===b.dataset[k])return;const step={v,k,val:was.dataset[k]};
+  setTimeout(()=>{const now=navTabBtn($("#view-"+v),k,b.dataset[k]);if(now&&navTabOn(now)){NAV.stack.push(step);if(NAV.stack.length>40)NAV.stack.shift();navSync()}},0)},true);
+document.addEventListener("focusin",e=>{const t=e.target;if(t&&NAV_PICKS.includes(t.id))t._ztPrev=t.value},true);
+document.addEventListener("change",e=>{const t=e.target;if(NAV.back||!t||!NAV_PICKS.includes(t.id))return;const was=t._ztPrev!=null?t._ztPrev:NAV.pk[t.id];t._ztPrev=t.value;NAV.pk[t.id]=t.value;if(was==null||was===t.value)return;
+  NAV.stack.push({v:navCur(),sel:t.id,val:was});navSync()},true);
+/* a box opened inside the page by a click (for example + Advance to supplier) that has its own Cancel / Close: Back closes it */
+const navCancels=V=>V?[...V.querySelectorAll("button")].filter(b=>b.getClientRects().length&&!b.disabled&&/^(cancel|close)$/i.test((b.textContent||"").replace(/[✕×]/g,"").trim())):[];
+function navPanelBtn(p){if(navCur()!==p.v)return null;const V=$("#view-"+p.v);const b=p.el&&p.el.isConnected?p.el:(p.id?$("#"+CSS.escape(p.id)):null);return b&&V&&V.contains(b)&&b.getClientRects().length?b:null}
+const navPanelTyped=b=>{const box=b.closest(".panel")||b.parentElement;return!!(box&&[...box.querySelectorAll("input,textarea,select")].some(i=>i._ztTyped))};
+document.addEventListener("click",e=>{if(NAV.back||!e.target.closest||!e.target.closest("main button")||e.target.closest("[data-ztback]"))return;const v=navCur(),key=(b,i)=>b.id||"#"+i+":"+(b.closest("[id]")||{}).id,before=new Set(navCancels($("#view-"+v)).map(key));
+  setTimeout(()=>{if(navCur()!==v)return;const nb=navCancels($("#view-"+v)).filter((b,i)=>!before.has(key(b,i)));if(nb.length===1&&!NAV.stack.some(x=>x.cancel&&x.el===nb[0])){NAV.stack.push({v,cancel:true,el:nb[0],id:nb[0].id||""});navSync()}},0)},true);
+function navTabBack(p){if(navCur()!==p.v)show(p.v);const V=$("#view-"+p.v);
+  if(p.sel){const el=$("#"+p.sel);if(el&&[...el.options].some(o=>o.value===p.val)){el.value=p.val;el._ztPrev=p.val;NAV.pk[p.sel]=p.val;el.dispatchEvent(new Event("change",{bubbles:true}))}return}
+  const b=navTabBtn(V,p.k,p.val);if(b)b.click()}
 /* keep the guard history entry in place while there is somewhere to go back to, and show the header Back button */
-function navSync(){clearTimeout(navSync.t);navSync.t=setTimeout(()=>{const ok=!!me&&canBack(),b=$("#backBtn");if(b)b.hidden=!ok;
+function navSync(){clearTimeout(navSync.t);navSync.t=setTimeout(()=>{NAV_PICKS.forEach(id=>{const el=$("#"+id);if(el&&NAV.pk[id]==null)NAV.pk[id]=el.value});const ok=!!me&&canBack(),b=$("#backBtn");if(b)b.hidden=!ok;
   if(ok&&!(NAV.armed&&history.state&&history.state.ztG===NAV.seq)){try{history.pushState({ztG:++NAV.seq},"");NAV.armed=true}catch(e){}}},0)}
 window.addEventListener("popstate",e=>{const g=e.state&&e.state.ztG;if(g&&g>=NAV.seq){NAV.armed=true;return} /* Forward button back onto our entry: nothing to do */
   NAV.armed=false;if(!navBack()){try{history.back()}catch(e){}return} /* nowhere to go back to: let the phone leave the app as before */
   navSync()});
 $("#backBtn").onclick=()=>{if(NAV.armed&&history.state&&history.state.ztG===NAV.seq)history.back();else{navBack();navSync()}};
 /* typing in a form or window marks it not saved (search boxes and filters do not) */
-const navTyped=e=>{const t=e.target;if(!t||!t.matches||!t.matches("input,select,textarea")||t.type==="search"||t.matches(".prj,.per")||/^(search|filter|find|type a few)/i.test(t.placeholder||"")||t.closest("header.bar,#helpDlg,.mnav,.updbox"))return;
+const navTyped=e=>{const t=e.target;if(t&&t.matches&&t.matches("input,select,textarea"))t._ztTyped=true;if(!t||!t.matches||!t.matches("input,select,textarea")||t.type==="search"||t.matches(".prj,.per")||/^(search|filter|find|type a few)/i.test(t.placeholder||"")||t.closest("header.bar,#helpDlg,.mnav,.updbox"))return;
   const m=t.closest("body>.modal");if(m){m.dataset.ztDirty=1;return}if(t.closest("main"))NAV.dirty=true};
 document.addEventListener("input",navTyped,true);document.addEventListener("change",navTyped,true);
 /* every pop-up window gets a Back button at its top (unless it already has one), and opening or closing one keeps Back up to date */

@@ -13,6 +13,10 @@ assert.equal((app.match(/addEventListener\("popstate"/g) || []).length, 1, "one 
 for (const f of ["navBack", "navSync", "navCloseEl", "navLeaveOk", "navMback"]) assert.ok(app.includes("function " + f + "("), f);
 assert.ok(app.includes('data-ztback title="Back (closes Help)"'), "Help window has Back");
 assert.ok(app.includes("if(!navLeaveOk())return;setMenu(false);"), "menu asks before leaving unsaved typing");
+for (const k of ["gtab", "fintab", "gsttab", "mntab", "tltab", "lvt"]) assert.ok(app.includes('"' + k + '"'), "tab group " + k + " is a Back step");
+assert.ok(app.includes('NAV_PICKS=["mast-pick"]'), "Masters list picker is a Back step");
+assert.ok(app.includes("function navPanelBtn("), "boxes with their own Cancel close on Back");
+assert.ok(app.includes('NAV_FORMS=["#reqForm",'), "purchase request form closes on Back");
 // MY ZT
 assert.ok(my.includes('id="hBack"'), "MY ZT header Back");
 assert.ok(my.includes("if(t!==tab){if(!NAV.back){NAV.stack.push(tab)"), "MY ZT remembers the last screen");
