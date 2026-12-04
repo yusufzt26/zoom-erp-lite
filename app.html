@@ -3296,7 +3296,7 @@ function docPO(p){
 }
 function docChallan(c){const mj=lnMulti(c);
   return docHead("RETURNABLE DELIVERY CHALLAN",`<p class="small" style="text-align:center;margin:0 0 4px">Material sent for ${esc(c.purpose||"job work")} and to be returned. Not for sale.</p>`)+
-  `<div class="two"><div><b>To: ${esc(c.party)}</b><br>${esc(c.addr||"").replace(/\n/g,"<br>")}${c.gstin?`<br>GSTIN: ${esc(c.gstin)}`:""}</div><div class="kv"><b>Challan No.</b><span>RC-${c.no}</span><b>Date</b><span>${dmy(c.date)}</span><b>Return by</b><span>${dmy(c.expected)}</span><b>Vehicle</b><span>${esc(c.vehicle)}</span><b>Job No.</b><span>${esc(mj?docJob(c):c.job)}</span>${c.po?`<b>Our PO</b><span>${esc(c.po)}</span>`:""}<b>Status</b><span>${esc(c.status)}</span>${(c.edits||[]).length?`<b>Revised</b><span>${dmy(String(c.edits[c.edits.length-1].at).slice(0,10))}</span>`:""}</div></div>
+  `<div class="two"><div><b>To: ${esc(c.party)}</b><br>${esc(c.addr||"").replace(/\n/g,"<br>")}${c.gstin?`<br>GSTIN: ${esc(c.gstin)}`:""}</div><div class="kv"><b>Challan No.</b><span>${rcLbl(c)}</span><b>Date</b><span>${dmy(c.date)}</span><b>Return by</b><span>${dmy(c.expected)}</span><b>Vehicle</b><span>${esc(c.vehicle)}</span><b>Job No.</b><span>${esc(mj?docJob(c):c.job)}</span>${c.po?`<b>Our PO</b><span>${esc(c.po)}</span>`:""}<b>Status</b><span>${esc(c.status)}</span>${(c.edits||[]).length?`<b>Revised</b><span>${dmy(String(c.edits[c.edits.length-1].at).slice(0,10))}</span>`:""}</div></div>
   <table><thead><tr><th>Sr</th>${mj?"<th>Project</th>":""}<th>Description</th><th>HSN</th><th>Qty sent</th><th>Unit</th><th>Approx. value</th><th>Returned</th><th>Remark</th></tr></thead><tbody>${c.lines.map((l,i)=>`<tr><td>${i+1}</td>${mj?`<td style="white-space:nowrap">${esc(lnJob(l,c))}</td>`:""}<td>${esc(l.desc)}</td><td>${esc(l.hsn)}</td><td class="r">${fmt0(l.qty)}</td><td>${esc(l.unit)}</td><td class="r">${l.value?fmt(l.value):""}</td><td class="r">${fmt0(l.ret||0)}</td><td>${esc(l.remark)}</td></tr>`).join("")}
   <tr><td colspan="${mj?6:5}" class="r"><b>Total approx. value</b></td><td class="r"><b>${fmt(c.lines.reduce((a,l)=>a+(+l.value||0),0))}</b></td><td colspan="2"></td></tr></tbody></table>
   ${(c.returns||[]).length?`<p class="small"><b>Received back:</b> ${c.returns.map(r=>`${dmy(r.date)} (DC ${esc(r.dc||"-")})`).join(", ")}</p>`:""}
@@ -3583,14 +3583,16 @@ $("#jwbForm").addEventListener("click",e=>{const id=e.target.id;if(id==="btn-jwb
 let rgps=store.get("rgps",[]);const saveRgps=()=>store.set("rgps",rgps);let rgp=null,rgpMode="new";
 const rgpPend=c=>c.lines.reduce((a,l)=>a+Math.max(0,(+l.qty||0)-(+l.ret||0)),0);
 /* a challan can be corrected (party, dates, lines...) until any material is received back against it; every change is kept in c.edits */
-const rgpEditable=c=>!!c&&c.status!=="Closed"&&!(c.returns||[]).length&&c.lines.every(l=>!(+l.ret));
+const rgpEditable=c=>!!c&&!c.old&&c.status!=="Closed"&&!(c.returns||[]).length&&c.lines.every(l=>!(+l.ret));
+/* old job work out challans keep the old ERP number (Z00237/26-27), new ones are RC-301 onwards */
+const rcLbl=c=>c&&c.old?String(c.no):"RC-"+(c?c.no:"");
 const rgpNextNo=()=>Math.max(300,...rgps.map(c=>+c.no||0))+1;
 const rgpLine=()=>({desc:"",hsn:"",qty:1,unit:"NOS",value:"",remark:"",ret:0});
 let rgpEditNo=null;
 function rgpOpenNew(){if(!has("rgp.manage"))return;if($("#view-grn").hidden)show("grn");grnTab("rgp");
   rgpMode="new";rgpEditNo=null;rgp={no:rgpNextNo(),plant:defPlant(),date:today(),expected:addDays(today(),7),party:"",addr:"",gstin:"",purpose:"",vehicle:"",job:"",by:me.name,status:"Open",returns:[],lines:[rgpLine()]};
   renderRgpForm();$("#rgpForm").scrollIntoView({block:"start"});$("#rg-party").focus()}
-function rgpOpenEdit(c){if(!has("rgp.edit")&&!has("rgp.manage"))return;if(!rgpEditable(c)){toast(`RC-${c.no} cannot be edited: material has already been received back against it`);return}
+function rgpOpenEdit(c){if(!has("rgp.edit")&&!has("rgp.manage"))return;if(!rgpEditable(c)){toast(`${rcLbl(c)} cannot be edited: material has already been received back against it`);return}
   grnTab("rgp");rgpMode="edit";rgpEditNo=c.no;rgp=JSON.parse(JSON.stringify(c));if(!rgp.lines.length)rgp.lines.push(rgpLine());renderRgpForm();$("#rgpForm").scrollIntoView({block:"start"});$("#rg-party").focus()}
 function rgpGoList(){if(!can("grn"))return;show("grn");grnTab("rgp")}
 /* Store / GRN tabs: last-used tab is remembered per browser */
@@ -3611,18 +3613,18 @@ const rgpLogHtml=c=>(c.edits||[]).length?`<details class="note"><summary>Edit lo
 function renderRgp(){
   const mk=has("rgp.manage"),ed=has("rgp.edit")||mk,open=rgps.filter(c=>c.status!=="Closed").length;
   $("#btn-rgp-new").hidden=!mk;$("#rgp-open-n").textContent=open?`(${open} open)`:"";
-  $("#rgpList").innerHTML=rgps.length?byNew(rgps).map((c,_j,_a,i=rgps.indexOf(c))=>{const late=c.status!=="Closed"&&c.expected&&c.expected<today(),le=(c.edits||[]).slice(-1)[0];return`<div class="listrow"><b style="font-family:var(--mono)">RC-${c.no}</b><span class="wide">${esc(c.party)} · ${esc(c.purpose||"")}${c.po?" · PO "+esc(c.po):""}${docJob(c)?" · Job "+esc(docJob(c)):""} · <span class="note">sent ${dmy(c.date)} · return by <span style="${late?"color:var(--danger);font-weight:600":""}">${dmy(c.expected)}${late?" (overdue)":""}</span> · ${fmt0(rgpPend(c))} pending${le?` · edited ${c.edits.length>1?c.edits.length+" times, last ":""}by ${esc(le.by||"")} on ${dmy(String(le.at).slice(0,10))}`:""}</span>${rgpLogHtml(c)}</span><span>${stChip(c.status)}</span><span class="row" style="gap:6px;flex-wrap:nowrap"><button class="btn" data-rview="${i}">View</button><button class="btn" data-rpdf="${i}">PDF</button>${sendBtns("rc",c.no,true)}${ed&&rgpEditable(c)?`<button class="btn" data-redit="${i}" title="Correct this challan. Possible until material is received back.">Edit</button>`:""}${c.status!=="Closed"&&mk?`<button class="btn primary" data-rret="${i}">Receive back</button>`:""}</span></div>`}).join(""):`<div class="empty">No returnable challans yet. Click <b>+ New returnable challan</b> to send material out.</div>`;
+  $("#rgpList").innerHTML=rgps.length?byNew(rgps).map((c,_j,_a,i=rgps.indexOf(c))=>{const late=c.status!=="Closed"&&c.expected&&c.expected<today(),le=(c.edits||[]).slice(-1)[0];return`<div class="listrow"><b style="font-family:var(--mono)">${rcLbl(c)}</b><span class="wide">${esc(c.party)} · ${esc(c.purpose||"")}${c.po?" · PO "+esc(c.po):""}${docJob(c)?" · Job "+esc(docJob(c)):""} · <span class="note">sent ${dmy(c.date)} · return by <span style="${late?"color:var(--danger);font-weight:600":""}">${dmy(c.expected)}${late?" (overdue)":""}</span> · ${fmt0(rgpPend(c))} pending${le?` · edited ${c.edits.length>1?c.edits.length+" times, last ":""}by ${esc(le.by||"")} on ${dmy(String(le.at).slice(0,10))}`:""}</span>${rgpLogHtml(c)}</span><span>${stChip(c.status)}</span><span class="row" style="gap:6px;flex-wrap:nowrap"><button class="btn" data-rview="${i}">View</button><button class="btn" data-rpdf="${i}">PDF</button>${sendBtns("rc",c.no,true)}${ed&&rgpEditable(c)?`<button class="btn" data-redit="${i}" title="Correct this challan. Possible until material is received back.">Edit</button>`:""}${c.status!=="Closed"&&mk?`<button class="btn primary" data-rret="${i}">Receive back</button>`:""}</span></div>`}).join(""):`<div class="empty">No returnable challans yet. Click <b>+ New returnable challan</b> to send material out.</div>`;
   renderRgpForm();
 }
 function renderRgpForm(){
   const F=$("#rgpForm");if(!rgp){F.hidden=true;return}F.hidden=false;{const d=$("#suppliers");if(d)d.innerHTML=partyOpts(suppliers)}fillJpList();
   if(rgpMode==="ret"){const c=rgp;
-    F.innerHTML=`<div class="row"><h2 class="sec">Receive back · RC-${c.no}</h2><span class="note">${esc(c.party)}</span><span style="flex:1"></span><button class="btn" id="btn-r-cancel">Cancel</button></div>
+    F.innerHTML=`<div class="row"><h2 class="sec">Receive back · ${rcLbl(c)}</h2><span class="note">${esc(c.party)}</span><span style="flex:1"></span><button class="btn" id="btn-r-cancel">Cancel</button></div>
     <div class="grid-fields"><label class="f">Received date<input id="rr-date" type="date" value="${today()}"></label><label class="f">Their challan no.<input id="rr-dc"></label></div>
     <div class="tablebox"><table class="est" style="min-width:560px"><thead><tr><th>Description</th><th class="num">Sent</th><th class="num">Already back</th><th class="num">Received now</th></tr></thead><tbody>${c.lines.map((l,i)=>`<tr><td>${esc(l.desc)}</td><td class="num">${fmt0(l.qty)}</td><td class="num">${fmt0(l.ret||0)}</td><td class="num"><input id="rr${i}" class="qty" type="number" step="any" min="0" value="${Math.max(0,(+l.qty||0)-(+l.ret||0))}" data-max="${Math.max(0,(+l.qty||0)-(+l.ret||0))}"></td></tr>`).join("")}</tbody></table></div>
     <div class="row"><span style="flex:1"></span><button class="btn primary" id="btn-r-ret">Save receipt</button></div>`;return}
   const c=rgp,ed=rgpMode==="edit",orig=ed?rgps.find(x=>x.no===rgpEditNo):null;
-  F.innerHTML=`<div class="row"><h2 class="sec">${ed?"Edit returnable challan":"New returnable challan"} · RC-${c.no}</h2>${ed?`<span class="note">Changes are kept in the edit log. You can edit until material is received back.</span>`:""}<span style="flex:1"></span><button class="btn" id="btn-r-cancel">Cancel</button></div>
+  F.innerHTML=`<div class="row"><h2 class="sec">${ed?"Edit returnable challan":"New returnable challan"} · ${rcLbl(c)}</h2>${ed?`<span class="note">Changes are kept in the edit log. You can edit until material is received back.</span>`:""}<span style="flex:1"></span><button class="btn" id="btn-r-cancel">Cancel</button></div>
   <div class="grid-fields"><label class="f">Plant<select id="rg-plant">${plantOpts(c.plant)}</select></label><label class="f">Send to<input id="rg-party" list="suppliers" value="${esc(c.party)}" placeholder="Supplier or party"></label><label class="f">Purpose<input id="rg-purpose" value="${esc(c.purpose)}" placeholder="Hardening, repair, trial..." list="jwProcList" autocomplete="off"></label><label class="f">Challan date<input id="rg-date" type="date" value="${c.date}"></label><label class="f">Expected return by<input id="rg-expected" type="date" value="${c.expected}"></label><label class="f">Vehicle / transport<input id="rg-vehicle" value="${esc(c.vehicle)}"></label><label class="f">Job No.<input id="rg-job" list="projects" value="${esc(c.job)}"></label><label class="f">Against service PO<select id="rg-po"><option value="">No PO</option>${byNew(saved.filter(p=>p.status==="Approved"&&(!c.party||key(p.sup)===key(c.party)))).map(p=>`<option value="${esc(p.no)}"${String(c.po||"")===String(p.no)?" selected":""}>PO ${esc(p.no)} · ${esc(p.sup)}${p.ref?" · "+esc(p.ref):""}</option>`).join("")}</select></label></div>
   <label class="f">Party address<textarea id="rg-addr" rows="2">${esc(c.addr)}</textarea></label>
   <div class="tablebox"><table class="est" style="min-width:720px"><thead><tr><th>Sr</th><th>Description</th><th>HSN</th><th class="num">Qty</th><th>Unit</th><th class="num">Approx. value</th><th>Remark</th><th title="Project / Job No. of the line, when one challan carries parts of several projects. Blank = Job No. at the top">Project</th><th></th></tr></thead><tbody>${c.lines.map((l,i)=>`<tr data-i="${i}"><td>${i+1}</td><td><input id="rgl${i}-d" data-rl="desc" value="${esc(l.desc)}"></td><td><input id="rgl${i}-h" data-rl="hsn" value="${esc(l.hsn)}" style="width:90px"></td><td class="num"><input id="rgl${i}-q" class="qty" data-rl="qty" type="number" step="any" value="${l.qty}"></td><td><input id="rgl${i}-u" data-rl="unit" value="${esc(l.unit)}" style="width:60px"></td><td class="num"><input id="rgl${i}-v" class="rate" data-rl="value" type="number" step="0.01" value="${l.value||""}"></td><td><input id="rgl${i}-r" data-rl="remark" value="${esc(l.remark)}"></td><td>${ljCell(l,c,`id="rgl${i}-j" data-rl="job"`)}</td><td><button class="x" data-rdel="${i}" aria-label="Remove line">×</button></td></tr>`).join("")}</tbody></table></div>
@@ -3641,7 +3643,7 @@ function rgpCheck(){rgp.lines=rgp.lines.filter(l=>String(l.desc||"").trim()&&+l.
 function rgpPreview(){
   const c=rgp,ed=rgpMode==="edit",orig=ed?rgps.find(x=>x.no===rgpEditNo):null,ch=orig?rgpDiff(orig,c):[];
   if(ed&&!ch.length){toast("Nothing has changed on this challan");return}
-  docPv({id:"rgpPrev",label:"Returnable challan preview",title:`returnable challan RC-${c.no}${ed?" (edited)":""}`,doc:docChallan(c),file:rcFile(c),
+  docPv({id:"rgpPrev",label:"Returnable challan preview",title:`returnable challan ${rcLbl(c)}${ed?" (edited)":""}`,doc:docChallan(c),file:rcFile(c),
     save:{label:ed?"Save changes":"Save",run:how=>rgpCommit(how)},back:()=>{const n=$("#rg-party");if(n)n.focus()},
     note:`This is how the challan will print for ${esc(c.party)}. Check the party, items, qty and dates.${ed?"":" The challan number can move up by one if someone else saves a challan before you."}`,
     extra:ch.length?`<div class="banner stack"><b>Changes that will go in the edit log</b><span class="note">${ch.map(esc).join("<br>")}</span></div>`:""})}
@@ -3651,10 +3653,10 @@ function rgpCommit(how){const c=rgp;if(!c)return;
     if(!rgpEditable(o)){toast(`RC-${o.no} was received back meanwhile, so it cannot be changed`);rgp=null;renderRgp();return}
     const ch=rgpDiff(o,c);if(!ch.length){rgp=null;renderRgp();return}
     c.returns=o.returns||[];c.status=o.status;c.edits=(o.edits||[]).concat([{at:new Date().toISOString(),by:me.name,ch}]);rgps[i]=c;saveRgps();rgp=null;rgpEditNo=null;renderRgp();
-    toast(`Challan RC-${c.no} updated`);docOut(how,docChallan(c),rcFile(c));return}
+    toast(`Challan ${rcLbl(c)} updated`);docOut(how,docChallan(c),rcFile(c));return}
   if(rgps.some(x=>x.no===c.no))c.no=rgpNextNo();
-  c.createdAt=new Date().toISOString();rgps.unshift(c);saveRgps();rgp=null;renderRgp();toast(`Challan RC-${c.no} saved`);docOut(how,docChallan(c),rcFile(c))}
-function rgpView(c){docPv({label:"Returnable challan RC-"+c.no,title:`RC-${c.no} · ${c.party}`,doc:docChallan(c),file:rcFile(c),extra:rgpLogHtml(c)})}
+  c.createdAt=new Date().toISOString();rgps.unshift(c);saveRgps();rgp=null;renderRgp();toast(`Challan ${rcLbl(c)} saved`);docOut(how,docChallan(c),rcFile(c))}
+function rgpView(c){docPv({label:"Returnable challan RC-"+c.no,title:`${rcLbl(c)} · ${c.party}`,doc:docChallan(c),file:rcFile(c),extra:rgpLogHtml(c)})}
 $("#btn-rgp-new").onclick=rgpOpenNew;$("#btn-jwd-rgp").onclick=rgpOpenNew;
 $("#rgpList").addEventListener("click",e=>{const t=e.target.closest("button");if(!t)return;const i=t.dataset.rpdf,j=t.dataset.rret,k=t.dataset.redit,v=t.dataset.rview;
   if(v!=null){rgpView(rgps[+v]);return}
@@ -3677,7 +3679,7 @@ $("#rgpForm").addEventListener("click",e=>{const id=e.target.id;
     const rcPO=c.po&&saved.find(p=>String(p.no)===String(c.po)&&p.status==="Approved"&&!p.closed&&pendingLines(p).length),rcDC=c.returns[c.returns.length-1].dc;
     if(rcPO&&has("grn.create"))setTimeout(()=>{if(!confirm(`Material is back from ${c.party}. Make the GRN for service PO ${rcPO.no} now, so their bill can be booked?`))return;const b=document.querySelector(`[data-grnpo="${rcPO.no}"]`);if(!b){toast("PO "+rcPO.no+" has nothing pending");return}b.click();if(grn){grn.dc=rcDC;grn.rgp=c.no;grn.remark=(grn.remark?grn.remark+" ":"")+"Against RC-"+c.no;renderGRNForm()}},50);
     c.status=rgpPend(c)<=0.0001?"Closed":"Partly returned";if(c.status==="Closed")c.closedAt=c.returns[c.returns.length-1].date;saveRgps();rgp=null;renderRgp();
-    toast(c.status==="Closed"?`RC-${c.no} fully received back and closed`:`Part received. RC-${c.no} stays open`)}});
+    toast(c.status==="Closed"?`${rcLbl(c)} fully received back and closed`:`Part received. ${rcLbl(c)} stays open`)}});
 
 /* ---------- stock and issue ---------- */
 let slips=store.get("slips",[]);const saveSlips=()=>store.set("slips",slips);
@@ -4010,7 +4012,7 @@ function backupBook(){
   add("Credit notes",cnotes.map(d=>({"CN No":ntNo("cn",d),Date:d.date,Customer:d.party,Reason:d.reason,Total:ntCalc("cn",d).grand,IRN:d.irn||""})));
   add("Stock",stockItems().map(i=>({Item:i.desc,Unit:i.unit,Location:i.loc,Received:i.recv,Issued:i.iss,Returned:i.ret,"In stock":i.bal,"Avg rate":Math.round(i.avg*100)/100,Value:Math.round(i.value*100)/100})));
   add("Issue slips",slips.flatMap(s=>s.lines.map(l=>({Slip:SLIP[s.type].pre+s.no,Type:s.type,Date:dmy(s.date),"Job No":s.job,Person:s.to,Item:l.desc,Qty:l.qty,Unit:l.unit,Rate:l.rate}))));
-  add("Challans",rgps.map(c=>({No:"RC-"+c.no,Date:dmy(c.date),Party:c.party,Purpose:c.purpose,"Return by":dmy(c.expected),Status:c.status,Pending:rgpPend(c)})));
+  add("Challans",rgps.map(c=>({No:rcLbl(c),Date:dmy(c.date),Party:c.party,Purpose:c.purpose,"Return by":dmy(c.expected),Status:c.status,Pending:rgpPend(c)})));
   const js=JSON.stringify({app:"zoom-po-desk",v:1,at:new Date().toISOString(),by:me?me.name:"",data});const rows=[["Restore data (do not edit)"]];for(let i=0;i<js.length;i+=30000)rows.push([js.slice(i,i+30000)]);
   XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(rows),"_restore");
   return new Blob([XLSX.write(wb,{bookType:"xlsx",type:"array"})],{type:"application/octet-stream"});
@@ -7270,7 +7272,7 @@ function renderSDList(t){document.querySelectorAll(`[data-sdnew="${t}"]`).forEac
   const no=x=>`${t==="inv"?invNo(x):sdNo(t,x)}<small>${esc(plantName(x.plant))}</small>`,acts=x=>ltActs(`<button class="btn" type="button" data-sdopen="${esc(sdId(t,x))}"${t==="inv"&&invCanEdit(x)?` title="No IRN yet, so it can still be changed"`:""}>${t==="inv"&&invCanEdit(x)?"Edit":"View"}</button>`,`<button class="btn pdf" type="button" data-sdpdf="${esc(sdId(t,x))}">PDF</button>`,sendBtns("sd",t+":"+sdId(t,x),true));
   const COLS={so:[["SO No.","no"],["Project"],["Customer"],["SO date","dt"],["Customer PO"],["Delivery","dt"],["Amount","num"],["Status"],["Actions","act"]],dc:[["Challan No.","no"],["Project"],["Customer"],["Challan date","dt"],["Sales order"],["Vehicle"],["Amount","num"],["Status"],["Actions","act"]],inv:[["Invoice No.","no"],["Project"],["Customer"],["Invoice date","dt"],["Customer PO"],["Challan"],["Amount","num"],["Status"],["Actions","act"]]}[t];
   const row=x=>{if(t==="so"){const st=soStatus(x);return[no(x),ltPrj(docJob(x)),esc(x.cust),ltD(x.date),esc(x.custPO||"-"),x.due?ltD(x.due):"-",ltAmt(sdSub(x)),`<span class="chip ${["Open","Part dispatched"].includes(st)?"sugg":"calc"}">${st}</span>`,acts(x)]}
-    if(t==="dc")return[no(x),ltPrj(docJob(x)),esc(x.cust),ltD(x.date),x.so?esc(soLbl(x.so)):"-",esc(x.vehicle||"-"),ltAmt(sdSub(x)),x.inv?`<span class="chip calc">Billed</span>`:`<span class="chip sugg">Not billed</span>`,acts(x)];
+    if(t==="dc")return[no(x),ltPrj(docJob(x)),esc(x.cust),ltD(x.date),x.so?esc(soLbl(x.so)):x.old&&x.oldKind&&x.oldKind!=="Delivery"?esc(x.oldKind):"-",esc(x.vehicle||"-"),ltAmt(sdSub(x)),x.old?`<span class="chip${x.oldInv?" calc":""}" title="Made in the old ERP${x.oldInv?". Invoice: "+esc(x.oldInv):""}">Old ERP${x.oldInv?" · Billed":""}</span>`:x.inv?`<span class="chip calc">Billed</span>`:`<span class="chip sugg">Not billed</span>`,acts(x)];
     const d=invDue(x);return[no(x),ltPrj(docJob(x)),esc(x.cust),ltD(x.date),esc(x.custPO||"-"),x.dc&&x.dc.length?x.dc.map(n=>esc(dcLbl(n))).join(", "):"-",ltAmt(invTot(x)),x.old?`<span class="chip">Old ERP</span>${x.irnCnl?` <span class="chip st-Back">IRN cancelled</span>`:x.irn?` <span class="chip calc">IRN</span>`:""}`:`${x.cancelled?`<span class="chip st-Back" title="${esc(invCnlTxt(x))}">Cancelled</span>`:invVoid(x)?`<span class="chip st-Back" title="Reversed by a full credit note">Credit noted</span>`:d<0.5?`<span class="chip calc">Paid</span>`:recdOf(x)?`<span class="chip sugg">Part paid</span>`:`<span class="chip st-Back">Unpaid</span>`}${x.irnCnl?` <span class="chip st-Back">IRN cancelled</span>`:x.irn?` <span class="chip ${gstTest(x.irnMode)?"sugg":"calc"}">${gstTest(x.irnMode)?"Test IRN":"IRN"}</span>`:!x.cancelled&&(custByName(x.cust)||{}).gstin?` <span class="chip sugg">IRN pending</span>`:""}${x.eway&&!x.ewbCnl?` <span class="chip calc">EWB</span>`:""}`,acts(x)]};
   $(`#${t}-list`).innerHTML=A.length?ltT(COLS,A.slice(0,limN("sd-"+t,200)).map(x=>({c:row(x)})))+limMore("sd-"+t,A.length,200,()=>renderSDList(t)):(A0.length?lfNone:`<div class="empty">None yet.</div>`)}
 ["so","dc","inv"].forEach(t=>{$(`#${t}-q`).oninput=()=>renderSDList(t);
@@ -7278,7 +7280,7 @@ function renderSDList(t){document.querySelectorAll(`[data-sdnew="${t}"]`).forEac
     if(o){sdOpen(t,x,false)}else savePDF(sdDoc(t,x),sdFile(t,x))})});
 function renderSD(t){renderSDList(t);renderSDForm();if(t==="so")renderGsTrack()}
 function renderSDForm(){["so","dc","inv"].forEach(t=>{const F=$(`#${t}-form`);if(!sdCur||sdCur.t!==t){F.hidden=true;F.innerHTML="";return}});if(!sdCur)return;
-  const {t,rec:x,isNew}=sdCur,F=$(`#${t}-form`),ro=isNew?!has(t+".create"):!has(t+".edit");F.hidden=false;const link=t!=="so"&&x.so;
+  const {t,rec:x,isNew}=sdCur,F=$(`#${t}-form`),ro=isNew?!has(t+".create"):(!has(t+".edit")||(t==="dc"&&!!x.old));F.hidden=false;const link=t!=="so"&&x.so;
   const fld=(k,lab,type,extra)=>`<label class="f">${lab}<input id="sd-${k}" data-sf="${k}"${type?` type="${type}"`:""} value="${esc(x[k]??"")}"${extra||""}></label>`;
   const plS=`<label class="f">Plant<select id="sd-plant" data-sf="plant"${!isNew?" disabled title=\"Number already given for this plant\"":""}>${plantOpts(x.plant)}</select></label>`;
   const head0={so:fld("cust","Customer","",` list="custnames"`)+fld("date","Order date","date")+fld("custPO","Customer PO No.")+fld("custPODate","Customer PO date","date")+fld("job","Job No.","",` list="projects"`)+fld("due","Delivery date","date")+(x.deal||(x.qts||[]).length?`<label class="f">From quotation<input value="${esc(soQts(x).join(", "))}" disabled></label>`:""),
@@ -7288,7 +7290,7 @@ function renderSDForm(){["so","dc","inv"].forEach(t=>{const F=$(`#${t}-form`);if
   const lines=`<div class="tablebox"><table class="est" style="min-width:820px"><thead><tr><th>Sr</th><th>Description</th><th>HSN</th>${showDone?`<th class="num">Ordered</th><th class="num">${t==="dc"?"Sent before":"Billed before"}</th>`:""}<th class="num">Qty</th><th>Unit</th><th class="num">Rate ₹</th>${t==="inv"?`<th class="num">Dis%</th><th class="num">Tax%</th>`:""}<th class="num">Amount ₹</th><th title="Project / Job No. of the line, when one document covers several projects. Blank = Job No. at the top">Project</th><th></th></tr></thead><tbody>${x.lines.map((l,i)=>`<tr data-i="${i}"><td>${i+1}</td><td>${t==="inv"?`<textarea id="sl${i}d" data-sl="desc" rows="2" style="min-width:240px">${esc(l.desc)}</textarea>`:`<input id="sl${i}d" data-sl="desc" value="${esc(l.desc)}" list="itemnames" style="min-width:220px"${link&&l.i!=null?" readonly":""}>`}</td><td><input id="sl${i}h" data-sl="hsn" value="${esc(l.hsn)}" style="width:90px"></td>${showDone?`<td class="num">${l.ord!=null?fmt0(l.ord):""}</td><td class="num">${l.done!=null?fmt0(l.done):""}</td>`:""}<td class="num"><input id="sl${i}q" class="qty" data-sl="qty" type="number" step="any" value="${l.qty??""}"></td><td><input id="sl${i}u" data-sl="unit" value="${esc(l.unit)}" style="width:60px"></td><td class="num"><input id="sl${i}r" class="rate" data-sl="rate" type="number" step="any" value="${l.rate??""}"></td>${t==="inv"?`<td class="num"><input id="sl${i}x" class="qty" data-sl="dis" type="number" step="any" value="${l.dis??""}" style="width:56px"></td><td class="num"><input id="sl${i}t" class="qty" data-sl="tax" type="number" step="any" value="${l.tax??""}" placeholder="${+x.gst}" style="width:56px"></td>`:""}<td class="num" data-amt>${fmt(lnAmt(l))}</td><td>${ljCell(l,x,`id="sl${i}j" data-sl="job"`,ro)}</td><td>${ro?"":`<button class="x" type="button" data-sldel="${i}" aria-label="Remove line ${i+1}">×</button>`}</td></tr>`).join("")||`<tr><td colspan="11" class="empty">No lines.</td></tr>`}</tbody></table></div>`;
   const sdT=t==="dc"?sdSub(x):invCalc(x).grand;
   const so=t==="so"&&!isNew?x:null,st=so?soStatus(so):"";
-  F.innerHTML=`<div class="row"><h2 class="sec">${t==="inv"&&!isNew&&!ro&&invCanEdit(x)?"Edit ":""}${SD[t].name} · ${esc(sdNo(t,x))}</h2>${st?`<span class="chip sugg">${st}</span>`:""}<span style="flex:1"></span>
+  F.innerHTML=`<div class="row"><h2 class="sec">${t==="inv"&&!isNew&&!ro&&invCanEdit(x)?"Edit ":""}${SD[t].name} · ${esc(sdNo(t,x))}</h2>${st?`<span class="chip sugg">${st}</span>`:""}${t==="dc"&&x.old?`<span class="chip" title="Made in the old ERP. Kept as history: it cannot be changed here.">Old ERP${x.oldKind&&x.oldKind!=="Delivery"?" · "+esc(x.oldKind):""}</span>`:""}<span style="flex:1"></span>
     ${!isNew&&t==="so"&&x.job&&can("prod")?`<button class="btn" type="button" id="sd-job">Job card</button>`:""}${!isNew&&t==="so"&&!ro?`${has("dc.create")?`<button class="btn" type="button" id="sd-mkdc">Make challan</button>`:""}${has("inv.create")?`<button class="btn" type="button" id="sd-mkinv">Make invoice</button>`:""}`:""}${!isNew&&t==="dc"&&!ro?`<button class="btn" type="button" id="sd-mkinv">${x.inv?"Open invoice":"Make invoice"}</button>`:""}
     ${!isNew&&t==="inv"&&!x.irn&&!x.old&&!x.cancelled?`<button class="btn" type="button" id="sd-json">E-invoice JSON</button>`:""}${!isNew&&t==="inv"&&!x.cancelled&&has("cn.create")?`<button class="btn" type="button" id="sd-mkcn">Credit note</button>`:""}${!isNew&&t==="inv"&&!x.eway&&!x.cancelled&&ewbGoods(x)&&!(GST&&GST.ready&&x.irn)?`<button class="btn" type="button" id="sd-ewb">E-way bill JSON</button>`:""}${isNew?"":`<button class="btn" type="button" id="sd-pdf">PDF</button>${sendBtns("sd",t+":cur")}`}${!isNew&&has(t+".delete")?`<button class="btn" type="button" id="sd-del">Delete</button>`:""}<button class="btn" type="button" id="sd-close">Close</button>${isNew&&t==="inv"&&!ro?"":`<button class="btn" type="button" id="sd-prev" title="See how it will print, then print it or download the PDF">Preview</button>`}${ro?"":`<button class="btn primary" type="button" id="sd-save">${isNew?(t==="inv"?"Preview and save":"Save"):t==="inv"?"Preview and save changes":"Save changes"}</button>`}</div>
   ${t==="so"&&!ro?scanBar("so","Read customer PO"):""}
@@ -8649,6 +8651,7 @@ const IMP_LIST=[
   ["opo","Old purchase orders","One row per PO line: PO no., date, supplier, item, qty, unit, rate, GST %, received qty. Fully received POs come in closed; the rest stay open for a GRN.","Excel (.xlsx, .xls), CSV, PDF","PO"],
   ["ogrn","Old GRNs","One row per GRN line: GRN no., date, supplier, supplier invoice no., PO no., item, qty, unit, rate, GST %. Kept as history: they do not add stock, do not add to vendor dues, and do not change PO received qty.","Excel (.xlsx, .xls), CSV, PDF","PO"],
   ["ojw","Old job work inward","One row per line of customer material received for job work: inward no., date, customer, their challan no. and date, material, qty, unit, job work, rate, qty sent back, qty billed. Material not yet sent back shows in Store > Job work inward, ready for Send back and Make invoice.","Excel (.xlsx, .xls), CSV, PDF","PO"],
+  ["odc","Old outward challans","One row per challan line, one sheet per kind (Delivery challans, Job work returns, Inter-plant transfers, Job work out): challan no., date, plant, party, GSTIN, item, description, qty, unit, rate, job no., qty received back, invoice no. Delivery challans come in as history; job work out comes into Returnable challans with what is still out.","Excel (.xlsx, .xls), CSV","PO"],
   ["oinv","Old sales invoices","One row per invoice line: invoice no. (e.g. Z0001 or Z0001/26-27), date, customer, customer PO, item, HSN, qty, unit, rate, discount %, GST %. Kept as history: they show in invoice lists, sales figures and registers, not in amounts to collect.","Excel (.xlsx, .xls), CSV, PDF","PO"],
   ["oqt","Old quotations","One row per quotation line: quotation no. (e.g. ZQ/0012/26-27, Z = Plant 1, J = Plant 2), date, customer, customer ref, revision, item, qty, unit, rate, GST %. A Sales order No column marks the quotation Won and links it to that order.","Excel (.xlsx, .xls), CSV, PDF","PO"],
   ["oso","Old sales orders","One row per order line: sales order no. (e.g. J/SO/0245/26-27), date, customer, customer PO no. and date, job no., quotation no., item, qty, unit, rate, qty sent and qty billed in the old ERP. Linked to its quotation; only the balance stays open to dispatch or bill.","Excel (.xlsx, .xls), CSV, PDF","PO"],
@@ -8664,6 +8667,7 @@ const IMP_TPL={party:()=>tplBook("Parties-template.xlsx",[["Name","Group","GSTIN
   items:()=>tplBook("Items-template.xlsx",[["Item name","Item code","HSN / SAC","GST %","Unit","Rate","Opening stock"],["Ejector pin 6 x 200","","84807100","18","NOS","85","40"],["Wire cutting","","998898","18","HR","450",""]]),
   obc:()=>obTemplate(),obs:()=>obTemplate(),opo:()=>opoTemplate(),
   ojw:()=>tplBook("Old-job-work-inward-template.xlsx",[OJW_FIELDS.map(f=>f[1]),["Z/0012/26-27","05/11/2026","P1","KRAFTSMAN TOOLING PRIVATE LIMITED","27AACCK4322L1ZI","DC-881","04/11/2026","","ZT2350","","CORE INSERT 40 X 60","2","NOS","Wire cut","998898","1500","1","0","20/11/2026","Z/0101/26-27"]]),
+  odc:()=>tplBook("Old-outward-challans-template.xlsx",[ODC_FIELDS.map(f=>f[1]),["Z0241/26-27","12/10/2026","P1","ADAPTIVE ENGINEERING SOLUTIONS","27AEFPC2686D1ZQ","","","","","","ZT2350","GUN DRILLING","LABOUR CHARGES FOR GUN DRILLING OF CORE PLATE","998898","1","NOS","0","0","","No","","","","","","","","No"]]),
   ogrn:()=>tplBook("Old-GRN-template.xlsx",[OGRN_FIELDS.map(f=>f[1]),["J/00001/26-27","03/04/2026","P2","EXCEL ENTERPRISES","27CHDPM4358P1ZO","EE-383","30/03/2026","J/2848/25-26","","DIA 3 FLAT STANDARD","83024900","10","10","10","","NOS","600","","18"]]),
   oinv:()=>tplBook("Old-invoice-template.xlsx",[OINV_FIELDS.map(f=>f[1]),["Z0001/26-27","01/04/2026","P1","KRAFTSMAN TOOLING PRIVATE LIMITED","27AACCK4322L1ZI","","","","","Gun drilling of WO-391 cavity","998898","1","NOS","1000","","18"]]),
   oqt:()=>tplBook("Old-quotations-template.xlsx",[OQT_FIELDS.map(f=>f[1]),["JQ/0950/26-27","20/11/2026","P2","KRAFTSMAN TOOLING PRIVATE LIMITED","27AACCK4322L1ZI","Mr. Patil","KM276","0","J/SO/0245/26-27","4501501890","26/11/2026","ZT2381","KM276 MOULD BASE WITH CHILDPARTS","84807100","1","NOS","182000","18"]]),
@@ -8685,7 +8689,7 @@ function renderImportHub(){const P=$("#importPanel");if(!P)return;
   ${L.map((x,k)=>`<tr><td>${k+1}</td><td><b>${esc(x[1])}</b></td><td class="note">${esc(x[2])}</td><td style="white-space:nowrap">${esc(x[3])}</td><td style="white-space:nowrap">${IMP_TPL[x[0]]?`<button class="btn" type="button" data-imp="tpl:${x[0]}">Template</button> `:""}<button class="btn primary" type="button" data-imp="${x[0]}">${x[0]==="restore"?"Go to backup":x[0]==="bank"?"Go to Accounts":"Import"}</button></td></tr>`).join("")}
   </tbody></table></div>
   ${L.length?"":`<div class="empty">Only the Admin or Accounts can import old data.</div>`}
-  <input type="file" id="imp-file" accept=".xlsx,.xls,.csv,.pdf" hidden><div id="opoPrev"></div><div id="ohPrev"></div><div id="ojwPrev"></div><div id="oqsPrev"></div><div id="empPrev"></div><div id="gsPanel"></div>`;renderOpo();renderOh();renderOjw();renderOqs();renderEmpImp();renderGs()}
+  <input type="file" id="imp-file" accept=".xlsx,.xls,.csv,.pdf" hidden><div id="opoPrev"></div><div id="ohPrev"></div><div id="ojwPrev"></div><div id="odcPrev"></div><div id="oqsPrev"></div><div id="empPrev"></div><div id="gsPanel"></div>`;renderOpo();renderOh();renderOjw();renderOdc();renderOqs();renderEmpImp();renderGs()}
 $("#importPanel").addEventListener("click",e=>{const k=e.target.dataset.imp;if(!k)return;
   if(k.startsWith("tpl:")){const f=IMP_TPL[k.slice(4)];if(f)f();return}
   if(k==="opo-go"){opoSave();return}
@@ -8694,6 +8698,8 @@ $("#importPanel").addEventListener("click",e=>{const k=e.target.dataset.imp;if(!
   if(k==="oh-cancel"){ohPv=null;renderOh();return}
   if(k==="ojw-go"){ojwSave();return}
   if(k==="ojw-cancel"){ojwPv=null;renderOjw();return}
+  if(k==="odc-go"){odcSave();return}
+  if(k==="odc-cancel"){odcPv=null;renderOdc();return}
   if(k==="oqs-go"){oqsSave();return}
   if(k==="oqs-cancel"){oqsPv=null;renderOqs();return}
   if(k==="emp-go"){empImpSave();return}
@@ -8704,10 +8710,11 @@ $("#importPanel").addEventListener("click",e=>{const k=e.target.dataset.imp;if(!
   if(k==="party"){$("#sup-file").click();return}
   if(k==="items"){$("#it-file").click();return}
   const i=$("#imp-file");i.dataset.kind=k;i.click()});
-$("#importPanel").addEventListener("change",e=>{const o=e.target.dataset&&e.target.dataset.ojwopt;if(o&&ojwPv){ojwPv[o]=e.target.checked;ojwFilter();renderOjw();return}if(e.target.dataset&&e.target.dataset.oqsopt&&oqsPv){oqsPv.closeOld=e.target.checked;renderOqs();return}if(e.target.id!=="imp-file")return;const f=e.target.files[0],k=e.target.dataset.kind;e.target.value="";if(!f)return;
+$("#importPanel").addEventListener("change",e=>{const o=e.target.dataset&&e.target.dataset.ojwopt;if(o&&ojwPv){ojwPv[o]=e.target.checked;ojwFilter();renderOjw();return}if(e.target.dataset&&e.target.dataset.odcopt&&odcPv){odcPv.closeOut=e.target.checked;renderOdc();return}if(e.target.dataset&&e.target.dataset.oqsopt&&oqsPv){oqsPv.closeOld=e.target.checked;renderOqs();return}if(e.target.id!=="imp-file")return;const f=e.target.files[0],k=e.target.dataset.kind;e.target.value="";if(!f)return;
   if(k==="opo"){opoImport(f);return}
   if(k==="ogrn"||k==="oinv"){ohImport(f,k);return}
   if(k==="ojw"){ojwImport(f);return}
+  if(k==="odc"){odcImport(f);return}
   if(k==="oqt"||k==="oso"){oqsImport(f,k);return}
   if(k==="emp"){empImport(f);return}
   obImport(f,k==="obc"?"cust":"sup")});
@@ -8823,6 +8830,92 @@ function ojwSave(){if(!ojwPv)return;const at=new Date().toISOString(),have=new S
       lines:H.lines.map(l=>({desc:l.desc,qty:l.qty,unit:l.unit,process:l.process,hsn:l.hsn,rate:l.rate,oldBilled:l.oldBilled})),
       outs:sent.some(q=>q>0)?[{n:1,date:H.outDate||H.date,vehicle:"",by:"Old ERP",qty:sent,dc:H.outDC||"",old:true}]:[],importedAt:at,importFile:ojwPv.fname});n++});
   saveJw();if(addC)saveCusts();renderJwin();toast(`${n} old job work inwards imported${addC?`, ${addC} customers added`:""}.`);ojwPv=null;renderOjw()}
+/* ---------- old outward challans from the old ERP (Mark Server "Sales Challan" and "Job work out"), one row per line, one sheet per kind ----------
+   Delivery challans, job work returns and inter-plant challans come into Sales > Delivery challans as old history: read only, they never count as
+   dispatched on a sales order (the old sales order import already carries what was sent) and never touch stock or what is owed.
+   Job work out (our material sent to a sub-contractor or to our other plant) comes into Store > Returnable challans with what came back; what is still out
+   can be received back here. Old numbers (Z0241/26-27, J00685/26-27) do not change the numbering of new challans. */
+const ODC_FIELDS=[["no","Challan No",["challanno","ourchallanno","dcno","challannumber"]],["date","Challan date",["challandate","dcdate","date"]],["plant","Plant",["plant","branch"]],
+  ["cust","Party name",["partyname","party","customername","customer","suppliername","sentto"]],["gstin","Party GSTIN",["partygstin","gstin","gstno"]],
+  ["so","Sales order No / our PO / JW order No",["salesordernoourpojworderno","salesorderno","sono","jworderno"]],["custPO","Customer PO No",["customerpono","pono"]],
+  ["custDC","Customer inward challan No",["customerinwardchallanno","theirchallanno","customerchallanno","partydcno"]],["custDCDate","Customer inward challan date",["customerinwardchallandate","theirchallandate","customerchallandate"]],
+  ["inward","Our inward receipt No",["ourinwardreceiptno","inwardreceiptno","inwardno"]],["job","Job No",["jobno","projectno","projectjobno"]],
+  ["item","Item",["item","itemname"]],["desc","Description",["description","itemdescription","particulars"]],["hsn","HSN",["hsn","hsnsac","sachsn","hsncode"]],
+  ["qty","Qty",["qty","quantity"]],["unit","Unit",["unit","uom"]],["rate","Rate",["rate"]],["value","Value",["value","amount"]],
+  ["process","Process / purpose",["processpurpose","process","purpose"]],["inter","Inter-plant (to our own plant)",["interplanttoourownplant","interplant"]],
+  ["ret","Qty received back",["qtyreceivedback","receivedbackqty","qtyreturned"]],["retOn","Received back on (GRN)",["receivedbackongrn","receivedbackon","returngrn"]],
+  ["inv","Invoice No if billed",["invoicenoifbilled","invoiceno","billno"]],["vehicle","Vehicle No",["vehicleno","vehicle"]],["eway","E-way bill No",["ewaybillno","ewayno"]],["lr","LR No",["lrno"]],
+  ["remarks","Remarks",["remarks","remark","narration"]],["cancelled","Cancelled",["cancelled","iscancelled"]]];
+/* sheet name -> kind: "rc" = job work out (returnable), else a delivery challan kind */
+const odcKind=sn=>{const s=String(sn||"").toLowerCase();return/job\s*work\s*out|jw\s*out|returnable|sub.?contract/.test(s)?"rc":/return/.test(s)?"Job work return":/inter.?plant|transfer/.test(s)?"Inter-plant":"Delivery"};
+const odcYes=v=>/^(y|yes|true|1)$/i.test(String(v??"").trim());
+/* sheets: [{sn,rows}] (rows = arrays, header anywhere in the first 25 rows). Returns challans grouped by kind and number. */
+function odcParse(sheets){const dcs=[],rcs=[],bad=[],cnl=[],used=[];
+  sheets.forEach(({sn,rows})=>{let best=null;for(let r=0;r<Math.min(25,rows.length);r++){const m=itGuess(rows[r],ODC_FIELDS),sc=Object.keys(m).length;if(m.no!=null&&m.qty!=null&&m.cust!=null&&(m.desc!=null||m.item!=null)&&sc>=5&&(!best||sc>best.sc))best={sc,hr:r,map:m}}
+    if(!best)return;const M=best.map,kind=odcKind(sn),G=new Map();let lastNo="",n=0;used.push(sn);
+    rows.slice(best.hr+1).forEach((r,i)=>{const g=k=>M[k]==null?"":r[M[k]],s=k=>String(g(k)??"").replace(/\s+/g," ").trim(),row=`${sn} row ${i+best.hr+2}`;
+      const no=s("no")||lastNo,desc=s("desc")||s("item");if(!no&&!desc)return;if(/^(grand\s*)?total/i.test(no))return;
+      if(!no){bad.push(`${row}: no challan number`);return}lastNo=no;if(!desc){bad.push(`${row} (${no}): no item`);return}
+      const qty=Math.abs(obNum(g("qty")));if(!(qty>0)){bad.push(`${row} (${no}): no qty`);return}
+      let H=G.get(key(no));if(!H){H={no,kind,lines:[],cancelled:false};G.set(key(no),H)}
+      if(odcYes(g("cancelled")))H.cancelled=true;
+      ["date","plant","cust","gstin","so","custPO","custDC","custDCDate","inward","job","vehicle","eway","lr","remarks"].forEach(k=>{if(M[k]==null||H[k])return;const v=g(k);if(String(v??"").trim()==="")return;H[k]=/date/i.test(k)?obDate(v):String(v).replace(/\s+/g," ").trim()});
+      if(odcYes(g("inter")))H.inter=true;
+      const inv=s("inv");if(inv&&!(H.invs||[]).includes(inv))(H.invs=H.invs||[]).push(inv);
+      const retOn=s("retOn");if(retOn&&!(H.retOn||[]).includes(retOn))(H.retOn=H.retOn||[]).push(retOn);
+      const rate=Math.abs(obNum(g("rate"))),val=Math.abs(obNum(g("value")));
+      H.lines.push({desc,item:s("item")&&s("item")!==desc?s("item"):"",hsn:s("hsn"),qty:r2(qty),unit:s("unit").toUpperCase()||"NOS",rate:rate||(val&&qty?r2(val/qty):0),value:val||r2(rate*qty),
+        process:s("process"),job:s("job"),ret:r2(Math.min(qty,Math.abs(obNum(g("ret")))))});n++});
+    G.forEach(H=>{if(!H.date){bad.push(`${H.no}: date missing or not readable`);return}if(!H.cust){bad.push(`${H.no}: no party`);return}
+      if(H.cancelled){cnl.push(H.no);return}(kind==="rc"?rcs:dcs).push(H)})});
+  const ord=(a,b)=>a.date.localeCompare(b.date)||String(a.no).localeCompare(String(b.no),undefined,{numeric:true});dcs.sort(ord);rcs.sort(ord);
+  return{dcs,rcs,bad,cnl,used}}
+const odcOut=H=>H.lines.reduce((a,l)=>a+Math.max(0,l.qty-l.ret),0);
+/* the date the material came back: "Z01646 (17/10/2026)" or "returned ... on Z0232/26-27 (04/10/2026)" -> the last date written, else the challan date */
+const odcRetDate=H=>{let d="";(H.retOn||[]).forEach(t=>{const m=String(t).match(/(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{4})/g);if(m)m.forEach(x=>{const v=obDate(x);if(v>d)d=v})});return d||H.date};
+/* records as they are saved: dc = delivery challan record, rc = returnable challan record */
+function odcDcRec(H,o){const J=oldJob(H.job||H.lines.map(l=>l.job).find(Boolean)||"");
+  return{no:H.no,old:true,oldKind:H.kind,plant:H.plant,date:H.date,cust:H.cust,so:H.so&&/SO/i.test(H.so)?H.so:"",oldOrder:H.so&&!/SO/i.test(H.so)?H.so:"",custPO:H.custPO||"",custDC:H.custDC&&!/^no\s*dc$/i.test(H.custDC)?H.custDC:"",custDCDate:H.custDCDate||"",oldInward:H.inward||"",
+    job:J.job,oldRef:J.oldRef,vehicle:H.vehicle||"",eway:H.eway||"",lr:H.lr||"",oldInv:(H.invs||[]).join(", "),
+    remark:[H.kind!=="Delivery"?H.kind:"",H.custDC&&!/^no\s*dc$/i.test(H.custDC)?"Their challan "+H.custDC+(H.custDCDate?" dt "+dmy(H.custDCDate):""):"",H.inward?"Our inward "+H.inward:"",(H.invs||[]).length?"Invoice "+H.invs.join(", "):"",H.remarks||""].filter(Boolean).join(" · "),
+    lines:H.lines.map(l=>{const L={desc:l.desc,hsn:l.hsn,qty:l.qty,unit:l.unit,rate:l.rate};const lj=oldJob(l.job).job;if(lj&&lj!==J.job)L.job=lj;if(l.process&&!/^no\s*process$/i.test(l.process))L.process=l.process;return L}),
+    by:"Old ERP",createdAt:H.date+"T00:00:00.000Z",updatedAt:o.at,importedAt:o.at,importFile:o.fname}}
+function odcRcRec(H,o){const J=oldJob(H.job||H.lines.map(l=>l.job).find(Boolean)||""),back=H.lines.some(l=>l.ret>0),out=odcOut(H)>0.0001,rd=odcRetDate(H);
+  const purp=[...new Set(H.lines.map(l=>l.process).filter(p=>p&&!/^no\s*process$/i.test(p)))].join(", ")||[...new Set(H.lines.map(l=>l.item).filter(Boolean))].join(", ");
+  return{no:H.no,old:true,plant:H.plant,date:H.date,expected:addDays(H.date,30),party:H.cust,addr:"",gstin:H.gstin||"",purpose:purp,vehicle:H.vehicle||"",job:J.job,oldRef:J.oldRef,oldOrder:H.so||"",interPlant:!!H.inter,note:H.remarks||"",
+    by:"Old ERP",status:!out?"Closed":o.closeOut?"Closed":back?"Partly returned":"Open",...(!out?{closedAt:rd}:o.closeOut?{closedAt:H.date,closedNote:"Closed at import: not received back in the old ERP"}:{}),
+    returns:back?[{date:rd,dc:(H.retOn||[]).join(", "),by:"Old ERP",qty:H.lines.map(l=>l.ret),old:true}]:[],
+    lines:H.lines.map(l=>{const L={desc:l.desc,hsn:l.hsn,qty:l.qty,unit:l.unit,value:l.value||"",remark:l.item||"",ret:l.ret};const lj=oldJob(l.job).job;if(lj&&lj!==J.job)L.job=lj;return L}),
+    createdAt:H.date+"T00:00:00.000Z",importedAt:o.at,importFile:o.fname}}
+/* ODC_END */
+let odcPv=null;
+async function odcImport(f){if(!window.XLSX){toast("Excel tools did not load. Check the connection and reload.");return}
+  try{toast("Reading the file…");const wb=await readBook(f,ODC_FIELDS,"csv");
+    const P=odcParse(wb.SheetNames.map(sn=>({sn,rows:XLSX.utils.sheet_to_json(wb.Sheets[sn],{header:1,blankrows:false,defval:"",raw:true})})));
+    if(!P.used.length){toast("Could not find the columns. The sheet needs Challan No, Party name, Item and Qty columns. Download the template to see the layout.");return}
+    const hd=new Set(dchallans.map(x=>key(x.no))),hr=new Set(rgps.map(x=>key(x.no))),dup=[];
+    const dcs=P.dcs.filter(H=>hd.has(key(H.no))?(dup.push(H.no),false):true),rcs=P.rcs.filter(H=>hr.has(key(H.no))?(dup.push(H.no),false):true);
+    [...dcs,...rcs].forEach(H=>H.plant=ohPlant(H.plant,H.no));
+    const unk=[...new Set(dcs.filter(H=>H.kind!=="Inter-plant"&&!ojwOwn(H)&&!custByName(H.cust)).map(H=>H.cust))];
+    odcPv={fname:f.name,sheets:P.used,dcs,rcs,bad:P.bad,cnl:P.cnl,dup,unk,closeOut:false};renderOdc();const el=$("#odcPrev");if(el)el.scrollIntoView({block:"start"})}
+  catch(err){console.error(err);toast(err&&err.user?err.user:"Could not read that file. Save it as .xlsx or .csv and try again.")}}
+function renderOdc(){const P=$("#odcPrev");if(!P)return;if(!odcPv){P.innerHTML="";return}const D=odcPv.dcs,R=odcPv.rcs,out=R.filter(H=>odcOut(H)>0.0001);
+  const kinds=["Delivery","Job work return","Inter-plant"].map(k=>[k,D.filter(H=>H.kind===k).length]).filter(x=>x[1]);
+  const tr=(H,rc)=>`<tr><td style="font-family:var(--mono)">${esc(H.no)}</td><td>${dmy(H.date)}</td><td>${esc(H.cust)}</td><td>${esc(rc?(H.inter?"Job work out (our plant)":"Job work out"):H.kind)}</td><td>${esc(H.plant)}</td><td class="num">${H.lines.length}</td><td class="num">${rc?fmt0(odcOut(H)):esc((H.invs||[]).join(", ")||"")}</td></tr>`;
+  P.innerHTML=`<div class="panel stack" style="border:2px solid var(--accent,#0e6e8c);margin-top:12px"><h3 class="rg" style="margin:0">Check before importing: old outward challans from ${esc(odcPv.fname)}</h3>
+  <div class="note">Sheets read: ${odcPv.sheets.map(esc).join(", ")}.</div>
+  <div class="row" style="gap:8px;flex-wrap:wrap"><span class="chip calc">${D.length} delivery challans, ${D.reduce((a,x)=>a+x.lines.length,0)} lines</span>${kinds.map(([k,n])=>`<span class="chip">${esc(k)}: ${n}</span>`).join("")}<span class="chip calc">${R.length} job work out challans, ${R.reduce((a,x)=>a+x.lines.length,0)} lines</span><span class="chip sugg">${out.length} with material not back yet</span>${["P1","P2"].map(p=>`<span class="chip">${esc(plantName(p))}: ${[...D,...R].filter(H=>H.plant===p).length}</span>`).join("")}${odcPv.dup.length?`<span class="chip">${odcPv.dup.length} already in the app, skipped</span>`:""}${odcPv.cnl.length?`<span class="chip">${odcPv.cnl.length} cancelled, skipped</span>`:""}${odcPv.bad.length?`<span class="chip st-Draft">${odcPv.bad.length} problems, skipped</span>`:""}</div>
+  <div class="note">Delivery challans, job work returns and inter-plant challans come into Sales &gt; Delivery challans with their old numbers, marked "Old ERP". They are history only: they can be viewed and printed, not changed, and they do not count as dispatched on a sales order, because the old sales orders already carry what was sent. Job work out challans come into Store &gt; Returnable challans with what was received back in the old ERP. New challans keep their own numbering.</div>
+  ${out.length?`<label class="row" style="gap:8px;cursor:pointer"><input type="checkbox" data-odcopt="closeOut"${odcPv.closeOut?" checked":""} style="width:18px;height:18px"> Bring in the ${out.length} job work out challans with material not back yet as closed (history only). Leave unticked to keep them open, so they show in "Challans not back yet" and can be received back here.</label>`:""}
+  ${odcPv.bad.length?`<div class="note" style="color:var(--danger)">${odcPv.bad.slice(0,8).map(esc).join("<br>")}${odcPv.bad.length>8?"<br>…":""}</div>`:""}
+  ${odcPv.unk.length?`<div class="note">${odcPv.unk.length} customer${odcPv.unk.length===1?" is":"s are"} not in the master and will be added with the name and GSTIN in the file: ${odcPv.unk.slice(0,6).map(esc).join("; ")}${odcPv.unk.length>6?" …":""}</div>`:""}
+  ${D.length||R.length?`<div class="tablebox"><table class="mt" style="min-width:760px"><thead><tr><th>Challan</th><th>Date</th><th>Party</th><th>Kind</th><th>Plant</th><th class="num">Lines</th><th class="num">Invoice / not back</th></tr></thead><tbody>${D.slice(0,60).map(H=>tr(H,false)).join("")}${R.slice(0,60).map(H=>tr(H,true)).join("")}</tbody></table></div>${D.length>60||R.length>60?`<div class="note">Showing the first 60 of each.</div>`:""}`:""}
+  <div class="row"><span style="flex:1"></span><button class="btn" type="button" data-imp="odc-cancel">Cancel</button>${D.length||R.length?`<button class="btn primary" type="button" data-imp="odc-go">Import ${D.length+R.length} challans</button>`:""}</div></div>`}
+function odcSave(){if(!odcPv)return;const o={at:new Date().toISOString(),fname:odcPv.fname,closeOut:odcPv.closeOut},hd=new Set(dchallans.map(x=>key(x.no))),hr=new Set(rgps.map(x=>key(x.no)));let nd=0,nr=0,addC=0;
+  odcPv.dcs.forEach(H=>{if(hd.has(key(H.no)))return;let c=custByName(H.cust);if(!c&&H.kind!=="Inter-plant"&&!ojwOwn(H)){c={id:itId(),name:H.cust,gstin:H.gstin||""};customers.push(c);addC++}
+    const x=odcDcRec(H,o);if(c)x.cust=c.name;dchallans.push(x);hd.add(key(H.no));nd++});
+  odcPv.rcs.forEach(H=>{if(hr.has(key(H.no)))return;rgps.push(odcRcRec(H,o));hr.add(key(H.no));nr++});
+  if(nd)sdSave("dc");if(nr)saveRgps();if(addC)saveCusts();toast(`${nd} old delivery challans and ${nr} job work out challans imported${addC?`, ${addC} customers added`:""}.`);odcPv=null;renderOdc();renderRgp()}
 /* ---------- old quotations and old sales orders from the old ERP, one row per line.
    A sales order made from a quotation is linked both ways (quotation Won with its order; order shows its quotations), whichever file comes in first. ---------- */
 const OQT_FIELDS=[["no","Quotation No",["quotationno","quoteno","qtno","quotno","quotationnumber","offerno"]],["date","Quotation date",["quotationdate","quotedate","qtdate","offerdate","date"]],["plant","Plant",["plant","branch"]],
@@ -9608,7 +9701,7 @@ function sendSpec(kind,ref){
   if(kind==="qt"){const d0=ref==="cur"?dealCur:deals.find(x=>dealKey(x)===ref);if(!d0)return null;const o=dealBy(dealKey(d0)),d={...o,...d0},no=qtNo(d)+(+d.rev?"-R"+d.rev:"");
     return{t:"qt",name:"Quotation",no,party:d.cust,kind:"cust",html:()=>docQuote(d),filename:pdfDoc("Quotation",no,d.cust,pdfRef(d.job,d.title,pdfLine(d.lines))),subject:`Quotation ${no}${d.title?" - "+d.title:""} - ${COMPANY.name}`,text:`Dear Sir/Madam,\n\nThank you for your enquiry${d.ref?" ("+d.ref+")":""}. Please find attached our Quotation No. ${no}${d.title?" for "+d.title:""}.\nWe look forward to your order.`+sdSign()}}
   if(kind==="rc"){const c=rgps.find(x=>String(x.no)===ref);if(!c)return null;
-    return{t:"ch",name:"Returnable challan",no:"RC-"+c.no,party:c.party,kind:"sup",html:()=>docChallan(c),filename:rcFile(c),subject:`Returnable Challan RC-${c.no} - ${COMPANY.name}`,text:`Dear Sir/Madam,\n\nPlease find attached our Returnable Challan RC-${c.no} dated ${dmy(c.date)}${c.purpose?" for "+c.purpose:""}${c.expected?". Kindly return the material by "+dmy(c.expected):""}.`+sdSign()}}
+    return{t:"ch",name:"Returnable challan",no:"RC-"+c.no,party:c.party,kind:"sup",html:()=>docChallan(c),filename:rcFile(c),subject:`Returnable Challan ${rcLbl(c)} - ${COMPANY.name}`,text:`Dear Sir/Madam,\n\nPlease find attached our Returnable Challan ${rcLbl(c)} dated ${dmy(c.date)}${c.purpose?" for "+c.purpose:""}${c.expected?". Kindly return the material by "+dmy(c.expected):""}.`+sdSign()}}
   if(kind==="jw"){const c=jwins.find(x=>String(x.no)===ref),o=c&&(c.outs||[]).filter(x=>!x.old&&!x.inv&&!x.closed).pop();if(!o)return null;const no=jwoLbl(c,o);
     return{t:"ch",name:"Job work challan",no,party:c.cust,kind:"cust",html:()=>docJwOut(c,o),filename:jwFile(c,o),subject:`Job work challan ${no} - ${COMPANY.name}`,text:`Dear Sir/Madam,\n\nPlease find attached our challan ${no} for the job work material sent back against your challan ${c.custDC||"-"}.`+sdSign()}}
   if(kind==="st"){const fr=($("#cs-from")||{}).value||csFrom||fyStartOf(today()),to=($("#cs-to")||{}).value||csTo||today(),TL=tlOn();if(!ref)return null;
@@ -10213,7 +10306,7 @@ function briefData(day){const R=[],row=(ty,no,party,amt,by,go,txt)=>R.push({ty,n
   const qn=a=>sum((a||[]).map(q=>+q||0)),JI=jwins.filter(c=>inPlant(c)&&!c.old&&d10(c.date)===day),JO=[];
   JI.forEach(c=>row("Job work inward",jwLbl(c),c.cust,null,c.by,"jw",fmt0(qn(c.lines.map(l=>l.qty)))+" qty"));
   jwins.filter(inPlant).forEach(c=>(c.outs||[]).forEach(o=>{if(!o.closed&&d10(o.date)===day){JO.push(qn(o.qty)+qn(o.rej));row("Job work outward",jwoLbl(c,o),c.cust,null,o.by,"jw",fmt0(qn(o.qty)+qn(o.rej))+" qty")}}));
-  const RG=rgps.filter(c=>inPlant(c)&&d10(c.date)===day);RG.forEach(c=>row("Returnable challan","RC-"+c.no,c.party,null,c.by,"grn",c.purpose||""));
+  const RG=rgps.filter(c=>inPlant(c)&&d10(c.date)===day);RG.forEach(c=>row("Returnable challan",rcLbl(c),c.party,null,c.by,"grn",c.purpose||""));
   return{day,R,sales,salesG,nInv:INV.length,nCN:CN.length,pur:sum(PB.map(g=>grnCalc(g).sub)),purG:sum(PB.map(g=>grnCalc(g).total)),nPB:PB.length,
     rcpt:sum(RC.map(r=>r.amt)),nRC:RC.length,paid:sum(PY.map(r=>r.amt)),nPY:PY.length,TL,
     nPO:PO.length,poV:sum(PO.map(p=>+p.total||0)),nGR:GR.length,grV:sum(GR.map(g=>grnCalc(g).total)),nQT:QT.length,qtV:sum(QT.map(dealVal)),nSO:SO.length,soV:sum(SO.map(sdSub)),
@@ -10301,7 +10394,7 @@ function homeTabHtml(k,D){const t=today(),K=[];let h="";
     h+=`<div class="kpis">${K.join("")}</div>`;
     h+=homeList("POs waiting for material",[["PO"],["Supplier"],["Required by","dt"],["Lines pending","num"]],due.slice(0,8).map(p=>[esc(p.no),esc(p.sup||""),p.needBy?dmy(p.needBy):"-",pendingLines(p).length]),"No material is due.","grn");
     if(has("rgp.manage")||has("rgp.view")){const O=rgps.filter(c=>inPlant(c)&&c.status!=="Closed");h+=`<div class="row" style="gap:8px">${has("rgp.manage")?`<button type="button" class="btn primary" data-go="grn" data-new="rgp">+ New returnable challan</button>`:""}<span class="note">Material going out to a vendor for job work, repair or trial.</span></div>`;
-      h+=homeList("Returnable challans still out",[["Challan"],["Sent to"],["Purpose"],["Return by","dt"],["Pending","num"]],byNew(O).slice(0,8).map(c=>[`RC-${esc(c.no)}`,esc(c.party||""),esc(c.purpose||""),c.expected?`<span${c.expected<t?' style="color:var(--danger);font-weight:600"':""}>${dmy(c.expected)}</span>`:"-",fmt0(rgpPend(c))]),"No material is out on returnable challans.","grn")}
+      h+=homeList("Returnable challans still out",[["Challan"],["Sent to"],["Purpose"],["Return by","dt"],["Pending","num"]],byNew(O).slice(0,8).map(c=>[`${esc(rcLbl(c))}`,esc(c.party||""),esc(c.purpose||""),c.expected?`<span${c.expected<t?' style="color:var(--danger);font-weight:600"':""}>${dmy(c.expected)}</span>`:"-",fmt0(rgpPend(c))]),"No material is out on returnable challans.","grn")}
     if(can("stock"))h+=homeList("Items to reorder",[["Item"],["In stock","num"],["Minimum","num"],["Order","num"]],L.slice(0,10).map(r=>[esc(r.it.name),fmt0(r.bal),fmt0(r.min),fmt0(r.order)]),"No item is below its minimum stock.","stock")}
   if(k==="prod"){h+=`<div class="kpis">${prodTiles().map(w=>kpi(w.t,esc(String(w.n)),esc(w.d),{go:"prod",tone:w.warn?"warn":""})).join("")}${kpi("Logged this week",D.ops.length?fmt0(Math.round(D.hrs*10)/10)+" h":"—",D.ops.length+" operations done",{go:"prod"})}</div>`;
     h+=homeList("Open jobs by due date",[["Job"],["Customer"],["Status"],["Due","dt"],["Done","num"]],D.J.slice().sort((a,b)=>(a.due||"9").localeCompare(b.due||"9")).slice(0,10).map(j=>[esc(j.no),esc(j.cust||""),stChip(j.status),j.due?`<span${j.due<t?' style="color:var(--danger);font-weight:600"':""}>${dmy(j.due)}</span>`:"-",jobPct(j)+"%"]),"No open job cards.","prod")}
