@@ -93,6 +93,8 @@ table.est input.rate{text-align:right;font-family:var(--mono)}
 table.est input.qty{text-align:right;width:70px}
 input.auto,select.auto,textarea.auto,table.est input.auto,table.est textarea.auto{background:var(--sugg-bg);border-color:var(--sugg)}input.miss,select.miss,textarea.miss,table.est input.miss{border:1.5px dashed var(--danger)}
 .scanbar{gap:8px;align-items:center}.banner.scanres{border-color:var(--sugg);display:flex;flex-direction:column;gap:4px}.banner.scanres ul{margin:0;padding-left:18px}.banner.scanres ul.warn{color:var(--danger)}
+.revln{display:block;line-height:1.2;margin-top:2px}.revln .revtag{margin-left:0}.revtag.old{color:var(--muted);border-color:var(--line,#ccc);background:transparent;text-decoration:line-through}
+table.lt tr.revold td{opacity:.72}table.lt tr.revold td.act{opacity:1}
 .revtag{display:inline-block;font-size:11px;font-weight:700;color:#b54708;border:1px solid #f5b971;background:#fff6ea;border-radius:4px;padding:0 5px;margin-left:4px;white-space:nowrap}
 .chip{display:inline-block;font-size:10.5px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;border-radius:999px;padding:2px 8px;white-space:nowrap}
 .chip.sugg{background:var(--sugg-bg);color:var(--sugg)}
@@ -1867,7 +1869,7 @@ function renderPO(){
   $("#p-sup").innerHTML=opts(suppliers.filter(isAct).map(x=>x.name),po.sup,"Choose supplier");
   const inp=(k,w,extra="")=>`<input id="po-${k}" data-pk="${k}" value="${esc(po[k])}" style="width:${w}" ${extra}>`;
   P.innerHTML=`
-  ${po.status!=="Approved"?`<div class="draftmark">${poMark(po)}</div>`:""}
+  ${po.repBy!=null?`<div class="draftmark">${poRepMark(po)}</div>`:po.status!=="Approved"?`<div class="draftmark">${poMark(po)}</div>`:""}
   <div class="co"><img class="cologo" src="${window.ZT_LOGO}" alt="${COMPANY.name}"><p class="coname">${COMPANY.name}</p><p class="ln">${esc(po.plant?plantLines(plantBy(po.plant))[0]:COMPANY.addr1)}</p><p class="ln">${esc(po.plant?plantLines(plantBy(po.plant))[1]:COMPANY.addr2)}</p><p class="ln">${COMPANY.mob}</p><p class="ln">${COMPANY.email}</p></div>
   <div class="gst"><span>GSTIN : ${COMPANY.gstin}</span><span>${COMPANY.state}</span><span>PAN No. : ${COMPANY.pan}</span></div>
   <h3>PURCHASE ORDER</h3>
@@ -1931,6 +1933,9 @@ function poControls(){
   {const off=!(po&&st==="Approved"&&has("po.create"));["#btn-po-mail","#btn-po-wa"].forEach(id=>{const V=$(id);V.hidden=off;V.className=po&&po.sentAt||id==="#btn-po-wa"?"btn":"btn primary"});$("#btn-po-mail").textContent=po&&po.sentAt?"✉ Send by mail again":"✉ Send by mail"}
   $("#btn-pm").hidden=!(po&&!po.pmOf&&has("po.create"));$("#btn-pm").textContent=pmOpen?"Hide pre-machining":"Pre-machining";$("#btn-pm-rc").hidden=!(po&&po.pmOf&&st==="Approved"&&has("rgp.manage")&&pmChallanLines(po).length);renderPm();
   if(po&&!editable){$("#paper").querySelectorAll("input,textarea").forEach(el=>el.disabled=true);$("#paper").querySelectorAll("button").forEach(el=>el.hidden=true)}
+  if(po&&po.repBy!=null){["#btn-po-rev","#btn-po-rvx","#btn-po-del","#btn-po-mail","#btn-po-wa","#btn-pm","#btn-pm-rc","#btn-save","#btn-send"].forEach(id=>{const el=$(id);if(el)el.hidden=true});$("#poReview").hidden=true;
+    B.hidden=false;B.className="banner back noprint";B.innerHTML=`This is <b>${po.rev?"Rev "+esc(po.rev):"the first version (Rev 0)"}</b> of PO ${esc(po.no)}, approved by ${esc(po.approvedBy||"-")} on ${dmy(po.approvedAt)}. It was <b>replaced by Rev ${esc(po.repBy)}</b>${po.repAt?" on "+dmy(po.repAt):""}, so it is for viewing only. <button class="btn" type="button" id="btn-po-curv">Open the current PO (Rev ${esc(saved.find(x=>String(x.no)===String(po.no))?.rev||po.repBy)})</button>`;
+    const cv=$("#btn-po-curv");if(cv)cv.onclick=()=>{const c=saved.find(x=>String(x.no)===String(po.no));if(c){po=poEdit(c);store.set("po",po);renderPO()}}}
   if(po&&po.rvOn)["#po-sup","#po-date"].forEach(id=>{const el=$(id);if(el){el.disabled=true;el.title="Supplier and PO date stay the same in a revision"}});
   poRevShow();
 }
@@ -2024,10 +2029,18 @@ function poRevChanges(p){const B=poPrevLines(p);if(!B)return[];const out=[];
   return out}
 function poRevFinal(o,rec){const f=JSON.parse(JSON.stringify(o));delete f.rvd;
   PO_RV_KEYS.forEach(k=>{if(rec[k]!==undefined)f[k]=rec[k];else delete f[k]});
-  f.revs=(o.revs||[]).concat([{rev:+o.rev||0,approvedBy:o.approvedBy||"",approvedAt:o.approvedAt||"",sentAt:o.sentAt||"",total:o.total,needBy:o.needBy||"",lines:o.lines}]);
+  f.revs=(o.revs||[]).concat([{rev:+o.rev||0,approvedBy:o.approvedBy||"",approvedAt:o.approvedAt||"",sig:o.sig||"",sentAt:o.sentAt||"",total:o.total,needBy:o.needBy||"",lines:o.lines,...(o.rev?{rvWhy:o.rvWhy||"",rvDate:o.rvDate||"",rvPrevAt:o.rvPrevAt||""}:{})}]);
   ["rev","rvWhy","rvBy","rvDate","rvPrevAt","approvedBy","approvedAt","sig","total","savedAt"].forEach(k=>f[k]=rec[k]);f.status="Approved";
   ["sentAt","sentBy","sentVia","backNote"].forEach(k=>delete f[k]);
   f.history=(o.history||[]).concat((rec.history||[]).slice(+rec.rvH0||0));return f}
+/* an earlier (replaced) version of a revised PO, rebuilt from saved[i].revs[k], for the PO list, view-only screen and its PDF */
+function poOldVer(s,k){const r=s&&s.revs&&s.revs[k];if(!r)return null;const nx=s.revs[k+1]||s,o=JSON.parse(JSON.stringify(s));
+  ["rvd","revs","rev","rvWhy","rvDate","rvPrevAt","sentBy","sentVia","recv","closed"].forEach(x=>delete o[x]);
+  Object.assign(o,JSON.parse(JSON.stringify({lines:r.lines,total:r.total,approvedBy:r.approvedBy,approvedAt:r.approvedAt,sig:r.sig||"",needBy:r.needBy||s.needBy,sentAt:r.sentAt||"",status:"Approved"})));
+  if(r.rev){Object.assign(o,{rev:r.rev,rvWhy:r.rvWhy||"",rvDate:r.rvDate||"",rvPrevAt:r.rvPrevAt||""});o.revs=JSON.parse(JSON.stringify(s.revs.slice(0,k)))}
+  o.repBy=+nx.rev||k+1;o.repAt=nx.rvDate||nx.approvedAt||"";o.repK=k;return o}
+const poVerDate=(s,k)=>k==null?(s.rev?s.rvDate||s.approvedAt||s.date:s.date):(s.revs[k].rev?s.revs[k].rvDate||s.revs[k].approvedAt||s.date:s.date);
+const poRepMark=p=>`REPLACED BY REV ${p.repBy}${p.repAt?" ON "+dmy(p.repAt):""} · NOT VALID`;
 function poRevShow(){const B=$("#poRevBox");if(!B)return;if(!po||!po.rvOn){B.hidden=true;return}
   const ch=poRevChanges(po);B.hidden=false;B.className="banner noprint";
   B.innerHTML=`<b>Revision ${esc(po.rev)} of PO ${esc(po.no)}</b> · started by ${esc(po.rvBy||"-")} on ${dmy(po.rvDate)}${po.rvWhy?` · Reason: ${esc(po.rvWhy)}`:""}<br>`+
@@ -2170,7 +2183,11 @@ function renderSaved(){
   $("#savedBulk").hidden=!(canBulkDel()&&saved.length);if(!saved.length){L.innerHTML=`<div class="empty">No saved purchase orders yet. Saved POs appear here with supplier, job and total.</div>`;$("#savedDelAsk").hidden=true;return}
   const q=key($("#saved-q").value||"");fillPrj("saved",saved.map(docJob));const S=saved.map((s,i)=>[s,i]).filter(([s])=>inPer(s.date,"saved")&&inPlant(s)&&lfOk("saved",docJob(s),[s.no,pcx(s.sup),docJob(s),s.reqNo,s.status,s.recv||(s.status==="Approved"&&!s.closed?"Not received":""),s.old?"Old ERP":"",lineTxt(s.lines)],s)).sort((a,b)=>cmpNew(a[0],b[0]));$("#saved-n").textContent=`${S.length} of ${saved.length}`;
   const bd=canBulkDel();savedShown=S.map(([s])=>String(s.no));
-  L.innerHTML=S.length?ltT(bd?[["Select","sel act"],...PO_COLS]:PO_COLS,S.map(([s,i])=>({c:[...(bd?[poHasGrn(s)&&!poClosable(s)?`<input type="checkbox" disabled title="Material has been received against this PO and it is closed" style="width:18px;height:18px">`:`<input type="checkbox" data-dsel="${esc(s.no)}" aria-label="Select PO ${esc(s.no)}" style="width:18px;height:18px"${delSel.has(String(s.no))?" checked":""}>`]:[]),`${esc(s.no)}${s.rev?` <b class="revtag">Rev ${esc(s.rev)}</b>`:""}<small>${esc(plantName(s.plant))}</small>`,ltPrj(docJob(s))+oldRefNote(s),`${esc(s.sup||"No supplier")}<br><span class="note">${s.reqNo?"Request "+esc(s.reqNo):"Direct"}</span>`,ltD(s.date),ltAmt(s.total),esc(poBy(s)),`${s.status==="Approved"&&!s.closed&&s.recv?stChip(s.recv).replace('<span ','<span title="Approved'+(s.sentAt?", sent to vendor "+dmy(s.sentAt):"")+'" '):s.status==="Approved"&&!s.closed?(s.sentAt?'<span class="chip st-PO" title="Approved, sent to vendor '+dmy(s.sentAt)+'">Sent to vendor</span>':'<span class="chip st-Submitted" title="Approved, not sent to vendor yet">Not sent yet</span>'):stChip(s.status||"Draft")+(s.recv?" "+stChip(s.recv):"")}${s.rvd?`<br><span class="chip st-${s.rvd.status==="Sent back"?"Back":"Submitted"}" title="${esc(s.rvd.rvWhy||"")}">Rev ${esc(s.rvd.rev)} ${s.rvd.status==="Pending approval"?"with approver":s.rvd.status==="Sent back"?"sent back":"being made"}</span>`:""}${payChip(s)}`,ltDT(poUpd(s)),ltActs(`<button class="btn" type="button" data-open="${i}">View</button>`,poPdfBtn(i))]}))):lfNone;
+  /* a revised PO: the current version is dated by its revision (so it sits on top by date) and each replaced version gets its own row, linked both ways */
+  const V=[];S.forEach(([s,i])=>{V.push({s,i,d:poVerDate(s)});(s.revs||[]).forEach((r,k)=>V.push({s,i,k,d:poVerDate(s,k)}))});
+  if(V.length>S.length)V.sort((a,b)=>cmpNew(a,b,x=>x.d,x=>x.s.no)||(+(b.k??1e9))-(+(a.k??1e9)));
+  const oldRow=(s,i,k)=>{const r=s.revs[k],nx=s.revs[k+1]||s;return{a:` class="revold"`,c:[...(bd?[""]:[]),`${esc(s.no)}<span class="revln"><b class="revtag old">Rev ${esc(r.rev||0)}</b></span><small>${esc(plantName(s.plant))}</small>`,ltPrj(docJob(s)),`${esc(s.sup||"No supplier")}<br><span class="note">${r.rev?"Revision of "+dmy(r.rvDate):"First version"}</span>`,ltD(poVerDate(s,k)),`<span class="note">Old value</span> ${fmt(r.total)}`,esc(poBy(s)),`<span class="chip st-Back" title="This version is no longer valid">Replaced by Rev ${esc(nx.rev)}</span><br><span class="note">on ${dmy(nx.rvDate||nx.approvedAt)}</span>`,"-",ltActs(`<button class="btn" type="button" data-oldrev="${i}|${k}">View</button>`,`<button class="btn" type="button" data-oldpdf="${i}|${k}">PDF</button>`)]}};
+  L.innerHTML=S.length?ltT(bd?[["Select","sel act"],...PO_COLS]:PO_COLS,V.map(({s,i,k})=>k!=null?oldRow(s,i,k):({c:[...(bd?[poHasGrn(s)&&!poClosable(s)?`<input type="checkbox" disabled title="Material has been received against this PO and it is closed" style="width:18px;height:18px">`:`<input type="checkbox" data-dsel="${esc(s.no)}" aria-label="Select PO ${esc(s.no)}" style="width:18px;height:18px"${delSel.has(String(s.no))?" checked":""}>`]:[]),`${esc(s.no)}${s.rev?`<span class="revln"><b class="revtag">Rev ${esc(s.rev)}</b></span>`:""}<small>${esc(plantName(s.plant))}</small>`,ltPrj(docJob(s))+oldRefNote(s),`${esc(s.sup||"No supplier")}<br><span class="note">${s.rev?`Revised PO · replaces Rev ${esc(s.rev-1)} (PO date ${dmy(s.date)})`:s.reqNo?"Request "+esc(s.reqNo):"Direct"}</span>`,ltD(poVerDate(s)),ltAmt(s.total),esc(poBy(s)),`${s.status==="Approved"&&!s.closed&&s.recv?stChip(s.recv).replace('<span ','<span title="Approved'+(s.sentAt?", sent to vendor "+dmy(s.sentAt):"")+'" '):s.status==="Approved"&&!s.closed?(s.sentAt?'<span class="chip st-PO" title="Approved, sent to vendor '+dmy(s.sentAt)+'">Sent to vendor</span>':'<span class="chip st-Submitted" title="Approved, not sent to vendor yet">Not sent yet</span>'):stChip(s.status||"Draft")+(s.recv?" "+stChip(s.recv):"")}${s.rvd?`<br><span class="chip st-${s.rvd.status==="Sent back"?"Back":"Submitted"}" title="${esc(s.rvd.rvWhy||"")}">Rev ${esc(s.rvd.rev)} ${s.rvd.status==="Pending approval"?"with approver":s.rvd.status==="Sent back"?"sent back":"being made"}</span>`:""}${payChip(s)}`,ltDT(poUpd(s)),ltActs(`<button class="btn" type="button" data-open="${i}">View</button>`,poPdfBtn(i))]}))):lfNone;
   if(bd)delSelSync();
 }
 function poPdfClick(e){const b=e.target.closest("[data-pdf]");if(!b)return;const p=saved[+b.dataset.pdf];if(p)savePDF(docPO(p),poFile(p))}
@@ -2267,7 +2284,8 @@ $("#btn-saved-yes").onclick=()=>{
   rs.forEach(r=>{const o=reqPOs(r);if(!o.length){r.status="Approved";delete r.poNo}else r.poNo=o[o.length-1].no});if(rs.size)saveReqs();
   if(po&&gone.has(String(po.no))){po=null;store.set("po",null)}
   delSel.clear();renderSaved();renderBadges();toast(`${L.length} PO${L.length>1?"s":""} deleted`)};
-$("#savedList").addEventListener("click",e=>{poPdfClick(e);const i=e.target.dataset.open;if(i!=null){po=poEdit(saved[+i]);store.set("po",po);show("po")}});
+$("#savedList").addEventListener("click",e=>{const ov=e.target.closest("[data-oldrev],[data-oldpdf]");if(ov){const[i,k]=(ov.dataset.oldrev||ov.dataset.oldpdf).split("|").map(Number),o=poOldVer(saved[i],k);if(!o)return;
+    if(ov.dataset.oldpdf!=null)savePDF(docPO(o),poFile(o));else{po=o;store.set("po",po);show("po")}return}poPdfClick(e);const i=e.target.dataset.open;if(i!=null){po=poEdit(saved[+i]);store.set("po",po);show("po")}});
 function renderRates(){
   const list=Object.entries(rates).sort((a,b)=>a[1].name.localeCompare(b[1].name));
   $("#rateBody").innerHTML=list.length?list.map(([k,r])=>`<tr><td>${esc(r.name)}</td><td class="num" style="font-family:var(--mono)">${fmt0(r.rate)}</td><td>${dmy(r.date)}</td><td class="note">${esc(r.src)}</td><td><button class="x" data-rdel="${esc(k)}" aria-label="Remove ${esc(r.name)}">×</button></td></tr>`).join(""):`<tr><td colspan="5" class="empty">No rates yet.</td></tr>`;
@@ -3172,7 +3190,7 @@ function docPO(p){
   const c=(()=>{const o=po;po=p;const r=poCalc();po=o;return r})();
   const tax=poGstRows(p),mj=lnMulti(p);
   const rvc=p.rev?poRevChanges(p):[];
-  return `${p.status!=="Approved"?`<div class="draftmark">${poMark(p)}</div>`:""}`+docHead(p.rev?`PURCHASE ORDER - REVISION ${p.rev}`:"PURCHASE ORDER")+
+  return `${p.repBy!=null?`<div class="draftmark">${poRepMark(p)}</div>`:p.status!=="Approved"?`<div class="draftmark">${poMark(p)}</div>`:""}`+docHead(p.rev?`PURCHASE ORDER - REVISION ${p.rev}`:"PURCHASE ORDER")+
   `<div class="two"><div><b>${esc(p.sup)}</b><br>${esc(p.supAddr||"").replace(/\n/g,"<br>")}</div><div class="kv"><b>P.O. No.</b><span>${esc(p.no)}${p.rev?` <b>Rev ${esc(p.rev)}</b>`:""} &nbsp; <b>Date</b> ${dmy(p.date)}</span>${p.rev?`<b>Rev. date</b><span>${dmy(p.rvDate)}</span>`:""}<b>Delivery</b><span>${esc(p.deliv)}</span><b>Pay. Terms</b><span>${esc(p.terms)}</span><b>Validity</b><span>${esc(p.validity)}</span></div></div>
   <div class="two" style="border-top:none"><div class="kv"><b>Ref. No.</b><span>${esc(mj?docJob(p):p.ref)} &nbsp; <b>Dt.</b> ${dmy(p.refDate)}</span><b>Ven. Code</b><span>${esc(p.venCode)}</span></div><div class="kv"><b>Kind Attn.</b><span>${esc(p.attn)}</span><b>Transport</b><span>${esc(p.transport)}</span><b>Delivery by</b><span>${dmy(p.needBy)}</span></div></div>
   <table><thead><tr><th>Sn</th>${mj?"<th>Project</th>":""}${p.bop?poCols(p).map(c=>`<th>${esc(c)}</th>`).join("")+"<th>Item</th>":`<th>Description</th>${poCols(p).map(c=>`<th>${esc(c)}</th>`).join("")}`}<th>Quantity</th><th>Units</th><th>Rate</th><th>Dis%</th><th>Amount</th></tr></thead><tbody>${p.lines.map((l,i)=>`<tr><td>${i+1}</td>${mj?`<td style="white-space:nowrap">${esc(lnJob(l,p))}</td>`:""}${p.bop?poCols(p).map(c=>`<td style="white-space:nowrap">${esc((l.x||{})[c]||"")}</td>`).join(""):""}<td>${esc(poCols(p).length&&l.x?[l.item,l.pn,l.xo].map(x=>String(x||"").trim()).filter(Boolean).join(" - ")+((String(l.desc||"").match(/ · (Finished size|Finished|Raw size|Raw|Grade|Total wt|Pcs): .*$/)||[""])[0]):String(l.desc||"").replace(/ · Total wt: [^·]*/,""))}${String(l.remark||"").trim()?`<br><span class="small"><b>Remark:</b> ${esc(String(l.remark).trim())}</span>`:""}${l.cnl?`<br><span class="small"><b>Balance cancelled</b>${+l.qty?" (qty = already received)":""}</span>`:""}</td>${p.bop?"":poCols(p).map(c=>`<td>${esc((l.x||{})[c]||"")}</td>`).join("")}<td class="r">${fmt(l.qty)}</td><td>${esc(l.unit)}</td><td class="r">${fmt(l.rate)}</td><td class="r">${l.dis||""}</td><td class="r">${fmt((+l.qty||0)*(+l.rate||0)*(1-(+l.dis||0)/100))}</td></tr>`).join("")}</tbody></table>
@@ -3205,7 +3223,7 @@ const pdfDoc=(type,no,party,ref,...more)=>pdfName(type,no,pdfShort(party,40),ref
 const pdfPrj=x=>{const J=docJobs(x);return J.length>1?"Multiple":String(J[0]||"").trim()};
 const sdJob=x=>{const j=pdfPrj(x);if(j)return j;const so=x.so!=null&&sorders.find(s=>String(s.no)===String(x.so));if(so&&so.job)return so.job;const d=(x.dc||[]).map(n=>dchallans.find(c=>String(c.no)===String(n))).find(c=>c&&sdJob(c));return d?sdJob(d):""};
 const ntJob=(t,x)=>{if(x.job)return x.job;if(t==="dn"&&x.grn){const g=grns.find(r=>String(r.no)===String(x.grn));return g?g.job||"":""}if(x.inv){const v=invoices.find(r=>ntInvId(r)===x.inv);return v?sdJob(v):""}return""};
-const poFile=p=>pdfDoc("PO",p.no,p.sup,pdfRef(pdfPrj(p),pdfLine(p.lines)),p.rev?"Rev"+p.rev:"",p.status==="Approved"?"":String(p.status||"Draft").replace(/\s+/g,"-").toLowerCase());
+const poFile=p=>pdfDoc("PO",p.no,p.sup,pdfRef(pdfPrj(p),pdfLine(p.lines)),p.rev?"Rev"+p.rev:"",p.repBy!=null?"replaced":p.status==="Approved"?"":String(p.status||"Draft").replace(/\s+/g,"-").toLowerCase());
 const sdFile=(t,x)=>pdfDoc(t==="inv"?"Invoice":SD[t].name.replace(/ /g,"-"),sdNo(t,x),x.cust,pdfRef(sdJob(x),pdfLine(x.lines)));
 const ntFile=(t,x)=>pdfDoc(NT[t].name.replace(/ /g,"-"),ntNo(t,x),x.party,pdfRef(ntJob(t,x),x.reason,pdfLine(x.lines)));
 const jwFile=(c,o)=>pdfDoc("Job-work-return",jwoLbl(c,o),c.cust,pdfRef(pdfPrj(c),pdfLine(c.lines)));
