@@ -7024,7 +7024,7 @@ function salesTiles(){const D=deals.filter(myDeal),t=today(),mo=t.slice(0,7),d90
     {n:fmtL(won.reduce((a,d)=>a+dealVal(d),0)),t:"Orders won this month",d:`${won.length} order${won.length===1?"":"s"}`},
     {n:av?Math.round(wv*100/av)+"%":"-",t:"Win rate",d:"Last 90 days, by value",zero:!av},
     {n:sorders.filter(s=>["Open","Part dispatched"].includes(soStatus(s))).length,t:"Orders to dispatch",d:"Sales orders not fully sent"},
-    {n:fmtL(tlOn()?tlDue("cust"):invoices.reduce((a,x)=>a+invDue(x),0)+obCustDue()),t:"To collect",d:tlOn()?"From Tally":"Invoices not fully paid"}]}
+    {n:fmtL(custDues().recv),t:"To collect",d:tlOn()?"From Tally":"Unpaid invoices and opening bills"}]}
 /* RFQs and quotations: Board or List, period (last 30 days, a financial year or a month, by quotation date), stage, folded columns, older cards per column on request.
    View, folded columns and list sort are remembered on this computer; the period starts at the last 30 days each time. */
 const SB=Object.assign({view:"board",col:[],sort:"date",dir:-1},local.get("sbUI",{}),{per:"d30",stage:"",older:{}});
@@ -7408,9 +7408,19 @@ function sdFromSO(t,s){const L=s.lines.map((l,i)=>{const done=t==="dc"?sentQ(s.n
 function sdFromDC(d){if(d.inv){const v=invoices.find(x=>sdId("inv",x)===d.inv);if(v){sdOpen("inv",v,false);toast(`Already billed on ${invNo(v)}`);return}}
   const s=sorders.find(x=>String(x.no)===String(d.so));
   sdOpen("inv",sdNew("inv",{plant:d.plant||defPlant(),cust:d.cust,so:d.so||"",dc:[d.no],job:s?s.job||"":d.job||"",custPO:s?s.custPO:"",custPODate:s?s.custPODate:"",vehicle:d.vehicle,gst:s?s.gst:18,lines:d.lines.map(l=>({i:l.i,...(lnJob(l,d)&&key(lnJob(l,d))!==key(s?s.job||"":d.job||"")?{job:lnJob(l,d)}:{}),desc:l.desc,hsn:l.hsn,qty:+l.qty,unit:l.unit,rate:s&&l.i!=null&&s.lines[l.i]?s.lines[l.i].rate:l.rate}))}),true)}
+/* Sales invoices tiles, Home and the RFQ board share these, so the same plant gives the same figures everywhere.
+   billedIn: tax invoices of a month (with GST) less credit notes, as the Sales register totals them; cancelled ones count 0.
+   custDues: what customers owe. From Tally when Tally sync is on (it has every bill, old ones too); otherwise unpaid ERP invoices
+   plus opening bills (invoices imported from the old ERP carry no payments, so they count as settled). */
+function billedIn(mo,ok=inPlant){const I=invoices.filter(v=>ok(v)&&!v.cancelled&&String(v.date||"").slice(0,7)===mo),N=cnotes.filter(n=>ok(n)&&!n.cancelled&&String(n.date||"").slice(0,7)===mo);
+  let g=0,a=0;I.forEach(v=>{const k=invCalc(v);g+=k.grand;a+=k.ass});N.forEach(n=>{const k=ntCalc("cn",n);g-=k.grand;a-=k.ass});return{g,a}}
+function custDues(ok=inPlant){const o60=addDays(today(),-60);
+  if(tlOn()){const B=tlData().B.filter(b=>b.kind==="cust"&&ok(b));return{TL:true,recv:B.reduce((a,b)=>a+(+b.due||0),0),old:B.filter(b=>b.date&&b.date<o60).reduce((a,b)=>a+(+b.due||0),0)}}
+  const I=invoices.filter(v=>ok(v)&&!v.cancelled),O=obills.filter(o=>o.kind==="cust"&&ok(o)),ob=o=>Math.max(0,obBal(o));
+  return{TL:false,recv:I.reduce((a,v)=>a+invDue(v),0)+O.reduce((a,o)=>a+ob(o),0),old:I.filter(v=>v.date<o60).reduce((a,v)=>a+invDue(v),0)+O.filter(o=>o.date<o60).reduce((a,o)=>a+ob(o),0)}}
 function renderSDList(t){document.querySelectorAll(`[data-sdnew="${t}"]`).forEach(b=>b.hidden=!has(t+".create"));const q=key(($(`#${t}-q`)||{}).value||""),A0=(fillPrj(t,SD[t].arr().map(docJob)),SD[t].arr()),A=byNew(A0.filter(x=>inPer(x.date,t)&&inPlant(x)).filter(x=>lfOk(t,docJob(x),[sdNo(t,x),...(t==="inv"?invNos(x).concat((x.dc||[]).map(dcLbl)):t==="dc"?[String(x.no)]:[]),pcx(x.cust),x.custPO,docJob(x),x.so?"SO "+x.so:"",lineTxt(x.lines)],x)));
-  if(t==="inv"){const due=invoices.reduce((a,x)=>a+invDue(x),0),mo=today().slice(0,7),thisM=invoices.filter(x=>!x.cancelled&&x.date.slice(0,7)===mo).reduce((a,x)=>a+invTot(x),0),od=invoices.filter(x=>invDue(x)>0.5&&x.date<addDays(today(),-60)).reduce((a,x)=>a+invDue(x),0);
-    $("#inv-tiles").innerHTML=[{n:fmtL(thisM),t:"Billed this month",d:"Including GST"},{n:fmtL(due),t:"To collect",d:"Invoices not fully paid",zero:!due},{n:fmtL(od),t:"Over 60 days",d:"Follow up for payment",warn:od>0,zero:!od}].map(w=>`<div class="card${w.warn?" warn":""}${w.zero?" zero":""}" style="cursor:default"><span class="n">${esc(w.n)}</span><span class="t">${esc(w.t)}</span><span class="d">${esc(w.d)}</span></div>`).join("")}
+  if(t==="inv"){const pl=($("#pl-inv")||{}).value||"",ok=x=>inPlant(x)&&(!pl||(x.plant||"P1")===pl),B=billedIn(today().slice(0,7),ok),C=custDues(ok),scope=pl||curPlant?plantName(pl||curPlant):"Both plants";
+    $("#inv-tiles").innerHTML=[{n:fmtL(B.g),t:"Billed in "+monName(today().slice(0,7)),d:`With GST, less credit notes · ${fmtL(B.a)} before GST`},{n:fmtL(C.recv),t:"To collect",d:C.TL?"From Tally, all unpaid bills":"Unpaid ERP invoices and opening bills",zero:!C.recv},{n:fmtL(C.old),t:"Over 60 days",d:C.TL?"From Tally, bills older than 60 days":"Of the To collect, older than 60 days",warn:C.old>0.5,zero:!(C.old>0.5)}].map(w=>`<div class="card${w.warn?" warn":""}${w.zero?" zero":""}" style="cursor:default"><span class="n">${esc(w.n)}</span><span class="t">${esc(w.t)}</span><span class="d">${esc(w.d)}</span></div>`).join("")+`<div class="note" style="grid-column:1/-1;margin:0">${esc(scope)}. Billed matches the Sales register for the same month and plant. To collect and Over 60 days are the same as on Home${C.TL?" (from Tally)":""}. Search, project, status and dates change only the list below.</div>`}
   const no=x=>`${t==="inv"?invNo(x):sdNo(t,x)}<small>${esc(plantName(x.plant))}</small>`,acts=x=>ltActs(`<button class="btn" type="button" data-sdopen="${esc(sdId(t,x))}"${t==="inv"&&invCanEdit(x)?` title="No IRN yet, so it can still be changed"`:""}>${t==="inv"&&invCanEdit(x)?"Edit":"View"}</button>`,`<button class="btn pdf" type="button" data-sdpdf="${esc(sdId(t,x))}">PDF</button>`,sendBtns("sd",t+":"+sdId(t,x),true));
   const COLS={so:[["SO No.","no"],["Project"],["Customer"],["SO date","dt"],["Customer PO"],["Delivery","dt"],["Amount","num"],["Status"],["Actions","act"]],dc:[["Challan No.","no"],["Project"],["Customer"],["Challan date","dt"],["Sales order"],["Vehicle"],["Amount","num"],["Status"],["Actions","act"]],inv:[["Invoice No.","no"],["Project"],["Customer"],["Invoice date","dt"],["Customer PO"],["Challan"],["Amount","num"],["Status"],["Actions","act"]]}[t];
   const row=x=>{if(t==="so"){const st=soStatus(x);return[no(x),ltPrj(docJob(x)),esc(x.cust),ltD(x.date),esc(x.custPO||"-"),x.due?ltD(x.due):"-",ltAmt(sdSub(x)),`<span class="chip ${["Open","Part dispatched"].includes(st)?"sugg":"calc"}">${st}</span>`,acts(x)]}
@@ -10357,7 +10367,7 @@ function homeData(){const t=today(),cm=t.slice(0,7),pm=prevMon(),fs=fyStart(),MS
   const fyM=[];for(let k=fs.slice(0,7);k<=cm;k=new Date(Date.UTC(+k.slice(0,4),+k.slice(5,7),1)).toISOString().slice(0,7))fyM.push(k);
   const PK=[...new Set(MS.concat(fyM))].sort(),PV=purMonths(PK),pAt=k=>PV[PK.indexOf(k)]||{g:0,n:0};
   const sales12=MS.map(k=>salesIn(d=>m7(d)===k)),purch12=MS.map(k=>pAt(k).n);
-  const o60=addDays(t,-60),TL=tlOn(),recv=TL?tlDue("cust"):INV.reduce((a,v)=>a+invDue(v),0)+obCustDue(),old=TL?tlDue("cust",o60):INV.filter(v=>v.date<o60).reduce((a,v)=>a+invDue(v),0)+obills.filter(o=>o.kind==="cust"&&inPlant(o)&&o.date<o60).reduce((a,o)=>a+Math.max(0,obBal(o)),0);
+  const TL=tlOn(),{recv,old}=custDues();
   const payb=TL?tlDue("sup"):curPlant?plantDue()+obSupDue():vendSummary().reduce((a,v)=>a+v.booked-v.paid,0);
   const SI=stockItems(),zero=new Set(SI.filter(i=>i.bal<=0.0001).map(i=>i.k));lowStock().forEach(r=>zero.add(key(r.it.name)));
   const wk=weekMon(),J=jobs.filter(j=>j.status!=="Completed"),OPS=jobs.flatMap(j=>(j.ops||[]).filter(o=>o.status==="Done"&&d10(o.end)>=wk));
