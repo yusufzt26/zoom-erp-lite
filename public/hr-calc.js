@@ -208,6 +208,9 @@
      now: the time now ("HH:MM") on upto, to know if someone on a day shift may still come for the group's night shift */
   function month(m, o) {
     o = o || {}; var set = settings(forEmp(o.set, o.emp)), emp = o.emp || {}, rec = (o.rec && o.rec.d) || {}, hols = o.hols || [], upto = o.upto || "9999-12-31";
+    /* the payroll workbook cuts a weekly off or holiday between two absent days (sandwich); from hrset.wbFrom the ERP does the same (owner 2026-12-05,
+       checked on the Nov 2026 workbooks: P1 21 of 21, P2 64 of 67 earned pay match with it, 13 and 40 without). An employee's own rule still wins */
+    if (wbOn(set, m) && !(emp.rules && emp.rules.sandwich != null && emp.rules.sandwich !== "")) set.sandwich = 1;
     var L = (o.leaves || []).filter(function (x) { return x && x.status === "Approved"; });
     // any leave application sent for the day (waiting, approved or turned down) means the employee told someone
     var ASK = (o.leaves || []).filter(function (x) { return x && x.kind !== "gate" && x.status !== "Cancelled" && x.from; });
@@ -401,7 +404,7 @@
     var hour = money && hrs > 0 ? money.perDay / hrs : 0, own = !!(emp && emp.otm && emp.otm !== "co" && +emp.otm > 0), wb = wbOn(set, m) && !own && !!money && (set.otPay == null || set.otPay === "" || set.otPay === "wb"), amt = 0, split = null;
     if (wb) {
       var mon = money.type === "Daily" ? money.rate * set.otDiv : money.rate, single = mon > set.otSingle, dmap = {};
-      hour = set.otDiv > 0 && hrs > 0 ? mon / set.otDiv / hrs : 0; rate = 1; split = { n: 0, wo: 0, hol: 0, single: single };
+      hour = set.otDiv > 0 && hrs > 0 ? Math.round(mon / set.otDiv / hrs) : 0; /* the workbook rounds the hour rate to whole rupees */ rate = 1; split = { n: 0, wo: 0, hol: 0, single: single };
       (days || []).forEach(function (x) { dmap[x.date] = x; });
       F.forEach(function (a) { var x = dmap[a.from] || {}, k = single ? "n" : x.st === "H" || x.hol ? "hol" : x.st === "WO" || x.off ? "wo" : "n"; split[k] += Math.round(+a.fin.mins); });
       amt = Math.round(hour * (split.n + split.wo * (single ? 1 : set.otWo) + split.hol * (single ? 1 : set.otHol)) / 60);

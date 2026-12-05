@@ -54,7 +54,7 @@ M = H.month("2026-12", { emp: { code: "E1" }, rec, leaves: L, sal, set: { otPay:
 assert.equal(M.ot.amt, 706); S = H.slip(M, {}); assert.equal(S.gross, S.pay + S.adds.reduce((t, x) => t + x[1], 0) + 706); assert.equal(S.ot.amt, 706);
 assert.equal(H.month("2026-12", { emp: { code: "E1" }, rec, leaves: L, sal, set: { otPay: 1 }, upto: "2026-12-31" }).ot.amt, 353);
 assert.equal(H.month("2026-12", { emp: { code: "E1" }, rec, leaves: L, sal, set: { wbFrom: "off" }, upto: "2026-12-31" }).ot.amt, 353, "single rate when nothing is set (workbook rule switched off)");
-assert.equal(H.month("2026-12", { emp: { code: "E1" }, rec, leaves: L, sal, set: {}, upto: "2026-12-31" }).ot.amt, 421, "from Dec 2026: payroll workbook rule, 31000 / 26 / 8.5 h, single above 30,000");
+assert.equal(H.month("2026-12", { emp: { code: "E1" }, rec, leaves: L, sal, set: {}, upto: "2026-12-31" }).ot.amt, 420, "from Dec 2026: payroll workbook rule, 31000 / 26 / 8.5 h = 140 (whole rupees), single above 30,000");
 
 // ---------- ERP and phone screens ----------
 assert.ok(app.includes('const KINDL={leave:"Leave",short:"Short leave",gate:"Gate pass",ot:"Overtime"};'));

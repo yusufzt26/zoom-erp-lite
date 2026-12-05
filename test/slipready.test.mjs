@@ -15,8 +15,8 @@ const mon = (rate, emp, set, m) => H.month(m || "2026-12", { emp: { code: "E1", 
 let R = mon(25000);
 assert.equal(R.ot.wb, true); assert.deepEqual([R.ot.split.n, R.ot.split.wo, R.ot.split.hol], [120, 120, 60]);
 // hour 25000 / 26 / 8.5 = 113.12: 2 h + 2 h x1.5 + 1 h x2 = 7 h worth
-assert.equal(R.ot.amt, Math.round(25000 / 26 / 8.5 * 7));
-R = mon(35000); assert.equal(R.ot.split.single, true); assert.equal(R.ot.amt, Math.round(35000 / 26 / 8.5 * 5), "above 30,000: single rate for all 5 hours");
+assert.equal(R.ot.amt, Math.round(25000 / 26 / 8.5) * 7);
+R = mon(35000); assert.equal(R.ot.split.single, true); assert.equal(R.ot.amt, Math.round(35000 / 26 / 8.5) * 5, "above 30,000: single rate for all 5 hours");
 R = mon(25000, { otm: "2" }); assert.equal(R.ot.wb, false); assert.equal(R.ot.amt, Math.round(25000 / 31 / 8.5 * 5 * 2), "own rate on the Employee master still wins");
 R = mon(25000, {}, { otPay: 1.5 }); assert.equal(R.ot.wb, false, "a company rate HR picked still wins");
 R = mon(25000, {}, { otPay: "wb" }); assert.equal(R.ot.wb, true);
@@ -24,7 +24,7 @@ R = mon(25000, {}, {}, "2026-11"); assert.equal(R.ot.wb, false, "before Dec 2026
 assert.equal(H.otRateOf({ otPay: "wb" }, {}), 1);
 // a day wage counts as 26 days a month
 R = H.month("2026-12", { emp: { code: "E1" }, rec: { d: {} }, leaves: [ot("2026-12-02", 60)], hols: [], sal: { type: "Daily", rate: 800 }, set: {}, upto: "2026-12-31" });
-assert.equal(R.ot.amt, Math.round(800 / 8.5));
+assert.equal(R.ot.amt, Math.round(800 * 26 / 26 / 8.5));
 
 // ---------- PF / ESIC / PT from Dec 2026 ----------
 const R0 = H.month("2026-12", { emp: { code: "E1" }, rec: { d: {} }, leaves: [], hols: [], sal: { type: "Monthly", rate: 18000 }, set: {}, upto: "2026-12-31" });
@@ -66,3 +66,9 @@ assert.ok(ess.includes("slipx: payOn ?") && my.includes("D.slipx"), "MY ZT slip 
 console.log("slipready ok");
 assert.ok(my.includes("const slipHeld=") && my.includes("once HR releases it") && my.includes("if(!s||slipHeld(s))return"), "MY ZT: final slip only after HR releases the month");
 console.log("release ok");
+// the workbook cuts a weekly off between two absent days: sandwich on from Dec 2026 unless the employee has their own rule
+{ const d = { "05": { st: "A" }, "07": { st: "A" } }; for (let i = 1; i <= 31; i++) { const k = String(i).padStart(2, "0"); if (!d[k] && k !== "06") d[k] = { st: "P" }; }
+  const run = (m, emp) => H.month(m, { emp: { code: "E1", ...emp }, rec: { d: Object.fromEntries(Object.entries(d).map(([k, v]) => [k, v])) }, leaves: [], hols: [], sal: { type: "Monthly", rate: 31000 }, set: { wo: [0] }, upto: m + "-31" });
+  assert.equal(run("2026-12").sum.sandwich, 1, "Sun 6 Dec between absent Sat 5 and Mon 7 is cut");
+  assert.equal(run("2026-12", { rules: { sandwich: 0 } }).sum.sandwich, 0, "own rule wins"); }
+console.log("sandwich ok");
