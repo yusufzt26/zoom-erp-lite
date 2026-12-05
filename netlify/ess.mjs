@@ -121,7 +121,7 @@ export function pestOf(set, est, eid, m) {
   if (!set || !set.est || !est || est.m !== m || !est.per || !est.per[eid]) return null;
   const q = est.per[eid], n = (v) => (v == null || v === "" || !isFinite(+v) ? null : Math.max(0, Math.round(+v)));
   const h = (est.hist && est.hist[eid]) || {}, days = Object.keys(h).filter((d) => /^\d{2}$/.test(d)).sort().map((d) => [m + "-" + d, n(h[d]) || 0]);
-  return { now: n(q.now), pace: n(q.pace), tgt: n(q.tgt), s: q.s == null ? null : Math.round(+q.s || 0), by: ["prod", "vmc", "cam"].includes(q.by) ? q.by : "", day: String(est.day || ""), at: String(est.at || ""), days: days.slice(-31) };
+  return { now: n(q.now), pace: n(q.pace), tgt: n(q.tgt), s: q.s == null ? null : Math.round(+q.s || 0), by: ["prod", "vmc", "cam"].includes(q.by) ? q.by : "", day: String(est.day || ""), sale: n(est.tgt), at: String(est.at || ""), days: days.slice(-31) };
 }
 export function paidOf(s, m) { const p = s && s.paid && s.paid[m]; if (!p) return null; const o = {}; PAID_F.forEach((f) => { if (p[f] != null && p[f] !== "") o[f] = +p[f] || 0; }); return o; }
 
