@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#1d3346">
-<meta name="zt-build" content="83cf7fb04537">
+<meta name="zt-build" content="fe527fe284f6">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/favicon.png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
@@ -500,6 +500,12 @@ table.hlist tr[data-go]{cursor:pointer}table.hlist tr[data-go]:hover td{backgrou
 /* Store / GRN page split into 4 tabs (owner asked 2026-11-28): one section at a time instead of one long page */
 .gtabs{border-bottom:1px solid var(--line)}
 .postrip{flex-wrap:wrap}
+.sstep{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+.sstep li{display:grid;grid-template-columns:30px 1fr auto auto;gap:10px;align-items:center;border:1px solid var(--line);border-radius:10px;padding:8px 10px;background:var(--panel)}
+.sstep li.ok{opacity:.7}.sstep li.next{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent) inset}
+.sstep .ssn{width:28px;height:28px;border-radius:50%;display:grid;place-items:center;font-weight:700;background:var(--bg);color:var(--ink)}.sstep li.ok .ssn{background:var(--ok);color:#fff}
+.sstep .sst{display:flex;flex-direction:column;gap:2px;min-width:0}.sstep .sst .note{white-space:normal}.sstep .ssc{text-align:right;font-size:13px}
+@media(max-width:760px){.sstep li{grid-template-columns:28px 1fr;}.sstep .ssc{grid-column:2;text-align:left}.sstep li>button{grid-column:2;justify-self:start}}
 .tdacts{display:flex;gap:4px;flex-wrap:nowrap;justify-content:flex-end}@media(max-width:760px){.tdacts{flex-wrap:wrap;justify-content:flex-start}}.tdacts .btn{white-space:nowrap}td.tdamt,th.tdamt{text-align:right;white-space:nowrap}
 /* final accounts: two sides like Tally (side by side on a PC, one under the other on a phone); a group row opens its ledgers */
 .fint{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:12px;align-items:start}
@@ -1159,6 +1165,7 @@ setTimeout(function(){var b=document.body;if(b&&!b.classList.contains("ready")&&
   <div class="panel stack" id="salForm" hidden></div>
   <div class="panel stack"><div class="row"><h2 class="sec">Salary: full, earned and lost</h2><input type="month" id="sal-mon" aria-label="Month" style="width:auto"><input id="sal-q" placeholder="Search code, name" style="max-width:200px"><span style="flex:1"></span><button class="btn" type="button" id="btn-sal-slips">🖨️ Print all slips</button><button class="btn" type="button" id="btn-sal-rules">PF / ESIC / PT rules</button><button class="btn" type="button" id="btn-sal-imp">Import salaries</button><button class="btn" type="button" id="btn-sal-tpl">Template</button><button class="btn" type="button" id="btn-sal-old" title="Salary actually paid in old months, from your old records">Import old salary paid</button></div>
     <div class="kpis" id="salKpi"></div>
+    <div id="salSteps"></div>
     <div id="salReady"></div>
     <div class="tablebox" id="salList"></div>
     <div class="note" style="white-space:normal">Worked out from attendance, approved leave and holidays, by the rules on Attendance &gt; Rules: the same figures each employee sees on their phone, building up day by day. Net pay = earned + kaizen rewards − PF, ESIC, professional tax (for employees ticked for them in Change) − the month's part of salary advances. Each employee downloads the same slip from their phone. Salaries are sent only to HR, the Admin and the Director.</div></div>
@@ -5266,9 +5273,32 @@ function renderSal(){const B=$("#salList");if(!B)return;const H=HC();if(!H){B.in
    Money gaps (no salary, days not marked, overtime final time, canteen, payout approval) must be cleared before HR enters the salary paid date;
    only the Director or Admin can enter it with money gaps left, with a reason. Detail gaps (UAN, PAN, bank, ESI No., mobile) never block. */
 const SAL_BLOCK=new Set(["nosal","nomark","otwait","nocan","pout"]);let salRdOpen="";
-function renderSalReady(R){const B=$("#salReady");if(!B)return;const H=HC();if(!H||!H.slipReady||!R.length){B.innerHTML="";return}
+/* Month-end salary steps (owner 2026-12-05, simplify list item 7): the month-end checklist from the HR guide as one box on the Salary page.
+   Each step counts what is still open for the month picked, from the same figures as Slip readiness, and has a Go button to the place to fix it.
+   The first step not done is marked "Do this next". */
+let salStepsOpen=null;
+function renderSalSteps(R,by){const B=$("#salSteps");if(!B)return;if(!R||!R.length){B.innerHTML="";return}const H=HC(),n=k=>(by[k]||[]).length,m=salMon,inM=d=>String(d||"").slice(0,7)===m;
+  const pls=[...new Set(R.map(x=>x.e.plant||"P1"))].sort(),rel=pls.filter(pl=>H.payDtOf(hrSet(),pl,m)).length;
+  const lvW=lvs.filter(a=>a.status==="Pending"&&a.kind!=="ot"&&inM(a.from)&&inPlant(a)).length,otW=typeof otWait==="function"?otWait().filter(a=>inM(a.from)).length:0,advW=typeof advToMe==="function"&&advCan()?advToMe().length:0;
+  const S=[
+    ["👥","Every employee has a salary","New joinees: date of joining and salary set. Leavers: date of leaving.",n("nosal"),"no salary set","sal"],
+    ["🕘","Attendance complete","No blank working day; leave and gate passes of the month approved or rejected.",n("nomark")+lvW,`${n("nomark")?n("nomark")+" with days not marked":""}${n("nomark")&&lvW?" · ":""}${lvW?lvW+" leave waiting":""}`,"att"],
+    ["⏱️","Overtime and advances cleared","Final overtime time entered; advances waiting for HR approved.",Math.max(n("otwait"),otW)+advW,`${Math.max(n("otwait"),otW)?Math.max(n("otwait"),otW)+" overtime without final time":""}${Math.max(n("otwait"),otW)&&advW?" · ":""}${advW?advW+" advance"+(advW>1?"s":"")+" waiting":""}`,"ot"],
+    ["🍽️","Canteen and other deductions entered","Use ± Deductions on each employee's row below.",n("nocan"),"canteen not entered","ded"],
+    ["🎯","Payout approved by the Director","HR > Payout: the Director checks and approves the month.",n("pout"),"payout not approved","pout"],
+    ["✅","Slips checked and released","Check slips (Print all slips), enter Salary paid on, then Release slips to employees.",pls.length-rel,rel?`${rel} of ${pls.length} plant${pls.length>1?"s":""} released`:"not released yet","rel"]];
+  const next=S.findIndex(x=>x[3]>0),done=S.filter(x=>!x[3]).length,open=salStepsOpen==null?done<S.length:salStepsOpen;
+  B.innerHTML=`<div class="panel stack salsteps" style="gap:8px"><div class="row" style="gap:10px"><b>Month-end steps, ${esc(monName(m))}</b><span class="chip ${done===S.length?"calc":"sugg"}">${done} of ${S.length} done</span><span style="flex:1"></span><button class="btn" type="button" data-sstog>${open?"Hide steps":"Show steps"}</button></div>
+    ${open?`<ol class="sstep">${S.map(([ic,t,h,c,cl,go],i)=>`<li class="${!c?"ok":i===next?"next":""}"><span class="ssn" aria-hidden="true">${c?i+1:"✓"}</span><span class="sst"><b>${ic} ${esc(t)}${i===next?' <span class="chip sugg" style="margin-left:6px">Do this next</span>':""}</b><span class="note">${esc(h)}</span></span><span class="ssc">${c?`<b style="color:${go==="rel"&&!rel?"var(--muted)":"#8a4500"}">${esc(cl)}</b>`:`<span style="color:var(--ok)">Done</span>`}</span>${c?`<button class="btn${i===next?" primary":""}" type="button" data-ssgo="${go}">Go</button>`:"<span></span>"}</li>`).join("")}</ol>`:""}</div>`;
+  B.querySelector("[data-sstog]").onclick=()=>{salStepsOpen=!open;renderSalSteps(R,by)};
+  B.querySelectorAll("[data-ssgo]").forEach(b=>b.onclick=()=>{const g=b.dataset.ssgo;
+    if(g==="att"){if(lvW&&!n("nomark")){lvTab="me";show("lv")}else{attMon=m;show("att")}return}
+    if(g==="ot"){if(Math.max(n("otwait"),otW)){lvTab="ot";show("lv")}else show("adv");return}
+    if(g==="pout"){show("pout");return}
+    if(g==="rel"||g==="ded"||g==="sal"){const k=g==="sal"?"nosal":g==="ded"?"nocan":"";if(k&&by[k]){salRdOpen=k;renderSalReady(R)}const x=$("#salReady");if(x)x.scrollIntoView({behavior:"smooth",block:"start"})}})}
+function renderSalReady(R){const B=$("#salReady");if(!B)return;const H=HC();if(!H||!H.slipReady||!R.length){B.innerHTML="";const T=$("#salSteps");if(T)T.innerHTML="";return}
   const rows=R.map(x=>{const rec=salRec(x.e)||{};return{e:x.e,k:x.sl&&x.sl.old?[]:H.slipReady({emp:x.e,sal:x.s,R:x.r,sl:x.sl,adj:(rec.adj||{})[salMon],pstate:poutStateOf(x.e,salMon),pf:x.s?!!rec.pf:undefined})}});
-  const by={};rows.forEach(r=>r.k.forEach(k=>(by[k]=by[k]||[]).push(r.e)));
+  const by={};rows.forEach(r=>r.k.forEach(k=>(by[k]=by[k]||[]).push(r.e)));renderSalSteps(R,by);
   const blockN=rows.filter(r=>r.k.some(k=>SAL_BLOCK.has(k))).length,ready=rows.filter(r=>!r.k.some(k=>H.READY.find(z=>z[0]===k)[2]!=="info")).length;
   const pls=[...new Set(R.map(x=>x.e.plant||"P1"))].sort(),ed=has("sal.edit")||isRole("Admin"),wb=H.wbOn(H.settings(hrSet()),salMon);
   const off=wb?pls.filter(pl=>H.poutState(poutSetRec(pl),null,salMon)==="off"):[];
