@@ -33,7 +33,7 @@ R = H.month("2026-11", { emp: {}, rec: { d }, hols, sal: { type: "Daily", rate: 
 assert.equal(R.sum.workDays, 24); assert.equal(R.money.full, 650 * 24); assert.equal(R.money.cut.absent, 1300);
 // before joining: not on the rolls
 R = H.month("2026-11", { emp: { doj: "2026-11-16" }, rec: { d }, hols, sal: { type: "Monthly", rate: 30000 }, upto: "2026-11-30" });
-assert.equal(R.days[0].st, "NA"); assert.equal(R.money.full, 30000);
+assert.equal(R.days[0].st, "NA"); assert.equal(R.money.full, 15000, "joined on the 16th: 15 of 30 days on the rolls"); assert.equal(R.money.willGet, 15000 - R.money.lost); assert.equal(R.money.offRoll, 15);
 // leave days skip weekly offs and holidays; balance = given - approved
 assert.equal(H.leaveDays("2026-11-07", "2026-11-11", "", {}, hols), 3);
 assert.equal(H.leaveDays("2026-11-09", "2026-11-09", "first", {}, hols), 0.5);
