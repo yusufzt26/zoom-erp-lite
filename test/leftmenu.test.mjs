@@ -6,7 +6,7 @@ assert.ok(app.includes("function mnavFit()"), "menu measures whether it fits");
 assert.ok(app.includes('mn.classList.toggle("mcol",mn.scrollHeight>box.clientHeight'), "headings only when taller than the sidebar / phone menu");
 assert.ok(app.includes('const MNAV_K="zt-mnav-open"'), "open section is remembered");
 assert.ok(app.includes("if(cur!==renderMnav.cur){renderMnav.cur=cur;if(curG)mnavOpen(curG)}"), "section of the page shown opens by itself");
-assert.ok(app.includes("sum+=parseInt(bd.textContent,10)||0"), "closed heading adds up its red counts");
+assert.ok(app.includes("sum+=n;") && app.includes("a+(bd?parseInt(bd.textContent,10)||0:0)"), "closed heading adds up its red counts");
 assert.ok(app.includes(".mnav.mcol .mg:not(.on) .mgi{display:none}"), "closed sections hide their items");
 assert.ok(app.includes("if(!navLeaveOk())return;setMenu(false);"), "items still ask before leaving unsaved typing");
 console.log("leftmenu ok");
