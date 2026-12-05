@@ -28,7 +28,7 @@
        a rule not set for them follows the company rules (forEmp). */
 (function (G) {
   "use strict";
-  var DEF = { shift: "09:00", end: "17:30", otMin: 30, hours: null, wbFrom: "2026-12", otDiv: 26, otSingle: 30000, otWo: 1.5, otHol: 2, pfRate: 12, pfCeil: 25000, pfErCeil: 25000, pfBasic: 50, esicRate: 0.75, esicLimit: 21000, ptOn: false, basicPct: 50, hraPct: 20, lwwDays: 1, pfEr: 13, esiEr: 3.25, gratPct: 2.404, bonus: 1250, grace: 5, wo: [0], lateCut: 3, shortFree: 2, halfHrs: 0, sandwich: 0 };
+  var DEF = { shift: "09:00", end: "17:30", otMin: 30, hours: null, wbFrom: "2026-12", otDiv: 26, otSingle: 30000, otWo: 1.5, otHol: 1, pfRate: 12, pfCeil: 25000, pfErCeil: 25000, pfBasic: 50, esicRate: 0.75, esicLimit: 21000, ptOn: false, basicPct: 50, hraPct: 20, lwwDays: 1, pfEr: 13, esiEr: 3.25, gratPct: 2.404, bonus: 1250, grace: 5, wo: [0], lateCut: 3, shortFree: 2, halfHrs: 0, sandwich: 0 };
   var PAID_LEAVE = { L: 1, CL: 1, SL: 1, EL: 1, PL: 1, ML: 1, CO: 1 };
   var LEAVE_TYPES = [["CL", "Casual leave"], ["SL", "Sick leave"], ["EL", "Earned / privilege leave"], ["LWP", "Leave without pay"], ["CO", "Comp off"]];
   var pad = function (n) { return String(n).padStart(2, "0"); };
@@ -392,7 +392,7 @@
   function otRateOf(set, emp) { var v = emp && emp.otm; if (v != null && v !== "" && v !== "co" && isFinite(+v) && +v > 0) return +v; return set && set.otPay != null && set.otPay !== "" && set.otPay !== "wb" ? Math.max(0, +set.otPay || 0) : 1; }
   /* the payroll workbook's overtime rule (owner 2026-12-05, used from hrset.wbFrom, default Dec 2026, for employees without their own rate):
      hour = monthly salary ÷ 26 ÷ shift hours (a day wage counts as 26 days); salary above ₹30,000: single rate for every hour;
-     up to ₹30,000: a normal day ×1, hours on a weekly off ×1.5, hours on a holiday ×2 */
+     up to ₹30,000: a normal day ×1, hours on a weekly off ×1.5; holiday hours single (hrset.otHol 1: owner 2026-12-05, as actually paid; the sheet never marks HO) */
   function wbOn(set, m) { return !!(set && /^\d{4}-\d{2}$/.test(set.wbFrom || "") && m >= set.wbFrom); }
   function otMonth(m, leaves, money, SH, set, emp, days) {
     var L = (leaves || []).filter(function (a) { return a && a.kind === "ot" && a.status === "Approved" && String(a.from || "").slice(0, 7) === m; });

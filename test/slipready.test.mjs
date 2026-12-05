@@ -8,14 +8,14 @@ const app = readFileSync(new URL("../app.html", import.meta.url), "utf8");
 const my = readFileSync(new URL("../public/my.html", import.meta.url), "utf8");
 const ess = readFileSync(new URL("../netlify/ess.mjs", import.meta.url), "utf8");
 
-// ---------- overtime: salary / 26 / shift hours; up to 30,000 weekly off x1.5, holiday x2; above it single ----------
+// ---------- overtime: salary / 26 / shift hours; up to 30,000 weekly off x1.5, holiday single (owner 2026-12-05); above it single ----------
 const ot = (from, mins) => ({ kind: "ot", from, tFrom: "18:00", tTo: "20:00", status: "Approved", fin: { mins } });
 const L = [ot("2026-12-02", 120), ot("2026-12-06", 120), ot("2026-12-25", 60)]; // Wednesday, Sunday (weekly off), Christmas (holiday)
 const mon = (rate, emp, set, m) => H.month(m || "2026-12", { emp: { code: "E1", ...emp }, rec: { d: {} }, leaves: L.map((a) => m ? { ...a, from: m + a.from.slice(7) } : a), hols: ["2026-12-25"], sal: { type: "Monthly", rate }, set: set || {}, upto: "2026-12-31" });
 let R = mon(25000);
 assert.equal(R.ot.wb, true); assert.deepEqual([R.ot.split.n, R.ot.split.wo, R.ot.split.hol], [120, 120, 60]);
-// hour 25000 / 26 / 8.5 = 113.12: 2 h + 2 h x1.5 + 1 h x2 = 7 h worth
-assert.equal(R.ot.amt, Math.round(25000 / 26 / 8.5) * 7);
+// hour 113: 2 h + 2 h x1.5 + 1 h on a holiday (single) = 6 h worth
+assert.equal(R.ot.amt, Math.round(25000 / 26 / 8.5) * 6);
 R = mon(35000); assert.equal(R.ot.split.single, true); assert.equal(R.ot.amt, Math.round(35000 / 26 / 8.5) * 5, "above 30,000: single rate for all 5 hours");
 R = mon(25000, { otm: "2" }); assert.equal(R.ot.wb, false); assert.equal(R.ot.amt, Math.round(25000 / 31 / 8.5 * 5 * 2), "own rate on the Employee master still wins");
 R = mon(25000, {}, { otPay: 1.5 }); assert.equal(R.ot.wb, false, "a company rate HR picked still wins");
