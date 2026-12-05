@@ -3,8 +3,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 const app = readFileSync(new URL("../app.html", import.meta.url), "utf8");
 assert.ok(app.includes("function deptDayData(day){") && app.includes("function deptDayHtml(day,where){"));
-assert.ok(app.includes('${isBoss()||can("att")?deptDayHtml(day,"home"):""}'), "Today tab, under the day picker");
-assert.ok(app.includes('$("#attDept").innerHTML=deptDayHtml(daAttDay||t,"att");') && app.includes('<div id="attDept"></div>'), "Attendance page");
+assert.ok(app.includes('${isBoss()||can("att")?deptTile(day,"home")+') && app.includes('(daOpen.home?`<div style="grid-column:1/-1">${deptDayHtml(day,"home")}</div>`:"")'), "Today tab: small tile, table only when clicked");
+assert.ok(app.includes('daOpen.att?deptDayHtml(daAttDay||t,"att"):inK?""') && app.includes('<div id="attDept"></div>'), "Attendance page");
 assert.ok(app.includes('"Attendance by department":["att"]'), "HR users get the Today tab");
 // same day rules as the grid: P/HD/OD present, A absent, L/LWP leave, WO/H off, rest not punched
 const kind = eval(app.match(/const daKind=(x=>\{[^\n]*?\});/)[1]);
