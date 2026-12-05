@@ -186,7 +186,7 @@ const setTok=t=>{TOK=t;try{t?localStorage.setItem("zt-ess-token",t):localStorage
 try{if(TOK&&window.ZTApp&&ZTApp.setToken)ZTApp.setToken(TOK)}catch(e){}
 async function api(p,b){const r=await fetch("/api/ess/"+p,{method:b?"POST":"GET",headers:{"content-type":"application/json",authorization:"Bearer "+TOK},body:b?JSON.stringify(b):undefined,cache:"no-store"});
   const j=await r.json().catch(()=>({}));if(r.status===401&&p!=="login"){setTok("");D=null;login();throw new Error(j.error||"Please sign in")}if(!r.ok)throw new Error(j.error||"Something went wrong. Check the internet and try again.");return j}
-let D=null,tab="home",mon="",kind="leave";
+let D=null,tab="home",mon="",kind="leave",lvType="L";
 try{tab=sessionStorage.getItem("zt-ess-tab")||"home"}catch(e){}
 {const h=/[#&]t=(home|pay|pout|apply|kz|mnt|more)\b/.exec(location.hash);if(h){tab=h[1];try{history.replaceState(null,"",location.pathname+location.search)}catch(e){}}}
 
@@ -477,7 +477,7 @@ function jar(M,S,come,past,cuts){const H=124,T=38,f=M.full||1,h=v=>Math.max(0,Ma
   ${lbl(cY,cH,rs(come)+(M.coming?" to come":" not marked"),"#fff")}${lbl(lY,lH,rs(M.lost)+" leaked","#fff")}</g></g>
   <path d="${P}" fill="none" stroke="#fff" stroke-width="3"/><rect x="26" y="18" width="78" height="12" rx="4" fill="#ffd27a"/>
   ${leak?`<path d="M114 60 l8 6 l-6 4 l7 7" stroke="#ff6b5e" stroke-width="2.5" fill="none"/><path class="drip" d="M121 86 q4 7 0 10 q-4 -3 0 -10z" fill="#ff6b5e"/><path class="drip" d="M118 104 q4 7 0 10 q-4 -3 0 -10z" fill="#ff6b5e"/><path class="drip" d="M122 122 q4 7 0 10 q-4 -3 0 -10z" fill="#ff6b5e"/>`:""}</svg>
-  <div class="jt"><div class="k">Full jar</div><div class="full">${rs(M.full)}</div><div class="js">${M.type==="Daily"?`${rs(M.rate)} a day × ${S.workDays} working days`:"full salary for the month"}</div>
+  <div class="jt"><div class="k">Full jar</div><div class="full">${rs(M.full)}</div><div class="js">${M.type==="Daily"?`${rs(M.rate)} a day × ${S.workDays} working days`:M.offRoll?`${rs(M.rate)} a month, for your days on the rolls`:"full salary for the month"}</div>
   <div class="k" style="margin-top:10px">${past?"Your pay for the month":come>0.5?"You can still take home":"You take home"}</div><div class="take">${rs(M.willGet)}</div>${!past&&M.coming?`<div class="js">if you come every remaining working day</div>`:""}</div></div>
   ${leak?`<div class="leak"><span style="font-size:26px" aria-hidden="true">💧</span><span><span class="n">− ${rs(M.lost)}</span>leaked out${what?": "+esc(what):""}</span></div>`:`<div class="leak none"><span style="font-size:24px" aria-hidden="true">🏆</span><span><span class="n">No leaks!</span>Not one rupee lost${past?" this month":" so far"}. Keep the jar full.</span></div>`}</div>`}
 function pay(){const R=calc(),M=R.money;
@@ -540,6 +540,8 @@ function lvTrail(a){const rej=a.status==="Rejected",cx=a.status==="Cancelled",se
   if(a.kind==="gate"){const ok=a.hodOk||a.hrOk;return trail([["Sent",sent],["HOD or HR",ok||rb,rej],["Out",a.gOut?{by:a.gOut}:false],["Back",a.gIn?{by:a.gIn}:false]].concat(cx?[["Cancelled",true,"no"]]:[]),rej||cx)}
   /* overtime: the HOD approves (HR when there is no HOD), then HR checks it against the punch and fixes the final time */
   if(a.kind==="ot")return trail([["Sent",sent],[a.hod?"HOD "+a.hod:"HR",(a.hod?a.hodOk:a.hrOk)||rb,rej],["HR checked punch",a.fin?{by:a.fin.by,at:a.fin.at}:false]].concat(cx?[["Cancelled",true,"no"]]:[]),rej||cx);
+  /* comp off: HR approves (owner 2026-12-05) */
+  if(a.type==="CO")return trail([["Sent",sent],["HR",a.hrOk||rb,rej],["Approved",a.status==="Approved"]].concat(cx?[["Cancelled",true,"no"]]:[]),rej||cx);
   const hodNo=rej&&a.hod&&!a.hodOk,hrNo=rej&&!hodNo&&!a.hrOk;
   return trail([["Sent",sent]].concat(a.hod?[["HOD "+a.hod,a.hodOk||(hodNo?rb:false),hodNo]]:[]).concat([["HR",a.hrOk||(hrNo?rb:false),hrNo],["Approved",a.status==="Approved"]]).concat(cx?[["Cancelled",true,"no"]]:[]),rej||cx)}
 function advTrail(a,left){const rej=a.status==="Rejected",cx=a.status==="Cancelled",paid=["Paid","Closed"].includes(a.status),rb=rej?(logBy(a,/reject/i)||true):false;
@@ -559,13 +561,16 @@ const kzTrail=k=>{const no=k.status==="Rejected";return trail([["Sent",{by:"You"
 
 /* ---------- Apply: leave, short leave, gate pass ---------- */
 const KL={leave:"Leave",short:"Short leave",gate:"Gate pass",ot:"Overtime"},KL2={...KL,adv:"Advance"};
-function appRow(a){const w=HRC.waitingOn(a),what=a.kind==="leave"?`${esc(a.type==="L"?"Leave":a.type)} · ${dShort(a.from)}${a.to!==a.from?" to "+dShort(a.to):a.half?" (half day)":""} · ${a.days} day${a.days===1?"":"s"}`:`${dShort(a.from)} · ${esc(a.tFrom)} to ${esc(a.tTo)}${a.gpType?" · "+esc(a.gpType):""}${a.kind==="ot"?" · "+HRC.dur(HRC.otApplied(a)):""}`;
-  const steps=lvTrail(a)+(a.kind==="ot"&&a.fin?`<div class="muted">Final overtime: <b>${HRC.dur(a.fin.mins)||"none"}</b>${a.fin.note?" · "+esc(a.fin.note):""}</div>`:"");
+function appRow(a){const w=HRC.waitingOn(a),what=a.kind==="leave"?`${esc(a.type==="L"?"Leave":a.type==="CO"?"Comp off":a.type)} · ${dShort(a.from)}${a.to!==a.from?" to "+dShort(a.to):a.half?" (half day)":""} · ${a.days} day${a.days===1?"":"s"}`:`${dShort(a.from)} · ${esc(a.tFrom)} to ${esc(a.tTo)}${a.gpType?" · "+esc(a.gpType):""}${a.kind==="ot"?" · "+HRC.dur(HRC.otApplied(a)):""}`;
+  const steps=lvTrail(a)+(a.kind==="ot"&&a.fin?`<div class="muted">Final overtime: <b>${HRC.dur(a.fin.mins)||"none"}</b>${a.fin.co?" · added to your comp-off balance":""}${a.fin.note?" · "+esc(a.fin.note):""}</div>`:"");
   const canX=a.status==="Pending"||(a.status==="Approved"&&a.from>D.today);
   return`<div><div class="row"><b class="grow">${KL[a.kind]||""} LV-${esc(a.no)}</b><span class="st ${esc(a.status)}">${esc(a.status==="Pending"?"Waiting":a.status)}</span></div><div class="muted">${what}</div><div class="muted">${esc(a.reason||"")}</div>${a.status==="Rejected"&&a.note?`<div class="muted">Reason: ${esc(a.note)}</div>`:""}${a.gOut?`<div class="muted">Went out ${esc(a.gOut)}${a.gIn?" · back "+esc(a.gIn):""}</div>`:""}${steps}${canX?`<button class="btn sm" type="button" data-cx="${esc(a.no)}" style="margin-top:6px">Cancel</button>`:""}</div>`}
 document.addEventListener("click",async e=>{const b=e.target.closest("[data-cx]");if(!b)return;if(!confirm("Cancel this application?"))return;try{await api("cancel",{no:b.dataset.cx});toast("Cancelled");await load(mon,{hold:true})}catch(err){toast(err.message)}});
 function apply(){const t=D.today;if(kind==="adv")return advForm();
-  const f=kind==="leave"?`<div class="two"><div><label for="ap-from">From</label><input type="date" id="ap-from" value="${t}"></div><div><label for="ap-to">To</label><input type="date" id="ap-to" value="${t}"></div></div>
+  const C=D.co,co=kind==="leave"&&C&&lvType==="CO";if(!C)lvType="L";
+  const cot=C&&kind==="leave"?`<label for="ap-type">Apply for</label><select id="ap-type"><option value="L">Leave</option><option value="CO"${co?" selected":""}>Comp off (from extra hours worked)</option></select>
+      <div class="muted" style="margin-top:6px">Comp-off balance: <b>${HRC.dur(Math.max(0,C.left))||"0"}</b> (${Math.round(Math.max(0,C.left)/C.day*10)/10} day${Math.round(Math.max(0,C.left)/C.day*10)/10===1?"":"s"}; 1 day = ${HRC.dur(C.day)})${C.pend?` · ${HRC.dur(C.pend)} waiting for HR`:""}</div>`:"";
+  const f=kind==="leave"?`${cot}<div class="two"><div><label for="ap-from">From</label><input type="date" id="ap-from" value="${t}"></div><div><label for="ap-to">To</label><input type="date" id="ap-to" value="${t}"></div></div>
       <label for="ap-half">Half day?</label><select id="ap-half"><option value="">No, full day(s)</option><option value="first">First half (morning off)</option><option value="second">Second half (afternoon off)</option></select>
       <div class="muted" id="ap-days" style="margin-top:6px"></div>`
     :`<label for="ap-from">Date</label><input type="date" id="ap-from" value="${t}">
@@ -573,18 +578,19 @@ function apply(){const t=D.today;if(kind==="adv")return advForm();
       ${kind==="gate"?`<label for="ap-gp">Why</label><select id="ap-gp"><option>Personal</option><option>Official</option></select>`:kind==="ot"?`<div class="muted" id="ap-otm" style="margin-top:6px"></div>`:`<div class="muted" style="margin-top:6px">Up to 3 hours, to come late or leave early. ${D.set&&D.set.shortFree!=null?D.set.shortFree:2} short leaves a month cover a late mark.</div>`}`;
   $("#app").innerHTML=`<div class="card">${segBar()}
     ${f}<label for="ap-why">Reason <span style="color:var(--bad)">* must write</span></label><textarea id="ap-why" required placeholder="${kind==="gate"?"Bank work, hospital, supplier visit…":kind==="ot"?"Urgent mould, dispatch, machine breakdown…":"Reason"}"></textarea>
-    <div class="err" id="ap-err"></div><button class="btn pri wide" type="button" id="ap-go">Send to ${kind==="gate"?"HOD / HR":kind==="ot"?(D.hod?"HOD":"HR"):"HOD and HR"}</button>
-    <div class="muted" style="margin-top:8px">${kind==="ot"?`${D.hod?`Goes to ${esc(D.hod)} (HOD) to approve. HR is informed.`:"Goes to HR to approve."} HR then checks it against your punch times and fixes the final overtime. You see every step below.`:`${D.hod?`Goes to ${esc(D.hod)} (HOD) and HR. `:"Goes to HR. "}The Admin is informed too.`}</div></div>
+    <div class="err" id="ap-err"></div><button class="btn pri wide" type="button" id="ap-go">Send to ${kind==="gate"?"HOD / HR":kind==="ot"?(D.hod?"HOD":"HR"):co?"HR":"HOD and HR"}</button>
+    <div class="muted" style="margin-top:8px">${kind==="ot"?`${D.hod?`Goes to ${esc(D.hod)} (HOD) to approve. HR is informed.`:"Goes to HR to approve."} HR then checks it against your punch times and fixes the final overtime.${C?" Your extra hours are not paid: they go to your comp-off balance.":""} You see every step below.`:co?`Goes to HR to approve.${D.hod?` ${esc(D.hod)} (HOD) is informed.`:""} Each day of comp off uses ${HRC.dur(C.day)} of your balance.`:`${D.hod?`Goes to ${esc(D.hod)} (HOD) and HR. `:"Goes to HR. "}The Admin is informed too.`}</div></div>
     <div class="card"><h2>My applications</h2><div class="list">${D.leaves.slice(0,30).map(appRow).join("")||`<div class="muted">None yet.</div>`}</div></div>`;
   document.querySelectorAll("[data-kind]").forEach(b=>b.onclick=()=>{kind=b.dataset.kind;apply()});
-  const days=()=>{const el=$("#ap-days");if(!el)return;const fr=$("#ap-from").value,to=$("#ap-to").value,h=$("#ap-half").value;if(to<fr){$("#ap-to").value=fr}const n=HRC.leaveDays(fr,$("#ap-to").value,h&&fr===$("#ap-to").value,HRC.forEmp(D.set,D.emp),D.hols.map(x=>x.date),D.emp&&D.emp.plant);el.textContent=n?`${n} day${n===1?"":"s"} of leave (weekly offs and holidays not counted)`:"Those days are weekly offs or holidays"};
+  if($("#ap-type"))$("#ap-type").onchange=e=>{lvType=e.target.value;apply()};
+  const days=()=>{const el=$("#ap-days");if(!el)return;const fr=$("#ap-from").value,to=$("#ap-to").value,h=$("#ap-half").value;if(to<fr){$("#ap-to").value=fr}const n=HRC.leaveDays(fr,$("#ap-to").value,h&&fr===$("#ap-to").value,HRC.forEmp(D.set,D.emp),D.hols.map(x=>x.date),D.emp&&D.emp.plant);el.textContent=n?`${n} day${n===1?"":"s"} of ${co?"comp off":"leave"} (weekly offs and holidays not counted)${co&&n*C.day>C.left-C.pend?`. More than your balance of ${HRC.dur(Math.max(0,C.left-C.pend))||"0"}`:""}`:"Those days are weekly offs or holidays"};
   ["#ap-from","#ap-to","#ap-half"].forEach(s=>{const el=$(s);if(el)el.onchange=days});days();
   const otm=()=>{const el=$("#ap-otm");if(!el)return;const n=HRC.otApplied({tFrom:$("#ap-tf").value,tTo:$("#ap-tt").value});el.textContent=n?`${HRC.dur(n)} of overtime${$("#ap-tt").value<$("#ap-tf").value?" (ends next morning)":""}`:"Give the time overtime starts and ends"};
   ["#ap-tf","#ap-tt"].forEach(s=>{const el=$(s);if(el&&kind==="ot")el.oninput=otm});otm();
   const rOk=()=>((($("#ap-why").value||"").match(/\p{L}/gu))||[]).length>=4,rChk=()=>{$("#ap-go").disabled=!rOk();$("#ap-err").textContent=rOk()?"":"Write why you need it. It cannot be sent without a reason."};$("#ap-why").addEventListener("input",rChk);rChk();
   $("#ap-go").onclick=async()=>{if(!rOk()){$("#ap-err").textContent="Write the reason first";return}const b={kind,from:$("#ap-from").value,reason:$("#ap-why").value.trim()};
-    if(kind==="leave")Object.assign(b,{type:"L",to:$("#ap-to").value,half:$("#ap-half").value});else Object.assign(b,{tFrom:$("#ap-tf").value,tTo:$("#ap-tt").value,gpType:$("#ap-gp")?$("#ap-gp").value:""});
-    $("#ap-go").disabled=true;try{const j=await api("apply",b);toast(`${KL[kind]} LV-${j.app.no} sent`);await load(mon)}catch(e){$("#ap-err").textContent=e.message;$("#ap-go").disabled=false}}}
+    if(kind==="leave")Object.assign(b,{type:co?"CO":"L",to:$("#ap-to").value,half:$("#ap-half").value});else Object.assign(b,{tFrom:$("#ap-tf").value,tTo:$("#ap-tt").value,gpType:$("#ap-gp")?$("#ap-gp").value:""});
+    $("#ap-go").disabled=true;try{const j=await api("apply",b);toast(`${co?"Comp off":KL[kind]} LV-${j.app.no} sent`);await load(mon)}catch(e){$("#ap-err").textContent=e.message;$("#ap-go").disabled=false}}}
 
 const segBar=()=>`<div class="seg" role="group" aria-label="What to apply for">${Object.keys(KL2).filter(k=>pg(apPg(k))).map(k=>`<button type="button" data-kind="${k}" aria-pressed="${k===kind}">${KL2[k]}</button>`).join("")}</div>`;
 /* salary advance: HOD, then Admin; HR pays; recovered from salary */
