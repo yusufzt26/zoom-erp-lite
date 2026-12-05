@@ -1109,9 +1109,12 @@ setTimeout(function(){var b=document.body;if(b&&!b.classList.contains("ready")&&
 </section>
 <section id="view-emp" class="stack" hidden>
   <div class="panel stack" id="empForm" hidden></div>
-  <div class="panel stack"><div class="row"><h2 class="sec">Employee master</h2><input id="emp-q" placeholder="Search code, name, department, mobile" style="max-width:280px"><select id="emp-st" aria-label="Status" style="width:auto"><option value="Active">Working</option><option value="Left">Left</option><option value="">All</option></select><span style="flex:1"></span><button class="btn" type="button" id="btn-emp-pg" title="Turn MY ZT pages (Salary, Payout, Leave, Kaizen and more) on or off for each employee">🧩 MY ZT pages</button><button class="btn" type="button" id="btn-emp-ess" title="Logins for the employee phone app (MY ZT My Work)">📱 Employee app logins</button><button class="btn primary" type="button" id="btn-emp-new">+ New employee</button></div>
+  <div class="panel stack"><div class="row"><h2 class="sec">Employee master</h2><span style="flex:1"></span><button class="btn" type="button" id="btn-emp-pg" title="Turn MY ZT pages (Salary, Payout, Leave, Kaizen and more) on or off for each employee">🧩 MY ZT pages</button><button class="btn" type="button" id="btn-emp-ess" title="Logins for the employee phone app (MY ZT My Work)">📱 Employee app logins</button><button class="btn" type="button" id="btn-emp-xl" hidden title="Every employee of the plant shown (working and left) with every detail in full, in the same columns as Import old data > Employee master, so it can be corrected and uploaded back">⬇ Excel: all details</button><button class="btn primary" type="button" id="btn-emp-new">+ New employee</button></div>
     <div class="panel stack" id="essPanel" hidden style="background:var(--sb-hover,transparent)"></div>
     <div class="panel stack" id="pgPanel" hidden style="background:var(--sb-hover,transparent)"></div>
+    <div class="row empfilt" style="gap:8px;flex-wrap:wrap;align-items:center"><input id="emp-q" type="search" placeholder="Search name, code, mobile, HOD, UAN, IFSC…" style="flex:1 1 220px;max-width:320px"><select id="emp-st" aria-label="Status" style="width:auto"><option value="Active">Working</option><option value="Left">Left</option><option value="">All</option></select><button class="btn" type="button" id="btn-emp-fx" hidden>Filters</button><span id="empFx" style="display:contents"></span><button class="btn" type="button" id="btn-emp-cols" title="Pick the columns shown in the list (kept on this device)">☰ Columns</button></div>
+    <div class="panel stack" id="empColsPanel" hidden style="background:var(--sb-hover,transparent)"></div>
+    <div class="note" id="empCount"></div>
     <div class="tablebox" id="empList"></div>
     <div class="note" style="white-space:normal">One row per employee (staff, operators, contract workers). Filled by Admin or HR. Someone who leaves is marked <b>Left</b> with the leaving date, so their record stays.</div></div>
 </section>
@@ -4402,12 +4405,109 @@ const ppCrop=(w,h)=>{const r=PP_W/PP_H;let cw=w,ch=h;if(w/h>r)cw=h*r;else ch=w/r
 function empPhoto(file){return new Promise((res,rej)=>{const img=new Image(),u=URL.createObjectURL(file);img.onload=()=>{const k=ppCrop(img.width,img.height),c=document.createElement("canvas");c.width=PP_W;c.height=PP_H;const x=c.getContext("2d");x.fillStyle="#fff";x.fillRect(0,0,PP_W,PP_H);x.drawImage(img,k.sx,k.sy,k.cw,k.ch,0,0,PP_W,PP_H);URL.revokeObjectURL(u);res(c.toDataURL("image/jpeg",0.8))};img.onerror=()=>{URL.revokeObjectURL(u);rej(new Error("not an image"))};img.src=u})}
 const empPic=(e,h)=>e&&/^data:image\//.test(e.photo||"")?`<img src="${e.photo}" alt="" style="height:${h}px;width:${Math.round(h*35/45)}px;object-fit:cover;border-radius:6px;border:1px solid var(--line);display:block">`:`<span aria-hidden="true" style="display:flex;align-items:center;justify-content:center;height:${h}px;width:${Math.round(h*35/45)}px;border-radius:6px;border:1px dashed var(--line);color:var(--muted);font-size:${Math.round(h*0.45)}px">👤</span>`;
 const empNext=()=>{const n=Math.max(0,...emps.map(e=>{const m=/^E(\d+)$/i.exec(String(e.code||"").trim());return m?+m[1]:0}));return"E"+String(n+1).padStart(3,"0")};
-function renderEmp(){const B=$("#empList");if(!B)return;const q=key($("#emp-q").value||""),st=$("#emp-st").value;$("#btn-emp-new").hidden=!has("emp.create");
-  const L=emps.filter(inPlant).filter(e=>(!st||(e.status||"Active")===st)&&(!q||key([e.code,e.name,e.dept,e.desig,e.mobile].join(" ")).includes(q))).sort((a,b)=>String(a.code||"").localeCompare(String(b.code||""),undefined,{numeric:true}));
+/* ---------- Employee master list: columns (pick with ☰ Columns, kept per device), filters and search (owner 2026-12-05: "show the other information, with filters") ----------
+   Aadhaar, PAN and bank numbers show masked (last 4) in the list and its Excel; the full number stays on the record (Edit / View). Salary columns only for sal.view / sal.edit. */
+const empMask=v=>{const t=String(v||"").replace(/\s+/g,"");return t?(t.length>4?"••••"+t.slice(-4):t):""};
+const empYrs=(d,to)=>{if(!/^\d{4}-\d\d-\d\d/.test(d||""))return"";const a=new Date(d),b=new Date(to||today());let m=(b.getFullYear()-a.getFullYear())*12+b.getMonth()-a.getMonth()-(b.getDate()<a.getDate()?1:0);if(m<0)return"";const y=Math.floor(m/12);m%=12;return y?`${y} yr${y>1?"s":""}${m?` ${m} mo`:""}`:`${m} mo`};
+const empSalOk=()=>has("sal.view")||has("sal.edit");
+const empGrp=e=>{const g=e.sgrp&&shGroups().find(x=>x.id===e.sgrp);return g?g.name:e.sgrp?"Deleted group":""};
+/* what an employee record is missing: [key, label] (HOD = no Reports to and no department head; app = no MY ZT login) */
+const EMP_MISS=[["mobile","Mobile",e=>!e.mobile],["bank","Bank / IFSC",e=>!e.bank||!e.ifsc],["pan","PAN",e=>!e.pan],["aadhaar","Aadhaar",e=>!e.aadhaar],["uan","PF UAN",e=>!e.uan],["doj","Joining date",e=>!e.doj],["dob","Date of birth",e=>!e.dob],["photo","Photo",e=>!e.photo],["hod","HOD",e=>!empHod(e)],["app","MY ZT app login",e=>essL?!essL[e.id]:false]];
+const empMissOf=e=>EMP_MISS.filter(([k,,f])=>!["dob","photo","hod","app"].includes(k)&&f(e)).map(x=>x[1]);
+/* [key, heading, cell html, sort/search text, on by default (PC), on by default (phone)] */
+const EMP_COLS=[
+  ["photo","Photo",e=>empPic(e,40),null,1,0],
+  ["code","Code",e=>`<b>${esc(e.code||"")}</b>`,e=>e.code,1,1],
+  ["name","Name",e=>`<span style="white-space:nowrap">${esc(e.name||"")}</span>`,e=>e.name,1,1],
+  ["dept","Department",e=>esc(e.dept||""),e=>e.dept,1,1],
+  ["desig","Designation / level",e=>esc(e.desig||""),e=>e.desig,1,1],
+  ["plant","Plant",e=>esc(plantName(e.plant||"P1")),e=>plantName(e.plant||"P1"),1,0],
+  ["etype","Type",e=>esc(e.etype||""),e=>e.etype,0,0],
+  ["hod","Reports to (HOD)",e=>{const h=empHod(e);return h?esc(h)+(e.rep?"":`<div class="note">dept head</div>`):`<span class="note">none</span>`},e=>empHod(e),1,0],
+  ["sgrp","Shift",e=>e.sgrp?`<span style="white-space:nowrap">🔄 ${esc(empGrp(e))}</span>`:e.shift?esc(e.shift+(e.shiftEnd?"–"+e.shiftEnd:"")):`<span class="note">usual</span>`,e=>e.sgrp?empGrp(e):e.shift||"",1,0],
+  ["mobile","Mobile",e=>e.mobile?`<a href="tel:${esc(e.mobile)}">${esc(e.mobile)}</a>`:`<span class="chip st-Back">none</span>`,e=>e.mobile,1,1],
+  ["doj","Joined",e=>dmy(e.doj||""),e=>e.doj,1,0],
+  ["svc","Service",e=>esc(empYrs(e.doj,(e.status||"Active")==="Left"?e.dol:"")),e=>e.doj?String(99999-Math.round((new Date(e.doj))/864e5)).padStart(6,"0"):"",0,0],
+  ["status","Status",e=>(e.status||"Active")==="Left"?`<span class="chip st-Back">Left${e.dol?" "+dmy(e.dol):""}</span>`:"Working",e=>e.status||"Active",1,1],
+  ["miss","Details missing",e=>{const m=empMissOf(e);return m.length?`<span style="color:#b45309;font-size:12.5px">⚠ ${esc(m.join(", "))}</span>`:`<span class="note">✓ complete</span>`},e=>String(9-empMissOf(e).length),1,1],
+  ["app","MY ZT app login",e=>essL?essChip(e):`<span class="note">…</span>`,e=>essSt(e),0,0],
+  ["salt","Salary type",e=>{const r=salFor(e,today().slice(0,7));return r?esc(r.type):`<span class="note">not set</span>`},e=>(salFor(e,today().slice(0,7))||{}).type||"",0,0,1],
+  ["pfesi","PF / ESIC deducted",e=>{const s=salRec(e)||{};return[s.pf?"PF":"",s.esic?"ESIC":"",s.pt?"PT":""].filter(Boolean).join(" · ")||`<span class="note">none</span>`},e=>{const s=salRec(e)||{};return(s.pf?"PF ":"")+(s.esic?"ESIC":"")},0,0,1],
+  ["father","Father / husband",e=>esc(e.father||""),e=>e.father,0,0],
+  ["dob","Born (age)",e=>e.dob?`${dmy(e.dob)} <span class="note">(${esc(empYrs(e.dob).replace(/ \d+ mo$/,""))})</span>`:"",e=>e.dob,0,0],
+  ["gender","Gender",e=>esc(e.gender||""),e=>e.gender,0,0],
+  ["email","Email",e=>esc(e.email||""),e=>e.email,0,0],
+  ["emerg","Emergency contact",e=>esc(e.emerg||""),e=>e.emerg,0,0],
+  ["addr","Address",e=>`<div style="min-width:180px;white-space:normal">${esc(e.addr||"")}</div>`,e=>e.addr,0,0],
+  ["pan","PAN",e=>esc(empMask(e.pan)),null,0,0],
+  ["aadhaar","Aadhaar",e=>esc(empMask(e.aadhaar)),null,0,0],
+  ["uan","PF UAN",e=>esc(e.uan||""),e=>e.uan,0,0],
+  ["esic","ESIC No.",e=>esc(e.esic||""),e=>e.esic,0,0],
+  ["bank","Bank account",e=>esc(empMask(e.bank)),null,0,0],
+  ["ifsc","IFSC",e=>esc(e.ifsc||""),e=>e.ifsc,0,0],
+  ["bio","Biometric ID",e=>esc(e.bio||""),e=>e.bio,0,0],
+  ["pay","Payout",e=>{const b=(PBY.find(x=>x[0]===(e.pby||""))||PBY[0])[1];return esc(b)+(e.pw?` · ${esc(e.pw)}`:"")+(e.psup==="1"?" · supervisor":"")},e=>e.pby||"",0,0],
+  ["note","Note",e=>`<div style="min-width:160px;white-space:normal">${esc(e.note||"")}</div>`,e=>e.note,0,0]];
+const empNarrow=()=>window.innerWidth<700;
+const empColKey=()=>"empCols:"+(empNarrow()?"ph":"pc");
+const empColsAll=()=>EMP_COLS.filter(c=>!c[6]||empSalOk());
+function empColsOn(){const v=local.get(empColKey(),null),A=empColsAll();const on=Array.isArray(v)?A.filter(c=>v.includes(c[0])):A.filter(c=>(empNarrow()?c[5]:c[4])&&!(c[0]==="plant"&&curPlant));
+  return on.some(c=>c[0]==="code")?on:[A.find(c=>c[0]==="code")].concat(on)}
+let empSort={k:"code",d:1},empFl={dept:"",desig:"",plant:"",etype:"",grp:"",miss:""},empColsOpen=false,empFxOpen=false;
+const empOpts=(v,list,all)=>`<option value="">${esc(all)}</option>`+list.map(([k,l])=>`<option value="${esc(k)}"${k===v?" selected":""}>${esc(l)}</option>`).join("");
+const empUniq=(L,f)=>[...new Set(L.map(f).map(x=>String(x||"").trim()).filter(Boolean))].sort((a,b)=>a.localeCompare(b)).map(x=>[x,x]);
+function renderEmpFx(base){const X=$("#empFx");if(!X)return;const G=shGroups(),nw=empNarrow(),n=Object.values(empFl).filter(Boolean).length,fb=$("#btn-emp-fx");
+  if(fb){fb.hidden=!nw;fb.textContent=`${empFxOpen?"▴":"▾"} Filters${n?` (${n})`:""}`;fb.classList.toggle("primary",!!n)}X.style.cssText=nw?(empFxOpen?"display:grid;grid-template-columns:1fr 1fr;gap:8px;width:100%":"display:none"):"display:contents";
+  X.innerHTML=`<select data-empfl="dept" aria-label="Department" style="width:auto">${empOpts(empFl.dept,empUniq(base,e=>e.dept),"All departments")}</select>`+
+    `<select data-empfl="desig" aria-label="Designation or level" style="width:auto">${empOpts(empFl.desig,empUniq(base,e=>e.desig),"All designations")}</select>`+
+    (!curPlant&&plants().length>1?`<select data-empfl="plant" aria-label="Plant" style="width:auto">${empOpts(empFl.plant,plants().map(p=>[p.id,p.short||p.name]),"Both plants")}</select>`:"")+
+    `<select data-empfl="etype" aria-label="Employment type" style="width:auto">${empOpts(empFl.etype,empUniq(base,e=>e.etype),"All types")}</select>`+
+    `<select data-empfl="grp" aria-label="Shift group" style="width:auto">${empOpts(empFl.grp,[["-","No group (fixed shift)"]].concat(G.map(g=>[g.id,"🔄 "+g.name])),"All shifts")}</select>`+
+    `<select data-empfl="miss" aria-label="Missing details" style="width:auto">${empOpts(empFl.miss,[["any","Any detail missing"]].concat(EMP_MISS.map(([k,l])=>[k,"No "+l])),"Missing: any or none")}</select>`+
+    (Object.values(empFl).some(Boolean)||$("#emp-q").value?`<button class="btn" type="button" data-empclr>Clear filters</button>`:"")}
+function renderEmpCols(){const P=$("#empColsPanel");if(!P)return;P.hidden=!empColsOpen;if(!empColsOpen)return;const on=new Set(empColsOn().map(c=>c[0]));
+  P.innerHTML=`<div class="row"><b>Columns in the list</b><span class="note">(kept on this ${empNarrow()?"phone":"computer"})</span><span style="flex:1"></span><button class="btn" type="button" data-empcol="def">Default</button><button class="btn" type="button" data-empcol="all">All</button><button class="btn" type="button" data-empcol="close">Done</button></div>
+    <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:4px 12px">${empColsAll().map(([k,l])=>`<label style="display:flex;flex-direction:row;align-items:center;justify-content:flex-start;gap:8px;font-weight:normal;margin:0"><input type="checkbox" style="width:auto;margin:0;flex:none" data-empck="${k}"${on.has(k)?" checked":""}${k==="code"?" disabled":""}> ${esc(l)}</label>`).join("")}</div>
+    <div class="note" style="white-space:normal">PAN, Aadhaar and bank account show only the last 4 digits here and in Excel; open the employee to see the full number.</div>`}
+function renderEmp(){const B=$("#empList");if(!B)return;const q=key($("#emp-q").value||""),st=$("#emp-st").value;$("#btn-emp-new").hidden=!has("emp.create");$("#btn-emp-xl").hidden=!empXlOk();
+  const cols=empColsOn(),base=emps.filter(inPlant);
+  if((cols.some(c=>c[0]==="app")||empFl.miss==="app")&&essL===null&&!empRender.ld){empRender.ld=1;essLoad().then(()=>{empRender.ld=0;renderEmp()})}
+  const mf=empFl.miss==="any"?(e=>empMissOf(e).length>0):empFl.miss?((EMP_MISS.find(x=>x[0]===empFl.miss)||[])[2]||(()=>true)):null;
+  const L=base.filter(e=>(!st||(e.status||"Active")===st)&&(!empFl.dept||String(e.dept||"").trim()===empFl.dept)&&(!empFl.desig||String(e.desig||"").trim()===empFl.desig)&&(!empFl.plant||(e.plant||"P1")===empFl.plant)&&(!empFl.etype||String(e.etype||"").trim()===empFl.etype)
+    &&(!empFl.grp||(empFl.grp==="-"?!e.sgrp:e.sgrp===empFl.grp))&&(!mf||mf(e))
+    &&(!q||key([e.code,e.name,e.dept,e.desig,e.mobile,e.email,e.father,e.rep,empHod(e),e.uan,e.esic,e.ifsc,e.bio,e.pan,e.aadhaar,e.bank,e.emerg,e.note,empGrp(e)].join(" ")).includes(q)));
+  const sc=EMP_COLS.find(c=>c[0]===empSort.k&&c[3])||EMP_COLS[1];
+  L.sort((a,b)=>empSort.d*String(sc[3](a)||"").localeCompare(String(sc[3](b)||""),undefined,{numeric:true})||String(a.code||"").localeCompare(String(b.code||""),undefined,{numeric:true}));
   const ed=has("emp.edit"),del=isRole("Admin");
-  B.innerHTML=L.length?`<table class="mt" style="min-width:0"><thead><tr><th style="width:44px">Photo</th><th>Code</th><th>Name</th><th>Department</th><th>Designation</th><th>Plant</th><th>Type</th><th>Mobile</th><th>Joined</th><th>Status</th><th></th></tr></thead><tbody>${L.map(e=>`<tr><td>${empPic(e,40)}</td><td style="white-space:nowrap"><b>${esc(e.code||"")}</b></td><td>${esc(e.name||"")}</td><td>${esc(e.dept||"")}</td><td>${esc(e.desig||"")}</td><td>${esc(plantName(e.plant||"P1"))}</td><td>${esc(e.etype||"")}</td><td style="white-space:nowrap">${esc(e.mobile||"")}</td><td style="white-space:nowrap">${dmy(e.doj||"")}</td><td>${(e.status||"Active")==="Left"?`Left${e.dol?" "+dmy(e.dol):""}`:"Working"}</td><td style="white-space:nowrap"><button class="btn" type="button" data-empop="${esc(e.id)}">${ed?"Edit":"View"}</button>${del?` <button class="btn" type="button" data-empdel="${esc(e.id)}">Delete</button>`:""}</td></tr>`).join("")}</tbody></table>`
+  renderEmpFx(base);renderEmpCols();
+  const C=$("#empCount");if(C)C.textContent=`${L.length} of ${base.length} employee${base.length===1?"":"s"} shown${empNarrow()?"":" · click a heading to sort"}`;
+  if(L.length&&empNarrow()){const ex=cols.filter(c=>!["code","name","photo"].includes(c[0])),ph=cols.some(c=>c[0]==="photo");
+    B.innerHTML=`<div class="row" style="gap:6px;flex-wrap:wrap;margin-bottom:6px"><span class="note">Sort:</span><select id="emp-sortsel" aria-label="Sort by" style="width:auto;max-width:55%;flex:0 1 auto">${cols.filter(c=>c[3]).map(c=>`<option value="${c[0]}"${c[0]===empSort.k?" selected":""}>${esc(c[1])}</option>`).join("")}</select><button class="btn" type="button" data-empdir>${empSort.d>0?"▲ A-Z":"▼ Z-A"}</button><button class="btn" type="button" data-empxl>Export to Excel</button></div>`+
+      L.map(e=>`<div class="empcard" style="display:flex;gap:10px;align-items:flex-start;padding:10px 4px;border-bottom:1px solid var(--line)">${ph?empPic(e,48):""}<div style="flex:1;min-width:0"><div class="row" style="gap:6px;flex-wrap:nowrap;align-items:baseline"><b>${esc(e.code||"")}</b><b style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis">${esc(e.name||"")}</b><button class="btn" type="button" data-empop="${esc(e.id)}">${ed?"Edit":"View"}</button></div>
+        <div style="display:flex;flex-wrap:wrap;gap:2px 12px;font-size:13px;margin-top:2px">${ex.map(c=>{const v=c[2](e);return v===""?"":`<span><span class="note">${esc(c[1])}:</span> ${v}</span>`}).join("")}</div></div></div>`).join("");
+    renderEmpForm();return}
+  B.innerHTML=L.length?`<table class="mt" style="min-width:0"><thead><tr>${cols.map(c=>`<th${c[0]==="photo"?' style="width:44px"':""}${c[3]?` data-empsort="${c[0]}" style="cursor:pointer;white-space:nowrap" title="Sort by ${esc(c[1])}"`:""}>${esc(c[1])}${empSort.k===c[0]?(empSort.d>0?" ▲":" ▼"):""}</th>`).join("")}<th></th></tr></thead><tbody>${L.map(e=>`<tr>${cols.map(c=>`<td${["code","mobile","doj","svc","dob","pan","aadhaar","bank","uan","ifsc"].includes(c[0])?' style="white-space:nowrap"':c[0]==="miss"?' style="min-width:120px;max-width:200px;white-space:normal"':""}>${c[2](e)}</td>`).join("")}<td style="white-space:nowrap"><button class="btn" type="button" data-empop="${esc(e.id)}">${ed?"Edit":"View"}</button>${del?` <button class="btn" type="button" data-empdel="${esc(e.id)}">Delete</button>`:""}</td></tr>`).join("")}</tbody></table>`
     :`<div class="note">${emps.length?"No employees match.":"No employees yet. Use <b>+ New employee</b>."}</div>`;
   renderEmpForm()}
+const empRender={ld:0};
+/* full-details Excel (owner 2026-12-05 "excel download ... with all details, for hr"): HR (emp.edit), Director and Admin only. Numbers in full.
+   First the Import old data > Employee master columns (EMPI_FIELDS headings, same value forms as its template) so the file uploads back;
+   then read-only columns the import does not take. Every value is text, so mobile / Aadhaar / bank keep all digits. */
+const empXlOk=()=>isRole("Admin","Director")||has("emp.edit");
+function empXlRows(L){const m=today().slice(0,7),sal=empSalOk();
+  return L.map(e=>{const o={};EMPI_FIELDS.forEach(([k,l])=>{let v=e[k]==null?"":String(e[k]);
+      if(["doj","dob","dol"].includes(k))v=dmy(v);else if(k==="plant")v=plantName(e.plant||"P1")||e.plant||"";else if(k==="status")v=(e.status||"Active")==="Left"?"Left":"Working";
+      else if(k==="pby")v=e.pby?(PBY.find(x=>x[0]===e.pby)||[,e.pby])[1]:(e.pw?"Weightage":"");else if(k==="psup")v=e.psup==="1"?"Yes":"";o[l]=v});
+    o["Reports to (HOD) as set"]=e.rep||"";o["HOD used"]=empHod(e)||"";o["Shift group"]=empGrp(e);o["Own shift start"]=e.shift||"";o["Own shift end"]=e.shiftEnd||"";o["Biometric ID"]=e.bio||"";
+    o["Service"]=empYrs(e.doj,(e.status||"Active")==="Left"?e.dol:"");o["Details missing"]=empMissOf(e).join(", ");o["MY ZT app login"]=essL?({none:"No login",stopped:"Stopped",locked:"Locked",new:"PIN given, not used",on:"Using the app"}[essSt(e)]||""):"";
+    if(sal){const r=salFor(e,m),s=salRec(e)||{};o["Salary type"]=r?r.type:"";o["PF / ESIC / PT deducted"]=[s.pf?"PF":"",s.esic?"ESIC":"",s.pt?"PT":""].filter(Boolean).join(", ")}
+    o["Photo on record"]=e.photo?"Yes":"No";return o})}
+async function empXlDown(){if(!empXlOk())return;if(!window.XLSX){toast("Excel tools did not load. Check the connection and reload.");return}
+  if(CLOUD&&essL===null)await essLoad();
+  const L=emps.filter(inPlant).sort((a,b)=>String(a.code||"").localeCompare(String(b.code||""),undefined,{numeric:true}));if(!L.length){toast("No employees to download");return}
+  const rows=empXlRows(L),ws=XLSX.utils.json_to_sheet(rows);ws["!cols"]=Object.keys(rows[0]).map(h=>({wch:Math.min(40,Math.max(10,h.length+2,...rows.map(r=>String(r[h]).length+1)))}));ws["!freeze"]={xSplit:2,ySplit:1};
+  const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,"Employee master");
+  XLSX.writeFile(wb,`Employee-master-all-details-${curPlant?plantName(curPlant)+"-":""}${today()}.xlsx`);toast(`${L.length} employees downloaded with full details. Keep this file private.`)}
 function renderEmpForm(){const F=$("#empForm");if(!F)return;F.hidden=!empF;if(!empF)return;const e=empF,ro=e.id?!has("emp.edit"):!has("emp.create"),dis=ro?" disabled":"";
   const inp=([k,l,t])=>{const v=e[k]==null?"":String(e[k]),id="ef-"+k;let c;
     if(t==="plant")c=`<select id="${id}"${dis}>${plantOpts(v||defPlant())}</select>`;
@@ -4443,7 +4543,22 @@ function renderEmpForm(){const F=$("#empForm");if(!F)return;F.hidden=!empF;if(!e
   setTimeout(()=>{const n=$("#ef-name");if(n&&!e.id)n.focus()},0)}
 $("#btn-emp-new").onclick=()=>{empF={code:empNext(),plant:defPlant(),etype:"Permanent",status:"Active",doj:today()};renderEmpForm();$("#empForm").scrollIntoView({block:"nearest"})};
 $("#emp-q").addEventListener("input",()=>renderEmp());$("#emp-st").onchange=()=>renderEmp();
-$("#empList").addEventListener("click",ev=>{const op=ev.target.dataset.empop,dl=ev.target.dataset.empdel;
+$("#empFx").addEventListener("change",ev=>{const k=ev.target.dataset.empfl;if(k){empFl[k]=ev.target.value;renderEmp()}});
+$("#empFx").addEventListener("click",ev=>{if(ev.target.dataset.empclr==null)return;Object.keys(empFl).forEach(k=>empFl[k]="");$("#emp-q").value="";renderEmp()});
+$("#btn-emp-xl").onclick=()=>empXlDown();
+$("#btn-emp-fx").onclick=()=>{empFxOpen=!empFxOpen;renderEmp()};
+$("#empList").addEventListener("change",ev=>{if(ev.target.id==="emp-sortsel"){empSort={k:ev.target.value,d:1};renderEmp()}});
+$("#btn-emp-cols").onclick=()=>{empColsOpen=!empColsOpen;renderEmpCols();if(empColsOpen)$("#empColsPanel").scrollIntoView({block:"nearest"})};
+$("#empColsPanel").addEventListener("click",ev=>{const a=ev.target.dataset.empcol;if(!a)return;if(a==="close"){empColsOpen=false;renderEmpCols();return}
+  local.set(empColKey(),a==="all"?empColsAll().map(c=>c[0]):null);renderEmp()});
+$("#empColsPanel").addEventListener("change",ev=>{const k=ev.target.dataset.empck;if(!k)return;const on=new Set(empColsOn().map(c=>c[0]));if(ev.target.checked)on.add(k);else on.delete(k);on.add("code");
+  local.set(empColKey(),empColsAll().map(c=>c[0]).filter(x=>on.has(x)));renderEmp()});
+$("#empList").addEventListener("click",ev=>{const op=ev.target.dataset.empop,dl=ev.target.dataset.empdel,th=ev.target.closest("[data-empsort]");
+  if(th){const k=th.dataset.empsort;empSort=empSort.k===k?{k,d:-empSort.d}:{k,d:1};renderEmp();return}
+  if(ev.target.dataset.empdir!=null){empSort.d=-empSort.d;renderEmp();return}
+  if(ev.target.dataset.empxl!=null){/* phone cards: same columns as shown (IDs stay masked) */if(!window.XLSX){toast("Excel tools did not load");return}const cols=empColsOn().filter(c=>c[0]!=="photo"),d=document.createElement("div");
+    const ids=[...$("#empList").querySelectorAll("[data-empop]")].map(b=>b.dataset.empop),rows=ids.map(empById).filter(Boolean).map(e=>Object.fromEntries(cols.map(c=>{d.innerHTML=c[2](e);return[c[1],d.textContent.trim()]})));
+    const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(rows),"Employees");XLSX.writeFile(wb,`Employees-${today()}.xlsx`);return}
   if(op){const e=emps.find(x=>x.id===op);if(e){empF=Object.assign({},e);empAt=e.id;renderEmpForm();$("#empForm").scrollIntoView({block:"start"})}}
   if(dl&&isRole("Admin")){const e=emps.find(x=>x.id===dl);if(!e||!confirm(`Delete employee ${e.code} ${e.name}? To keep the record, mark them Left instead.`))return;emps.splice(emps.indexOf(e),1);saveEmps();renderEmp()}});
 /* ---------- HR: employee app logins, attendance, leave and gate passes, salary (MY ZT – My Work & Earn, /my.html) ----------
