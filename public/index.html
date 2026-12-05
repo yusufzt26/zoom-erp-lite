@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#1d3346">
-<meta name="zt-build" content="3455358461e2">
+<meta name="zt-build" content="b20234542f8b">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/favicon.png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
@@ -500,6 +500,7 @@ table.hlist tr[data-go]{cursor:pointer}table.hlist tr[data-go]:hover td{backgrou
 /* Store / GRN page split into 4 tabs (owner asked 2026-11-28): one section at a time instead of one long page */
 .gtabs{border-bottom:1px solid var(--line)}
 .postrip{flex-wrap:wrap}
+.tdacts{display:flex;gap:6px;flex-wrap:nowrap;justify-content:flex-end;min-width:280px}@media(max-width:760px){.tdacts{min-width:0;flex-wrap:wrap;justify-content:flex-start}}.tdacts .btn{padding:5px 10px;white-space:nowrap}td.tdamt,th.tdamt{text-align:right;white-space:nowrap}
 /* final accounts: two sides like Tally (side by side on a PC, one under the other on a phone); a group row opens its ledgers */
 .fint{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:12px;align-items:start}
 table.fin .fgx{cursor:pointer}table.fin .fgx:hover td{background:var(--soft,rgba(0,0,0,.03))}
@@ -673,6 +674,7 @@ body.help-open{overflow:hidden}
   <nav aria-label="Sections">
     <button id="tab-home" data-view="home" aria-current="true">Home</button>
     <button id="tab-dash" data-view="dash">Dashboard</button>
+    <button id="tab-todo" data-view="todo">To approve</button>
     <button id="tab-req" data-view="req"><span class="step">1</span>Purchase request</button>
     <button id="tab-pur" data-group="pur">Purchase</button>
     <button id="tab-appr" data-view="appr">PO approvals</button>
@@ -1230,6 +1232,9 @@ setTimeout(function(){var b=document.body;if(b&&!b.classList.contains("ready")&&
 <section id="view-preg" class="stack" hidden>
   <div class="panel stack" id="pregPanel"></div>
 </section>
+<section id="view-todo" class="stack" hidden><div class="panel stack"><div class="row"><h2 class="sec">To approve</h2><span class="note" id="todo-n"></span><span style="flex:1"></span><input id="todo-q" placeholder="Search number, name, supplier" style="max-width:260px"></div>
+  <div class="note">Everything waiting for your OK, from every section, oldest first. <b>Approve</b> here, or <b>Send back</b> with a reason. <b>Open</b> shows the full document first.</div>
+  <div class="htabs gtabs postrip" id="todoTabs" role="tablist" aria-label="Kind"></div><div id="todoList"></div></div></section>
 <section id="view-pinv" class="stack" hidden><div class="panel stack"><div class="row"><h2 class="sec">Supplier invoices</h2><input id="pinv-q" placeholder="Search (type a few letters)" style="max-width:220px"><select class="prj" id="prj-pinv" aria-label="Project" style="width:auto"></select><select class="per" id="per-pinv" aria-label="Period" style="width:auto"></select><select id="pinv-st" aria-label="Show" style="width:auto"><option value="">All booked bills and debit notes</option><option value="topay">To pay</option><option value="over">Overdue</option><option value="paid">Paid</option><option value="dn">Debit notes</option><option value="wait">Not booked yet</option><option value="ob">Opening bills (old ERP)</option><option value="all">Everything</option></select><span style="flex:1"></span></div><div class="note">Every supplier bill: GRNs booked in Accounts, by the date on the supplier's invoice, and debit notes to suppliers. Open a bill to see it in Accounts, record a payment there or make a debit note.</div><div class="cards" id="pinv-tiles" style="grid-template-columns:repeat(auto-fill,minmax(min(100%,190px),1fr))"></div><div id="pinv-list"></div></div></section>
 <section id="view-gstr" class="stack" hidden>
   <div class="panel stack" id="gstrPanel"></div>
@@ -1699,7 +1704,7 @@ const ALIAS={"page.req":["req.view"],"page.est":["est.view"],"page.po":["po.view
   "sales.edit":["sales.create","sales.edit"],"prod.edit":["prod.create","prod.edit"]};
 const has=r=>{const s=rightsOf(me);if(s.includes(r))return true;const a=ALIAS[r];return!!a&&a.some(x=>s.includes(x))};
 const TABS={req:["Staff","Department head","Director","Purchase","Admin"],est:["Purchase","Admin"],po:["Purchase","Director","Admin"],saved:["Purchase","Director","Admin"],appr:["Director","Admin"],grn:["Store","Admin"],acct:["Accounts","Admin"],rates:["Purchase","Admin"],mast:["Admin"]};
-const can=v=>v==="home"||(v==="pout"?poutCan():false)||(v==="plog"?plogCan():false)||v==="dash"||(v==="qc"&&typeof capa!=="undefined"&&capa.some(c=>capaRcaMine(c)))||(v==="mnt"&&!!me)||(v==="lv"?lvCan():false)||(v==="adv"?advCan():false)||(v==="kz"&&!!me)||(v==="fb"?fbCan():false)||(v==="sreg"?regCan("sales"):false)||(v==="preg"||v==="pinv"?regCan("pur"):false)||(v==="dnv"?has("dn.view"):false)||(v==="fin"?finCan():false)||(v==="gstr"?gstCan():false)||(v==="jw"?(has("page.grn")||has("rgp.manage")||has("inv.view")):false)||(v==="undo"?canUndo():false)||(v==="tally"?tlCan():false)||(v==="imp"?(()=>{try{return impRows().length>0}catch(e){return isRole("Admin")}})():false)||(v==="buy"?has("po.create"):v==="rmast"?(has("po.create")||isRole("Admin")||has("page.rates")):false)||(["so","dc","inv","cn"].includes(v)?has(v+".view"):has("page."+v));
+const can=v=>v==="home"||(v==="todo"?todoCan():false)||(v==="pout"?poutCan():false)||(v==="plog"?plogCan():false)||v==="dash"||(v==="qc"&&typeof capa!=="undefined"&&capa.some(c=>capaRcaMine(c)))||(v==="mnt"&&!!me)||(v==="lv"?lvCan():false)||(v==="adv"?advCan():false)||(v==="kz"&&!!me)||(v==="fb"?fbCan():false)||(v==="sreg"?regCan("sales"):false)||(v==="preg"||v==="pinv"?regCan("pur"):false)||(v==="dnv"?has("dn.view"):false)||(v==="fin"?finCan():false)||(v==="gstr"?gstCan():false)||(v==="jw"?(has("page.grn")||has("rgp.manage")||has("inv.view")):false)||(v==="undo"?canUndo():false)||(v==="tally"?tlCan():false)||(v==="imp"?(()=>{try{return impRows().length>0}catch(e){return isRole("Admin")}})():false)||(v==="buy"?has("po.create"):v==="rmast"?(has("po.create")||isRole("Admin")||has("page.rates")):false)||(["so","dc","inv","cn"].includes(v)?has(v+".view"):has("page."+v));
 const isRole=(...r)=>!!me&&r.includes(me.role);
 const LAND={Director:"appr",Store:"grn",Accounts:"acct"};
 const landing=()=>"home";
@@ -1777,7 +1782,7 @@ function navBack(){
     if(navDirty()&&!confirm(NAV_ASK))return true;NAV.stack.pop();NAV.back=true;try{if(typeof p==="string")show(p);else navTabBack(p)}finally{NAV.back=false}return true}
   return false}
 /* tabs inside a page (GRN, registers, Home, Tally, Final accounts, GST, HR lists, Maintenance...) and the Masters list picker are Back steps too */
-const NAV_TABKEYS=["htab","dtab","btab","ctab","gtab","ptab","plk","tltab","fintab","gsttab","lvt","advt","kzt","fbt","ct","mntab"],NAV_PICKS=["mast-pick"];
+const NAV_TABKEYS=["tdk","htab","dtab","btab","ctab","gtab","ptab","plk","tltab","fintab","gsttab","lvt","advt","kzt","fbt","ct","mntab"],NAV_PICKS=["mast-pick"];
 const navTabOn=b=>b.getAttribute("aria-pressed")==="true"||b.getAttribute("aria-selected")==="true";
 function navTabBtn(V,k,val){return V&&[...V.querySelectorAll("button")].find(b=>b.dataset[k]===val&&(b.hasAttribute("aria-pressed")||b.hasAttribute("aria-selected")))}
 document.addEventListener("click",e=>{if(NAV.back)return;const b=e.target.closest&&e.target.closest("main button");if(!b||!(b.hasAttribute("aria-pressed")||b.hasAttribute("aria-selected")))return;
@@ -6886,8 +6891,8 @@ function workItems(){
   return W;
 }
 function renderBadges(){
-  if(!me)return;const W=workItems().filter(w=>w.warn&&typeof w.n==="number");const cnt={};W.forEach(w=>cnt[w.v]=(cnt[w.v]||0)+w.n);
-  ["req","buy","saved","appr","grn","acct","hr","mnt","lv","adv","kz","fb","qc"].forEach(v=>{const b=$("#tab-"+v);const old=b.querySelector(".badge");if(old)old.remove();if(cnt[v])b.insertAdjacentHTML("beforeend",`<span class="badge">${cnt[v]}</span>`)});
+  if(!me)return;const W=workItems().filter(w=>w.warn&&typeof w.n==="number");const cnt={};W.forEach(w=>cnt[w.v]=(cnt[w.v]||0)+w.n);try{cnt.todo=todoItems().length}catch(e){}
+  ["todo","req","buy","saved","appr","grn","acct","hr","mnt","lv","adv","kz","fb","qc"].forEach(v=>{const b=$("#tab-"+v);const old=b.querySelector(".badge");if(old)old.remove();if(cnt[v])b.insertAdjacentHTML("beforeend",`<span class="badge">${cnt[v]}</span>`)});
   syncGroups(views.find(x=>!$("#view-"+x).hidden));renderMnav();setTimeout(mntPop,300);
 }
 
@@ -8829,6 +8834,48 @@ function renderPinv(){const L=$("#pinv-list");if(!L)return;const A0=pinvRows();f
     st==="rec"?"-":ltAmt(r.amt),r.bal==null?"-":ltAmt(r.bal),r.due&&r.k==="g"&&r.bk&&!x.old?ltD(r.due):"-",PINV_CHIP[st],
     r.k==="o"||r.k==="t"?ltActs(acct&&r.k==="o"?`<button class="btn" type="button" data-pinvo="${esc(x.id)}">Open</button>`:""):r.k==="g"?ltActs(acct?`<button class="btn" type="button" data-pinvg="${esc(r.grn)}">Open</button>`:""):ltActs(acct?`<button class="btn" type="button" data-pinvd="${esc(x.no)}">Open</button>`:"",`<button class="btn pdf" type="button" data-pinvp="${esc(x.no)}">PDF</button>`)]};
   L.innerHTML=A.length?ltT(COLS,A.map(r=>({c:row(r)}))):(A0.length?lfNone:`<div class="empty">No supplier bills yet. GRNs appear here once the store makes them; booked ones count in the totals.</div>`)}
+/* ---------- To approve: one list of everything waiting for this person's OK (owner 2026-12-05, simplify list item 4) ----------
+   Purchase requests, POs, leave / gate pass / overtime, salary advances, petty cash, maintenance HOD confirmation; kaizen, CAPA RCA and
+   overtime final time need more than a yes, so they show with Open only. Approve and Send back call the same code as each page. */
+let todoK="";
+function todoItems(){if(!me)return[];const T=[],IP=A=>A.filter(inPlant),ds=x=>String(x||"").slice(0,10);
+  const askWhy=(t,need)=>{const n=prompt(t,"");if(n===null)return null;if(need&&!n.trim()){toast("Write the reason first");return null}return n.trim()};
+  IP(reqs).filter(r=>canCheckReq(r)||canApproveReq(r)).forEach(r=>T.push({k:"req",ic:"📝",kind:"Purchase request",no:"PR "+r.no,who:[r.by,r.dept].filter(Boolean).join(" · "),what:`${r.job?esc(r.job)+" · ":""}${r.lines.length} item${r.lines.length>1?"s":""}${r.cat?" · "+esc(r.cat):""}`,d:ds(r.subAt||r.date),
+    ok:()=>todoReq(r,true,""),back:()=>{const c=askWhy(`Send request ${r.no} back to ${r.by}? Write what needs correcting:`,true);if(c!=null)todoReq(r,false,c)},open:()=>{show("req");cur=r;renderReq()}}));
+  if(has("po.approve"))IP(saved).filter(s=>poPendAppr(s)&&(typeof apprOk!=="function"||apprOk(s))).forEach(s0=>{const s=poCur(s0)||s0;T.push({k:"po",ic:"🛒",kind:"Purchase order",no:"PO "+s.no,who:esc(s.sup||"No supplier"),what:esc([docJob(s),s.reqNo?"Request "+s.reqNo:"Direct PO",s.rvOn?"Revision "+s.rev:""].filter(Boolean).join(" · ")),amt:+s.total||0,d:ds(s.date),
+    ok:canBulkAppr()?()=>{apprSel.clear();apprSel.add(String(s0.no));$("#btn-appr-yes").onclick()}:null,okT:"Approve and sign",
+    back:()=>{const c=askWhy(`Send PO ${s.no} back to the purchaser? Write what needs correcting:`,true);if(c==null)return;const keep=po;po=poEdit(s0);$("#po-comment").value=c;$("#btn-po-back").onclick();po=keep;store.set("po",po)},
+    open:()=>{po=poEdit(s0);store.set("po",po);show("po")}})});
+  if(typeof lvToMe==="function"&&lvCan())lvToMe().forEach(a=>T.push({k:"lv",ic:a.kind==="ot"?"⏱️":a.kind==="gate"?"🚪":"🌴",kind:KINDL[a.kind]||"Leave",no:"LV-"+a.no,who:esc([a.name,a.dept].filter(Boolean).join(" · ")),what:lvWhat(a)+(a.reason?`<br><span class="note">${esc(a.reason)}</span>`:""),d:ds(a.at||a.from),
+    ok:()=>lvDo(a,lvAs(a),true),okT:lvAs(a).length===1&&a.kind!=="gate"?"Approve as "+lvAs(a)[0]:"Approve",backT:"Reject",back:()=>{const n=askWhy(`Reject ${KINDL[a.kind]} LV-${a.no} of ${a.name}? Reason (the employee sees it):`);if(n!=null)lvDo(a,[],false,n)},open:()=>show("lv")}));
+  if(typeof otWait==="function"&&lvCan())otWait().forEach(a=>T.push({k:"lv",ic:"⏱️",kind:"Overtime: final time",no:"LV-"+a.no,who:esc([a.name,a.dept].filter(Boolean).join(" · ")),what:lvWhat(a)+`<br><span class="note">Check against the punch and type the final time</span>`,d:ds(a.from),open:()=>show("lv")}));
+  if(typeof advToMe==="function"&&advCan())advToMe().forEach(a=>T.push({k:"adv",ic:"💸",kind:"Salary advance",no:"ADV-"+a.no,who:esc([a.name,a.dept].filter(Boolean).join(" · ")),what:`${a.months} month${a.months>1?"s":""} · ${esc(a.reason||"")}${a.gName?`<br><span class="note">Guarantor: ${esc(a.gName)}</span>`:""}`,amt:+a.amt||0,d:ds(a.at),
+    ok:()=>advDo(a,true),okT:advAs(a).length===1?"Approve as "+advAs(a)[0]:"Approve",backT:"Reject",back:()=>{const n=askWhy(`Reject ADV-${a.no} of ${a.name}? Reason (the employee sees it):`);if(n!=null)advDo(a,false,n)},open:()=>show("adv")}));
+  if(typeof pcrToMe==="function")pcrToMe().forEach(x=>{const fk=d=>({target:{dataset:d,id:""}});T.push({k:"pcr",ic:"💵",kind:"Petty cash",no:"PC-"+x.no,who:esc(x.by||""),what:esc(x.purpose||""),amt:+x.amt||0,d:ds(x.date||x.at),
+    ok:()=>pcrClick(fk({pcrok:x.no})),backT:"Reject",back:()=>pcrClick(fk({pcrno:x.no})),open:()=>show("hr")})});
+  mreqs.filter(r=>mrAmHod(r)&&mrHodWait(r)).forEach(r=>T.push({k:"mnt",ic:"🛠️",kind:"Maintenance (HOD confirm)",no:mrNo(r),who:esc([r.by,r.dept].filter(Boolean).join(" · ")),what:esc([r.macName,r.prob].filter(Boolean).join(" · ")),d:ds(r.at),ok:()=>mrHodOk(r),okT:"👍 Confirm",open:()=>show("mnt")}));
+  if(typeof kzToMe==="function")kzToMe().forEach(k=>T.push({k:"kz",ic:"💡",kind:"Kaizen",no:"KZ-"+k.no,who:esc([k.name,k.dept].filter(Boolean).join(" · ")),what:esc(k.title||k.idea||k.what||"")+`<br><span class="note">Score or approve on the Kaizen page</span>`,d:ds(k.at),open:()=>show("kz")}));
+  if(typeof capa!=="undefined"&&has("qc.edit"))capa.filter(c=>capaInPl(c)&&c.status==="RCA given").forEach(c=>T.push({k:"qc",ic:"🔍",kind:"CAPA RCA",no:"CAPA-"+c.no,who:esc(c.cust||c.by||""),what:esc(c.prob||c.title||"")+`<br><span class="note">Correct the wording, then approve on the CAPA page</span>`,d:ds(c.rcaAt||c.at||c.date),open:()=>show("qc")}));
+  return T.sort((a,b)=>String(a.d).localeCompare(String(b.d)))}
+function todoReq(r,ok,c){const keep=cur;cur=r;$("#q-comment").value=c||"";(ok?$("#btn-q-approve"):$("#btn-q-back")).onclick();$("#q-comment").value="";cur=keep&&keep!==r?keep:null}
+const TODO_K=[["","All"],["req","📝 Requests"],["po","🛒 POs"],["lv","🌴 Leave and OT"],["adv","💸 Advances"],["pcr","💵 Petty cash"],["mnt","🛠️ Maintenance"],["kz","💡 Kaizen"],["qc","🔍 CAPA"]];
+function todoCan(){return!!me&&(isRole("Admin","Director")||has("po.approve")||has("req.check")||has("req.approve")||(typeof lvCan==="function"&&lvCan())||(typeof advCan==="function"&&advCan())||(typeof pcrBoss==="function"&&pcrBoss())||has("qc.edit")||(typeof lvAmHod==="function"&&lvAmHod())||todoItems().length>0)}
+let todoRows=[];
+function renderTodo(){const all=todoItems(),q=key($("#todo-q").value||"");if(todoK&&!all.some(t=>t.k===todoK))todoK="";
+  const tabs=TODO_K.filter(([k])=>!k||all.some(t=>t.k===k));$("#todoTabs").innerHTML=tabs.map(([k,l])=>{const n=k?all.filter(t=>t.k===k).length:all.length;return`<button type="button" role="tab" data-tdk="${k}" aria-selected="${k===todoK}">${l} <span class="gtn">${n}</span></button>`}).join("");$("#todoTabs").hidden=tabs.length<3;
+  const L=all.filter(t=>(!todoK||t.k===todoK)&&(!q||key([t.no,t.kind,t.who,t.what].join(" ").replace(/<[^>]+>/g," ")).includes(q)));todoRows=L;
+  $("#todo-n").textContent=all.length?`${all.length} waiting`:"";
+  const age=d=>{if(!d)return"-";const n=Math.round((new Date(today())-new Date(d))/864e5);return`${dmy(d)}<br><span class="note"${n>3?' style="color:var(--danger)"':""}>${n<=0?"today":n===1?"1 day":n+" days"}</span>`};
+  $("#todoList").innerHTML=L.length?ltT([["What"],["No."],["From"],["Details"],["Amount ₹","tdamt"],["Waiting since"],["Actions"]],L.map((t,i)=>({c:[`<span aria-hidden="true">${t.ic}</span> ${esc(t.kind)}`,`<b style="font-family:var(--mono)">${esc(t.no)}</b>`,t.who,t.what,t.amt?fmt(t.amt):"-",age(t.d),
+    `<span class="tdacts">${t.ok?`<button class="btn primary" type="button" data-tdo="${i}" title="${esc(t.okT||"Approve")}">${t.k==="mnt"?"👍 Confirm":"✓ Approve"}</button>`:""}${t.back?`<button class="btn" type="button" data-tdb="${i}">${t.backT?"✗ "+esc(t.backT):"↩ Send back"}</button>`:""}<button class="btn" type="button" data-tdv="${i}">Open</button></span>`]}))):
+    `<div class="empty">${all.length?"Nothing matches that search.":"Nothing is waiting for your approval. 🎉"}</div>`}
+$("#view-todo").addEventListener("click",e=>{const k=e.target.closest("[data-tdk]");if(k){todoK=k.dataset.tdk;renderTodo();return}
+  const b=e.target.closest("[data-tdo],[data-tdb],[data-tdv]");if(!b)return;const d=b.dataset,t=todoRows[+(d.tdo??d.tdb??d.tdv)];if(!t)return;
+  if(d.tdv!=null){t.open();return}if(d.tdo!=null&&t.ok){t.ok();renderBadges();if(navCur()!=="todo")show("todo");else renderTodo();return}if(d.tdb!=null&&t.back){t.back();renderBadges();if(navCur()!=="todo")show("todo");else renderTodo()}});
+$("#todo-q").addEventListener("input",()=>renderTodo());
+views.push("todo");
+{const s0=show;show=function(v){s0(v);if(navCur()==="todo")renderTodo()}}
+MNAV[0][1].push(["todo","✅","To approve"]);
 views.push("pinv");GROUPS.pur.splice(Math.max(0,GROUPS.pur.indexOf("preg")),0,"pinv");
 {const P=(MNAV.find(s=>s[0]==="Purchase")||[,[]])[1],i=P.findIndex(x=>x[0]==="preg");P.splice(i<0?P.length:i,0,["pinv","🧾","Supplier invoices"])}
 /* "Debit notes" in the menu opens Accounts at the Debit notes box (it has no page of its own) */
