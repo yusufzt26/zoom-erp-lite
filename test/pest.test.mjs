@@ -14,7 +14,8 @@ assert.equal(pestOf({ est: true }, est, "e9", "2026-12"), null, "not in the esti
 const p = pestOf({ est: true }, est, "e1", "2026-12");
 assert.deepEqual([p.now, p.pace, p.tgt, p.s, p.by], [1250, 4100, 6200, 2480, "prod"]);
 assert.deepEqual(p.days.at(-1), ["2026-12-04", 1250]); assert.equal(p.days.length, 4);
-assert.ok(!JSON.stringify(p).includes("e2") && !JSON.stringify(p).includes("3000000"), "no one else's figures and no company sales");
+assert.ok(!JSON.stringify(p).includes("e2"), "no one else's figures");
+assert.equal(p.sale, 3000000, "the month's sales target is shown (owner 2026-12-05: \"LET US WRITE TARGET SET AMOUNT ALSO FOR THE EMPLOYEES\")");
 assert.equal(pestOf({ est: true }, est, "e2", "2026-12").tgt, null, "no target typed");
 // Friday reminder
 const D = { pest: p }, fri = "2026-12-04", thu = "2026-12-03";
