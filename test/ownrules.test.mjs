@@ -23,8 +23,8 @@ R = H.month("2026-12", { set: { wo: [0] }, emp: { code: "1", plant: "P1", rules:
 assert.equal(R.days.filter((x) => x.st === "WO").length, 5, "5 Tuesdays in Dec 2026");
 // sandwich: Sat 5 absent, Sun 6 off, Mon 7 absent
 const sw = { d: { "05": { st: "A" }, "07": { st: "A" } } }, sal = { type: "Monthly", rate: 31000 };
-R = H.month("2026-12", { set: { wo: [0] }, emp: { code: "1" }, rec: sw, sal, upto: "2026-12-07" });
-assert.equal(R.days[5].st, "WO", "rule off by default"); assert.equal(R.money.lost, 2000);
+R = H.month("2026-12", { set: { wo: [0], wbFrom: "off" }, emp: { code: "1" }, rec: sw, sal, upto: "2026-12-07" });
+assert.equal(R.days[5].st, "WO", "rule off by default (before the payroll workbook rules, which turn it on from Dec 2026)"); assert.equal(R.money.lost, 2000);
 R = H.month("2026-12", { set: { wo: [0], sandwich: 1 }, emp: { code: "1" }, rec: sw, sal, upto: "2026-12-07" });
 assert.equal(R.days[5].st, "A"); assert.ok(R.days[5].sw); assert.equal(R.sum.absent, 3); assert.equal(R.money.lost, 3000); assert.equal(R.sum.sandwich, 1);
 // per employee: on for one, off for another
