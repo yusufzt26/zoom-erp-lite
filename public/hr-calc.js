@@ -619,8 +619,9 @@
        Money not earned for absence is shared back by these points.
      Plant 1 style ("p1"): 63 % of the pot goes to operators (production log) by their share of the month's production points;
        an operator marked supervisor keeps 50 % and the cut goes in equal shares to the other supervisors of their department.
-       The other 37 % goes to everyone else by weightage; under the payout days they get pay days × payout days in rupees
-       (as the sheet does, owner's choice), the rest is shared back by attendance points.
+       The other 37 % goes to everyone else by weightage; under the payout days they get their share × pay days ÷ payout days
+       (as the November 2026 sheet: share × Total Pay Days ÷ Total Days for Payout; the older sheet's "pay days × payout days in rupees"
+       paid ₹437 for 19 of 23 days), the rest is shared back by attendance points.
      Plant 2 style ("p2"): value of one weightage = CPP ÷ total weightage + IPP ÷ total weightage.
        VMC and CAM: the group's entitlement (weightage × value) is split by each person's share of the month's hours (machine or programming log),
        less 10 % of their gap to the top earner; what is left is shared back by attendance points.
@@ -660,7 +661,7 @@
       Object.keys(gets).forEach(function (id) { var q = rows[id]; q.amt += gets[id]; q.supx = r(gets[id]); q.how += (q.how ? "; " : "") + "supervision share"; });
       /* indirect staff share by weightage; a supervisor who also runs machines (production + supervisor + a weightage) gets this share too, as the sheet paid (owner 2026-12-03) */
       var ind = P.filter(function (p) { return (p.by !== "prod" || p.sup) && p.w > 0; }), tw = ind.reduce(function (a, p) { return a + p.w; }, 0), part = tw ? r((pot - direct) / tw) : 0;
-      var S = 0, U = 0, Y = 0, X = ind.map(function (p) { var e = p.w * part, g = !p.tot || p.pay >= p.tot ? e : p.pay * p.tot, y = short(p); S += e; U += g; Y += y; return [p, g, y]; });
+      var S = 0, U = 0, Y = 0, X = ind.map(function (p) { var e = p.w * part, g = !p.tot || p.pay >= p.tot ? e : e * p.pay / p.tot, y = short(p); S += e; U += g; Y += y; return [p, g, y]; });
       var z = Y ? r((S - U) / Y) : 0;
       X.forEach(function (x) { var q = rows[x[0].id]; q.amt += x[1] + x[2] * z; q.pts = x[2]; q.how += (q.how ? "; " : "") + "weightage" + (x[0].tot && x[0].pay < x[0].tot ? ", under payout days" : ""); });
       out.part = part; out.direct = direct; out.z = z;
