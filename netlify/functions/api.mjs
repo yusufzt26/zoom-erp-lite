@@ -23,7 +23,8 @@ const COLLS = new Set(["reqs", "saved", "grns", "pays", "rgps", "slips", "delete
 // kzimg: kaizen photos are never sent in /api/sync (too big); the page fetches each one from /api/kzimg.
 // mrimg: maintenance request photos, the same way (/api/mrimg); written only through /api/mrimg and the phone app, never through sync.
 const PRIVATE = { sal: { view: "sal.view", edit: "sal.edit", msg: "Only HR or the Admin can change salaries" }, adv: { view: "adv.view", edit: "adv.edit", hod: true, msg: "Only HR, the Admin or the employee's HOD can change a salary advance" }, fb: { view: "fb.view", edit: "fb.edit", msg: "Only HR, the Director or the Admin can see feedback" },
-  // payout: HR of the plant, the Director and the Admin see it; only the Director (and the Admin) change or approve it (owner 2026-12-03)
+  // payout: HR of the plant, the Director and the Admin see it; only the Director (and the Admin) change or approve it (owner 2026-12-03).
+  // Its settings (live switch) also HR of the plant: poutSetOK (owner 2026-12-05)
   pout: { view: "sal.view", edit: "pout.none", dir: true, msg: "Only the Director can change or approve the payout" } };
 // HR records (employees, cash book, attendance, leave, salary, advances, kaizen, feedback, notices, holidays): only the Admin may delete them
 // Daily production log: entry is a user right per log (gundrill / VMC / CAM) and per plant (owner 2026-12-03: "we can assign it to any user", "diffrent for both plant").
@@ -35,6 +36,13 @@ export function plogWriteOK(u, rec, id) {
   if (!explicit) return true;
   const parts = String(id || "").split("|"), k = (rec && rec.kind) || parts[0], pl = (rec && rec.plant) || parts[1] || "P1", r = PLOG_R[k];
   return [r && r + ".create", r && r + ".edit", "prod.create", "prod.edit", "sal.edit"].filter(Boolean).some((x) => hrHasIn(u, x, pl));
+}
+// payout settings (record "set-<plant>": the live switch, the month it starts, the MY ZT estimate and the rule figures): the Director, the Admin or HR of
+// that plant (salary edit right there) may change them, no one else (owner 2026-12-05: "ONLY DIRECTOR OR HR, OR ADMIN"). Month figures and approvals stay Director / Admin.
+export function poutSetOK(u, c) {
+  if (!u || !c || c.deleted) return false; const m = /^set-(.+)$/.exec(String(c.id || "")); if (!m) return false;
+  if (c.data && c.data.plant && c.data.plant !== m[1]) return false;
+  return u.role === "Admin" || u.role === "Director" || hrHasIn(u, "sal.edit", m[1]);
 }
 const PLOG_MSG = "You do not have the right to enter this production log in this plant";
 const HR_NODEL = new Set(["cash", "emps", "att", "leaves", "lvbal", "hols", "hrset", "sal", "adv", "kz", "fb", "ntc", "pcr", "pout"]);
@@ -683,6 +691,7 @@ export default async (req, context) => {
           if (!c || !PRIVATE[c.coll]) continue; const P = PRIVATE[c.coll];
           if (hrHasIn(u, P.edit, (c.data && c.data.plant) || "P1")) { privOK.add(c.coll + "\u0001" + c.id); continue; }
           if (P.dir && u && u.role === "Director") { privOK.add(c.coll + "\u0001" + c.id); continue; }
+          if (c.coll === "pout" && poutSetOK(u, c)) { privOK.add(c.coll + "\u0001" + c.id); continue; }
           // the HOD may record their own approval on an advance of someone who reports to them; nothing else on it may change
           if (P.hod && !c.deleted && c.data && c.data.hod === me) { const ex = (await q("SELECT data FROM records WHERE coll=$1 AND id=$2 AND NOT deleted", [c.coll, String(c.id)]))[0];
             if (ex && ex.data.hod === me && ["eid", "amt", "months", "plant", "admOk", "hrOk", "paidOn"].every((k) => JSON.stringify(ex.data[k] ?? null) === JSON.stringify(c.data[k] ?? null)) && ["Pending", "Rejected"].includes(c.data.status)) { privOK.add(c.coll + "\u0001" + c.id); continue; } }
