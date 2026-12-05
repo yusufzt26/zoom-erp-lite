@@ -55,11 +55,12 @@ assert.deepEqual([H.otRateOf({}, {}), H.otRateOf({ otPay: 2 }, {}), H.otRateOf({
 { const P = [ot("2026-12-03", 120, 0)], sal = { type: "Monthly", rate: 31000 };
   const amt = (emp, set) => H.month("2026-12", { emp: { code: "E1", ...emp }, rec: { d: {} }, leaves: P, sal, set, upto: "2026-12-31" }).ot.amt;
   // day pay 1000, shift 8.5 h, hour 117.65, 2 h
-  assert.deepEqual([amt({}, {}), amt({ otm: "1.5" }, {}), amt({ otm: "2" }, { otPay: 1 }), amt({ otm: "" }, { otPay: 2 })], [235, 353, 471, 471]); }
+  assert.deepEqual([amt({}, {}), amt({ otm: "1.5" }, {}), amt({ otm: "2" }, { otPay: 1 }), amt({ otm: "" }, { otPay: 2 })], [280, 353, 471, 471]); }
+// from Dec 2026 the company rate is the payroll workbook rule (owner 2026-12-05): 31000 / 26 / 8.5 h = 140 an hour (whole rupees, as the workbook), above 30,000 so single: 2 h = 280
 
 // ---------- ERP and phone screens ----------
 assert.ok(app.includes('["otm","Extra working hours","otm"]') && app.includes('["1.5","Paid at 1.5x rate"],["2","Paid at double rate"],["co","Comp off only (not paid)"]'));
-assert.ok(app.includes('const OT_RATES=[[0,"Hours only, not paid"],[1,"Single rate"],[1.5,"1.5x rate"],[2,"Double rate"]];'));
+assert.ok(app.includes('const OT_RATES=[["wb","Payroll workbook rule"],[0,"Hours only, not paid"],[1,"Single rate"],[1.5,"1.5x rate"],[2,"Double rate"]];'));
 assert.ok(app.includes('const co=empCo(empById(a.eid))?1:0;a.fin={mins,co,'), "HR's final time is stamped comp off for comp-off employees");
 assert.ok(app.includes('["co","Comp off balance"]') && app.includes("function coTab(B,tbl)"));
 assert.ok(app.includes('a.type==="CO"?"Comp off"'));
