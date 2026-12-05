@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#1d3346">
-<meta name="zt-build" content="c6028ed206db">
+<meta name="zt-build" content="bfbc658e1634">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/favicon.png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
@@ -6738,6 +6738,10 @@ $("#m-hods").addEventListener("click",e=>{const tr=e.target.closest("tr[data-h]"
   const rm=e.target.dataset.hrm;if(rm!=null){h.users=(h.users||[]).filter(x=>x!==rm);saveM();renderMasters();toast(`${rm} is no longer under ${h.hod}`);return}
   if(e.target.dataset.hdel!==undefined){if((h.users||[]).length&&!confirm(`Remove ${h.hod} as HOD? ${(h.users||[]).length} people will go back to their department head.`))return;M.hods=M.hods.filter(x=>x!==h);saveM();renderMasters();toast(`${h.hod} removed from HOD approvers`)}});
 let rUser=null;
+/* the person whose rights are open. A cloud sync of Masters (someone saves anything there, or our own save comes back) puts new
+   user objects in M.users, so the old object is no longer in the list and the screen used to jump to the first user (the Admin),
+   and the next tick went to the Admin. Find the same person again by name; only if they were removed fall back to the first user. */
+const rUserFix=()=>{if(rUser&&!M.users.includes(rUser)){const n=rUser.name;rUser=M.users.find(u=>u.name===n)||null}return rUser};
 /* redraw the rights for the same person and plant without moving the screen: the rights table scrolls inside its own box,
    which a redraw put back at the top after every tick. Keep that box's scroll, the page scroll and the ticked box's focus. */
 function renderRights(){const B=$("#rightsBox"),tb=B&&B.querySelector(".tablebox"),pos=tb?[tb.scrollTop,tb.scrollLeft]:null,y=window.scrollY,was=renderRights.k,a=document.activeElement;
@@ -6746,7 +6750,7 @@ function renderRights(){const B=$("#rightsBox"),tb=B&&B.querySelector(".tablebox
   const nb=B.querySelector(".tablebox");if(nb&&pos){nb.scrollTop=pos[0];nb.scrollLeft=pos[1]}
   if(f){const el=B.querySelector(f);if(el)el.focus({preventScroll:true})}if(window.scrollY!==y)window.scrollTo(0,y)}
 function rightsDraw(){
-  if(!rUser||!M.users.includes(rUser))rUser=M.users[0];if(!rUser)return;
+  rUserFix();if(!rUser)rUser=M.users[0];if(!rUser)return;
   $("#r-user").innerHTML=M.users.map((u,i)=>`<option value="${i}"${u===rUser?" selected":""}>${esc(u.name)} (${esc(u.role)})</option>`).join("");
   const PL=plants(),adm=rUser.role==="Admin",per=pRightsOn(rUser),pn=id=>esc(plantName(id));
   if(adm||PL.length<2||(rPlant&&!PL.some(p=>p.id===rPlant)))rPlant="";
@@ -6783,20 +6787,22 @@ function rSave(u,arr,pl){const PL=plants();
   u.prights[pl]=arr.slice();PL.forEach(p=>{if(!Array.isArray(u.prights[p.id]))u.prights[p.id]=baseRights(u).slice()});
   const L=PL.map(p=>u.prights[p.id]),uni=ALL_KEYS.filter(k=>L.some(a=>a.includes(k)));
   if(L.every(a=>a.length===L[0].length&&a.every(k=>L[0].includes(k))))delete u.prights;rSetBase(u,uni)}
+/* before any change: make sure the tick lands on the person shown in Rights for, never on someone else */
+const rUserOk=()=>{const n=rUser&&rUser.name;if(rUserFix())return true;toast(n?`${n} is no longer in the Users list. Pick the person again.`:"Pick a person in Rights for first");renderRights();return false};
 const rDone=msg=>{saveM();renderRights();if(rUser===me){plantFix();fillPlantSels();views.forEach(v=>$("#tab-"+v).hidden=!can(v))}toast(msg)};
 $("#r-user").onchange=e=>{rUser=M.users[+e.target.value];renderRights()};
 $("#r-plant").onchange=e=>{rPlant=e.target.value;renderRights()};
-$("#rightsBox").addEventListener("click",e=>{const b=e.target.closest("[data-rsame]");if(!b||!rUser)return;const arr=rightsIn(rUser,b.dataset.rsame);
+$("#rightsBox").addEventListener("click",e=>{const b=e.target.closest("[data-rsame]");if(!b||!rUserOk())return;const arr=rightsIn(rUser,b.dataset.rsame);
   if(rUser===me&&!arr.includes("users.edit")){toast("You cannot remove your own access to Users and rights");return}
   rSave(rUser,arr,"");rPlant="";rDone(`${rUser.name} now has the ${plantName(b.dataset.rsame)} rights in both plants`)});
-$("#rightsBox").addEventListener("change",e=>{const k=e.target.dataset.right,row=e.target.dataset.rowall;if(!k&&!row)return;
+$("#rightsBox").addEventListener("change",e=>{const k=e.target.dataset.right,row=e.target.dataset.rowall;if(!k&&!row)return;if(!rUserOk())return;
   const set=new Set(rPlant?rightsIn(rUser,rPlant):baseRights(rUser));
   if(row){const md=MODS.find(x=>x[1]===row);ACTS.filter(([c])=>md[3].includes(c)).forEach(([,x])=>e.target.checked?set.add(row+"."+x):set.delete(row+"."+x))}
   else{const [m,x]=k.split(".");if(e.target.checked){set.add(k);if(x!=="view"&&ALL_KEYS.includes(m+".view"))set.add(m+".view")}else{set.delete(k);if(x==="view")ACTS.forEach(([,y])=>set.delete(m+"."+y))}}
   if(rUser===me&&!set.has("users.edit")){toast("You cannot remove your own access to Users and rights");renderRights();return}
   rSave(rUser,ALL_KEYS.filter(x=>set.has(x)),rPlant);
   rDone(rPlant&&pRightsOn(rUser)?`Rights in ${plantName(rPlant)} updated for ${rUser.name}`:`Rights updated for ${rUser.name}`)});
-$("#btn-r-reset").onclick=()=>{if(!rUser)return;const def=(ROLE_RIGHTS[rUser.role]||[]).slice(),pl=rPlant&&pRightsOn(rUser)?rPlant:"";
+$("#btn-r-reset").onclick=()=>{if(!rUserOk())return;const def=(ROLE_RIGHTS[rUser.role]||[]).slice(),pl=rPlant&&pRightsOn(rUser)?rPlant:"";
   if(rUser===me&&!def.includes("users.edit")){toast("Resetting would remove your own access to this page");return}
   if(pl){rSave(rUser,def,pl);rDone(`${rUser.name}'s rights in ${plantName(pl)} are back on ${rUser.role} defaults`);return}
   delete rUser.rights;delete rUser.prights;rDone(`${rUser.name} is back on ${rUser.role} defaults`)};
