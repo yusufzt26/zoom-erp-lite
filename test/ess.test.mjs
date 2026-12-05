@@ -222,6 +222,8 @@ assert.deepEqual((await call(t1, "ess/me")).j.notices.map((n) => n.id), ["N1"]);
 r = await call(t1, "ess/me?m=2026-12"); assert.equal(r.j.pg.pout, false, "payout off by default"); assert.equal(r.j.pg.pay, true); assert.equal(r.j.poutTab, false);
 await sql(`UPDATE records SET data=jsonb_set(data,'{mypg}','{"pay":0,"kz":0,"adv":0,"mnt":0,"fb":0,"gate":0,"rank":0,"pout":1}') WHERE coll='emps' AND id='e1'`);
 r = await call(t1, "ess/me?m=2026-12"); assert.equal(r.j.pg.pay, false); assert.equal(r.j.pg.pout, true); assert.equal(r.j.pg.leave, true);
+// the Payout tab shows as soon as the Payout page is ticked, even before the Director saves the plant's payout settings (owner 2026-12-05: tab not visible); no figures till then
+assert.equal(r.j.poutTab, true); assert.deepEqual(r.j.poutOn, { est: false, live: false }); assert.equal(r.j.pest, null); assert.equal(r.j.pout, null);
 assert.equal(r.j.sal, null, "no salary sent while Salary is off"); assert.deepEqual([r.j.paidList, r.j.kz, r.j.advs, r.j.mreqs, r.j.macs], [[], [], [], [], []]);
 for (const [p, b] of [["ess/kz", { title: "x" }], ["ess/adv", { amt: 500 }], ["ess/advneed", { amt: 500 }], ["ess/mr", { prob: "x" }], ["ess/fb", { text: "x" }], ["ess/apply", { kind: "gate", from: "2026-12-04" }]])
   assert.equal((await call(t1, p, b)).status, 403, p + " refused while off");
