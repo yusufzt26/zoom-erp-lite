@@ -72,3 +72,11 @@ console.log("release ok");
   assert.equal(run("2026-12").sum.sandwich, 1, "Sun 6 Dec between absent Sat 5 and Mon 7 is cut");
   assert.equal(run("2026-12", { rules: { sandwich: 0 } }).sum.sandwich, 0, "own rule wins"); }
 console.log("sandwich ok");
+// HR's "Pay double (emergency)" on one overtime: that entry at 2x, the rest as usual (owner 2026-12-05)
+{ const L2 = [ot("2026-12-02", 120), { ...ot("2026-12-25", 60), fin: { mins: 60, x2: 1 } }];
+  const m = (rate, set) => H.month("2026-12", { emp: { code: "E1" }, rec: { d: {} }, leaves: L2, hols: ["2026-12-25"], sal: { type: "Monthly", rate }, set: set || {}, upto: "2026-12-31" }).ot;
+  assert.equal(m(25000).amt, Math.round(25000 / 26 / 8.5) * (2 + 2), "2 h normal + 1 h holiday paid double");
+  assert.equal(m(35000).amt, Math.round(35000 / 26 / 8.5) * (2 + 2), "double even above 30,000");
+  assert.equal(m(25000, { otPay: 1, wbFrom: "off" }).amt, Math.round(25000 / 31 / 8.5 * 2 + 25000 / 31 / 8.5 * 2), "company single rate: that hour still double"); }
+assert.ok(app.includes("data-otx2=") && app.includes("x2:1") && app.includes("paid double: emergency"), "Overtime check: Pay double (emergency) tick, reason needed");
+console.log("double ok");

@@ -406,9 +406,14 @@
       var mon = money.type === "Daily" ? money.rate * set.otDiv : money.rate, single = mon > set.otSingle, dmap = {};
       hour = set.otDiv > 0 && hrs > 0 ? Math.round(mon / set.otDiv / hrs) : 0; /* the workbook rounds the hour rate to whole rupees */ rate = 1; split = { n: 0, wo: 0, hol: 0, single: single };
       (days || []).forEach(function (x) { dmap[x.date] = x; });
-      F.forEach(function (a) { var x = dmap[a.from] || {}, k = single ? "n" : x.st === "H" || x.hol ? "hol" : x.st === "WO" || x.off ? "wo" : "n"; split[k] += Math.round(+a.fin.mins); });
-      amt = Math.round(hour * (split.n + split.wo * (single ? 1 : set.otWo) + split.hol * (single ? 1 : set.otHol)) / 60);
-    } else amt = rate ? Math.round(mins / 60 * hour * rate) : 0;
+      split.x2 = 0;
+      F.forEach(function (a) { var x = dmap[a.from] || {}, k = a.fin.x2 ? "x2" : single ? "n" : x.st === "H" || x.hol ? "hol" : x.st === "WO" || x.off ? "wo" : "n"; split[k] += Math.round(+a.fin.mins); });
+      amt = Math.round(hour * (split.n + split.wo * (single ? 1 : set.otWo) + split.hol * (single ? 1 : set.otHol) + split.x2 * 2) / 60);
+    } else {
+      /* HR's "Pay double (emergency)" on one overtime (a.fin.x2, owner 2026-12-05) pays that entry at double rate, whatever the usual rate */
+      var x2 = F.filter(function (a) { return a.fin.x2; }).reduce(function (t, a) { return t + Math.round(+a.fin.mins); }, 0);
+      amt = Math.round((rate ? (mins - x2) / 60 * hour * rate : 0) + x2 / 60 * hour * 2);
+    }
     return { n: L.length, done: F.length, wait: L.length - F.length - L.filter(function (a) { return a.fin && a.fin.co; }).length, mins: mins, coMins: co, rate: rate, hour: Math.round(hour * 100) / 100, amt: amt, wb: wb, split: split };
   }
   /* ---------- comp off (owner 2026-12-05) ----------
