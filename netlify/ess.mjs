@@ -97,7 +97,9 @@ export function salFor(s, m) {
 const PAID_F = ["days", "gross", "pf", "esic", "pt", "adv", "other", "ded", "net", "ctcp", "pout"];
 // payslip amounts HR imported for a month (payout, other additions, canteen, TDS, other deductions): numbers only
 const ADJ_F = ["payout", "add1", "add2", "can", "tds", "d1", "d2"];
-export function adjOf(s, m) { const p = s && s.adj && s.adj[m]; if (!p) return null; const o = {}; ADJ_F.forEach((f) => { if (+p[f] > 0) o[f] = Math.round(+p[f]); }); return Object.keys(o).length ? o : null; }
+// reasons HR typed for canteen and the extra additions / deductions go with them, so the phone's slip shows the same heads
+const ADJ_N = { can: "ncan", d1: "nd1", d2: "nd2", add1: "na1", add2: "na2" };
+export function adjOf(s, m) { const p = s && s.adj && s.adj[m]; if (!p) return null; const o = {}; ADJ_F.forEach((f) => { if (+p[f] > 0) { o[f] = Math.round(+p[f]); const n = ADJ_N[f]; if (n && p[n]) o[n] = String(p[n]).slice(0, 40); } }); return Object.keys(o).length ? o : null; }
 // payout (HR > Payout): once the Director has switched payslips over (settings "set-P1": live from a month) and approved the month,
 // the employee gets only their own approved amount, score and attendance points; null while the sheet's payout is used
 // MY ZT payout parts (own payout, expected payout, Payout tab, Friday reminder) show only to employees whose Payout page is on

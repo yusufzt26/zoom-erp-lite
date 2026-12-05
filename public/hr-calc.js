@@ -440,7 +440,9 @@
     var pay = Math.round(M.full - M.lost), extra = (o.extra || []).filter(function (x) { return x && +x[1] > 0; }), gross = pay + extra.reduce(function (t, x) { return t + Math.round(+x[1]); }, 0);
     /* as in the payroll workbook: leave with wages = one day's earned pay a month (hrset.lwwDays), then payout and other additions HR imports for the month (o.adj) */
     var J = o.adj || {}, nd = dim(R.month), amt = function (v) { return Math.max(0, Math.round(+v || 0)); };
-    var adds = [["Leave With Wages", set.lwwDays ? Math.round(pay / nd * set.lwwDays) : 0], ["Payout", amt(J.payout)], ["Any Other Addition 1", amt(J.add1)], ["Any Other Addition 2", amt(J.add2)]].filter(function (x) { return x[1] > 0; });
+        /* HR's reason for an extra addition or deduction (HR > Salary > ± Deductions, owner 2026-12-05) shows after its head: "Any Other Deduction 1 (Uniform)" */
+    var why = function (l, k) { var n = String(J[k] || "").trim().replace(/[()]/g, "").slice(0, 40); return n ? l + " (" + n + ")" : l; };
+    var adds = [["Leave With Wages", set.lwwDays ? Math.round(pay / nd * set.lwwDays) : 0], ["Payout", amt(J.payout)], [why("Any Other Addition 1", "na1"), amt(J.add1)], [why("Any Other Addition 2", "na2"), amt(J.add2)]].filter(function (x) { return x[1] > 0; });
     gross += adds.reduce(function (t, x) { return t + x[1]; }, 0);
     var ot = R.ot && R.ot.mins > 0 ? { mins: R.ot.mins, amt: R.ot.amt || 0 } : null; if (ot) gross += ot.amt;
     var ded = [], c = M.cut || {};
@@ -448,9 +450,9 @@
     if (o.pf && set.pfRate) ded.push(["PF (" + set.pfRate + "% of ₹" + pfWage + ")", Math.round(pfWage * set.pfRate / 100)]);
     if (o.esic && set.esicRate && M.type === "Monthly" ? M.rate <= set.esicLimit : o.esic && set.esicRate && gross <= set.esicLimit) ded.push(["ESIC (" + set.esicRate + "%)", Math.round(gross * set.esicRate / 100)]);
     if (o.pt && set.ptOn) { var fem = /^f/i.test(o.gender || ""), pt = fem ? (gross > 25000 ? 200 : 0) : gross > 10000 ? 200 : gross > 7500 ? 175 : 0; if (pt && R.month.slice(5) === "02" && pt === 200) pt = 300; if (pt) ded.push(["Professional tax", pt]); }
-    if (amt(J.can)) ded.push(["Canteen", amt(J.can)]);
+    if (amt(J.can)) ded.push([why("Canteen", "ncan"), amt(J.can)]);
     var A = advDue(o.advs, R.month); if (A.due) ded.push(["Salary advance recovered", A.due]);
-    if (amt(J.tds)) ded.push(["TDS", amt(J.tds)]); if (amt(J.d1)) ded.push(["Any Other Deduction 1", amt(J.d1)]); if (amt(J.d2)) ded.push(["Any Other Deduction 2", amt(J.d2)]);
+    if (amt(J.tds)) ded.push(["TDS", amt(J.tds)]); if (amt(J.d1)) ded.push([why("Any Other Deduction 1", "nd1"), amt(J.d1)]); if (amt(J.d2)) ded.push([why("Any Other Deduction 2", "nd2"), amt(J.d2)]);
     var dsum = ded.reduce(function (t, x) { return t + x[1]; }, 0);
     var S = R.sum, lost = [[S.absent, "Absent", c.absent], [S.half, "Half day", c.half], [S.lwp, "Unpaid leave", c.lwp], [S.lateCutDays * 2, "Late punching cut (half days)", c.late]].filter(function (x) { return x[2] > 0.5; }).map(function (x) { return [x[1] + " " + x[0], Math.round(x[2])]; });
     /* fixed cost to company a month: HR's imported figure (Fixed CTC) wins; else gross + leave with wages + employer PF (on basic up to pfErCeil), ESIC, gratuity and bonus, like the workbook's Total CTC */
@@ -488,16 +490,16 @@
     var one = function (it) {
       var s = it.sl, em = it.emp || {}, pl = it.plant || {}, d = s.days || {}, mo = MS[+s.month.slice(5) - 1] + "-" + s.month.slice(0, 4);
       /* deductions in the company slip's fixed order; anything else goes under "Any Other Deduction 1 / 2" */
-      var D = { pt: null, pf: null, esi: null, can: null, adv: null, tds: null, o1: null, o2: null }, other = [];
-      s.ded.forEach(function (x) { var l = String(x[0]), k = /^PF\b/i.test(l) ? "pf" : /^ESI/i.test(l) ? "esi" : /^(Professional tax|PT)\b/i.test(l) ? "pt" : /advance|loan/i.test(l) ? "adv" : /canteen/i.test(l) ? "can" : /^TDS/i.test(l) ? "tds" : /other deduction 1$/i.test(l) ? "o1" : /other deduction 2$/i.test(l) ? "o2" : "";
-        if (k) D[k] = (D[k] || 0) + x[1]; else other.push(x); });
+      var D = { pt: null, pf: null, esi: null, can: null, adv: null, tds: null, o1: null, o2: null }, DL = {}, other = [];
+      s.ded.forEach(function (x) { var l = String(x[0]), k = /^PF\b/i.test(l) ? "pf" : /^ESI/i.test(l) ? "esi" : /^(Professional tax|PT)\b/i.test(l) ? "pt" : /advance|loan/i.test(l) ? "adv" : /canteen/i.test(l) ? "can" : /^TDS/i.test(l) ? "tds" : /other deduction 1\b/i.test(l) ? "o1" : /other deduction 2\b/i.test(l) ? "o2" : "";
+        if (k) { D[k] = (D[k] || 0) + x[1]; if (/\(/.test(l) && /^(can|o1|o2)$/.test(k)) DL[k] = l; } else other.push(x); });
       other.forEach(function (x) { var k = D.o1 == null ? "o1" : "o2"; D[k] = (D[k] || 0) + x[1]; });
-      var dedR = [["PT Deduction", D.pt, 1], ["PF Deduction", D.pf, 1], ["ESI Deduction", D.esi, 1], ["Canteen", D.can, 1], ["Advance (Loan)", D.adv, 1], ["TDS (if any)", D.tds, 0],
-        ["Any Other Deduction 1" + (other[0] && D.o1 === other[0][1] && !/other/i.test(other[0][0]) ? " (" + other[0][0] + ")" : ""), D.o1, 0], ["Any Other Deduction 2", D.o2, 0]];
-      var B = s.base || [s.full, 0, 0], W = s.earn || [s.pay, 0, 0], ad = {}; (s.adds || []).forEach(function (x) { ad[x[0]] = x[1]; });
+      var dedR = [["PT Deduction", D.pt, 1], ["PF Deduction", D.pf, 1], ["ESI Deduction", D.esi, 1], [DL.can || "Canteen", D.can, 1], ["Advance (Loan)", D.adv, 1], ["TDS (if any)", D.tds, 0],
+        [DL.o1 || "Any Other Deduction 1" + (other[0] && D.o1 === other[0][1] && !/other/i.test(other[0][0]) ? " (" + other[0][0] + ")" : ""), D.o1, 0], [DL.o2 || "Any Other Deduction 2", D.o2, 0]];
+      var B = s.base || [s.full, 0, 0], W = s.earn || [s.pay, 0, 0], ad = {}, AL = {}; (s.adds || []).forEach(function (x) { var k = String(x[0]).replace(/ \(.*\)$/, ""); ad[k] = x[1]; AL[k] = x[0]; });
       var base = s.old ? [["Gross salary (old record)", s.full]] : [["Basic Salary", B[0]], ["House Rent Allowance", B[1]], ["Duty Allowance", B[2]]].concat(s.type === "Daily" ? [["(day rate ₹" + n0(s.rate) + " × " + dd(d.inMonth - (d.wo || 0) - (d.hol || 0)) + " days)", null]] : []);
       var earn = (s.old ? [["Salary paid" + (d.paid ? " (" + dd(d.paid) + " days)" : ""), s.pay]] : [["Basic Salary", W[0]], ["House Rent Allowance", W[1]], ["Duty Allowance", W[2]], ["Leave With Wages", ad["Leave With Wages"] || 0], ["Overtime" + (s.ot && s.ot.mins ? " (" + dur(s.ot.mins) + ")" : ""), s.ot ? s.ot.amt : 0], ["Payout", ad.Payout || 0]]
-        .concat(ad["Any Other Addition 1"] ? [["Any Other Addition 1", ad["Any Other Addition 1"]]] : []).concat(ad["Any Other Addition 2"] ? [["Any Other Addition 2", ad["Any Other Addition 2"]]] : [])).concat(s.extra);
+        .concat(ad["Any Other Addition 1"] ? [[AL["Any Other Addition 1"], ad["Any Other Addition 1"]]] : []).concat(ad["Any Other Addition 2"] ? [[AL["Any Other Addition 2"], ad["Any Other Addition 2"]]] : [])).concat(s.extra);
       var rows = Math.max(base.length, earn.length, dedR.length), tr = "", cell = function (x, z) { return x ? "<td>" + e(x[0]) + "</td><td class=n>" + (x[1] == null ? (z ? "0" : "") : n0(x[1])) + "</td>" : "<td></td><td></td>"; };
       for (var i = 0; i < rows; i++) tr += "<tr>" + cell(base[i]) + cell(earn[i]) + cell(dedR[i], dedR[i] && dedR[i][2]) + "</tr>";
       var lop = s.old ? null : (d.absent || 0) + (d.lwp || 0) + (d.half || 0) / 2 + (d.lateCut || 0), pay = s.old ? d.paid : d.inMonth - lop;
