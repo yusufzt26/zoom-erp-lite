@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#1d3346">
-<meta name="zt-build" content="7236c48ed853">
+<meta name="zt-build" content="c6028ed206db">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/favicon.png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
@@ -986,6 +986,7 @@ setTimeout(function(){var b=document.body;if(b&&!b.classList.contains("ready")&&
     <div class="cards" id="jwdCards"></div>
     <div class="row" style="gap:8px"><input class="lq" id="jwd-q" placeholder="Search customer, challan, part, job" style="max-width:280px"><span style="flex:1"></span><button class="btn" type="button" id="btn-jwd-close" hidden title="Close the inwards in this list without a challan or invoice">Close shown</button></div></div>
   <div class="panel stack" id="jwdRates" hidden></div>
+  <div class="panel stack" id="gdRates" hidden></div>
   <div class="panel stack"><div id="jwdList"></div></div>
 </section>
 <!-- STOCK -->
@@ -1499,7 +1500,7 @@ document.addEventListener("click",async e=>{const b=e.target.closest("[data-ltx]
   const blob=new Blob([XLSX.write(wb,{bookType:"xlsx",type:"array"})],{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"});
   if(await deliver(blob,`${nm.replace(/[^A-Za-z0-9]+/g,"-")}-${today()}.xlsx`))toast(`Saved ${aoa.length-1} row${aoa.length===2?"":"s"} to Excel`)});
 /* Export to Excel on every other list (masters, reports, notes, challans, slips ...): a button is added above each list table or row list as it appears */
-const XL_SKIP='#mntPop,#pmDue,#bioDevs,#bioUm,#view-po,#view-sreg,#view-preg,#view-est,[id$="Form"],[id$="-form"],.ltbar,.tablebox:has(#estBody,#poBody,#poTot,#reqBody,#grnBody,#dl-lines,#v-alloc),.finx';
+const XL_SKIP='#gdRates,#mntPop,#pmDue,#bioDevs,#bioUm,#view-po,#view-sreg,#view-preg,#view-est,[id$="Form"],[id$="-form"],.ltbar,.tablebox:has(#estBody,#poBody,#poTot,#reqBody,#grnBody,#dl-lines,#v-alloc),.finx';
 const xlName=el=>((el.closest(".panel,section,.stack")||document).querySelector("h2.sec,h2,h3")?.textContent||"List").trim().replace(/\s+/g," ");
 function xlTargets(){const T=[];document.querySelectorAll(".tablebox:not(:has(table.lt))").forEach(b=>{const t=b.querySelector("table");if(t&&t.tBodies[0]&&t.tBodies[0].rows.length)T.push(b)});
   new Set([...document.querySelectorAll(".listrow")].map(r=>r.parentElement)).forEach(c=>T.push(c));return T.filter(x=>!x.closest(XL_SKIP))}
@@ -3343,7 +3344,7 @@ SCAN_H.jw=async file=>{if(!jwin)return;const cur=jwin;const {f}=await scanDoc("j
   if(String(f.po_no||"").trim()){cur.custPO=String(f.po_no).trim();got.push("PO No.")}
   if(String(f.vehicle_no||"").trim())cur.vehicle=String(f.vehicle_no).trim();
   const L=(f.lines||[]).filter(l=>String(l.description||"").trim()&&+l.qty>0);
-  if(L.length){cur.lines=L.map(l=>{const p=String(l.process||"").trim();return{desc:String(l.description).replace(/\s+/g," ").trim(),qty:+l.qty,unit:String(l.unit||"").trim().toUpperCase()||"NOS",process:p,hsn:"998898",rate:jwRateFor(cur.cust,p)||""}});got.push(L.length+" line"+(L.length===1?"":"s"))}
+  if(L.length){cur.lines=L.map(l=>{const p=String(l.process||"").trim();return{desc:String(l.description).replace(/\s+/g," ").trim(),qty:+l.qty,unit:String(l.unit||"").trim().toUpperCase()||"NOS",process:p,hsn:"998898",rate:jwRateFor(cur.cust,p,String(l.description).replace(/\s+/g," ").trim())||""}});got.push(L.length+" line"+(L.length===1?"":"s"))}
   renderJwForm();return got.length?`Filled ${got.join(", ")} from ${file.name}. Check them, add the job work to do, then save.`:`Nothing could be read from ${file.name}. Fill the form by hand.`};
 SCAN_H.so=async file=>{if(!sdCur||sdCur.t!=="so")return;const cur=sdCur,x=cur.rec;
   const {via,f}=await scanDoc("so",file,{});
@@ -3585,7 +3586,7 @@ $("#btn-jw-new").onclick=()=>{jwin={no:"",plant:defPlant(),date:today(),cust:"",
 $("#jwForm").addEventListener("input",e=>{if(!jwin)return;const t=e.target;
   if(t.id&&t.id.startsWith("jw-")){jwin[t.id.slice(3)]=t.value;if(t.id==="jw-job")ljHint($("#jwForm"),t.value);if(t.id==="jw-plant"||t.id==="jw-date"){const h=$("#jw-title");if(h)h.textContent="New job work inward · "+nextJW(jwin.plant,fyOf(jwin.date||today()))}}
   else if(t.dataset.jl){const l=jwin.lines[+t.closest("tr").dataset.i];l[t.dataset.jl]=["qty","rate"].includes(t.dataset.jl)?+t.value:t.value;
-    if(t.dataset.jl==="process"&&!(+l.rate>0)){const r=jwRateFor(jwin.cust,t.value);if(r){l.rate=r;const ri=t.closest("tr").querySelector('[data-jl="rate"]');if(ri)ri.value=r}}}});
+    if(t.dataset.jl==="process"&&!(+l.rate>0)){const r=jwRateFor(jwin.cust,t.value,l.desc);if(r){l.rate=r;const ri=t.closest("tr").querySelector('[data-jl="rate"]');if(ri)ri.value=r}}}});
 $("#jwForm").addEventListener("click",e=>{const id=e.target.id;
   if(id==="btn-jw-cancel"){jwin=null;jwSend=null;renderJwForm();return}
   if(id==="btn-jwo-save"){const c=jwSend,P=jwOutPend(c),qs=c.lines.map((l,i)=>Math.max(0,+($("#jwo"+i).value)||0)),rj=c.lines.map((l,i)=>Math.max(0,+(($("#jwr"+i)||{}).value)||0));
@@ -3607,21 +3608,21 @@ $("#jwList").addEventListener("click",e=>{const a=e.target.dataset.jwinv,d=e.tar
     jobFor(c.job,{cust:c.cust,desc:"Job work: "+c.lines.map(l=>(l.process?l.process+" on ":"")+l.desc).join(", "),jw:c.no,start:c.date});return}
   if(a!=null){const c=jwins.find(x=>String(x.no)===a);if(c)invFromJW(c)}
   if(d!=null){const c=jwins.find(x=>String(x.no)===d);if(!c||!confirm(`Delete job work inward ${jwLbl(c)}?`))return;jwins.splice(jwins.indexOf(c),1);saveJw();renderJwin()}});
-function invFromJW(c,Q){const P=Q||jwPend(c),L=c.lines.map((l,i)=>({jwi:i,...(String(l.job||"").trim()?{job:String(l.job).trim()}:{}),desc:`Job work: ${l.process||"processing"} on ${l.desc}`,hsn:l.hsn||"998898",qty:P[i],unit:l.unit,rate:+l.rate||jwRateFor(c.cust,l.process)||""})).filter(l=>l.qty>0);
+function invFromJW(c,Q){const P=Q||jwPend(c),L=c.lines.map((l,i)=>({jwi:i,...(String(l.job||"").trim()?{job:String(l.job).trim()}:{}),desc:`Job work: ${l.process||"processing"} on ${l.desc}`,hsn:l.hsn||"998898",qty:P[i],unit:l.unit,rate:+l.rate||jwRateFor(c.cust,l.process,l.desc)||""})).filter(l=>l.qty>0);
   if(!L.length){toast("Everything on this inward has been billed");return}
   if(!has("inv.create")){toast("You can view but not create sales documents");return}
   sdOpen("inv",sdNew("inv",{plant:c.plant||defPlant(),cust:c.cust,jw:c.no,job:c.job||"",custDC:c.custDC,custDCDate:c.custDCDate,custPO:c.custPO||"",vehicle:c.vehicle||"",gst:18,lines:L}),true)}
 /* job work invoice being made or edited: add what is still unbilled on its inward (other invoices and this form's own lines counted) */
 function invJwBalance(x,saved){const c=jwins.find(r=>String(r.no)===String(x.jw));if(!c)return 0;const own=i=>saved?(saved.lines||[]).filter(l=>l.jwi===i).reduce((a,l)=>a+(+l.qty||0),0):0;
   const P=jwInternal(c)?c.lines.map(()=>0):c.lines.map((l,i)=>Math.max(0,+((+l.qty||0)-(jwBill(c,i)-own(i))-jwRejQ(c,i)-x.lines.filter(y=>y.jwi===i).reduce((a,y)=>a+(+y.qty||0),0)).toFixed(3)));
-  let n=0;c.lines.forEach((l,i)=>{if(!(P[i]>0))return;const have=x.lines.find(y=>y.jwi===i);if(have){have.qty=+((+have.qty||0)+P[i]).toFixed(3)}else x.lines.push({jwi:i,...(String(l.job||"").trim()?{job:String(l.job).trim()}:{}),desc:`Job work: ${l.process||"processing"} on ${l.desc}`,hsn:l.hsn||"998898",qty:P[i],unit:l.unit,rate:+l.rate||jwRateFor(c.cust,l.process)||""});n++});return n}
+  let n=0;c.lines.forEach((l,i)=>{if(!(P[i]>0))return;const have=x.lines.find(y=>y.jwi===i);if(have){have.qty=+((+have.qty||0)+P[i]).toFixed(3)}else x.lines.push({jwi:i,...(String(l.job||"").trim()?{job:String(l.job).trim()}:{}),desc:`Job work: ${l.process||"processing"} on ${l.desc}`,hsn:l.hsn||"998898",qty:P[i],unit:l.unit,rate:+l.rate||jwRateFor(c.cust,l.process,l.desc)||""});n++});return n}
 /* ---------- Job work desk: one screen for Plant 1, which works mostly on customer material ---------- */
 const jwHome=()=>{try{return !!me&&!isRole("Admin","Director")&&(curPlant||userPlant())==="P1"&&has("rgp.manage")}catch(e){return false}};
 /* the customer list for job work forms: the datalist is otherwise only filled by the Sales and Production pages */
 function jwCustList(){const d=$("#custnames");if(d)d.innerHTML=partyOpts(customers)}
 function jwFormHome(v){const F=$("#jwForm"),S=$(v==="jw"?"#jwdSlot":"#jwGrnSlot");if(F&&S&&F.parentNode!==S)S.appendChild(F)}
-/* rate: the rate card (this customer, then any customer), else the last rate this customer had for the same job work */
-function jwRateFor(cust,proc){const kc=key(cust||""),kp=key(proc||"");if(!kp)return"";const R=M.jwRates||[];
+/* rate: the rate quoted to this customer for this exact part (gun drilling calculator / old quotations), then the rate card (this customer, then any customer), else the last rate this customer had for the same job work */
+function jwRateFor(cust,proc,part){const kc=key(cust||""),kp=key(proc||"");if(part){const q=qtPartRate(cust,part);if(q)return q}if(!kp)return"";const R=M.jwRates||[];
   const r=R.find(x=>key(x.cust||"")===kc&&key(x.proc||"")===kp&&+x.rate>0)||R.find(x=>!String(x.cust||"").trim()&&key(x.proc||"")===kp&&+x.rate>0);if(r)return +r.rate;
   for(const c of byNew(jwins.filter(c=>key(c.cust)===kc))){const l=c.lines.find(l=>+l.rate>0&&key(l.process||"")===kp);if(l)return +l.rate}return""}
 let jwSB=null,jwdF="with",jwdRates=false;
@@ -3644,7 +3645,7 @@ function jwClose(c,note){const P=jwOutPend(c),B=jwPend(c);c.outs=c.outs||[];
 let jwdShown=[];
 function renderJwDesk(){const P=$("#jwdList");if(!P||$("#view-jw").hidden)return;$("#btn-jwd-new").hidden=!has("rgp.manage");$("#btn-jwd-rgp").hidden=!has("rgp.manage");
   const all=jwins.filter(inPlant),withQ=c=>jwOutPend(c).reduce((a,b)=>a+b,0),W=all.filter(c=>withQ(c)>0.0001),O=W.filter(c=>jwAge(c)>30),U=all.filter(c=>jwSentUnbilled(c)>0.0001);
-  const tb=all.reduce((a,c)=>a+jwPend(c).reduce((b,q,i)=>b+q*(+c.lines[i].rate||jwRateFor(c.cust,c.lines[i].process)||0),0),0);
+  const tb=all.reduce((a,c)=>a+jwPend(c).reduce((b,q,i)=>b+q*(+c.lines[i].rate||jwRateFor(c.cust,c.lines[i].process,c.lines[i].desc)||0),0),0);
   $("#jwdCards").innerHTML=[["with",W.length,"Inwards with material here",fmt0(W.reduce((a,c)=>a+withQ(c),0))+" pcs with us"],["old",O.length,"With us over 30 days","Finish, send back or follow up",O.length>0],["unb",U.length,"Sent back, not billed","Make the invoice",U.length>0],["bill","₹"+fmt0(Math.round(tb)),"Still to bill","At inward or rate card rates, before GST"],["all",all.length,"All inwards","Including billed ones"]]
     .map(([f,n,t,d,w])=>`<button type="button" class="card${w?" warn":""}" data-jwdf="${f}"${jwdF===f?' aria-pressed="true" style="outline:2px solid #1f66a8;outline-offset:-2px"':""}><span class="n">${n}</span><span class="t">${esc(t)}</span><span class="d">${esc(d)}</span></button>`).join("");
   const q=key($("#jwd-q").value||""),F={with:c=>withQ(c)>0.0001,old:c=>withQ(c)>0.0001&&jwAge(c)>30,unb:c=>jwSentUnbilled(c)>0.0001,bill:c=>jwStatus(c)!=="Billed"}[jwdF]||(()=>true);
@@ -3659,7 +3660,7 @@ function renderJwSB(){const F=$("#jwbForm");if(!F)return;if(!jwSB){F.hidden=true
   <div class="tablebox"><table class="est" style="min-width:640px"><thead><tr><th>Material</th><th>Job work</th><th class="num">With us</th><th class="num">OK: send and bill</th><th class="num">Rejected</th><th class="num">Rate ₹ / unit</th></tr></thead><tbody>${c.lines.map((l,i)=>`<tr><td>${escBr(l.desc)}</td><td>${esc(l.process||"")}</td><td class="num">${fmt0(P[i])}</td><td class="num"><input id="jwb-q${i}" class="qty" type="number" step="any" min="0" value="${P[i]}"${P[i]>0?"":" disabled"}></td><td class="num"><input id="jwb-r${i}" class="qty" type="number" step="any" min="0" value="0"${P[i]>0?"":" disabled"}></td><td class="num"><input id="jwb-p${i}" class="rate" type="number" step="0.01" value="${+l.rate||jwRateFor(c.cust,l.process)||""}"></td></tr>`).join("")}</tbody></table></div>
   <div class="row"><span style="flex:1"></span><button class="btn primary" type="button" id="btn-jwb-go">Make challan and invoice</button></div>`}
 const jwRateEdit=()=>has("rgp.manage")||has("inv.create")||isRole("Admin");
-function renderJwRates(){const P=$("#jwdRates");if(!P)return;P.hidden=!jwdRates;if(!jwdRates)return;jwCustList();const R=M.jwRates||[],ed=jwRateEdit();
+function renderJwRates(){renderGdRates();const P=$("#jwdRates");if(!P)return;P.hidden=!jwdRates;if(!jwdRates)return;jwCustList();const R=M.jwRates||[],ed=jwRateEdit();
   P.innerHTML=`<div class="row"><h3 class="rg" style="margin:0">Rate card</h3><span class="note">These rates fill in by themselves on new inwards and when billing. Leave Customer empty for a rate that suits every customer. Without a rate here, the customer's last rate for the same job work is used.</span></div>
   <div class="tablebox"><table class="est" style="min-width:560px"><thead><tr><th>Customer</th><th>Job work</th><th>Unit</th><th class="num">Rate ₹</th><th></th></tr></thead><tbody>${R.length?R.map((r,i)=>`<tr data-i="${i}"><td><input data-jr="cust" list="custnames" value="${esc(r.cust||"")}" placeholder="All customers"${ed?"":" disabled"}></td><td><input data-jr="proc" value="${esc(r.proc||"")}" placeholder="Wire cut, EDM, grinding..."${ed?"":" disabled"}></td><td><input data-jr="unit" value="${esc(r.unit||"")}" style="width:70px" placeholder="NOS"${ed?"":" disabled"}></td><td class="num"><input class="rate" data-jr="rate" type="number" step="0.01" value="${r.rate??""}"${ed?"":" disabled"}></td><td>${ed?`<button class="x" type="button" data-jrdel="${i}" aria-label="Remove rate">×</button>`:""}</td></tr>`).join(""):`<tr><td colspan="5" class="note">No rates yet.</td></tr>`}</tbody></table></div>
   ${ed?`<div class="row"><button class="btn" type="button" id="btn-jr-add">Add rate</button></div>`:""}`}
@@ -7186,7 +7187,76 @@ const jwQtLine=()=>({desc:"",hsn:"998898",qty:1,unit:"NOS",rate:""});
 function qtJwRate(cust,desc){const kd=key(desc||"");if(!kd)return null;const R=M.jwRates||[];let r=jwRateFor(cust,desc);if(r)return{rate:r,unit:(R.find(x=>key(x.proc||"")===kd)||{}).unit};
   const P=[...new Set(R.map(x=>String(x.proc||"").trim()).filter(Boolean))].filter(x=>kd.includes(key(x))).sort((a,b)=>b.length-a.length);
   for(const pr of P){r=jwRateFor(cust,pr);if(r)return{rate:r,unit:(R.find(x=>key(x.proc||"")===key(pr))||{}).unit}}return null}
-function qtFillJw(d){let n=0;if(!qtJW(d))return 0;for(const l of d.lines||[]){if(String(l.hsn||"")!=="998898"||+l.rate>0)continue;const r=qtJwRate(d.cust,l.desc);if(r){l.rate=r.rate;if(r.unit)l.unit=r.unit;n++}}return n}
+function qtFillJw(d){let n=0;if(!qtJW(d))return 0;for(const l of d.lines||[]){if(String(l.hsn||"")!=="998898"||+l.rate>0||l.gd)continue;const r=qtJwRate(d.cust,l.desc);if(r){l.rate=r.rate;if(r.unit)l.unit=r.unit;n++}}return n}
+/* ---------- Gun drilling calculator (Plant 1 quotations, owner asked 2026-12-05) ----------
+   A part is priced hole type by hole type: length in mm x rate per mm (cooling, baffle, relief, angular) or count x rate per hole (counter, tapping, lifting).
+   Rate for a hole type: this customer's fixed rate in M.gdRates (dia band first), else the rate last quoted to this customer (read from saved quotations,
+   like Last price paid on the purchase side, so the card builds itself), else the default rate (a row with no customer).
+   "Minimum per part" rows set the least one part is charged. l.gd keeps the working on the quotation line: {part, show, rows:[{t,q,dia,r,own}]}. */
+const GD_TYPES=[["Cooling holes","mm"],["Baffle holes","mm"],["Relief holes","mm"],["Angular holes","mm"],["Counter","nos"],["Tapping holes","nos"],["Lifting holes","nos"]];
+const GD_MIN="Minimum per part";
+const GD_MATCH=[[/ANGUL/,"Angular holes"],[/BAF+L/,"Baffle holes"],[/REL[IE]+F/,"Relief holes"],[/LIFT/,"Lifting holes"],[/COUNTER/,"Counter"],[/TAP+ING|\bTAP\b/,"Tapping holes"],[/CO+I?L|STR?A+I?GHT|SIDE|GUIDE|PIL+[AE]R/,"Cooling holes"]];
+const gdType=s=>{const k=String(s||"").toUpperCase();for(const [re,t] of GD_MATCH)if(re.test(k))return t;return""};
+const gdUnit=t=>t===GD_MIN?"part":(GD_TYPES.find(x=>x[0]===t)||[,"mm"])[1];
+const gdNum=v=>{const n=parseFloat(String(v??"").replace(/,/g,""));return isFinite(n)?n:0};
+const gdIsGd=s=>/GUN\s*DRIL/i.test(String(s||""));
+const gdRs=n=>String(+(+n||0).toFixed(2));
+/* read the hole lines out of a quotation line's text, as typed in the old ERP ("COOLING HOLES : 1874 X 1.5/MM / COUNTER : 9 X 150/NOS") or written by the calculator */
+function gdParse(desc){const parts=String(desc||"").split(/\s+\/\s+|\s*\n\s*/).map(s=>s.trim()).filter(Boolean),rows=[],name=[];
+  for(const p of parts){const c=p.indexOf(":"),t=c>0?gdType(p.slice(0,c)):"";
+    if(t&&!/^minimum/i.test(p)){const m=p.slice(c+1).match(/^\s*([\d,]*\.?\d+)\s*(?:mm|nos?)?\.?\s*(?:[x×*]\s*([\d,]*\.?\d+))?/i);
+      if(m){const dm=p.slice(0,c).match(/D[IA]+\.?\s*(\d+(?:\.\d+)?)/i);rows.push({t,q:gdNum(m[1]),dia:dm?+dm[1]:"",r:m[2]?gdNum(m[2]):""});continue}}
+    if(/^minimum/i.test(p))continue;
+    const n=p.replace(/^LABOU?R\s+CHARGES?\s+FOR\s+GUN\s*DRIL+ING\s*(OF\s*)?/i,"").trim();if(n)name.push(n)}
+  return{part:name.join(" / "),rows}}
+/* every gun drilling line on saved quotations, newest first per customer; rebuilt when quotations change */
+let gdIdx=null,gdIdxSig="";
+function gdIndex(){let mx="";for(const d of deals){const u=d.updatedAt||d.createdAt||"";if(u>mx)mx=u}const sig=deals.length+"|"+mx;if(gdIdx&&sig===gdIdxSig)return gdIdx;
+  const by={};for(const d of deals){if((d.plant||"P1")!=="P1")continue;const dt=String(d.qtDate||d.date||"");
+    for(const l of d.lines||[]){if(!l.gd&&!gdIsGd(l.desc))continue;const p=l.gd?{part:l.gd.part||"",rows:(l.gd.rows||[]).filter(r=>+r.q>0).map(r=>({t:r.t,q:+r.q,dia:r.dia,r:r.r}))}:gdParse(l.desc);
+      (by[key(d.cust)]=by[key(d.cust)]||[]).push({dt,no:qtNo(d),dk:dealKey(d),rate:+l.rate||0,part:p.part,rows:p.rows})}}
+  for(const k in by){by[k].sort((a,b)=>b.dt.localeCompare(a.dt));by[k].forEach((e,i)=>gdWorkOut(e,by[k],i))}gdIdx=by;gdIdxSig=sig;return by}
+/* since mid-2026 many quotations show only mm and Nos, not the rates: work the rate out from the part total.
+   Counter / tapping / lifting take this customer's nearest known rate; the mm holes then share one rate, kept only when it comes out round (to 5 paise). */
+function gdWorkOut(e,L,i){const miss=e.rows.filter(r=>!(+r.r>0)&&+r.q>0);if(!miss.length||!(e.rate>0))return;
+  const near=t=>{for(let j=0;j<L.length;j++)for(const k of [i+j,i-j]){const x=L[k];if(!x||k===i)continue;const r=x.rows.find(y=>y.t===t&&+y.r>0&&!y.der);if(r)return +r.r}return 0};
+  const fix=[];let known=0,mm=0;for(const r of e.rows){if(!(+r.q>0))continue;if(+r.r>0){known+=r.q*r.r;continue}
+    if(gdUnit(r.t)==="nos"){const v=near(r.t);if(!v)return;fix.push([r,v]);known+=r.q*v}else mm+=+r.q}
+  const mmT=new Set(miss.filter(r=>gdUnit(r.t)==="mm").map(r=>r.t));if(mmT.has("Angular holes")&&mmT.size>1)return;/* angular is priced apart: only worked out when it is the one rate missing */
+  if(mm>0){const x=(e.rate-known)/mm,v=Math.round(x*20)/20;if(!(v>=0.3&&v<=20)||Math.abs(x-v)>0.003)return;e.rows.forEach(r=>{if(!(+r.r>0)&&+r.q>0&&gdUnit(r.t)==="mm")fix.push([r,v])})}
+  else if(Math.abs(known-e.rate)>Math.max(2,e.rate*0.005))return;
+  e.rows=e.rows.map(r=>{const f=fix.find(y=>y[0]===r);return f?{...r,r:f[1],der:1}:r})}
+/* rate last quoted to this customer for this hole type (and dia, when the earlier line gave one) */
+function gdLast(cust,t,dia){const L=gdIndex()[key(cust)]||[];let any=null;
+  for(const e of L)for(const r of e.rows){if(r.t!==t||!(+r.r>0))continue;const hit={rate:+r.r,no:e.no,dt:e.dt,der:!!r.der};if(dia&&+r.dia===+dia)return hit;if(!any&&(!dia||!r.dia))any=hit}return any}
+const gdBand=(x,dia)=>{const lo=x.dmin===""||x.dmin==null?null:+x.dmin,hi=x.dmax===""||x.dmax==null?null:+x.dmax;if(lo==null&&hi==null)return 1;if(!dia)return 0;return(lo==null||dia>=lo)&&(hi==null||dia<=hi)?2:0};
+function gdCard(cust,t,dia){const kc=key(cust||"");let best=null,bs=0;for(const x of M.gdRates||[]){if(x.type!==t||!(+x.rate>0)||key(x.cust||"")!==kc)continue;const s=gdBand(x,+dia||0);if(s>bs){bs=s;best=x}}return best}
+function gdRate(cust,t,dia){let x=String(cust||"").trim()?gdCard(cust,t,dia):null;if(x)return{rate:+x.rate,src:"card"};
+  const l=String(cust||"").trim()?gdLast(cust,t,dia):null;if(l)return{rate:l.rate,src:"last",no:l.no,dt:l.dt,der:l.der};
+  x=gdCard("",t,dia);if(x)return{rate:+x.rate,src:"default"};return{rate:"",src:""}}
+const gdMinFor=cust=>{const x=(String(cust||"").trim()&&gdCard(cust,GD_MIN,0))||gdCard("",GD_MIN,0);return x?+x.rate:0};
+/* a fresh calculator: one row per hole type */
+const gdNew=part=>({part:part||"",show:store.get("gdShow",true),rows:GD_TYPES.map(([t])=>({t,q:"",dia:"",r:"",own:0}))});
+/* start the calculator from a line already typed (an old quotation copied, or a revision): its rates are kept as typed */
+function gdFromLine(l){const p=gdParse(l.desc),g=gdNew(p.part);if(!p.rows.length)return g;
+  g.rows=GD_TYPES.map(([t])=>{const r=p.rows.find(x=>x.t===t);return r?{t,q:r.q,dia:r.dia,r:r.r,own:r.r!==""?1:0}:{t,q:"",dia:"",r:"",own:0}});
+  p.rows.filter((r,i)=>p.rows.findIndex(x=>x.t===r.t)!==i).forEach(r=>g.rows.push({t:r.t,q:r.q,dia:r.dia,r:r.r,own:r.r!==""?1:0}));return g}
+/* fill the rates the person has not typed, from the card / last quoted / default */
+function gdResolve(g,cust){for(const r of g.rows){if(r.own)continue;const x=gdRate(cust,r.t,r.dia);r.r=x.rate;r.src=x.src;r.no=x.no||"";r.der=x.der?1:0}return g}
+function gdCalc(g,cust){const rows=g.rows.filter(r=>+r.q>0).map(r=>({...r,amt:Math.round((+r.q||0)*(+r.r||0))}));const sum=rows.reduce((a,r)=>a+r.amt,0),min=gdMinFor(cust);
+  return{rows,sum,min,minHit:sum>0&&min>sum,total:sum>0&&min>sum?min:sum}}
+function gdText(g,c){const L=[`LABOUR CHARGES FOR GUN DRILLING${g.part?" OF "+String(g.part).trim():""}`];
+  for(const r of c.rows){const u=gdUnit(r.t),q=`${gdRs(r.q)} ${u==="mm"?"mm":"Nos"}`;L.push(`${r.t}${r.dia?" (Dia "+gdRs(r.dia)+")":""} : ${q}${g.show&&+r.r>0?` x ${gdRs(r.r)} = ${r.amt}/-`:""}`)}
+  if(c.minHit)L.push(`Minimum charge per part : ${gdRs(c.min)}/-`);return L.join("\n")}
+/* write the calculator's result into the quotation line */
+function gdApply(l,cust){const g=gdResolve(l.gd,cust),c=gdCalc(g,cust);l.desc=gdText(g,c);l.rate=c.total||"";l.hsn=l.hsn||"998898";if(!l.unit)l.unit="NOS";return c}
+function gdRecalcAll(d){let n=0;for(const l of d.lines||[])if(l.gd){gdApply(l,d.cust);n++}return n}
+/* rate quoted for this exact part to this customer: job work inward and billing use it before the rate card (accepted quotation carries over) */
+function qtPartRate(cust,desc){const kd=key(desc||"");if(!kd)return"";for(const e of gdIndex()[key(cust)]||[])if(e.rate>0&&e.part&&key(e.part)===kd)return e.rate;return""}
+/* last quoted rate of every hole type for every customer: the rate card shows it beside the fixed rates */
+function gdLastAll(){const I=gdIndex(),out=[];for(const k in I){const cust=(deals.find(d=>key(d.cust)===k)||{}).cust||k,seen=new Set();
+  for(const e of I[k])for(const r of e.rows){const id=r.t+"|"+(r.dia||"");if(seen.has(id)||!(+r.r>0))continue;seen.add(id);out.push({cust,t:r.t,dia:r.dia||"",rate:+r.r,no:e.no,dt:e.dt,der:!!r.der})}}
+  return out.sort((a,b)=>a.cust.localeCompare(b.cust)||GD_TYPES.findIndex(x=>x[0]===a.t)-GD_TYPES.findIndex(x=>x[0]===b.t)||(+a.dia||0)-(+b.dia||0))}
 let customers=store.get("customers",[]);const saveCusts=()=>{store.set("customers",customers);codesSoon("cust")};
 let deals=store.get("deals",[]);const saveDeals=()=>store.set("deals",deals);
 let fups=store.get("fups",[]);const saveFups=()=>store.set("fups",fups);
@@ -7358,7 +7428,7 @@ function renderDealForm(){const F=$("#dealForm");if(!dealCur){F.hidden=true;F.in
     <div class="note">${isRole("Admin")?"Saving with a new Job No. adds it to Projects, so purchase and store can use it.":"Give the Job No. The admin adds it in Masters, Projects, so purchase and store can use it."}</div>`:""}
   ${d.stage==="Lost"?`<div class="grid-fields"><label class="f">Why was it lost<select id="dl-lostWhy"><option value="">Choose</option>${LOST_WHY.map(s=>`<option${s===d.lostWhy?" selected":""}>${s}</option>`).join("")}</select></label><label class="f">Details<input id="dl-lostNote" value="${esc(d.lostNote)}" placeholder="e.g. Local tool room quoted 15% less"></label></div>`:""}
   <h3 class="rg">Quotation lines</h3>
-  <div class="tablebox"><table class="est" style="min-width:760px"><thead><tr><th>Sr</th><th>Description</th><th>${jw?"HSN / SAC":"HSN"}</th><th class="num">Qty</th><th>Unit</th><th class="num">Rate ₹</th><th class="num">Amount ₹</th><th></th></tr></thead><tbody id="dl-lines">${(d.lines||[]).map((l,i)=>`<tr data-i="${i}"><td>${i+1}</td><td><textarea id="dq${i}-desc" data-q="desc" data-ac="list:${jw&&String(l.hsn||"")==="998898"?"dl-jwprocs":"itemnames"}" autocomplete="off" style="min-width:240px" rows="1" class="lndesc">${esc(l.desc)}</textarea></td><td><input id="dq${i}-hsn" data-q="hsn" value="${esc(l.hsn)}" style="width:90px"></td><td class="num"><input id="dq${i}-qty" class="qty" data-q="qty" type="number" step="any" value="${l.qty??""}"></td><td><input id="dq${i}-unit" data-q="unit" value="${esc(l.unit)}" style="width:60px"></td><td class="num"><input id="dq${i}-rate" class="rate" data-q="rate" type="number" step="any" value="${l.rate??""}"></td><td class="num" data-amt>${fmt((+l.qty||0)*(+l.rate||0))}</td><td>${ro?"":`<button class="x" type="button" data-qldel="${i}" aria-label="Remove line ${i+1}">×</button>`}</td></tr>`).join("")||`<tr><td colspan="8" class="empty">${jw?"No lines yet. Add the job work you are quoting for, and material if you are supplying it.":"No lines yet. Add the mould or parts you are quoting for."}</td></tr>`}</tbody></table></div>
+  <div class="tablebox"><table class="est" style="min-width:760px"><thead><tr><th>Sr</th><th>Description</th><th>${jw?"HSN / SAC":"HSN"}</th><th class="num">Qty</th><th>Unit</th><th class="num">Rate ₹</th><th class="num">Amount ₹</th><th></th></tr></thead><tbody id="dl-lines">${(d.lines||[]).map((l,i)=>`<tr data-i="${i}"><td>${i+1}</td><td><textarea id="dq${i}-desc" data-q="desc" data-ac="list:${jw&&String(l.hsn||"")==="998898"?"dl-jwprocs":"itemnames"}" autocomplete="off" style="min-width:240px" rows="1" class="lndesc">${esc(l.desc)}</textarea></td><td><input id="dq${i}-hsn" data-q="hsn" value="${esc(l.hsn)}" style="width:90px"></td><td class="num"><input id="dq${i}-qty" class="qty" data-q="qty" type="number" step="any" value="${l.qty??""}"></td><td><input id="dq${i}-unit" data-q="unit" value="${esc(l.unit)}" style="width:60px"></td><td class="num"><input id="dq${i}-rate" class="rate" data-q="rate" type="number" step="any" value="${l.rate??""}"></td><td class="num" data-amt>${fmt((+l.qty||0)*(+l.rate||0))}</td><td style="white-space:nowrap">${jw&&String(l.hsn||"")==="998898"?`<button class="btn sm${d._gd===i?" primary":""}" type="button" data-gdopen="${i}" title="Work out the rate from hole types and the customer's rates">Gun drilling</button> `:""}${ro?"":`<button class="x" type="button" data-qldel="${i}" aria-label="Remove line ${i+1}">×</button>`}</td></tr>${d._gd===i&&l.gd?renderGdCalc(d,i,ro):""}`).join("")||`<tr><td colspan="8" class="empty">${jw?"No lines yet. Add the job work you are quoting for, and material if you are supplying it.":"No lines yet. Add the mould or parts you are quoting for."}</td></tr>`}</tbody></table></div>
   ${jw?`<datalist id="dl-jwprocs">${[...new Set((M.jwRates||[]).map(x=>String(x.proc||"").trim()).filter(Boolean))].map(x=>`<option value="${esc(x)}">`).join("")}</datalist><div class="note">Plant 1 quotes job work (SAC 998898). Rates fill in from the Job work rate card for this customer, else their last rate. Add a material line if you are supplying material.</div>`:""}
   <div class="row">${ro?"":jw?`<button class="btn" id="dl-addline" type="button">+ Job work line</button><button class="btn" id="dl-addmat" type="button">+ Material line</button>`:`<button class="btn" id="dl-addline" type="button">+ Add line</button>`}<label class="f" style="flex-direction:row;align-items:center;gap:6px">GST %<select id="dl-gst" style="width:auto">${[18,12,5,28,0].map(g=>`<option${+d.gst===g?" selected":""}>${g}</option>`).join("")}</select></label><label class="f" style="flex-direction:row;align-items:center;gap:6px">Revision<input id="dl-rev" type="number" min="0" value="${+d.rev||0}" style="width:64px"></label><span style="flex:1"></span><span class="total"><span>Total before GST</span><b id="dl-tot">${fmt(tot)}</b></span></div>
   <label class="f">Terms printed on the quotation<textarea id="dl-terms" rows="5">${esc(d.terms)}</textarea></label>
@@ -7376,7 +7446,7 @@ $("#dealForm").addEventListener("input",e=>{if(!dealCur)return;const t=e.target;
   const q=t.dataset.q;if(!q)return;const tr=t.closest("tr"),l=dealCur.lines[+tr.dataset.i];l[q]=["qty","rate"].includes(q)?(t.value===""?"":+t.value):t.value;
   tr.querySelector("[data-amt]").textContent=fmt((+l.qty||0)*(+l.rate||0));$("#dl-tot").textContent=fmt(dealCur.lines.reduce((a,x)=>a+(+x.qty||0)*(+x.rate||0),0))});
 $("#dealForm").addEventListener("change",e=>{if(!dealCur)return;const t=e.target;
-  if(t.id==="dl-cust"){const c=custByName(t.value);if(c&&c.name!==t.value){dealCur.cust=c.name;t.value=c.name}if(qtFillJw(dealCur)){renderDealForm();toast("Job work rates filled from the rate card")}}
+  if(t.id==="dl-cust"){const c=custByName(t.value);if(c&&c.name!==t.value){dealCur.cust=c.name;t.value=c.name}const gn=gdRecalcAll(dealCur);if(qtFillJw(dealCur)){renderDealForm();toast("Job work rates filled from the rate card")}else if(gn)renderDealForm()}
   if(t.dataset.q==="desc"){const tr=t.closest("tr"),l=dealCur.lines[+tr.dataset.i],it=typeof itemByName==="function"&&itemByName(l.desc);let re=false;if(it){l.desc=it.name;if(it.hsn&&!l.hsn)l.hsn=it.hsn;if(it.unit)l.unit=it.unit;re=true}
     if(qtJW(dealCur)&&String(l.hsn||"")==="998898"&&!(+l.rate>0)){const r=qtJwRate(dealCur.cust,l.desc);if(r){l.rate=r.rate;if(r.unit)l.unit=r.unit;re=true}}if(re)renderDealForm()}
   if(t.dataset.q==="rate"||t.dataset.q==="qty"){const v=$("#dl-value");if(v){const tot=dealCur.lines.reduce((a,x)=>a+(+x.qty||0)*(+x.rate||0),0);v.disabled=!!tot}}});
@@ -7384,7 +7454,7 @@ $("#dealForm").addEventListener("click",e=>{if(!dealCur)return;const id=e.target
   if(id==="dl-close"){dealCur=null;renderDealForm();return}
   if(id==="dl-est"){const c=$("#dl-cust");if(c)dealCur.cust=c.value;openMouldPick(dealCur.cust);return}
   if(id==="dl-addline"||id==="dl-addmat"){d.lines.push(id==="dl-addmat"?{desc:"",hsn:"",qty:1,unit:"KG",rate:""}:qtJW(d)?jwQtLine():{desc:"",hsn:"84807100",qty:1,unit:"SET",rate:""});renderDealForm();const n=d.lines.length-1;$(`#dq${n}-desc`).focus();return}
-  if(e.target.dataset.qldel!=null){d.lines.splice(+e.target.dataset.qldel,1);renderDealForm();return}
+  if(e.target.dataset.qldel!=null){d.lines.splice(+e.target.dataset.qldel,1);delete d._gd;renderDealForm();return}
   if(id==="dl-addnote"){const v=$("#dl-note").value.trim();if(!v)return;d.log=d.log||[];d.log.push({at:new Date().toISOString(),by:me.name,text:v});
     if(!d._new){const o=dealBy(dealKey(d));if(o){o.log=(o.log||[]).concat([d.log[d.log.length-1]]);saveDeals()}}renderDealForm();toast("Note added");return}
   if(id==="dlf-add"){const w=$("#dlf-what").value.trim();if(!w){toast("Write what the follow-up is");return}
@@ -7393,6 +7463,83 @@ $("#dealForm").addEventListener("click",e=>{if(!dealCur)return;const id=e.target
   if(id==="dl-pdf"||id==="dl-prev"){const o=dealBy(dealKey(d)),doc=docQuote({...o,...d}),file=pdfDoc("Quotation",qtNo(d)+(+d.rev?"-R"+d.rev:""),d.cust,pdfRef(d.job,d.title,pdfLine(d.lines)));if(id==="dl-prev")docPv({title:`quotation ${qtNo(d)}${+d.rev?"-R"+d.rev:""}`,doc,file});else savePDF(doc,file);return}
   if(id==="dl-del"){const dk=dealKey(d),qn=qtNo(d);if(!confirm(`Delete enquiry ${qn} for ${d.cust}? This cannot be undone.`))return;deals=deals.filter(x=>dealKey(x)!==dk);fups=fups.filter(f=>String(f.deal)!==dk);saveDeals();saveFups();dealCur=null;renderSales();toast(`${qn} deleted`);return}
   if(id==="dl-save")saveDeal()});
+const gdRateEdit=()=>jwRateEdit()||has("sales.edit");
+const GD_SRC={card:"Customer's rate",last:"Last quoted",default:"Default rate"};
+const gdSrcTxt=r=>r.own?"Typed":r.src==="last"?`Last quoted${r.no?" "+r.no:""}${r.der?" (worked out from its total)":""}`:GD_SRC[r.src]||"No rate yet";
+/* the calculator, shown under its quotation line */
+function renderGdCalc(d,i,ro){const l=d.lines[i],g=l.gd,c=gdCalc(g,d.cust),dis=ro?" disabled":"";
+  return`<tr class="gdrow" data-gdi="${i}"><td></td><td colspan="7"><div class="gdbox stack" style="gap:8px">
+  <div class="row"><b>Gun drilling calculator</b><span class="note">Type mm for holes and Nos for counter, tapping and lifting. Rates come from ${esc(d.cust||"the customer")}'s rate, else the rate last quoted to them, else the default rate. Type a rate to change it.</span></div>
+  <div class="grid-fields"><label class="f">Part name<input data-gdf="part" value="${esc(g.part)}" placeholder="e.g. EM25-31 Cavity"${dis}></label><label style="display:flex;align-items:center;gap:6px;align-self:end;font-size:13px"><input type="checkbox" data-gdf="show" style="width:auto"${g.show?" checked":""}${dis}> Print rate per mm / Nos on the quotation</label></div>
+  <div class="tablebox"><table class="est" style="min-width:620px"><thead><tr><th>Hole type</th><th class="num">Dia mm</th><th class="num">mm / Nos</th><th class="num">Rate ₹</th><th>Rate from</th><th class="num">Amount ₹</th><th></th></tr></thead><tbody>${g.rows.map((r,k)=>{const u=gdUnit(r.t);return`<tr data-gdk="${k}"><td><select data-gdr="t"${dis}>${GD_TYPES.map(([t])=>`<option${t===r.t?" selected":""}>${t}</option>`).join("")}</select></td><td class="num"><input class="qty" data-gdr="dia" type="number" step="any" min="0" value="${r.dia??""}" placeholder="any"${dis}></td><td class="num"><input class="qty" data-gdr="q" type="number" step="any" min="0" value="${r.q??""}" placeholder="${u==="mm"?"mm":"Nos"}"${dis}></td><td class="num"><input class="rate" data-gdr="r" type="number" step="any" min="0" value="${r.r??""}" placeholder="per ${u==="mm"?"mm":"hole"}"${dis}></td><td><span class="note" data-gdsrc>${esc(gdSrcTxt(r))}</span></td><td class="num" data-gdamt>${+r.q>0?fmt0(Math.round((+r.q||0)*(+r.r||0))):""}</td><td>${ro?"":`<button class="x" type="button" data-gddel="${k}" aria-label="Remove row">×</button>`}</td></tr>`}).join("")}</tbody></table></div>
+  <div class="row">${ro?"":`<button class="btn" type="button" data-gdadd>+ Row</button>`}<span class="note" data-gdmin>${c.minHit?`Holes come to ₹${fmt0(c.sum)}, less than the minimum ₹${fmt0(c.min)} per part, so the minimum is charged.`:c.min?`Minimum ₹${fmt0(c.min)} per part.`:""}</span><span style="flex:1"></span><span class="total"><span>Part total</span><b data-gdtot>${fmt(c.total)}</b></span>${!ro&&gdRateEdit()&&String(d.cust||"").trim()?`<button class="btn" type="button" data-gdsave title="Keep the typed rates as this customer's rates for next time">Save typed rates for ${esc(d.cust)}</button>`:""}<button class="btn primary" type="button" data-gddone>Done</button></div>
+  </div></td></tr>`}
+/* update the numbers in place while typing, so the cursor stays where it is */
+function gdRefresh(i){const d=dealCur,l=d&&d.lines[i];if(!l||!l.gd)return;const c=gdApply(l,d.cust),B=$(`#dealForm tr.gdrow[data-gdi="${i}"]`);if(!B)return;
+  l.gd.rows.forEach((r,k)=>{const tr=B.querySelector(`tr[data-gdk="${k}"]`);if(!tr)return;const ri=tr.querySelector('[data-gdr="r"]');if(ri&&document.activeElement!==ri)ri.value=r.r??"";
+    tr.querySelector("[data-gdsrc]").textContent=gdSrcTxt(r);tr.querySelector("[data-gdamt]").textContent=+r.q>0?fmt0(Math.round((+r.q||0)*(+r.r||0))):""});
+  B.querySelector("[data-gdtot]").textContent=fmt(c.total);B.querySelector("[data-gdmin]").textContent=c.minHit?`Holes come to ₹${fmt0(c.sum)}, less than the minimum ₹${fmt0(c.min)} per part, so the minimum is charged.`:c.min?`Minimum ₹${fmt0(c.min)} per part.`:"";
+  const ta=$(`#dq${i}-desc`);if(ta){ta.value=l.desc;if(typeof lnGrow==="function")lnGrow(ta)}const rt=$(`#dq${i}-rate`);if(rt)rt.value=l.rate??"";
+  const tr=$(`#dealForm tr[data-i="${i}"]`);if(tr){const a=tr.querySelector("[data-amt]");if(a)a.textContent=fmt((+l.qty||0)*(+l.rate||0))}
+  const t=$("#dl-tot");if(t)t.textContent=fmt(d.lines.reduce((a,x)=>a+(+x.qty||0)*(+x.rate||0),0))}
+$("#dealForm").addEventListener("input",e=>{const t=e.target,B=t.closest("tr.gdrow");if(!B||!dealCur)return;const i=+B.dataset.gdi,l=dealCur.lines[i];if(!l||!l.gd)return;
+  if(t.dataset.gdf==="part")l.gd.part=t.value;else if(t.dataset.gdf==="show"){l.gd.show=t.checked;store.set("gdShow",t.checked)}
+  else if(t.dataset.gdr){const r=l.gd.rows[+t.closest("tr").dataset.gdk];if(!r)return;const f=t.dataset.gdr;
+    if(f==="t"){r.t=t.value;if(!r.own)r.r=""}else{r[f]=t.value===""?"":+t.value;if(f==="r")r.own=t.value===""?0:1}}else return;
+  gdRefresh(i);if(t.dataset.gdr==="t")renderDealForm()});
+$("#dealForm").addEventListener("click",e=>{const b=e.target.closest("button");if(!b||!dealCur)return;const d=dealCur;
+  if(b.dataset.gdopen!=null){const i=+b.dataset.gdopen,l=d.lines[i];if(!l)return;if(d._gd===i){delete d._gd;renderDealForm();return}
+    if(!l.gd)l.gd=gdFromLine(l);gdApply(l,d.cust);d._gd=i;renderDealForm();const p=$(`#dealForm tr.gdrow[data-gdi="${i}"] [data-gdf="part"]`);if(p&&!l.gd.part)p.focus();return}
+  const B=b.closest("tr.gdrow");if(!B)return;const i=+B.dataset.gdi,l=d.lines[i];if(!l||!l.gd)return;
+  if(b.dataset.gddone!=null){delete d._gd;renderDealForm();return}
+  if(b.dataset.gdadd!=null){l.gd.rows.push({t:"Cooling holes",q:"",dia:"",r:"",own:0});gdApply(l,d.cust);renderDealForm();return}
+  if(b.dataset.gddel!=null){l.gd.rows.splice(+b.dataset.gddel,1);gdApply(l,d.cust);renderDealForm();return}
+  if(b.dataset.gdsave!=null){if(!gdRateEdit())return;const T=l.gd.rows.filter(r=>r.own&&+r.r>0);if(!T.length){toast("Type a rate first: only typed rates are saved");return}
+    M.gdRates=M.gdRates||[];let n=0;for(const r of T){const dm=r.dia===""?"":+r.dia;let x=M.gdRates.find(y=>key(y.cust||"")===key(d.cust)&&y.type===r.t&&String(y.dmin??"")===String(dm)&&String(y.dmax??"")===String(dm));
+      if(!x){x={cust:d.cust,type:r.t,dmin:dm,dmax:dm,rate:""};M.gdRates.push(x)}if(+x.rate!==+r.r){x.rate=+r.r;x.upd=today();x.by=me?me.name:"";n++}}
+    saveM();toast(n?`${n} rate${n===1?"":"s"} saved for ${d.cust}`:"Those rates were already saved");return}});
+
+/* ---------- Gun drilling rates, on the Job work desk under the Rate card ---------- */
+let gdQ="";
+function renderGdRates(){const P=$("#gdRates");if(!P)return;P.hidden=!jwdRates;if(!jwdRates)return;const R=M.gdRates||[],ed=gdRateEdit(),q=key(gdQ);
+  const idx=R.map((r,i)=>i).filter(i=>!q||key(R[i].cust||"Default").includes(q)||key(R[i].type).includes(q));
+  const ord=t=>{const k=GD_TYPES.findIndex(x=>x[0]===t);return k<0?99:k};idx.sort((a,b)=>String(R[a].cust||"").localeCompare(String(R[b].cust||""))||ord(R[a].type)-ord(R[b].type)||(+R[a].dmin||0)-(+R[b].dmin||0));
+  const LA=gdLastAll().filter(x=>!q||key(x.cust).includes(q)||key(x.t).includes(q));
+  P.innerHTML=`<div class="row"><h3 class="rg" style="margin:0">Gun drilling rates</h3><span class="note">Used by the Gun drilling calculator on Plant 1 quotations. A customer's rate here is used first. Without one, the rate last quoted to that customer is used, and that list keeps itself up to date from saved quotations. Rows with no customer are the default for new customers. Leave Dia empty for all sizes.</span></div>
+  <div class="row"><input id="gd-q" placeholder="Search customer or hole type" value="${esc(gdQ)}" style="max-width:260px"><span style="flex:1"></span><button class="btn" type="button" id="btn-gd-xout">Download to Excel</button>${ed?`<button class="btn" type="button" id="btn-gd-xin">Import updated Excel</button><input type="file" id="gd-file" accept=".xlsx,.xls,.csv" hidden>`:""}</div>
+  <div class="tablebox"><table class="est" style="min-width:680px"><thead><tr><th>Customer</th><th>Hole type</th><th class="num">Dia from</th><th class="num">Dia to</th><th class="num">Rate ₹</th><th>Per</th><th></th></tr></thead><tbody>${idx.length?idx.map(i=>{const r=R[i];return`<tr data-gi="${i}"><td><input data-gr="cust" list="custnames" value="${esc(r.cust||"")}" placeholder="Default (all customers)"${ed?"":" disabled"}></td><td><select data-gr="type"${ed?"":" disabled"}>${[...GD_TYPES.map(x=>x[0]),GD_MIN].map(t=>`<option${t===r.type?" selected":""}>${t}</option>`).join("")}</select></td><td class="num"><input class="qty" data-gr="dmin" type="number" step="any" value="${r.dmin??""}"${ed?"":" disabled"}></td><td class="num"><input class="qty" data-gr="dmax" type="number" step="any" value="${r.dmax??""}"${ed?"":" disabled"}></td><td class="num"><input class="rate" data-gr="rate" type="number" step="0.01" value="${r.rate??""}"${ed?"":" disabled"}></td><td>${gdUnit(r.type)==="mm"?"mm":gdUnit(r.type)==="part"?"part":"hole"}</td><td>${ed?`<button class="x" type="button" data-grdel="${i}" aria-label="Remove rate">×</button>`:""}</td></tr>`}).join(""):`<tr><td colspan="7" class="empty">${q?"No rates match.":"No fixed rates yet. The calculator uses the rates last quoted to each customer (below) until you add some."}</td></tr>`}</tbody></table></div>
+  ${ed?`<div class="row"><button class="btn" type="button" id="btn-gd-add">Add rate</button>${R.some(r=>!String(r.cust||"").trim())?"":`<button class="btn" type="button" id="btn-gd-def" title="Adds a default rate for each hole type: the rate quoted most often on past quotations">Add default rates from past quotations</button>`}</div>`:""}
+  <details${q?" open":""}><summary><b>Last quoted to each customer</b> <span class="note">· ${LA.length} rate${LA.length===1?"":"s"}, from saved quotations. * = the quotation showed only mm / Nos, so the rate is worked out from its total.</span></summary>
+  <div class="tablebox"><table class="est" style="min-width:600px"><thead><tr><th>Customer</th><th>Hole type</th><th class="num">Dia</th><th class="num">Last rate ₹</th><th>Quotation</th><th>Date</th></tr></thead><tbody>${LA.slice(0,400).map(x=>`<tr><td>${esc(x.cust)}</td><td>${esc(x.t)}</td><td class="num">${x.dia?gdRs(x.dia):""}</td><td class="num">${gdRs(x.rate)}${x.der?` <span class="note" title="The quotation showed only mm / Nos; the rate is worked out from its total">*</span>`:""}</td><td>${esc(x.no)}</td><td>${x.dt?dmy(String(x.dt).slice(0,10)):""}</td></tr>`).join("")||`<tr><td colspan="6" class="empty">No gun drilling quotations found yet.</td></tr>`}</tbody></table></div>${LA.length>400?`<div class="note">Showing 400 of ${LA.length}. Search to find a customer.</div>`:""}</details>`}
+/* default card from history: the rate quoted most often for each hole type */
+function gdDefaultsFromPast(){const I=gdIndex(),cnt={};for(const k in I)for(const e of I[k])for(const r of e.rows){if(!(+r.r>0))continue;const m=cnt[r.t]=cnt[r.t]||{};m[+r.r]=(m[+r.r]||0)+1}
+  const out=[];for(const [t] of GD_TYPES){const m=cnt[t];if(!m)continue;const best=Object.entries(m).sort((a,b)=>b[1]-a[1]||+a[0]-+b[0])[0];out.push({cust:"",type:t,dmin:"",dmax:"",rate:+best[0]})}return out}
+$("#gdRates").addEventListener("input",e=>{if(e.target.id==="gd-q"){gdQ=e.target.value;const at=e.target.selectionStart;renderGdRates();const s=$("#gd-q");s.focus();try{s.setSelectionRange(at,at)}catch(_){}}});
+$("#gdRates").addEventListener("change",e=>{const t=e.target,k=t.dataset.gr;if(t.id==="gd-file"){gdImport(t);return}if(!k||!gdRateEdit())return;const r=(M.gdRates||[])[+t.closest("tr").dataset.gi];if(!r)return;
+  r[k]=["rate","dmin","dmax"].includes(k)?(t.value===""?"":+t.value):t.value.trim();r.upd=today();r.by=me?me.name:"";saveM();if(k==="type")renderGdRates()});
+$("#gdRates").addEventListener("click",e=>{const id=e.target.id;
+  if(id==="btn-gd-xout"){gdExport();return}if(id==="btn-gd-xin"){$("#gd-file").click();return}if(!gdRateEdit())return;
+  if(id==="btn-gd-add"){M.gdRates=M.gdRates||[];M.gdRates.push({cust:"",type:"Cooling holes",dmin:"",dmax:"",rate:""});saveM();gdQ="";renderGdRates();return}
+  if(id==="btn-gd-def"){const D=gdDefaultsFromPast();if(!D.length){toast("No past gun drilling quotations with rates found");return}M.gdRates=(M.gdRates||[]).concat(D);saveM();renderGdRates();toast(`${D.length} default rates added. Check them and change any.`);return}
+  const d=e.target.dataset.grdel;if(d!=null){M.gdRates.splice(+d,1);saveM();renderGdRates()}});
+const GD_COLS=[["Customer","cust"],["Hole type","type"],["Dia from","dmin"],["Dia to","dmax"],["Rate","rate"]];
+async function gdExport(){if(!window.XLSX){toast("Excel tools did not load. Check the connection and reload.");return}const R=M.gdRates||[];
+  const ws=XLSX.utils.aoa_to_sheet([GD_COLS.map(c=>c[0]),...R.map(r=>GD_COLS.map(([,f])=>f==="cust"?(r.cust||"Default"):r[f]??""))]);const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,"Gun drilling rates");
+  XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet([["Customer","Hole type","Dia","Last rate","Quotation","Date"],...gdLastAll().map(x=>[x.cust,x.t,x.dia,x.rate,x.no,x.dt])]),"Last quoted");
+  const blob=new Blob([XLSX.write(wb,{bookType:"xlsx",type:"array"})],{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"});if(await deliver(blob,`Gun-drilling-rates-${today()}.xlsx`))toast(`Saved ${R.length} rates`)}
+/* the upload reads the first sheet: Customer (empty or "Default" = all customers), Hole type, Dia from, Dia to, Rate. Same customer + type + dia band updates the rate. */
+function gdImportRows(rows){const hi=rows.findIndex(r=>r.some(c=>/hole|type/i.test(String(c)))&&r.some(c=>/rate/i.test(String(c))));if(hi<0)return null;
+  const H=rows[hi].map(c=>String(c).toLowerCase()),col=re=>H.findIndex(h=>re.test(h)),ci={cust:col(/cust|party/),type:col(/hole|type/),dmin:col(/dia.*(from|min)|from/),dmax:col(/dia.*(to|max)|^to\b|upto/),rate:col(/rate/)};if(ci.dmin<0)ci.dmin=col(/^dia/);
+  M.gdRates=M.gdRates||[];let add=0,upd=0,bad=0;
+  for(const r of rows.slice(hi+1)){const g=f=>ci[f]<0?"":r[ci[f]];const ty=String(g("type")).trim(),t=/minimum/i.test(ty)?GD_MIN:gdType(ty),rate=itNum(g("rate"));if(!ty&&rate==="")continue;if(!t||rate===""){bad++;continue}
+    let cust=String(g("cust")).trim();if(/^(default|all( customers)?|-)$/i.test(cust))cust="";const c=cust?custByName(cust):null;if(c)cust=c.name;
+    const dmin=itNum(g("dmin")),dmax=ci.dmax<0&&ci.dmin>=0&&/^dia$/.test(H[ci.dmin])?dmin:itNum(g("dmax"));
+    let x=M.gdRates.find(y=>key(y.cust||"")===key(cust)&&y.type===t&&String(y.dmin??"")===String(dmin)&&String(y.dmax??"")===String(dmax));
+    if(!x){M.gdRates.push({cust,type:t,dmin,dmax,rate,upd:today(),by:me?me.name:""});add++}else if(+x.rate!==+rate){x.rate=rate;x.upd=today();x.by=me?me.name:"";upd++}}
+  return{add,upd,bad}}
+async function gdImport(inp){const f=inp.files[0];inp.value="";if(!f||!gdRateEdit())return;
+  try{const wb=XLSX.read(await f.arrayBuffer(),{type:"array"}),rows=XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{header:1,defval:""}),n=gdImportRows(rows);
+    if(!n){toast("No heading row found. Use the headings: Customer, Hole type, Dia from, Dia to, Rate");return}saveM();renderGdRates();toast(`${f.name}: ${n.add} added, ${n.upd} updated${n.bad?`, ${n.bad} rows skipped (hole type or rate missing)`:""}`)}catch(err){toast(`Could not read ${f.name}`)}}
 function saveDeal(){const d=dealCur;d.cust=String(d.cust||"").trim();d.title=String(d.title||"").trim();
   if(!d.cust){toast("Fill in the customer");$("#dl-cust").focus();return}if(!d.title){toast("Fill in what the enquiry is for");$("#dl-title").focus();return}
   if(d.stage==="Lost"&&!d.lostWhy){toast("Choose why it was lost");return}
@@ -7403,7 +7550,7 @@ function saveDeal(){const d=dealCur;d.cust=String(d.cust||"").trim();d.title=Str
   if(prev!==d.stage){d.log=d.log||[];d.log.push({at:new Date().toISOString(),by:me.name,text:prev?`Stage changed from ${prev} to ${d.stage}`:`Enquiry created (${d.stage})`})}
   if(["Won","Lost"].includes(d.stage)){if(!["Won","Lost"].includes(prev)||!d.closedAt)d.closedAt=today()}else delete d.closedAt;
   if(d.stage==="Won"&&d.job&&!M.projects.some(p=>key(p.no)===key(d.job))){if(isRole("Admin")){M.projects.push({no:d.job,desc:d.title,cust:d.cust,status:"Active"});saveM();toast(`Job ${d.job} added to Projects`)}else toast(`Ask the admin to add Job ${d.job} in Masters, Projects`)}
-  d.sign=qtSignOf(d).replace(/\s+/g," ").trim();const {_new,_signDef,...rec}=d;rec.updatedAt=new Date().toISOString();
+  d.sign=qtSignOf(d).replace(/\s+/g," ").trim();const {_new,_signDef,_gd,...rec}=d;rec.updatedAt=new Date().toISOString();
   if(old)Object.assign(old,rec);else{rec.createdAt=rec.updatedAt;deals.unshift(rec)}
   saveDeals();dealCur=JSON.parse(JSON.stringify(rec));dealCur._new=false;renderSales();toast(`${qtNo(rec)} saved`)}
 function renderFups(){const t=today();const L=fups.filter(f=>!f.done&&myFup(f)).sort((a,b)=>(a.date+(a.time||"")).localeCompare(b.date+(b.time||"")));
