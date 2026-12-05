@@ -15,13 +15,13 @@ assert.equal(H.poutSet({}, "P1").rule, "p1"); assert.equal(H.poutSet({}, "P2").r
 assert.deepEqual([-1, 0, 1.5, 2, 2.5, 3, 3.5, 4, 6].map(H.pslab), [4, 2, 2, 1, 1, 0.5, 0.5, 0, 0]);
 
 // Plant 1 style: 63 % (15,876) to operators by production points; B is an operator and a supervisor, so keeps 50 % and the other half
-// goes to the other supervisor of GD (S). The other 37 % by weightage, part = 9,324 ÷ 4 = 2,331; T has 20 pay days of 25 so gets 20 × 25 = 500;
-// the 4,162 not paid to T goes back by attendance points (S 2, Q 4 for an extra day: 694 a point)
+// goes to the other supervisor of GD (S). The other 37 % by weightage, part = 9,324 ÷ 4 = 2,331; T has 20 pay days of 25 so gets 4,662 × 20 ÷ 25 = 3,730
+// (as the November 2026 sheet); the 932 not paid to T goes back by attendance points (S 2, Q 4 for an extra day: 155 a point)
 let R = H.payout({ ...fig, people: [
   { id: "A", by: "prod", dept: "GD", score: 300 }, { id: "B", by: "prod", sup: 1, dept: "GD", score: 100 }, { id: "C", by: "prod", dept: "GD", score: 0 },
   { id: "S", w: 1, sup: 1, dept: "GD", tot: 25, act: 25, pay: 30 }, { id: "T", w: 2, dept: "Office", tot: 25, act: 20, pay: 20 }, { id: "Q", w: 1, dept: "Store", tot: 25, act: 26, pay: 31 }] }, {}, "P1");
-assert.equal(R.direct, 15876); assert.equal(R.part, 2331); assert.equal(R.z, 694);
-assert.deepEqual(Object.fromEntries(Object.entries(R.rows).map(([k, v]) => [k, v.amt])), { A: 11907, B: 1985, C: 0, S: 5704, T: 500, Q: 5107 });
+assert.equal(R.direct, 15876); assert.equal(R.part, 2331); assert.equal(R.z, 155);
+assert.deepEqual(Object.fromEntries(Object.entries(R.rows).map(([k, v]) => [k, v.amt])), { A: 11907, B: 1985, C: 0, S: 4626, T: 3730, Q: 2951 });
 assert.equal(R.rows.S.supx, 1985); assert.equal(R.rows.Q.pts, 4); assert.equal(R.rows.T.pts, 0);
 // a supervisor-operator with no other supervisor in the department keeps it all
 R = H.payout({ ...fig, people: [{ id: "A", by: "prod", sup: 1, dept: "GD", score: 1 }, { id: "Q", w: 1, tot: 25, act: 25, pay: 30 }] }, {}, "P1");
