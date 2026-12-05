@@ -11,12 +11,13 @@ const ess = readFileSync(new URL("../netlify/ess.mjs", import.meta.url), "utf8")
 // ---------- overtime: salary / 26 / shift hours; up to 30,000 weekly off x1.5, holiday single (owner 2026-12-05); above it single ----------
 const ot = (from, mins) => ({ kind: "ot", from, tFrom: "18:00", tTo: "20:00", status: "Approved", fin: { mins } });
 const L = [ot("2026-12-02", 120), ot("2026-12-06", 120), ot("2026-12-25", 60)]; // Wednesday, Sunday (weekly off), Christmas (holiday)
-const mon = (rate, emp, set, m) => H.month(m || "2026-12", { emp: { code: "E1", ...emp }, rec: { d: {} }, leaves: L.map((a) => m ? { ...a, from: m + a.from.slice(7) } : a), hols: ["2026-12-25"], sal: { type: "Monthly", rate }, set: set || {}, upto: "2026-12-31" });
+const mon = (rate, emp, set, m) => H.month(m || "2026-12", { emp: { code: "E1", plant: "P2", ...emp }, rec: { d: {} }, leaves: L.map((a) => m ? { ...a, from: m + a.from.slice(7) } : a), hols: ["2026-12-25"], sal: { type: "Monthly", rate }, set: set || {}, upto: "2026-12-31" });
 let R = mon(25000);
 assert.equal(R.ot.wb, true); assert.deepEqual([R.ot.split.n, R.ot.split.wo, R.ot.split.hol], [120, 120, 60]);
 // hour 113: 2 h + 2 h x1.5 + 1 h on a holiday (single) = 6 h worth
 assert.equal(R.ot.amt, Math.round(25000 / 26 / 8.5) * 6);
-R = mon(35000); assert.equal(R.ot.split.single, true); assert.equal(R.ot.amt, Math.round(35000 / 26 / 8.5) * 5, "above 30,000: single rate for all 5 hours");
+R = mon(35000); assert.equal(R.ot.split.single, true); assert.equal(R.ot.amt, Math.round(35000 / 26 / 8.5) * 5, "Plant 2 above 30,000: single rate for all 5 hours");
+R = mon(35000, { plant: "P1" }); assert.equal(R.ot.split.single, false); assert.equal(R.ot.amt, Math.round(35000 / 26 / 8.5) * 6, "Plant 1 sheet: weekly off 1.5x at every salary");
 R = mon(25000, { otm: "2" }); assert.equal(R.ot.wb, false); assert.equal(R.ot.amt, Math.round(25000 / 31 / 8.5 * 5 * 2), "own rate on the Employee master still wins");
 R = mon(25000, {}, { otPay: 1.5 }); assert.equal(R.ot.wb, false, "a company rate HR picked still wins");
 R = mon(25000, {}, { otPay: "wb" }); assert.equal(R.ot.wb, true);
@@ -74,7 +75,7 @@ console.log("release ok");
 console.log("sandwich ok");
 // HR's "Pay double (emergency)" on one overtime: that entry at 2x, the rest as usual (owner 2026-12-05)
 { const L2 = [ot("2026-12-02", 120), { ...ot("2026-12-25", 60), fin: { mins: 60, x2: 1 } }];
-  const m = (rate, set) => H.month("2026-12", { emp: { code: "E1" }, rec: { d: {} }, leaves: L2, hols: ["2026-12-25"], sal: { type: "Monthly", rate }, set: set || {}, upto: "2026-12-31" }).ot;
+  const m = (rate, set) => H.month("2026-12", { emp: { code: "E1", plant: "P2" }, rec: { d: {} }, leaves: L2, hols: ["2026-12-25"], sal: { type: "Monthly", rate }, set: set || {}, upto: "2026-12-31" }).ot;
   assert.equal(m(25000).amt, Math.round(25000 / 26 / 8.5) * (2 + 2), "2 h normal + 1 h holiday paid double");
   assert.equal(m(35000).amt, Math.round(35000 / 26 / 8.5) * (2 + 2), "double even above 30,000");
   assert.equal(m(25000, { otPay: 1, wbFrom: "off" }).amt, Math.round(25000 / 31 / 8.5 * 2 + 25000 / 31 / 8.5 * 2), "company single rate: that hour still double"); }

@@ -28,7 +28,7 @@
        a rule not set for them follows the company rules (forEmp). */
 (function (G) {
   "use strict";
-  var DEF = { shift: "09:00", end: "17:30", otMin: 30, hours: null, wbFrom: "2026-12", otDiv: 26, otSingle: 30000, otWo: 1.5, otHol: 1, pfRate: 12, pfCeil: 25000, pfErCeil: 25000, pfBasic: 50, esicRate: 0.75, esicLimit: 21000, ptOn: false, basicPct: 50, hraPct: 20, lwwDays: 1, pfEr: 13, esiEr: 3.25, gratPct: 2.404, bonus: 1250, grace: 5, wo: [0], lateCut: 3, shortFree: 2, halfHrs: 0, sandwich: 0 };
+  var DEF = { shift: "09:00", end: "17:30", otMin: 30, hours: null, wbFrom: "2026-12", otDiv: 26, otSingle: 30000, otSingleBy: { P1: 0 }, otWo: 1.5, otHol: 1, pfRate: 12, pfCeil: 25000, pfErCeil: 25000, pfBasic: 50, esicRate: 0.75, esicLimit: 21000, ptOn: false, basicPct: 50, hraPct: 20, lwwDays: 1, pfEr: 13, esiEr: 3.25, gratPct: 2.404, bonus: 1250, grace: 5, wo: [0], lateCut: 3, shortFree: 2, halfHrs: 0, sandwich: 0 };
   var PAID_LEAVE = { L: 1, CL: 1, SL: 1, EL: 1, PL: 1, ML: 1, CO: 1 };
   var LEAVE_TYPES = [["CL", "Casual leave"], ["SL", "Sick leave"], ["EL", "Earned / privilege leave"], ["LWP", "Leave without pay"], ["CO", "Comp off"]];
   var pad = function (n) { return String(n).padStart(2, "0"); };
@@ -403,7 +403,9 @@
     var rate = otRateOf(set, emp), sp = otSpan(SH && SH.s, SH && SH.e), hrs = sp ? (sp[1] - sp[0]) / 60 : 8;
     var hour = money && hrs > 0 ? money.perDay / hrs : 0, own = !!(emp && emp.otm && emp.otm !== "co" && +emp.otm > 0), wb = wbOn(set, m) && !own && !!money && (set.otPay == null || set.otPay === "" || set.otPay === "wb"), amt = 0, split = null;
     if (wb) {
-      var mon = money.type === "Daily" ? money.rate * set.otDiv : money.rate, single = mon > set.otSingle, dmap = {};
+      /* Plant 1's sheet pays weekly off hours 1.5x at every salary; Plant 2's pays single above ₹30,000 (hrset.otSingleBy per plant, 0 = no limit) */
+      var pl = (emp && emp.plant) || "P1", cap = set.otSingleBy && typeof set.otSingleBy === "object" && set.otSingleBy[pl] != null && set.otSingleBy[pl] !== "" ? Math.max(0, +set.otSingleBy[pl] || 0) : set.otSingle;
+      var mon = money.type === "Daily" ? money.rate * set.otDiv : money.rate, single = cap > 0 && mon > cap, dmap = {};
       hour = set.otDiv > 0 && hrs > 0 ? Math.round(mon / set.otDiv / hrs) : 0; /* the workbook rounds the hour rate to whole rupees */ rate = 1; split = { n: 0, wo: 0, hol: 0, single: single };
       (days || []).forEach(function (x) { dmap[x.date] = x; });
       split.x2 = 0;
