@@ -1109,7 +1109,7 @@ setTimeout(function(){var b=document.body;if(b&&!b.classList.contains("ready")&&
 </section>
 <section id="view-emp" class="stack" hidden>
   <div class="panel stack" id="empForm" hidden></div>
-  <div class="panel stack"><div class="row"><h2 class="sec">Employee master</h2><span style="flex:1"></span><button class="btn" type="button" id="btn-emp-pg" title="Turn MY ZT pages (Salary, Payout, Leave, Kaizen and more) on or off for each employee">🧩 MY ZT pages</button><button class="btn" type="button" id="btn-emp-ess" title="Logins for the employee phone app (MY ZT My Work)">📱 Employee app logins</button><button class="btn primary" type="button" id="btn-emp-new">+ New employee</button></div>
+  <div class="panel stack"><div class="row"><h2 class="sec">Employee master</h2><span style="flex:1"></span><button class="btn" type="button" id="btn-emp-pg" title="Turn MY ZT pages (Salary, Payout, Leave, Kaizen and more) on or off for each employee">🧩 MY ZT pages</button><button class="btn" type="button" id="btn-emp-ess" title="Logins for the employee phone app (MY ZT My Work)">📱 Employee app logins</button><button class="btn" type="button" id="btn-emp-xl" hidden title="Every employee of the plant shown (working and left) with every detail in full, in the same columns as Import old data > Employee master, so it can be corrected and uploaded back">⬇ Excel: all details</button><button class="btn primary" type="button" id="btn-emp-new">+ New employee</button></div>
     <div class="panel stack" id="essPanel" hidden style="background:var(--sb-hover,transparent)"></div>
     <div class="panel stack" id="pgPanel" hidden style="background:var(--sb-hover,transparent)"></div>
     <div class="row empfilt" style="gap:8px;flex-wrap:wrap;align-items:center"><input id="emp-q" type="search" placeholder="Search name, code, mobile, HOD, UAN, IFSC…" style="flex:1 1 220px;max-width:320px"><select id="emp-st" aria-label="Status" style="width:auto"><option value="Active">Working</option><option value="Left">Left</option><option value="">All</option></select><button class="btn" type="button" id="btn-emp-fx" hidden>Filters</button><span id="empFx" style="display:contents"></span><button class="btn" type="button" id="btn-emp-cols" title="Pick the columns shown in the list (kept on this device)">☰ Columns</button></div>
@@ -4469,7 +4469,7 @@ function renderEmpCols(){const P=$("#empColsPanel");if(!P)return;P.hidden=!empCo
   P.innerHTML=`<div class="row"><b>Columns in the list</b><span class="note">(kept on this ${empNarrow()?"phone":"computer"})</span><span style="flex:1"></span><button class="btn" type="button" data-empcol="def">Default</button><button class="btn" type="button" data-empcol="all">All</button><button class="btn" type="button" data-empcol="close">Done</button></div>
     <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:4px 12px">${empColsAll().map(([k,l])=>`<label style="display:flex;flex-direction:row;align-items:center;justify-content:flex-start;gap:8px;font-weight:normal;margin:0"><input type="checkbox" style="width:auto;margin:0;flex:none" data-empck="${k}"${on.has(k)?" checked":""}${k==="code"?" disabled":""}> ${esc(l)}</label>`).join("")}</div>
     <div class="note" style="white-space:normal">PAN, Aadhaar and bank account show only the last 4 digits here and in Excel; open the employee to see the full number.</div>`}
-function renderEmp(){const B=$("#empList");if(!B)return;const q=key($("#emp-q").value||""),st=$("#emp-st").value;$("#btn-emp-new").hidden=!has("emp.create");
+function renderEmp(){const B=$("#empList");if(!B)return;const q=key($("#emp-q").value||""),st=$("#emp-st").value;$("#btn-emp-new").hidden=!has("emp.create");$("#btn-emp-xl").hidden=!empXlOk();
   const cols=empColsOn(),base=emps.filter(inPlant);
   if((cols.some(c=>c[0]==="app")||empFl.miss==="app")&&essL===null&&!empRender.ld){empRender.ld=1;essLoad().then(()=>{empRender.ld=0;renderEmp()})}
   const mf=empFl.miss==="any"?(e=>empMissOf(e).length>0):empFl.miss?((EMP_MISS.find(x=>x[0]===empFl.miss)||[])[2]||(()=>true)):null;
@@ -4490,6 +4490,24 @@ function renderEmp(){const B=$("#empList");if(!B)return;const q=key($("#emp-q").
     :`<div class="note">${emps.length?"No employees match.":"No employees yet. Use <b>+ New employee</b>."}</div>`;
   renderEmpForm()}
 const empRender={ld:0};
+/* full-details Excel (owner 2026-12-05 "excel download ... with all details, for hr"): HR (emp.edit), Director and Admin only. Numbers in full.
+   First the Import old data > Employee master columns (EMPI_FIELDS headings, same value forms as its template) so the file uploads back;
+   then read-only columns the import does not take. Every value is text, so mobile / Aadhaar / bank keep all digits. */
+const empXlOk=()=>isRole("Admin","Director")||has("emp.edit");
+function empXlRows(L){const m=today().slice(0,7),sal=empSalOk();
+  return L.map(e=>{const o={};EMPI_FIELDS.forEach(([k,l])=>{let v=e[k]==null?"":String(e[k]);
+      if(["doj","dob","dol"].includes(k))v=dmy(v);else if(k==="plant")v=plantName(e.plant||"P1")||e.plant||"";else if(k==="status")v=(e.status||"Active")==="Left"?"Left":"Working";
+      else if(k==="pby")v=e.pby?(PBY.find(x=>x[0]===e.pby)||[,e.pby])[1]:(e.pw?"Weightage":"");else if(k==="psup")v=e.psup==="1"?"Yes":"";o[l]=v});
+    o["Reports to (HOD) as set"]=e.rep||"";o["HOD used"]=empHod(e)||"";o["Shift group"]=empGrp(e);o["Own shift start"]=e.shift||"";o["Own shift end"]=e.shiftEnd||"";o["Biometric ID"]=e.bio||"";
+    o["Service"]=empYrs(e.doj,(e.status||"Active")==="Left"?e.dol:"");o["Details missing"]=empMissOf(e).join(", ");o["MY ZT app login"]=essL?({none:"No login",stopped:"Stopped",locked:"Locked",new:"PIN given, not used",on:"Using the app"}[essSt(e)]||""):"";
+    if(sal){const r=salFor(e,m),s=salRec(e)||{};o["Salary type"]=r?r.type:"";o["PF / ESIC / PT deducted"]=[s.pf?"PF":"",s.esic?"ESIC":"",s.pt?"PT":""].filter(Boolean).join(", ")}
+    o["Photo on record"]=e.photo?"Yes":"No";return o})}
+async function empXlDown(){if(!empXlOk())return;if(!window.XLSX){toast("Excel tools did not load. Check the connection and reload.");return}
+  if(CLOUD&&essL===null)await essLoad();
+  const L=emps.filter(inPlant).sort((a,b)=>String(a.code||"").localeCompare(String(b.code||""),undefined,{numeric:true}));if(!L.length){toast("No employees to download");return}
+  const rows=empXlRows(L),ws=XLSX.utils.json_to_sheet(rows);ws["!cols"]=Object.keys(rows[0]).map(h=>({wch:Math.min(40,Math.max(10,h.length+2,...rows.map(r=>String(r[h]).length+1)))}));ws["!freeze"]={xSplit:2,ySplit:1};
+  const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,"Employee master");
+  XLSX.writeFile(wb,`Employee-master-all-details-${curPlant?plantName(curPlant)+"-":""}${today()}.xlsx`);toast(`${L.length} employees downloaded with full details. Keep this file private.`)}
 function renderEmpForm(){const F=$("#empForm");if(!F)return;F.hidden=!empF;if(!empF)return;const e=empF,ro=e.id?!has("emp.edit"):!has("emp.create"),dis=ro?" disabled":"";
   const inp=([k,l,t])=>{const v=e[k]==null?"":String(e[k]),id="ef-"+k;let c;
     if(t==="plant")c=`<select id="${id}"${dis}>${plantOpts(v||defPlant())}</select>`;
@@ -4527,6 +4545,7 @@ $("#btn-emp-new").onclick=()=>{empF={code:empNext(),plant:defPlant(),etype:"Perm
 $("#emp-q").addEventListener("input",()=>renderEmp());$("#emp-st").onchange=()=>renderEmp();
 $("#empFx").addEventListener("change",ev=>{const k=ev.target.dataset.empfl;if(k){empFl[k]=ev.target.value;renderEmp()}});
 $("#empFx").addEventListener("click",ev=>{if(ev.target.dataset.empclr==null)return;Object.keys(empFl).forEach(k=>empFl[k]="");$("#emp-q").value="";renderEmp()});
+$("#btn-emp-xl").onclick=()=>empXlDown();
 $("#btn-emp-fx").onclick=()=>{empFxOpen=!empFxOpen;renderEmp()};
 $("#empList").addEventListener("change",ev=>{if(ev.target.id==="emp-sortsel"){empSort={k:ev.target.value,d:1};renderEmp()}});
 $("#btn-emp-cols").onclick=()=>{empColsOpen=!empColsOpen;renderEmpCols();if(empColsOpen)$("#empColsPanel").scrollIntoView({block:"nearest"})};
