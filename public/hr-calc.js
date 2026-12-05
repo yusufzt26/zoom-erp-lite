@@ -28,11 +28,11 @@
        a rule not set for them follows the company rules (forEmp). */
 (function (G) {
   "use strict";
-  var DEF = { shift: "09:00", end: "17:30", otMin: 30, hours: null, pfRate: 12, pfCeil: 25000, pfErCeil: 25000, pfBasic: 50, esicRate: 0.75, esicLimit: 21000, ptOn: false, basicPct: 50, hraPct: 20, lwwDays: 1, pfEr: 13, esiEr: 3.25, gratPct: 2.404, bonus: 1250, grace: 5, wo: [0], lateCut: 3, shortFree: 2, halfHrs: 0, sandwich: 0 };
+  var DEF = { shift: "09:00", end: "17:30", otMin: 30, hours: null, wbFrom: "2026-12", otDiv: 26, otSingle: 30000, otSingleBy: { P1: 0 }, otWo: 1.5, otHol: 1, pfRate: 12, pfCeil: 25000, pfErCeil: 25000, pfBasic: 50, esicRate: 0.75, esicLimit: 21000, ptOn: false, basicPct: 50, hraPct: 20, lwwDays: 1, pfEr: 13, esiEr: 3.25, gratPct: 2.404, bonus: 1250, grace: 5, wo: [0], lateCut: 3, shortFree: 2, halfHrs: 0, sandwich: 0 };
   var PAID_LEAVE = { L: 1, CL: 1, SL: 1, EL: 1, PL: 1, ML: 1, CO: 1 };
-  var LEAVE_TYPES = [["CL", "Casual leave"], ["SL", "Sick leave"], ["EL", "Earned / privilege leave"], ["LWP", "Leave without pay"]];
+  var LEAVE_TYPES = [["CL", "Casual leave"], ["SL", "Sick leave"], ["EL", "Earned / privilege leave"], ["LWP", "Leave without pay"], ["CO", "Comp off"]];
   var pad = function (n) { return String(n).padStart(2, "0"); };
-  function settings(s) { var o = {}, k; for (k in DEF) o[k] = DEF[k]; if (s && typeof s === "object") for (k in s) if (s[k] !== undefined && s[k] !== null && s[k] !== "") o[k] = s[k]; o.grace = +o.grace || 0; o.lateCut = Math.max(0, +o.lateCut || 0); o.shortFree = Math.max(0, +o.shortFree || 0); if (!Array.isArray(o.wo)) o.wo = [0]; o.otMin = Math.max(0, +o.otMin || 0); ["pfRate", "pfCeil", "pfErCeil", "pfBasic", "esicRate", "esicLimit", "basicPct", "hraPct", "lwwDays", "pfEr", "esiEr", "gratPct", "bonus"].forEach(function (k) { o[k] = Math.max(0, +o[k] || 0); }); o.ptOn = o.ptOn === true || o.ptOn === "true"; o.sandwich = o.sandwich === true || o.sandwich === "true" || +o.sandwich === 1 ? 1 : 0; if (!o.hours || typeof o.hours !== "object") o.hours = {}; return o; }
+  function settings(s) { var o = {}, k; for (k in DEF) o[k] = DEF[k]; if (s && typeof s === "object") for (k in s) if (s[k] !== undefined && s[k] !== null && s[k] !== "") o[k] = s[k]; o.grace = +o.grace || 0; o.lateCut = Math.max(0, +o.lateCut || 0); o.shortFree = Math.max(0, +o.shortFree || 0); if (!Array.isArray(o.wo)) o.wo = [0]; o.otMin = Math.max(0, +o.otMin || 0); ["otDiv", "otSingle", "otWo", "otHol", "pfRate", "pfCeil", "pfErCeil", "pfBasic", "esicRate", "esicLimit", "basicPct", "hraPct", "lwwDays", "pfEr", "esiEr", "gratPct", "bonus"].forEach(function (k) { o[k] = Math.max(0, +o[k] || 0); }); o.ptOn = o.ptOn === true || o.ptOn === "true"; o.sandwich = o.sandwich === true || o.sandwich === "true" || +o.sandwich === 1 ? 1 : 0; if (!o.hours || typeof o.hours !== "object") o.hours = {}; return o; }
   /* rules HR may set for one employee (Employee master field `rules`); a rule left out follows the company rules */
   var OWN = ["grace", "lateCut", "shortFree", "otMin", "sandwich"];
   function ownRules(emp) {
@@ -208,6 +208,9 @@
      now: the time now ("HH:MM") on upto, to know if someone on a day shift may still come for the group's night shift */
   function month(m, o) {
     o = o || {}; var set = settings(forEmp(o.set, o.emp)), emp = o.emp || {}, rec = (o.rec && o.rec.d) || {}, hols = o.hols || [], upto = o.upto || "9999-12-31";
+    /* the payroll workbook cuts a weekly off or holiday between two absent days (sandwich); from hrset.wbFrom the ERP does the same (owner 2026-12-05,
+       checked on the Nov 2026 workbooks: P1 21 of 21, P2 64 of 67 earned pay match with it, 13 and 40 without). An employee's own rule still wins */
+    if (wbOn(set, m) && !(emp.rules && emp.rules.sandwich != null && emp.rules.sandwich !== "")) set.sandwich = 1;
     var L = (o.leaves || []).filter(function (x) { return x && x.status === "Approved"; });
     // any leave application sent for the day (waiting, approved or turned down) means the employee told someone
     var ASK = (o.leaves || []).filter(function (x) { return x && x.kind !== "gate" && x.status !== "Cancelled" && x.from; });
@@ -256,7 +259,7 @@
       if (off && !lv && !x.pres && !x.paidLv && !x.unpaid) st = hol ? "H" : "WO";
       if (st === "WO" || st === "H") { x.st = st; x.off = true; if (st === "H") sum.hol++; else sum.wo++; out.push(x); return; }
       // a register's 2WP / 2HP: two shifts worked on the off day (kept as sh: 2 on the day)
-      if (off && !lv && x.pres) { x.st = "P"; x.off = true; x.shifts = r && +r.sh === 2 ? 2 : 1; sum.offShifts += x.shifts; x.note = (x.shifts === 2 ? "2 shifts worked on " : "Worked on ") + (hol ? "a holiday" : "weekly off"); if (hol) sum.hol++; else sum.wo++;
+      if (off && !lv && x.pres) { x.st = "P"; x.off = true; x.shifts = r && +r.sh === 2 ? 2 : 1; sum.offShifts += x.shifts; x.hol = !!hol; x.note = (x.shifts === 2 ? "2 shifts worked on " : "Worked on ") + (hol ? "a holiday" : "weekly off"); if (hol) sum.hol++; else sum.wo++;
         var wm = workMin(x.in, x.out); if (wm > 0) { x.otMin = wm; sum.otMin += wm; sum.otDays++; } out.push(x); return; }
       var absent = Math.max(0, 1 - x.pres - x.paidLv - x.unpaid);
       if (st === "A" && !lv) absent = 1;
@@ -303,7 +306,9 @@
     // money
     var money = null;
     if (sal) {
-      var per = sal.type === "Daily" ? sal.rate : sal.rate / N, full = sal.type === "Daily" ? sal.rate * sum.workDays : sal.rate, earned = 0, lost = 0, pend = 0, comingAmt = 0;
+      // a monthly salary is for the days on the rolls only: joining or leaving in the month pays that part of the month (fixed 2026-12-05)
+      var na = out.filter(function (x) { return x.st === "NA"; }).length;
+      var per = sal.type === "Daily" ? sal.rate : sal.rate / N, full = sal.type === "Daily" ? sal.rate * sum.workDays : sal.rate * (N - na) / N, earned = 0, lost = 0, pend = 0, comingAmt = 0;
       var cut = { absent: 0, half: 0, lwp: 0, late: 0 };
       out.forEach(function (x) {
         var e = 0, l = 0;
@@ -323,13 +328,13 @@
         x.earn = e; x.loss = l; earned += e; lost += l;
       });
       if (sal.type === "Daily") full = earned + lost + pend + comingAmt;
-      money = { type: sal.type, rate: sal.rate, perDay: per, full: full, earned: earned, lost: lost, notMarked: pend, coming: comingAmt, willGet: full - lost, cut: cut };
+      money = { type: sal.type, rate: sal.rate, perDay: per, full: full, offRoll: na, earned: earned, lost: lost, notMarked: pend, coming: comingAmt, willGet: full - lost, cut: cut };
     }
-    return { month: m, days: out, sum: sum, money: money, set: set, shift: SH, ot: otMonth(m, o.leaves, money, SH, set) };
+    return { month: m, days: out, sum: sum, money: money, set: set, shift: SH, ot: otMonth(m, o.leaves, money, SH, set, emp, out) };
   }
   /* leave balance for a year: opening (lvbal record) less approved leave taken in that year; pending shown apart */
   function balance(year, open, leaves, set, hols, plant) {
-    var o = {}; LEAVE_TYPES.forEach(function (t) { if (t[0] !== "LWP") o[t[0]] = { open: +(open && open[t[0]]) || 0, used: 0, pend: 0 }; });
+    var o = {}; LEAVE_TYPES.forEach(function (t) { if (t[0] !== "LWP" && t[0] !== "CO") o[t[0]] = { open: +(open && open[t[0]]) || 0, used: 0, pend: 0 }; });
     (leaves || []).forEach(function (a) {
       if (!a || a.kind === "short" || a.kind === "gate" || !o[a.type] || String(a.from || "").slice(0, 4) !== String(year)) return;
       var n = a.days != null ? +a.days : leaveDays(a.from, a.to, a.half, set, hols, a.plant || plant);
@@ -343,6 +348,8 @@
     if (!a || a.status !== "Pending") return [];
     if (a.kind === "gate") return a.hodOk || a.hrOk ? [] : ["HOD or HR"];
     if (a.kind === "ot") return a.hod ? (a.hodOk ? [] : ["HOD"]) : a.hrOk ? [] : ["HR"];
+    // comp off (owner 2026-12-05): applied separately, approved by HR only; the HOD is informed
+    if (a.kind === "leave" && a.type === "CO") return a.hrOk ? [] : ["HR"];
     var w = []; if (a.hod && !a.hodOk) w.push("HOD"); if (!a.hrOk) w.push("HR"); return w;
   }
   function approve(a, as, by, at) {
@@ -381,12 +388,51 @@
     return o;
   }
   /* overtime of a month: approved applications dated in it; only those HR has finalised count */
-  function otMonth(m, leaves, money, SH, set) {
+  /* emp.otm (Employee master > Extra working hours, owner 2026-12-05): "" company rate, "1" / "1.5" / "2" this person's own rate, "co" comp off only */
+  function otRateOf(set, emp) { var v = emp && emp.otm; if (v != null && v !== "" && v !== "co" && isFinite(+v) && +v > 0) return +v; return set && set.otPay != null && set.otPay !== "" && set.otPay !== "wb" ? Math.max(0, +set.otPay || 0) : 1; }
+  /* the payroll workbook's overtime rule (owner 2026-12-05, used from hrset.wbFrom, default Dec 2026, for employees without their own rate):
+     hour = monthly salary ÷ 26 ÷ shift hours (a day wage counts as 26 days); salary above ₹30,000: single rate for every hour;
+     up to ₹30,000: a normal day ×1, hours on a weekly off ×1.5; holiday hours single (hrset.otHol 1: owner 2026-12-05, as actually paid; the sheet never marks HO) */
+  function wbOn(set, m) { return !!(set && /^\d{4}-\d{2}$/.test(set.wbFrom || "") && m >= set.wbFrom); }
+  function otMonth(m, leaves, money, SH, set, emp, days) {
     var L = (leaves || []).filter(function (a) { return a && a.kind === "ot" && a.status === "Approved" && String(a.from || "").slice(0, 7) === m; });
-    var F = L.filter(function (a) { return a.fin && +a.fin.mins >= 0; }), mins = F.reduce(function (t, a) { return t + Math.round(+a.fin.mins); }, 0);
-    var rate = set && set.otPay != null && set.otPay !== "" ? Math.max(0, +set.otPay || 0) : 1, sp = otSpan(SH && SH.s, SH && SH.e), hrs = sp ? (sp[1] - sp[0]) / 60 : 8;
-    var hour = money && hrs > 0 ? money.perDay / hrs : 0;
-    return { n: L.length, done: F.length, wait: L.length - F.length, mins: mins, rate: rate, hour: Math.round(hour * 100) / 100, amt: rate ? Math.round(mins / 60 * hour * rate) : 0 };
+    var F = L.filter(function (a) { return a.fin && +a.fin.mins >= 0; });
+    // comp-off overtime (a.fin.co, stamped by HR when the employee is on "Comp off only") goes to the comp-off balance, not into pay
+    var co = F.filter(function (a) { return a.fin.co; }).reduce(function (t, a) { return t + Math.round(+a.fin.mins); }, 0);
+    F = F.filter(function (a) { return !a.fin.co; }); var mins = F.reduce(function (t, a) { return t + Math.round(+a.fin.mins); }, 0);
+    var rate = otRateOf(set, emp), sp = otSpan(SH && SH.s, SH && SH.e), hrs = sp ? (sp[1] - sp[0]) / 60 : 8;
+    var hour = money && hrs > 0 ? money.perDay / hrs : 0, own = !!(emp && emp.otm && emp.otm !== "co" && +emp.otm > 0), wb = wbOn(set, m) && !own && !!money && (set.otPay == null || set.otPay === "" || set.otPay === "wb"), amt = 0, split = null;
+    if (wb) {
+      /* Plant 1's sheet pays weekly off hours 1.5x at every salary; Plant 2's pays single above ₹30,000 (hrset.otSingleBy per plant, 0 = no limit) */
+      var pl = (emp && emp.plant) || "P1", cap = set.otSingleBy && typeof set.otSingleBy === "object" && set.otSingleBy[pl] != null && set.otSingleBy[pl] !== "" ? Math.max(0, +set.otSingleBy[pl] || 0) : set.otSingle;
+      var mon = money.type === "Daily" ? money.rate * set.otDiv : money.rate, single = cap > 0 && mon > cap, dmap = {};
+      hour = set.otDiv > 0 && hrs > 0 ? Math.round(mon / set.otDiv / hrs) : 0; /* the workbook rounds the hour rate to whole rupees */ rate = 1; split = { n: 0, wo: 0, hol: 0, single: single };
+      (days || []).forEach(function (x) { dmap[x.date] = x; });
+      split.x2 = 0;
+      F.forEach(function (a) { var x = dmap[a.from] || {}, k = a.fin.x2 ? "x2" : single ? "n" : x.st === "H" || x.hol ? "hol" : x.st === "WO" || x.off ? "wo" : "n"; split[k] += Math.round(+a.fin.mins); });
+      amt = Math.round(hour * (split.n + split.wo * (single ? 1 : set.otWo) + split.hol * (single ? 1 : set.otHol) + split.x2 * 2) / 60);
+    } else {
+      /* HR's "Pay double (emergency)" on one overtime (a.fin.x2, owner 2026-12-05) pays that entry at double rate, whatever the usual rate */
+      var x2 = F.filter(function (a) { return a.fin.x2; }).reduce(function (t, a) { return t + Math.round(+a.fin.mins); }, 0);
+      amt = Math.round((rate ? (mins - x2) / 60 * hour * rate : 0) + x2 / 60 * hour * 2);
+    }
+    return { n: L.length, done: F.length, wait: L.length - F.length - L.filter(function (a) { return a.fin && a.fin.co; }).length, mins: mins, coMins: co, rate: rate, hour: Math.round(hour * 100) / 100, amt: amt, wb: wb, split: split };
+  }
+  /* ---------- comp off (owner 2026-12-05) ----------
+     Employees on "Comp off only" (Employee master: emp.otm = "co") are not paid for extra hours. Their overtime is applied and approved as usual
+     (MY ZT, HOD, then HR enters the final time, stamped a.fin.co); those hours build a balance that never expires.
+     They apply for comp off separately (leave type "CO", HR approves); each day taken uses one shift's hours (half a day: half).
+     leaves: that employee's applications; returns minutes { earned, used, pend, left, day } */
+  function coDayMins(emp, set) { var SH = shiftOf(emp, set), sp = otSpan(SH && SH.s, SH && SH.e); return sp && sp[1] - sp[0] >= 120 ? sp[1] - sp[0] : 480; }
+  function coBal(leaves, emp, set) {
+    var day = coDayMins(emp, set), o = { earned: 0, used: 0, pend: 0, left: 0, day: day, nOt: 0, nCo: 0 };
+    (leaves || []).forEach(function (a) {
+      if (!a) return;
+      if (a.kind === "ot" && a.status === "Approved" && a.fin && a.fin.co) { o.earned += Math.max(0, Math.round(+a.fin.mins || 0)); o.nOt++; }
+      else if (a.kind === "leave" && a.type === "CO" && (a.status === "Approved" || a.status === "Pending")) {
+        var n = (a.days != null ? +a.days : (a.half ? 0.5 : 1)) * day; if (a.status === "Approved") { o.used += n; o.nCo++; } else o.pend += n; }
+    });
+    o.used = Math.round(o.used); o.pend = Math.round(o.pend); o.left = o.earned - o.used; return o;
   }
   /* ---------- salary advance: paid out once, recovered from salary in equal monthly parts ----------
      a: { amt, months, status, paidOn "YYYY-MM-DD", from "YYYY-MM" (first month recovered; default the month after it is paid), skip: ["YYYY-MM"] (no recovery that month) } */
@@ -415,23 +461,41 @@
     var pay = Math.round(M.full - M.lost), extra = (o.extra || []).filter(function (x) { return x && +x[1] > 0; }), gross = pay + extra.reduce(function (t, x) { return t + Math.round(+x[1]); }, 0);
     /* as in the payroll workbook: leave with wages = one day's earned pay a month (hrset.lwwDays), then payout and other additions HR imports for the month (o.adj) */
     var J = o.adj || {}, nd = dim(R.month), amt = function (v) { return Math.max(0, Math.round(+v || 0)); };
-    var adds = [["Leave With Wages", set.lwwDays ? Math.round(pay / nd * set.lwwDays) : 0], ["Payout", amt(J.payout)], ["Any Other Addition 1", amt(J.add1)], ["Any Other Addition 2", amt(J.add2)]].filter(function (x) { return x[1] > 0; });
+        /* HR's reason for an extra addition or deduction (HR > Salary > ± Deductions, owner 2026-12-05) shows after its head: "Any Other Deduction 1 (Uniform)" */
+    var why = function (l, k) { var n = String(J[k] || "").trim().replace(/[()]/g, "").slice(0, 40); return n ? l + " (" + n + ")" : l; };
+    var adds = [["Leave With Wages", set.lwwDays ? Math.round(pay / nd * set.lwwDays) : 0], ["Payout", amt(J.payout)], [why("Any Other Addition 1", "na1"), amt(J.add1)], [why("Any Other Addition 2", "na2"), amt(J.add2)]].filter(function (x) { return x[1] > 0; });
     gross += adds.reduce(function (t, x) { return t + x[1]; }, 0);
     var ot = R.ot && R.ot.mins > 0 ? { mins: R.ot.mins, amt: R.ot.amt || 0 } : null; if (ot) gross += ot.amt;
     var ded = [], c = M.cut || {};
     var pfWage = Math.min(Math.round(pay * set.pfBasic / 100), set.pfCeil || Infinity);
+    /* from hrset.wbFrom (Dec 2026, owner 2026-12-05) as in the payroll workbook: trainees pay no PF, ESIC or PT;
+       everyone else pays PT by the slab and ESIC when the salary is within the limit, without HR ticking them. PF still follows the tick */
+    var wb = wbOn(set, R.month), tr = wb && !!o.trainee;
+    if (wb) { o = Object.assign({}, o, { pf: o.pf && !tr, esic: !tr, pt: !tr }); set = Object.assign({}, set, { ptOn: true }); }
     if (o.pf && set.pfRate) ded.push(["PF (" + set.pfRate + "% of ₹" + pfWage + ")", Math.round(pfWage * set.pfRate / 100)]);
     if (o.esic && set.esicRate && M.type === "Monthly" ? M.rate <= set.esicLimit : o.esic && set.esicRate && gross <= set.esicLimit) ded.push(["ESIC (" + set.esicRate + "%)", Math.round(gross * set.esicRate / 100)]);
     if (o.pt && set.ptOn) { var fem = /^f/i.test(o.gender || ""), pt = fem ? (gross > 25000 ? 200 : 0) : gross > 10000 ? 200 : gross > 7500 ? 175 : 0; if (pt && R.month.slice(5) === "02" && pt === 200) pt = 300; if (pt) ded.push(["Professional tax", pt]); }
-    if (amt(J.can)) ded.push(["Canteen", amt(J.can)]);
+    if (amt(J.can)) ded.push([why("Canteen", "ncan"), amt(J.can)]);
     var A = advDue(o.advs, R.month); if (A.due) ded.push(["Salary advance recovered", A.due]);
-    if (amt(J.tds)) ded.push(["TDS", amt(J.tds)]); if (amt(J.d1)) ded.push(["Any Other Deduction 1", amt(J.d1)]); if (amt(J.d2)) ded.push(["Any Other Deduction 2", amt(J.d2)]);
+    if (amt(J.tds)) ded.push(["TDS", amt(J.tds)]); if (amt(J.d1)) ded.push([why("Any Other Deduction 1", "nd1"), amt(J.d1)]); if (amt(J.d2)) ded.push([why("Any Other Deduction 2", "nd2"), amt(J.d2)]);
     var dsum = ded.reduce(function (t, x) { return t + x[1]; }, 0);
     var S = R.sum, lost = [[S.absent, "Absent", c.absent], [S.half, "Half day", c.half], [S.lwp, "Unpaid leave", c.lwp], [S.lateCutDays * 2, "Late punching cut (half days)", c.late]].filter(function (x) { return x[2] > 0.5; }).map(function (x) { return [x[1] + " " + x[0], Math.round(x[2])]; });
     /* fixed cost to company a month: HR's imported figure (Fixed CTC) wins; else gross + leave with wages + employer PF (on basic up to pfErCeil), ESIC, gratuity and bonus, like the workbook's Total CTC */
-    var full = Math.round(M.full), bF = split(full, set)[0], esiOn = ded.some(function (x) { return /^ESIC/.test(x[0]); });
+    var full = Math.round(M.type === "Monthly" ? M.rate : M.full), bF = split(full, set)[0], esiOn = ded.some(function (x) { return /^ESIC/.test(x[0]); });
     var ctc = +o.ctc > 0 ? Math.round(+o.ctc) : Math.round(full + (set.lwwDays ? full / nd * set.lwwDays : 0) + (o.pf ? Math.min(bF, set.pfErCeil || Infinity) * set.pfEr / 100 : 0) + (esiOn ? full * set.esiEr / 100 : 0) + bF * set.gratPct / 100 + set.bonus);
-    return { month: R.month, type: M.type, rate: M.rate, full: full, base: split(full, set), earn: split(pay, set), adds: adds, ctc: ctc, ctcOwn: +o.ctc > 0, lost: lost, lostSum: Math.round(M.lost), pay: pay, extra: extra, gross: gross, ded: ded, dedSum: dsum, net: gross - dsum, advLeft: A.left, ot: ot,
+    /* what is missing or not final on this slip (shown with an orange mark until HR enters the salary paid date) */
+    var miss = [], E = o.emp || null, has = function (v) { return String(v == null ? "" : v).trim() !== "" && !/^(na|n\/a|-|0)$/i.test(String(v).trim()); };
+    if (!o.final) {
+      if (ded.some(function (x) { return /^PF/.test(x[0]); }) && E && !has(E.uan)) miss.push(["uan", "UAN: not in the Employee master"]);
+      if (E && !has(E.pan)) miss.push(["pan", "PAN: not in the Employee master"]);
+      if (ded.some(function (x) { return /^ESIC/.test(x[0]); }) && E && !has(E.esic)) miss.push(["esi", "ESI No.: not in the Employee master"]);
+      if (S.notMarked) miss.push(["days", S.notMarked + " day" + (S.notMarked > 1 ? "s" : "") + " not marked: counted as paid until HR marks them"]);
+      if (R.ot && R.ot.wait > 0) miss.push(["ot", "Overtime: " + R.ot.wait + " approved, HR final time not entered"]);
+      if (wb && o.pstate === "off") miss.push(["payout", "Payout: not on slips yet (HR > Payout live switch is off)"]);
+      else if (wb && o.pstate === "wait") miss.push(["payout", "Payout: this month not approved by the Director yet"]);
+      if (o.canYes && !amt(J.can)) miss.push(["can", "Canteen: not entered for this month"]);
+    }
+    return { month: R.month, type: M.type, rate: M.rate, full: full, miss: miss, wb: wb, trainee: tr, base: split(full, set), earn: split(pay, set), adds: adds, ctc: ctc, ctcOwn: +o.ctc > 0, lost: lost, lostSum: Math.round(M.lost), pay: pay, extra: extra, gross: gross, ded: ded, dedSum: dsum, net: gross - dsum, advLeft: A.left, ot: ot,
       days: { inMonth: nd, work: S.workDays, present: S.present + S.half / 2, half: S.half, lateCut: S.lateCutDays || 0, leave: S.leave, lwp: S.lwp, absent: S.absent, wo: S.wo, hol: S.hol, coff: S.offShifts || 0, notMarked: S.notMarked, late: S.late, lateMin: S.lateMin, otMin: S.otMin } };
   }
   /* rupees in words, for the slip: 12345 -> "Twelve thousand three hundred forty-five" */
@@ -463,29 +527,35 @@
     var one = function (it) {
       var s = it.sl, em = it.emp || {}, pl = it.plant || {}, d = s.days || {}, mo = MS[+s.month.slice(5) - 1] + "-" + s.month.slice(0, 4);
       /* deductions in the company slip's fixed order; anything else goes under "Any Other Deduction 1 / 2" */
-      var D = { pt: null, pf: null, esi: null, can: null, adv: null, tds: null, o1: null, o2: null }, other = [];
-      s.ded.forEach(function (x) { var l = String(x[0]), k = /^PF\b/i.test(l) ? "pf" : /^ESI/i.test(l) ? "esi" : /^(Professional tax|PT)\b/i.test(l) ? "pt" : /advance|loan/i.test(l) ? "adv" : /canteen/i.test(l) ? "can" : /^TDS/i.test(l) ? "tds" : /other deduction 1$/i.test(l) ? "o1" : /other deduction 2$/i.test(l) ? "o2" : "";
-        if (k) D[k] = (D[k] || 0) + x[1]; else other.push(x); });
+      var D = { pt: null, pf: null, esi: null, can: null, adv: null, tds: null, o1: null, o2: null }, DL = {}, other = [];
+      s.ded.forEach(function (x) { var l = String(x[0]), k = /^PF\b/i.test(l) ? "pf" : /^ESI/i.test(l) ? "esi" : /^(Professional tax|PT)\b/i.test(l) ? "pt" : /advance|loan/i.test(l) ? "adv" : /canteen/i.test(l) ? "can" : /^TDS/i.test(l) ? "tds" : /other deduction 1\b/i.test(l) ? "o1" : /other deduction 2\b/i.test(l) ? "o2" : "";
+        if (k) { D[k] = (D[k] || 0) + x[1]; if (/\(/.test(l) && /^(can|o1|o2)$/.test(k)) DL[k] = l; } else other.push(x); });
       other.forEach(function (x) { var k = D.o1 == null ? "o1" : "o2"; D[k] = (D[k] || 0) + x[1]; });
-      var dedR = [["PT Deduction", D.pt, 1], ["PF Deduction", D.pf, 1], ["ESI Deduction", D.esi, 1], ["Canteen", D.can, 1], ["Advance (Loan)", D.adv, 1], ["TDS (if any)", D.tds, 0],
-        ["Any Other Deduction 1" + (other[0] && D.o1 === other[0][1] && !/other/i.test(other[0][0]) ? " (" + other[0][0] + ")" : ""), D.o1, 0], ["Any Other Deduction 2", D.o2, 0]];
-      var B = s.base || [s.full, 0, 0], W = s.earn || [s.pay, 0, 0], ad = {}; (s.adds || []).forEach(function (x) { ad[x[0]] = x[1]; });
+      var dedR = [["PT Deduction", D.pt, 1], ["PF Deduction", D.pf, 1], ["ESI Deduction", D.esi, 1], [DL.can || "Canteen", D.can, 1], ["Advance (Loan)", D.adv, 1], ["TDS (if any)", D.tds, 0],
+        [DL.o1 || "Any Other Deduction 1" + (other[0] && D.o1 === other[0][1] && !/other/i.test(other[0][0]) ? " (" + other[0][0] + ")" : ""), D.o1, 0], [DL.o2 || "Any Other Deduction 2", D.o2, 0]];
+      var MK = {}; (s.miss || []).forEach(function (x) { MK[x[0]] = 1; });
+      var mk = function (k) { return MK[k] ? " \u26A0" : ""; };
+      if (MK.can) dedR[3][0] += mk("can");
+      var B = s.base || [s.full, 0, 0], W = s.earn || [s.pay, 0, 0], ad = {}, AL = {}; (s.adds || []).forEach(function (x) { var k = String(x[0]).replace(/ \(.*\)$/, ""); ad[k] = x[1]; AL[k] = x[0]; });
       var base = s.old ? [["Gross salary (old record)", s.full]] : [["Basic Salary", B[0]], ["House Rent Allowance", B[1]], ["Duty Allowance", B[2]]].concat(s.type === "Daily" ? [["(day rate ₹" + n0(s.rate) + " × " + dd(d.inMonth - (d.wo || 0) - (d.hol || 0)) + " days)", null]] : []);
-      var earn = (s.old ? [["Salary paid" + (d.paid ? " (" + dd(d.paid) + " days)" : ""), s.pay]] : [["Basic Salary", W[0]], ["House Rent Allowance", W[1]], ["Duty Allowance", W[2]], ["Leave With Wages", ad["Leave With Wages"] || 0], ["Overtime" + (s.ot && s.ot.mins ? " (" + dur(s.ot.mins) + ")" : ""), s.ot ? s.ot.amt : 0], ["Payout", ad.Payout || 0]]
-        .concat(ad["Any Other Addition 1"] ? [["Any Other Addition 1", ad["Any Other Addition 1"]]] : []).concat(ad["Any Other Addition 2"] ? [["Any Other Addition 2", ad["Any Other Addition 2"]]] : [])).concat(s.extra);
+      var earn = (s.old ? [["Salary paid" + (d.paid ? " (" + dd(d.paid) + " days)" : ""), s.pay]] : [["Basic Salary", W[0]], ["House Rent Allowance", W[1]], ["Duty Allowance", W[2]], ["Leave With Wages", ad["Leave With Wages"] || 0], ["Overtime" + (s.ot && s.ot.mins ? " (" + dur(s.ot.mins) + ")" : "") + mk("ot"), s.ot ? s.ot.amt : 0], ["Payout" + mk("payout"), ad.Payout || 0]]
+        .concat(ad["Any Other Addition 1"] ? [[AL["Any Other Addition 1"], ad["Any Other Addition 1"]]] : []).concat(ad["Any Other Addition 2"] ? [[AL["Any Other Addition 2"], ad["Any Other Addition 2"]]] : [])).concat(s.extra);
       var rows = Math.max(base.length, earn.length, dedR.length), tr = "", cell = function (x, z) { return x ? "<td>" + e(x[0]) + "</td><td class=n>" + (x[1] == null ? (z ? "0" : "") : n0(x[1])) + "</td>" : "<td></td><td></td>"; };
       for (var i = 0; i < rows; i++) tr += "<tr>" + cell(base[i]) + cell(earn[i]) + cell(dedR[i], dedR[i] && dedR[i][2]) + "</tr>";
       var lop = s.old ? null : (d.absent || 0) + (d.lwp || 0) + (d.half || 0) / 2 + (d.lateCut || 0), pay = s.old ? d.paid : d.inMonth - lop;
       /* the company payslip's employee details, in its order */
-      var info = [["Employee Name", em.name, "Employee Code", em.code], ["Date of Joining", dmy(em.doj), "Pay Slip Date", dmy(today)],
-        ["UAN No.", em.uan, "PAN No.", em.pan], ["ESI No.", em.esic, "Present Days", s.old ? "" : dd(d.present)], ["Days in Month", s.old ? "" : d.inMonth, "PH", s.old ? "" : d.hol],
+      var gone = function (k, v) { return MK[k] && !/[a-z0-9]/i.test(String(v == null ? "" : v).replace(/^(na|n\/a)$/i, "")) ? "Missing" : v; };
+      var info = [["Employee Name", em.name, "Employee Code", em.code], ["Date of Joining", dmy(em.doj), "Pay Slip Date", it.payDt ? dmy(it.payDt) : dmy(today) + (s.old ? "" : " (running)")],
+        ["UAN No.", gone("uan", em.uan), "PAN No.", gone("pan", em.pan)], ["ESI No.", gone("esi", em.esic), "Present Days", s.old ? "" : dd(d.present)], ["Days in Month", s.old ? "" : d.inMonth, "PH", s.old ? "" : d.hol],
         ["LOP", s.old ? "" : dd(lop), "Weekly Off", s.old ? "" : d.wo], ["Coff Days", s.old || !d.coff ? "" : dd(d.coff), "Payable Days", pay ? dd(pay) + (!s.old && d.leave ? " (incl. " + dd(d.leave) + " leave)" : "") : ""]];
+      var v = function (x) { return x === "Missing" ? '<td class="miss">\u26A0 Missing</td>' : "<td>" + e(x == null ? "" : x) + "</td>"; };
       return '<div class="slip"><div class="hd">' + (logo ? '<div class="lg"><img src="' + e(logo) + '" alt=""></div>' : "") + '<div class="co"><b>' + e(String(o.co || "").toUpperCase()) + "</b>" + (pl.addr ? "<small>" + e(pl.addr) + "</small>" : "") + (pl.name ? "<small>" + e(pl.name) + "</small>" : "") + '</div><div class="mo"><small>PAYSLIP FOR THE MONTH OF</small><b>' + e(mo) + "</b></div></div>" +
-        '<div class="sec">Employee details</div><table class="info">' + info.map(function (x) { return "<tr><td>" + x[0] + "</td><td>" + e(x[1] == null ? "" : x[1]) + "</td><td>" + x[2] + "</td><td>" + e(x[3] == null ? "" : x[3]) + "</td></tr>"; }).join("") + "</table>" +
-        (d.notMarked ? '<div class="warn">' + d.notMarked + " day" + (d.notMarked > 1 ? "s" : "") + " not marked yet: counted as paid until HR marks them.</div>" : "") +
+        '<div class="sec">Employee details</div><table class="info">' + info.map(function (x) { return "<tr><td>" + x[0] + "</td>" + v(x[1]) + "<td>" + x[2] + "</td>" + v(x[3]) + "</tr>"; }).join("") + "</table>" +
+        (d.notMarked && !MK.days ? '<div class="warn">' + d.notMarked + " day" + (d.notMarked > 1 ? "s" : "") + " not marked yet: counted as paid until HR marks them.</div>" : "") +
         '<div class="sec">Base salary, earnings &amp; deductions</div><table class="pay"><colgroup><col style="width:21%"><col style="width:12%"><col style="width:21%"><col style="width:12%"><col style="width:22%"><col style="width:12%"></colgroup><tr class=th><td colspan=2>BASE SALARY (CTC)</td><td colspan=2>EARNINGS</td><td colspan=2>DEDUCTIONS</td></tr>' + tr +
         "<tr class=tot><td>Gross Payable Salary</td><td class=n>" + n0(s.full) + "</td><td>Gross Earnings</td><td class=n>" + n0(s.gross) + "</td><td>Total Deductions</td><td class=n>" + n0(s.dedSum) + "</td></tr></table>" +
         (s.lost && s.lost.length ? '<div class="lop">Loss of pay this month: ' + s.lost.map(function (x) { return e(x[0]) + " (" + r(x[1]) + ")"; }).join(", ") + "</div>" : "") +
+        (s.miss && s.miss.length ? '<div class="mis"><b>\u26A0 Missing or not final yet</b>' + s.miss.map(function (x) { return "<div>" + e(x[1]) + "</div>"; }).join("") + "</div>" : "") +
         '<div class="net"><span>NET PAY</span><b>' + r(s.net) + '</b></div><div class="wd">Rupees ' + e(words(s.net).replace(/(^|[ -])([a-z])/g, function (m, a, b) { return a + b.toUpperCase(); })) + " Only</div>" +
         '<div class="bx"><div><span>Loan Balance</span><b>' + r(s.advLeft || 0) + "</b></div><div><span>" + (s.old ? "Gross Salary For The Month" : "Fixed Cost to Company Per Month") + "</span><b>" + r(s.old ? s.full : s.ctc || s.full) + "</b></div></div>" +
         (s.old ? '<div class="note">From the old salary records entered by HR.</div>' : "") +
@@ -501,11 +571,12 @@
       "table{width:calc(100% - 32px);margin:0 16px;border-collapse:collapse}td{border:1px solid #d6dde3;padding:5px 8px;vertical-align:top}.n{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}" +
       ".info td{width:25%}.info td:nth-child(odd){background:#f3f6f8;color:#4a5864;font-weight:600}.info td:nth-child(even){font-weight:700}" +
       ".pay{table-layout:fixed}.pay .th td{background:#1d3346;color:#fff;font-weight:700;font-size:11px;letter-spacing:.8px}.pay .tot td{background:#e3f3ea;font-weight:800;border-top:2px solid #1d3346}" +
+      ".miss{color:#b35a00!important;background:#fff4e5}.mis{margin:10px 16px 0;padding:8px 12px;border:1px solid #f0b46b;background:#fff8ee;border-radius:8px;font-size:11.5px;color:#8a4500}.mis b{display:block;margin-bottom:2px}" +
       ".lop{margin:6px 16px 0;font-size:11.5px;color:#a33a1e}.warn{margin:6px 16px 0;font-size:11.5px;color:#a35200}" +
       ".net{margin:14px 16px 0;background:#1d3346;color:#fff;border-radius:8px;display:flex;justify-content:space-between;align-items:center;padding:10px 16px}.net span{font-weight:800;letter-spacing:1px}.net b{font-size:22px}" +
       ".wd{margin:6px 16px 0;font-weight:700;font-size:12px}.bx{display:flex;gap:14px;margin:14px 16px 0}.bx div{flex:1;border:1px solid #d6dde3;border-radius:8px;padding:8px 12px;display:flex;justify-content:space-between;align-items:center;background:#f8fafb}.bx span{font-weight:700;color:#4a5864}.bx b{font-size:15px}.bx small{font-weight:400;color:#4a5864}" +
       ".note{margin:8px 16px 0;font-size:11.5px;color:#4a5864}.ft{margin:12px 16px 0;font-size:10.5px;color:#7b8b93;text-align:center}" +
-      "@media(max-width:560px){body{padding:6px;font-size:11px}.lg{width:64px}.lg img{width:48px;height:48px}.co{padding:8px 10px}.co b{font-size:17px}.mo{min-width:0;padding:8px 10px}.mo b{font-size:16px}.mo small{font-size:8px}td{padding:4px 5px}table{width:calc(100% - 16px);margin:0 8px}.sec,.net,.wd,.bx,.lop,.note,.ft,.warn{margin-left:8px;margin-right:8px}.bx{flex-direction:column;gap:8px}.net b{font-size:18px}}" +
+      "@media(max-width:560px){body{padding:6px;font-size:11px}.lg{width:64px}.lg img{width:48px;height:48px}.co{padding:8px 10px}.co b{font-size:17px}.mo{min-width:0;padding:8px 10px}.mo b{font-size:16px}.mo small{font-size:8px}td{padding:4px 5px}table{width:calc(100% - 16px);margin:0 8px}.sec,.net,.wd,.bx,.lop,.note,.ft,.warn,.mis{margin-left:8px;margin-right:8px}.bx{flex-direction:column;gap:8px}.net b{font-size:18px}}" +
       "@media print{body{padding:0}.bar{display:none}.slip{border-radius:0}*{-webkit-print-color-adjust:exact;print-color-adjust:exact}}.bar{max-width:780px;margin:0 auto 10px;text-align:right}.bar button{font:inherit;padding:8px 14px}" +
       "</style></head><body>" + (o.print ? "" : '<div class="bar"><button onclick="print()">🖨️ Print / Save as PDF</button></div>') + items.map(one).join("") + (o.print ? "<script>print()<\/script>" : "") + "</body></html>";
   }
@@ -521,9 +592,9 @@
   var KZ_CATS = ["Safety", "Quality", "Productivity", "Cost saving", "5S / workplace", "Machine / tool", "Other"];
   var ST_LABEL = { P: "Present", HD: "Half day", A: "Absent", L: "Leave", LWP: "Unpaid leave", WO: "Weekly off", H: "Holiday", NM: "Not marked", NA: "Not on rolls", coming: "" };
   var KIND_LABEL = { leave: "Leave", short: "Short leave", gate: "Gate pass" };
-  var H = { DEF: DEF, LEAVE_TYPES: LEAVE_TYPES, ST_LABEL: ST_LABEL, KIND_LABEL: KIND_LABEL, settings: settings, forEmp: forEmp, ownRules: ownRules, OWN: OWN, addMon: addMon, advPlan: advPlan, advDue: advDue, slip: slip, oldSlip: oldSlip, slipDoc: slipDoc, words: words, kzWaiting: kzWaiting, KZ_CATS: KZ_CATS, shiftOf: shiftOf, pkey: pkey, dur: dur, dim: dim, dow: dow, days: days, addDays: addDays, toMin: toMin, hm: hm, code: code, leaveDays: leaveDays, isOff: isOff, woOn: woOn, month: month, balance: balance, waitingOn: waitingOn, approve: approve };
+  var H = { DEF: DEF, LEAVE_TYPES: LEAVE_TYPES, ST_LABEL: ST_LABEL, KIND_LABEL: KIND_LABEL, settings: settings, forEmp: forEmp, ownRules: ownRules, OWN: OWN, addMon: addMon, advPlan: advPlan, advDue: advDue, slip: slip, oldSlip: oldSlip, coBal: coBal, coDayMins: coDayMins, otRateOf: otRateOf, slipDoc: slipDoc, words: words, kzWaiting: kzWaiting, KZ_CATS: KZ_CATS, shiftOf: shiftOf, pkey: pkey, dur: dur, dim: dim, dow: dow, days: days, addDays: addDays, toMin: toMin, hm: hm, code: code, leaveDays: leaveDays, isOff: isOff, woOn: woOn, month: month, balance: balance, waitingOn: waitingOn, approve: approve };
   G.HRC = H;
-  H.otCheck = otCheck; H.shiftPlan = shiftPlan; H.shiftOn = shiftOn; H.shiftById = shiftById; H.groupOf = groupOf; H.hasPlan = hasPlan; H.pairPunches = pairPunches; H.nightOf = nightOf; H.ampm = function (t) { var m = toMin(t); if (m == null) return ""; var h = Math.floor(m / 60), r = m % 60; return (h % 12 || 12) + ":" + pad(r) + (h < 12 ? " AM" : " PM"); }; H.otApplied = otApplied; H.otMonth = otMonth; H.KIND_LABEL.ot = "Overtime";
+  H.otCheck = otCheck; H.shiftPlan = shiftPlan; H.shiftOn = shiftOn; H.shiftById = shiftById; H.groupOf = groupOf; H.hasPlan = hasPlan; H.pairPunches = pairPunches; H.nightOf = nightOf; H.ampm = function (t) { var m = toMin(t); if (m == null) return ""; var h = Math.floor(m / 60), r = m % 60; return (h % 12 || 12) + ":" + pad(r) + (h < 12 ? " AM" : " PM"); }; H.otApplied = otApplied; H.wbOn = wbOn; H.otMonth = otMonth; H.KIND_LABEL.ot = "Overtime";
 })(typeof window !== "undefined" ? window : globalThis);
 
 (function (G) {
@@ -649,4 +720,39 @@
   G.HRC.MYPG = MYPG; G.HRC.myPgOn = myPgOn; G.HRC.myPages = myPages; G.HRC.myPgSet = myPgSet; G.HRC.myPgDef = myPgDef;
   G.HRC.PDEF = PDEF; G.HRC.poutSet = poutSet; G.HRC.pslab = pslab; G.HRC.potOf = potOf; G.HRC.payout = payout;
   G.HRC.setF = setF; G.HRC.plogPts = plogPts; G.HRC.plogScores = plogScores; G.HRC.PLOG_KINDS = PLOG_KINDS;
+})(typeof window !== "undefined" ? window : globalThis);
+
+(function (G) {
+  /* ---------- salary slip from ERP data only (owner 2026-12-05) ----------
+     trainee: Employment type "Trainee / apprentice" pays no PF, ESIC or PT (as the payroll workbook, from hrset.wbFrom).
+     canteen: Employee master "Canteen" Yes = canteen amount expected every month.
+     poutState: "off" HR > Payout live switch off (or before its from month), "wait" month not approved by the Director, "ok" approved.
+     payDt: the date salary was paid, HR enters it per plant and month (hrset.payDt["P1|2026-12"]); after it the slip is final (no missing marks). */
+  var yes = function (v) { return /^(y|yes|1|true)$/i.test(String(v == null ? "" : v).trim()); };
+  var has = function (v) { v = String(v == null ? "" : v).trim(); return v !== "" && !/^(na|n\/a|nil|none|-|0)$/i.test(v); };
+  function isTrainee(e) { return /trainee|apprentice/i.test(String((e && e.etype) || "")); }
+  function canYes(e) { return yes(e && e.can); }
+  function poutState(set, rec, m) { if (!set || !set.live || (set.from && m < set.from)) return "off"; return rec && rec.ok && rec.ok.per ? "ok" : "wait"; }
+  function payDtOf(set, plant, m) { var p = set && set.payDt; var v = p && p[(plant || "P1") + "|" + m]; return /^\d{4}-\d{2}-\d{2}$/.test(v || "") ? v : ""; }
+  /* Slip readiness: one employee's gaps for the month. x = { emp, sal (salFor result or null), R (HRC.month), sl (slip), adj, pstate }
+     returns [[key, level]]: "red" stops the slip (no salary), "amber" a figure or detail missing, "info" worth a look */
+  var READY = [["nosal", "No salary set", "red"], ["nomark", "Days not punched or marked", "amber"], ["otwait", "Overtime approved, final time not entered", "amber"],
+    ["nocan", "Canteen not entered (canteen Yes)", "amber"], ["pout", "Payout not approved this month", "amber"], ["uan", "No UAN", "amber"], ["pan", "No PAN", "amber"],
+    ["bank", "No bank account or IFSC", "amber"], ["esi", "ESIC deducted, no ESI number", "amber"], ["mob", "No mobile (no MY ZT login)", "info"], ["nopf", "PF not ticked (not trainee)", "info"]];
+  function slipReady(x) {
+    var e = x.emp || {}, out = [], R = x.R, sl = x.sl;
+    if (!x.sal && !(sl && sl.old)) out.push("nosal");
+    if (R && R.sum && R.sum.notMarked) out.push("nomark");
+    if (R && R.ot && R.ot.wait > 0) out.push("otwait");
+    if (canYes(e) && !(x.adj && +x.adj.can > 0)) out.push("nocan");
+    if (x.pstate === "wait") out.push("pout");
+    if (!isTrainee(e) && !has(e.uan)) out.push("uan");
+    if (!has(e.pan)) out.push("pan");
+    if (!has(e.bank) || !has(e.ifsc)) out.push("bank");
+    if (sl && (sl.ded || []).some(function (d) { return /^ESIC/.test(d[0]); }) && !has(e.esic)) out.push("esi");
+    if (!has(e.mobile)) out.push("mob");
+    if (!isTrainee(e) && x.pf === false) out.push("nopf");
+    return out;
+  }
+  G.HRC.isTrainee = isTrainee; G.HRC.canYes = canYes; G.HRC.poutState = poutState; G.HRC.payDtOf = payDtOf; G.HRC.slipReady = slipReady; G.HRC.READY = READY;
 })(typeof window !== "undefined" ? window : globalThis);

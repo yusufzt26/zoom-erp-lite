@@ -10,7 +10,12 @@ import "../public/hr-calc.js"; // the same attendance rules as the ERP and the p
 const HRC = globalThis.HRC;
 
 export const KINDS = ["leave", "short", "gate", "ot"];
-export const LV_TYPES = ["CL", "SL", "EL", "LWP"];
+export const LV_TYPES = ["CL", "SL", "EL", "LWP", "CO"];
+// comp off (owner 2026-12-05): balance from the employee's final overtime marked comp off, less comp off taken or waiting (HRC.coBal)
+export const CO_SQL = "SELECT data FROM records WHERE coll='leaves' AND NOT deleted AND data->>'eid'=$1 AND (data->>'kind'='ot' OR data->>'type'='CO')";
+export function coFor(e, set, rows) { const b = HRC.coBal(rows, e, HRC.forEmp(set || {}, e)); return e && (e.otm === "co" || b.earned || b.used || b.pend) ? b : null; }
+// a comp-off application must fit in the balance left after comp off already waiting
+export function coShort(b, days) { if (!b) return "Comp off is only for employees who get comp off for extra hours. Speak to HR."; const need = (+days || 0) * b.day; return need > b.left - b.pend ? `Not enough comp-off balance: ${HRC.dur(Math.max(0, b.left - b.pend)) || "none"} left, this needs ${HRC.dur(need)}` : ""; }
 const ESS_DAYS = 90;
 const MAX_TRIES = 5, LOCK_MIN = 15;
 
@@ -92,7 +97,9 @@ export function salFor(s, m) {
 const PAID_F = ["days", "gross", "pf", "esic", "pt", "adv", "other", "ded", "net", "ctcp", "pout"];
 // payslip amounts HR imported for a month (payout, other additions, canteen, TDS, other deductions): numbers only
 const ADJ_F = ["payout", "add1", "add2", "can", "tds", "d1", "d2"];
-export function adjOf(s, m) { const p = s && s.adj && s.adj[m]; if (!p) return null; const o = {}; ADJ_F.forEach((f) => { if (+p[f] > 0) o[f] = Math.round(+p[f]); }); return Object.keys(o).length ? o : null; }
+// reasons HR typed for canteen and the extra additions / deductions go with them, so the phone's slip shows the same heads
+const ADJ_N = { can: "ncan", d1: "nd1", d2: "nd2", add1: "na1", add2: "na2" };
+export function adjOf(s, m) { const p = s && s.adj && s.adj[m]; if (!p) return null; const o = {}; ADJ_F.forEach((f) => { if (+p[f] > 0) { o[f] = Math.round(+p[f]); const n = ADJ_N[f]; if (n && p[n]) o[n] = String(p[n]).slice(0, 40); } }); return Object.keys(o).length ? o : null; }
 // payout (HR > Payout): once the Director has switched payslips over (settings "set-P1": live from a month) and approved the month,
 // the employee gets only their own approved amount, score and attendance points; null while the sheet's payout is used
 // MY ZT payout parts (own payout, expected payout, Payout tab, Friday reminder) show only to employees whose Payout page is on
@@ -174,6 +181,8 @@ export function advOver(sal, paidAdvs, amt, today) {
 }
 export const guarList = (emps, e) => (emps || []).filter((g) => g && String(g.id) !== String(e.id) && (g.status || "Active") !== "Left" && (g.plant || "P1") === (e.plant || "P1"))
   .map((g) => ({ id: String(g.id), name: String(g.name || ""), code: String(g.code || ""), dept: String(g.dept || "") })).sort((a, b) => a.name.localeCompare(b.name));
+// an advance this employee stands guarantee for, as their own MY ZT shows it: who, how much and how far it is paid back, never the reason
+export const guarFor = (a) => a && !["Cancelled", "Rejected"].includes(a.status) ? { no: a.no, name: String(a.name || ""), emp: String(a.emp || ""), dept: String(a.dept || ""), amt: +a.amt || 0, months: +a.months || 0, status: a.status, at: a.at || "", from: a.from || "", skip: a.skip || [], paidOn: a.paidOn || "" } : null;
 // a photo from the phone: a JPEG or PNG data URL, already made small by the app (about 100 KB)
 export const imgOk = (v) => typeof v === "string" && /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(v) && v.length <= 600000;
 import { randomBytes as cryptoRandom } from "node:crypto";
@@ -196,7 +205,7 @@ export function cleanFb(b, emp, today) {
 }
 const KL = { leave: "Leave", short: "Short leave", gate: "Gate pass", ot: "Overtime" };
 const dm = (d) => { const [y, m, dd] = String(d).split("-"); return `${dd}/${m}`; };
-export const appWhat = (a) => a.kind === "leave" ? `${a.type === "L" ? "Leave" : a.type} ${dm(a.from)}${a.to !== a.from ? " to " + dm(a.to) : a.half ? " (half day)" : ""}${a.days != null ? ` · ${a.days} day${a.days === 1 ? "" : "s"}` : ""}` : `${dm(a.from)} ${a.tFrom} to ${a.tTo}${a.gpType ? " · " + a.gpType : ""}`;
+export const appWhat = (a) => a.kind === "leave" ? `${a.type === "L" ? "Leave" : a.type === "CO" ? "Comp off" : a.type} ${dm(a.from)}${a.to !== a.from ? " to " + dm(a.to) : a.half ? " (half day)" : ""}${a.days != null ? ` · ${a.days} day${a.days === 1 ? "" : "s"}` : ""}` : `${dm(a.from)} ${a.tFrom} to ${a.tTo}${a.gpType ? " · " + a.gpType : ""}`;
 export const appTitle = (a) => `${KL[a.kind] || "Application"} LV-${a.no}`;
 
 // CAPA (QC): what an employee sees of a CAPA allotted to them, and their RCA reply
@@ -256,7 +265,7 @@ export function essApi(ctx) {
 
   async function me(e, m) {
     const md = await mastersDoc(); const y = m.slice(0, 4);
-    const [set, att, lv, bal, hols, sal, macs, mr, adv, kz, ntc, stp, cp, attNext, pset, prec, pest] = await Promise.all([
+    const [set, att, lv, bal, hols, sal, macs, mr, adv, kz, gadv, ntc, stp, cp, attNext, pset, prec, pest] = await Promise.all([
       one("hrset", "_"), Promise.all([one("att", attId(e.code, m)), one("bio", attId(e.code, m))]).then(([a, b]) => HRC.withBio(a, b)),
       q("SELECT data FROM records WHERE coll='leaves' AND NOT deleted AND data->>'eid'=$1 ORDER BY (data->>'from') DESC LIMIT 400", [String(e.id)]),
       one("lvbal", ukey(e.code).replace(/ /g, "") + "|" + y),
@@ -266,6 +275,7 @@ export function essApi(ctx) {
       q("SELECT data FROM records WHERE coll='mreqs' AND NOT deleted AND data->>'eid'=$1 ORDER BY (data->>'at') DESC LIMIT 30", [String(e.id)]),
       q("SELECT data FROM records WHERE coll='adv' AND NOT deleted AND data->>'eid'=$1 ORDER BY (data->>'at') DESC LIMIT 60", [String(e.id)]),
       q("SELECT data FROM records WHERE coll='kz' AND NOT deleted AND data->>'eid'=$1 ORDER BY (data->>'at') DESC LIMIT 100", [String(e.id)]),
+      q("SELECT data FROM records WHERE coll='adv' AND NOT deleted AND data->>'gEid'=$1 ORDER BY (data->>'at') DESC LIMIT 30", [String(e.id)]),
       q("SELECT data FROM records WHERE coll='ntc' AND NOT deleted"),
       q("SELECT id,data FROM records WHERE coll='steps' AND NOT deleted AND id = ANY($1)", [[stepsId(e.id, m), stepsId(e.id, HRC.addMon(m, -1)), stepsId(e.id, todayIST().slice(0, 7)), stepsId(e.id, HRC.addMon(todayIST().slice(0, 7), -1))]]),
       q("SELECT data FROM records WHERE coll='capa' AND NOT deleted AND data->>'rcaEid'=$1 ORDER BY (data->>'allotAt') DESC NULLS LAST LIMIT 30", [String(e.id)]),
@@ -274,22 +284,26 @@ export function essApi(ctx) {
       one("pout", "set-" + (e.plant || "P1")), one("pout", (e.plant || "P1") + "-" + m),
       one("pout", "est-" + (e.plant || "P1") + "-" + m),
     ]);
+    const co = coFor(e, set, (await q(CO_SQL, [String(e.id)])).map((x) => x.data));
     const P = HRC.myPages(e), payOn = P.pay;
     const pv = P.pout ? poutOf(pset, prec, e.id, m) : null, adj = pv ? { ...(adjOf(sal, m) || {}), payout: pv.a } : adjOf(sal, m);
     if (pv && !pv.a) delete adj.payout;
     const pl = e.plant || "P1";
     return {
-      emp: { id: e.id, code: e.code, name: e.name, dept: e.dept, desig: e.desig, plant: pl, photo: e.photo || "", doj: e.doj || "", dol: e.dol || "", shift: e.shift || "", shiftEnd: e.shiftEnd || "", rules: e.rules || null, sgrp: e.sgrp || "", etype: e.etype || "", uan: e.uan || "", esic: e.esic || "", pan: e.pan || "" },
+      emp: { id: e.id, code: e.code, name: e.name, dept: e.dept, desig: e.desig, plant: pl, photo: e.photo || "", doj: e.doj || "", dol: e.dol || "", shift: e.shift || "", shiftEnd: e.shiftEnd || "", rules: e.rules || null, otm: e.otm || "", sgrp: e.sgrp || "", etype: e.etype || "", uan: e.uan || "", esic: e.esic || "", pan: e.pan || "" },
       hod: hodFor(md, e), plantName: ((md?.plants || []).find((p) => p && p.id === pl) || {}).name || "", plantAddr: (() => { const p = (md?.plants || []).find((x) => x && x.id === pl) || {}; return [p.addr1, p.addr2, [p.loc, p.pin].filter(Boolean).join(" ")].filter(Boolean).join(", "); })(),
       month: m, today: todayIST(), set: set || {}, att: att || null, attNext: attNext || null, leaves: lv.map((x) => x.data), bal: bal || null,
       hols: hols.map((x) => x.data).filter((h) => h && (!h.plant || h.plant === pl)).sort((a, b) => String(a.date).localeCompare(String(b.date))),
-      sal: payOn ? salFor(sal, m) : null, paid: payOn ? paidOf(sal, m) : null, paidList: !payOn ? [] : Object.keys((sal && sal.paid) || {}).filter((k) => /^\d{4}-\d{2}$/.test(k)).sort().reverse().slice(0, 36).map((k) => ({ m: k, ...paidOf(sal, k) })), ded: payOn && sal ? { pf: !!sal.pf, esic: !!sal.esic, pt: !!sal.pt } : null, adj: payOn && adj && Object.keys(adj).length ? adj : null, pout: pv, pest: P.pout ? pestOf(pset, pest, String(e.id), m) : null, poutTab: P.pout && !!(pset && (pset.est || pset.live)), ctc: payOn && sal && +sal.ctc > 0 ? Math.round(+sal.ctc) : 0, gender: e.gender || "",
+      sal: payOn ? salFor(sal, m) : null, paid: payOn ? paidOf(sal, m) : null, paidList: !payOn ? [] : Object.keys((sal && sal.paid) || {}).filter((k) => /^\d{4}-\d{2}$/.test(k)).sort().reverse().slice(0, 36).map((k) => ({ m: k, ...paidOf(sal, k) })), ded: payOn && sal ? { pf: !!sal.pf, esic: !!sal.esic, pt: !!sal.pt } : null, adj: payOn && adj && Object.keys(adj).length ? adj : null, pout: pv, pest: P.pout ? pestOf(pset, pest, String(e.id), m) : null, poutTab: P.pout, poutOn: P.pout ? { est: !!(pset && pset.est), live: !!(pset && pset.live) } : null, ctc: payOn && sal && +sal.ctc > 0 ? Math.round(+sal.ctc) : 0, gender: e.gender || "",
       pg: P,
-      advs: P.adv ? adv.map((x) => x.data) : [], kz: P.kz ? kz.map((x) => x.data) : [], steps: stepsMap(stp), stepsPh: stepsPhone(stp),
+      // salary slip from ERP data only (owner 2026-12-05): trainee, canteen Yes, payout state and the paid date, for the slip's rules and "missing" marks
+      slipx: payOn ? { tr: HRC.isTrainee(e), can: HRC.canYes(e), ps: P.pout ? HRC.poutState(pset, prec, m) : null, pd: HRC.payDtOf(set || {}, pl, m) } : null,
+      advs: P.adv ? adv.map((x) => x.data) : [], gfor: P.adv ? gadv.map((x) => guarFor(x.data)).filter(Boolean) : [], kz: P.kz ? kz.map((x) => x.data) : [], steps: stepsMap(stp), stepsPh: stepsPhone(stp),
       notices: ntc.map((x) => x.data).filter((n) => n && (!n.plant || n.plant === pl) && (!n.from || n.from <= todayIST()) && (!n.to || n.to >= todayIST())).sort((a, b) => String(b.at || "").localeCompare(String(a.at || ""))).slice(0, 10),
       macs: !P.mnt ? [] : macs.map((x) => x.data).filter((x) => x && (x.plant || "P1") === pl && x.status !== "Scrapped").map((x) => ({ id: x.id, code: x.code || "", name: x.name || "" })).sort((a, b) => String(a.code).localeCompare(String(b.code), undefined, { numeric: true })),
       capas: cp.map((x) => capaForEmp(x.data)),
       mreqs: P.mnt ? mr.map((x) => x.data).map(mrForEmp) : [],
+      co, // comp-off balance (PR #290)
     };
   }
 
@@ -349,7 +363,8 @@ export function essApi(ctx) {
       const b = await body(req); if (!pgOn(e, appPg(b && b.kind))) return json({ error: PG_OFF }, 403);
       const r = cleanApp(b, e, todayIST()); if (r.error) return json({ error: r.error }, 400);
       const md = await mastersDoc(); const a = r.app;
-      if (a.kind === "leave") { const set = (await one("hrset", "_")) || {}; const H = await q("SELECT data->>'date' AS d FROM records WHERE coll='hols' AND NOT deleted AND (coalesce(data->>'plant','')='' OR data->>'plant'=$1)", [a.plant]); a.days = leaveDaysSrv(a.from, a.to, a.half, HRC.forEmp(set, e), new Set(H.map((x) => x.d)), a.plant); if (!a.days) return json({ error: "Those days are all weekly offs or holidays" }, 400); }
+      if (a.kind === "leave") { const set = (await one("hrset", "_")) || {}; const H = await q("SELECT data->>'date' AS d FROM records WHERE coll='hols' AND NOT deleted AND (coalesce(data->>'plant','')='' OR data->>'plant'=$1)", [a.plant]); a.days = leaveDaysSrv(a.from, a.to, a.half, HRC.forEmp(set, e), new Set(H.map((x) => x.d)), a.plant); if (!a.days) return json({ error: "Those days are all weekly offs or holidays" }, 400);
+        if (a.type === "CO") { const why = coShort(coFor(e, set, (await q(CO_SQL, [String(e.id)])).map((x) => x.data)), a.days); if (why) return json({ error: why }, 400); } }
       const clash = await q("SELECT data FROM records WHERE coll='leaves' AND NOT deleted AND data->>'eid'=$1 AND data->>'kind'=$2 AND data->>'status' IN ('Pending','Approved') AND data->>'from'<=$4 AND coalesce(data->>'to',data->>'from')>=$3", [a.eid, a.kind, a.from, a.to]);
       if (clash.length && a.kind === "leave") return json({ error: `You already have leave LV-${clash[0].data.no} on those days` }, 409);
       if (clash.length && a.kind === "ot") return json({ error: `You already applied for overtime on that day (LV-${clash[0].data.no}). Cancel it first to change the times.` }, 409);
@@ -378,15 +393,14 @@ export function essApi(ctx) {
     if (path === "ess/fb" && m === "POST" && !pgOn(e, "fb")) return json({ error: PG_OFF }, 403);
     if (path === "ess/advneed" && m === "POST") {
       const b = await body(req); const need = await advIsOver(b && b.amt);
-      return json({ need, list: need ? await guars() : [] });
+      // the list always comes back: the employee may name a guarantor for any amount; it is a must only above the eligibility
+      return json({ need, list: await guars() });
     }
     if (path === "ess/adv" && m === "POST") {
       const b = await body(req); const r = cleanAdv(b, e); if (r.error) return json({ error: r.error }, 400);
-      if (await advIsOver(r.adv.amt)) {
-        const g = (await guars()).find((x) => x.id === String(b.g || ""));
-        if (!g) return json({ error: "This amount needs a guarantor. Pick the employee who stands guarantee for you." }, 400);
-        Object.assign(r.adv, { gEid: g.id, gName: g.name, gCode: g.code, gDept: g.dept });
-      }
+      const over = await advIsOver(r.adv.amt), g = b && b.g ? (await guars()).find((x) => x.id === String(b.g)) : null;
+      if (over && !g) return json({ error: "This amount needs a guarantor. Pick the employee who stands guarantee for you." }, 400);
+      if (g) Object.assign(r.adv, { gEid: g.id, gName: g.name, gCode: g.code, gDept: g.dept });
       const open = await q("SELECT data FROM records WHERE coll='adv' AND NOT deleted AND data->>'eid'=$1 AND data->>'status' IN ('Pending','Approved')", [String(e.id)]);
       if (open.length) return json({ error: `Your advance ADV-${open[0].data.no} is not finished yet (${open[0].data.status === "Pending" ? "waiting for approval" : "approved, not paid yet"})` }, 409);
       const md = await mastersDoc(), at = new Date().toISOString();

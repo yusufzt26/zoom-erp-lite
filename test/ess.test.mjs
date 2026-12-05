@@ -172,7 +172,7 @@ r = await call(t1, "ess/me?m=2026-12"); assert.equal(r.j.advs[0].status, "Paid")
 await put("emps", "e9", { id: "e9", code: "E009", name: "Anil More", dept: "Store", mobile: "9822012349", plant: "P1", status: "Active" });
 await sql(`UPDATE records SET data=data||'{"advLim":10000}'::jsonb WHERE coll='sal' AND id='e1'`);
 assert.ok(!JSON.stringify((await call(t1, "ess/me?m=2026-12")).j).includes("advLim"), "eligibility never reaches the phone");
-r = await call(t1, "ess/advneed", { amt: 4000 }); assert.deepEqual(r.j, { need: false, list: [] }, "6000 owed + 4000 = limit");
+r = await call(t1, "ess/advneed", { amt: 4000 }); assert.equal(r.j.need, false, "6000 owed + 4000 = limit"); assert.deepEqual(r.j.list.map((g) => g.id), ["e9"], "guarantor list always offered (PR #292)");
 r = await call(t1, "ess/advneed", { amt: 4001 }); assert.equal(r.j.need, true); assert.deepEqual(r.j.list.map((g) => g.id), ["e9"]); assert.ok(!JSON.stringify(r.j).includes("10000"));
 assert.match((await call(t1, "ess/adv", { amt: 5000, months: 2, reason: "House repair work" })).j.error, /guarantor/);
 assert.match((await call(t1, "ess/adv", { amt: 5000, months: 2, reason: "House repair work", g: "e2" })).j.error, /guarantor/, "other plant");
@@ -180,7 +180,7 @@ assert.match((await call(t1, "ess/adv", { amt: 5000, months: 2, reason: "House r
 pushed.length = 0; r = await call(t1, "ess/adv", { amt: 5000, months: 2, reason: "House repair work", g: "e9" }); assert.equal(r.j.adv.gName, "Anil More"); assert.equal(r.j.adv.gCode, "E009");
 assert.ok(pushed.length && pushed.every((x) => /Guarantor: Anil More \(E009\)/.test(x.body)), "approvers are told who stands guarantee");
 assert.equal((await call(t1, "ess/advcancel", { no: r.j.adv.no })).j.ok, true);
-r = await call(t1, "ess/adv", { amt: 3000, months: 1, reason: "Small need at home", g: "e9" }); assert.equal(r.j.adv.gName, undefined, "within limit: no guarantor kept"); await call(t1, "ess/advcancel", { no: r.j.adv.no });
+r = await call(t1, "ess/adv", { amt: 3000, months: 1, reason: "Small need at home", g: "e9" }); assert.equal(r.j.adv.gName, "Anil More", "within limit: optional guarantor kept (PR #292)"); await call(t1, "ess/advcancel", { no: r.j.adv.no });
 await sql(`UPDATE records SET data=data-'advLim' WHERE coll='sal' AND id='e1'`); await sql("DELETE FROM records WHERE coll='emps' AND id='e9'");
 r = await call(t1, "ess/me?m=2026-12");
 // kaizen: needs both photos; goes to HOD and that plant's HR; photos not in /api/sync
@@ -222,6 +222,8 @@ assert.deepEqual((await call(t1, "ess/me")).j.notices.map((n) => n.id), ["N1"]);
 r = await call(t1, "ess/me?m=2026-12"); assert.equal(r.j.pg.pout, false, "payout off by default"); assert.equal(r.j.pg.pay, true); assert.equal(r.j.poutTab, false);
 await sql(`UPDATE records SET data=jsonb_set(data,'{mypg}','{"pay":0,"kz":0,"adv":0,"mnt":0,"fb":0,"gate":0,"rank":0,"pout":1}') WHERE coll='emps' AND id='e1'`);
 r = await call(t1, "ess/me?m=2026-12"); assert.equal(r.j.pg.pay, false); assert.equal(r.j.pg.pout, true); assert.equal(r.j.pg.leave, true);
+// the Payout tab shows as soon as the Payout page is ticked, even before the Director saves the plant's payout settings (owner 2026-12-05: tab not visible); no figures till then
+assert.equal(r.j.poutTab, true); assert.deepEqual(r.j.poutOn, { est: false, live: false }); assert.equal(r.j.pest, null); assert.equal(r.j.pout, null);
 assert.equal(r.j.sal, null, "no salary sent while Salary is off"); assert.deepEqual([r.j.paidList, r.j.kz, r.j.advs, r.j.mreqs, r.j.macs], [[], [], [], [], []]);
 for (const [p, b] of [["ess/kz", { title: "x" }], ["ess/adv", { amt: 500 }], ["ess/advneed", { amt: 500 }], ["ess/mr", { prob: "x" }], ["ess/fb", { text: "x" }], ["ess/apply", { kind: "gate", from: "2026-12-04" }]])
   assert.equal((await call(t1, p, b)).status, 403, p + " refused while off");
