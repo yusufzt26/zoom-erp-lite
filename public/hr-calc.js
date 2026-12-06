@@ -640,7 +640,10 @@
     var sale = num(i.sale), cogs = num(i.cogs), ctc = num(i.ctc), contrib = sale - cogs, budget = contrib * pct / 100, infl = ctc * s.infl / 100, left = Math.max(0, budget - ctc - infl);
     /* IPP as the sheet: (budget − CTC − inflation − CPP) ÷ 2, worked from the rounded CPP (same as 40 % but rounds like the sheet) */
     var cpp = r(left * s.cpp / 100), ipp = s.cpp < 100 ? r((left - cpp) * s.ipp / (100 - s.cpp)) : 0;
-    return { sale: sale, cogs: cogs, ratio: sale ? cogs / sale * 100 : 0, contrib: contrib, pct: pct, budget: r(budget), ctc: ctc, infl: r(infl), left: r(left), cpp: cpp, ipp: ipp, pot: cpp + ipp };
+    /* break-even (owner 2026-12-06 "from what amount of sales actual payout starts"): the sale at which budget = CTC + inflation,
+       i.e. COGS + (CTC + inflation) ÷ budget %; every ₹1 of sale above it adds budget % × (CPP % + IPP %) to the pot */
+    var be = pct > 0 ? r(cogs + (ctc + infl) * 100 / pct) : 0, perL = pct * (s.cpp + s.ipp) / 100;
+    return { sale: sale, cogs: cogs, ratio: sale ? cogs / sale * 100 : 0, contrib: contrib, pct: pct, budget: r(budget), ctc: ctc, infl: r(infl), left: r(left), cpp: cpp, ipp: ipp, pot: cpp + ipp, be: be, perL: perL };
   }
   var dkey = function (d) { return String(d || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim(); };
   /* i: { sale, cogs, pct, ctc, tw, people: [{ id, w, by: "" | "prod" | "vmc" | "cam", sup, dept, tot, act, pay, score }] }
