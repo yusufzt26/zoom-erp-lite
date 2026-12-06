@@ -5486,20 +5486,22 @@ function poutFcast(pl,m){const t=today(),cm=t.slice(0,7);if(m!==cm)return null;c
   /* owner 2026-12-05: "IF THEY ACHIEVE SET TARGET WHAT AMOUNT EACH EMPLOYEE GET ... OUT OF THAT HOW MUCH THEY HAVE MADE TILL NOW" (confirmed "YES"):
      each person's amount at the sales target, and earned till now = that amount × sales booked so far ÷ target (more than the target amount only when
      sales are already above the target). No target set: earned till now = the pot from sales so far less the share of purchases and CTC for the days gone. "Pace" dropped. */
-  const tg=+r.tgt>0?run(+r.tgt,cogs,ctc):null,prog=tg?Math.max(0,sale/ +r.tgt):null,now=tg?null:run(sale,cogs*f,ctc*f);
+  /* earned till now (owner 2026-12-06, MY ZT option A): nothing until sales pass the break-even (Purchase + (CTC + inflation) ÷ budget %), then the share of the way from break-even to the target */
+  const be=+r.tgt>0?HC().potOf({sale:+r.tgt,cogs,pct,ctc},HC().poutSet(poutSetRec(pl),pl)).be:0;
+  const tg=+r.tgt>0?run(+r.tgt,cogs,ctc):null,prog=tg?(+r.tgt>be?Math.max(0,(sale-be)/(+r.tgt-be)):(sale>=+r.tgt?1:0)):null,now=tg?null:run(sale,cogs*f,ctc*f);
   const per={};people.forEach(p=>{const a=x=>x?Math.round((x.rows[p.id]||{}).amt||0):null;const tt=a(tg),n=tg?Math.round(tt*prog):a(now);if(n||tt)per[p.id]={now:n,pace:null,tgt:tt,s:p.by?Math.round(p.score):null,by:p.by||""}});
   const sum=x=>x?Object.values(x.rows).reduce((a,q)=>a+(q.amt||0),0):null,tgtTot=sum(tg);
-  return{m,day:t,el,dim,sale,saleTyped,cogs,ratio,cogsMon:A.cogsMon,tgt:+r.tgt||0,ctc,per,prog,tot:{now:tg?Object.values(per).reduce((a,q)=>a+(q.now||0),0):sum(now),pace:null,tgt:tgtTot},pot:{now:now?now.pot.pot:null,tgt:tg?tg.pot.pot:null}}}
+  return{m,day:t,el,dim,be,sale,saleTyped,cogs,ratio,cogsMon:A.cogsMon,tgt:+r.tgt||0,ctc,per,prog,tot:{now:tg?Object.values(per).reduce((a,q)=>a+(q.now||0),0):sum(now),pace:null,tgt:tgtTot},pot:{now:now?now.pot.pot:null,tgt:tg?tg.pot.pot:null}}}
 /* the day's estimate kept in pout "est-<plant>-<month>" (only each person's own row reaches MY ZT); hist keeps the "so far" amount of each day */
 const poutJs=v=>JSON.stringify(v,(k,x)=>x&&typeof x==="object"&&!Array.isArray(x)?Object.keys(x).sort().reduce((a,q)=>(a[q]=x[q],a),{}):x);
 function poutSnap(pl,force){if(!poutDir())return;const F=poutFcast(pl,today().slice(0,7));if(!F)return;const id="est-"+pl+"-"+F.m;let r=pouts.find(x=>x.id===id);
   /* saved whenever a figure changes (owner 2026-12-05: ERP showed ₹31,833 at target while MY ZT still had the ₹26,985 saved under the old figures,
      because a change within the hour was not passed on); the "same" check below keeps it from saving when nothing changed */
   const hist=Object.assign({},r&&r.hist||{});Object.entries(F.per).forEach(([k,x])=>{hist[k]=Object.assign({},hist[k]||{},{[F.day.slice(8)]:x.now||0})});
-  const o={id,plant:pl,m:F.m,kind:"est",v:2,day:F.day,at:new Date().toISOString(),tgt:F.tgt,per:F.per,hist};
+  const o={id,plant:pl,m:F.m,kind:"est",v:2,be:F.be||0,sold:Math.round(F.sale||0),day:F.day,at:new Date().toISOString(),tgt:F.tgt,per:F.per,hist};
   /* compared with keys in a fixed order: the server's database hands records back with their keys reordered, so a plain JSON compare never
      matched after a sync, the estimate was saved again every few seconds and the open page re-drew each time (owner 2026-12-06: pages "jumping and shaking") */
-  const same=r&&poutJs(r.per)===poutJs(o.per)&&poutJs(r.hist)===poutJs(o.hist)&&r.tgt===o.tgt&&r.v===2;if(same&&!force)return;
+  const same=r&&poutJs(r.per)===poutJs(o.per)&&poutJs(r.hist)===poutJs(o.hist)&&r.tgt===o.tgt&&r.v===2&&r.be===o.be&&r.sold===o.sold;if(same&&!force)return;
   if(r)Object.assign(r,o);else pouts.push(o);savePout()}
 function poutSnapAll(){try{if(!poutDir()||!me)return;okPlants(me).forEach(pl=>{const S=poutSetRec(pl);if(S&&S.est)poutSnap(pl)})}catch(e){console.error("payout estimate",e)}}
 const poutNear=(a,b)=>Math.abs(a-b)<=Math.max(50,0.05*Math.abs(b));
