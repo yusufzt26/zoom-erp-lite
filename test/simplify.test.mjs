@@ -44,4 +44,7 @@ assert.equal((app.match(/function gsPick\(/g) || []).length, 1, "Google Sheet gs
 // help answers follow the new names
 for (const id of ['id: "to-approve"', 'id: "search-all"', 'id: "copy-doc"', 'id: "salary-month-end"']) assert.ok(help.includes(id), id);
 assert.ok(!/Open Pre-estimate|Open PO approvals|Open PO list/.test(help), "help buttons use the new names");
+// Home "What do you want to enter today?" (option C)
+assert.ok(app.includes('id="homeEnt"') && app.includes("function entOpen(") && app.includes("renderEnt();"), "Home enter box");
+assert.ok(help.includes('id: "enter-today"'), "help enter-today");
 console.log("simplify ok");
