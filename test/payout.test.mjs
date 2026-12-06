@@ -17,17 +17,24 @@ assert.deepEqual([-1, 0, 1.5, 2, 2.5, 3, 3.5, 4, 6].map(H.pslab), [4, 2, 2, 1, 1
 // Plant 1 style: 63 % (15,876) to operators by production points; B is an operator and a supervisor, so keeps 50 % and the other half
 // goes to the other supervisor of GD (S). The other 37 % by weightage, part = 9,324 ÷ 4 = 2,331; T has 20 pay days of 25 so gets 4,662 × 20 ÷ 25 = 3,730
 // (as the November 2026 sheet); the 932 not paid to T goes back by attendance points (S 2, Q 4 for an extra day: 155 a point)
-let R = H.payout({ ...fig, people: [
+const P1x = { ...fig, people: [
   { id: "A", by: "prod", dept: "GD", score: 300 }, { id: "B", by: "prod", sup: 1, dept: "GD", score: 100 }, { id: "C", by: "prod", dept: "GD", score: 0 },
-  { id: "S", w: 1, sup: 1, dept: "GD", tot: 25, act: 25, pay: 30 }, { id: "T", w: 2, dept: "Office", tot: 25, act: 20, pay: 20 }, { id: "Q", w: 1, dept: "Store", tot: 25, act: 26, pay: 31 }] }, {}, "P1");
+  { id: "S", w: 1, sup: 1, dept: "GD", tot: 25, act: 25, pay: 30 }, { id: "T", w: 2, dept: "Office", tot: 25, act: 20, pay: 20 }, { id: "Q", w: 1, dept: "Store", tot: 25, act: 26, pay: 31 }] };
+let R = H.payout(P1x, { exact: 0 }, "P1"); // the capped way (exact off)
 assert.equal(R.direct, 15876); assert.equal(R.part, 2331); assert.equal(R.z, 155);
 assert.deepEqual(Object.fromEntries(Object.entries(R.rows).map(([k, v]) => [k, v.amt])), { A: 11907, B: 1985, C: 0, S: 4626, T: 3730, Q: 2951 });
 assert.equal(R.rows.S.supx, 1985); assert.equal(R.rows.Q.pts, 4); assert.equal(R.rows.T.pts, 0);
+// the Google Sheet's own way (default, owner 2026-12-06): share × pay days ÷ payout days also above 100 % (S 2,331 × 30 ÷ 25 = 2,797, Q 2,890),
+// attendance value = (9,417 paid by days − 9,324 shares) ÷ 6 points = 16
+R = H.payout(P1x, {}, "P1"); assert.equal(R.z, 16);
+assert.deepEqual(Object.fromEntries(Object.entries(R.rows).map(([k, v]) => [k, v.amt])), { A: 11907, B: 1985, C: 0, S: 4814, T: 3730, Q: 2954 });
+// points of lines with no operator's name count in the total (the sheet's "Operator" row), and that money is not paid: A 300 of 600 points
+assert.equal(H.payout({ ...P1x, unnamed: 200 }, {}, "P1").rows.A.amt, 7938);
 // a supervisor-operator with no other supervisor in the department keeps it all
 R = H.payout({ ...fig, people: [{ id: "A", by: "prod", sup: 1, dept: "GD", score: 1 }, { id: "Q", w: 1, tot: 25, act: 25, pay: 30 }] }, {}, "P1");
 assert.equal(R.rows.A.amt, 15876);
 // a supervisor who also runs machines and has a weightage gets both shares, as the sheet paid (owner 2026-12-03): 15,876 + 9,324 ÷ 2
-R = H.payout({ ...fig, people: [{ id: "A", by: "prod", sup: 1, w: 1, dept: "GD", score: 1, tot: 25, act: 25, pay: 30 }, { id: "Q", w: 1, tot: 25, act: 25, pay: 30 }] }, {}, "P1");
+R = H.payout({ ...fig, people: [{ id: "A", by: "prod", sup: 1, w: 1, dept: "GD", score: 1, tot: 25, act: 25, pay: 25 }, { id: "Q", w: 1, tot: 25, act: 25, pay: 25 }] }, {}, "P1");
 assert.equal(R.rows.A.amt, 15876 + 4662); assert.equal(R.rows.Q.amt, 4662);
 
 // Plant 2 style: value of one weightage = 8,400 ÷ 8 + 16,800 ÷ 8 = 3,150. VMC (3 people, 9,450) by hours share less 10 % of the gap to the top,
