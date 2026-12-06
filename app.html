@@ -2098,7 +2098,8 @@ function poGstRows(p){const g={};p.lines.forEach(l=>{const b=(+l.qty||0)*(+l.rat
 function poCalc(){
   const sub=po.lines.reduce((a,l)=>a+(+l.qty||0)*(+l.rate||0)*(1-(+l.dis||0)/100),0);
   const tax=po.lines.reduce((a,l)=>a+(+l.qty||0)*(+l.rate||0)*(1-(+l.dis||0)/100)*(+l.tax||0)/100,0);
-  return{sub,tax,total:Math.round(sub+tax)};
+  const f=poFrt(po),fr=f?f.amt:0,frt=f?f.amt*f.tax/100:0;/* fixed freight agreed on the PO counts in its total */
+  return{sub,tax,fr,frt,total:Math.round(sub+tax+fr+frt)};
 }
 function renderPO(){
   const P=$("#paper");
@@ -2138,7 +2139,7 @@ function renderPO(){
   <div class="noprint row" style="margin-top:4px"><button class="btn" id="btn-po-line" style="font-size:12px;padding:4px 10px">Add line</button><button class="btn" id="btn-po-delpick" style="font-size:12px;padding:4px 10px" hidden>Remove ticked lines</button>${(()=>{const n=po.rvOn?0:clubSaves(po.lines);return n?`<button class="btn" id="btn-po-club" style="font-size:12px;padding:4px 10px" title="Adds the qty of lines for the same item (same description, unit, rate, discount, HSN and tax) into one line. Each request and project is still remembered.">Club same items (${n} line${n>1?"s":""} fewer)</button>`:""})()}</div>
   <table class="tot" style="margin-top:0"><tbody id="poTot"></tbody></table>
   <p id="poWords" style="margin:4px 0"></p>
-  <table class="small"><thead><tr><th style="width:30px">S.N.</th><th>Terms</th><th>Conditions</th></tr></thead><tbody><tr><td>1</td><td>Taxes</td><td>As Applicable</td></tr><tr><td>2</td><td>Notes</td><td><textarea id="po-notes" data-pk="notes" rows="2" placeholder="Any comment for the supplier, typed by the purchaser (prints on the PO)" style="width:100%;min-height:38px;font:inherit;resize:vertical">${esc(po.notes||"")}</textarea></td></tr></tbody></table>
+  <table class="small"><thead><tr><th style="width:30px">S.N.</th><th>Terms</th><th>Conditions</th></tr></thead><tbody><tr><td>1</td><td>Taxes</td><td>As Applicable</td></tr><tr><td>2</td><td>Notes</td><td><textarea id="po-notes" data-pk="notes" rows="2" placeholder="Any comment for the supplier, typed by the purchaser (prints on the PO)" style="width:100%;min-height:38px;font:inherit;resize:vertical">${esc(po.notes||"")}</textarea></td></tr><tr${po.frt?"":' class="noprint"'}><td>3</td><td>Freight</td><td><select id="po-frt" data-pk="frt" style="width:auto"><option value="">Not stated</option>${Object.entries(FRT).map(([k,v])=>`<option value="${k}"${po.frt===k?" selected":""}>${esc(v)}</option>`).join("")}</select>${po.frt==="fix"?` ₹ <input id="po-frtAmt" data-pk="frtAmt" type="number" step="0.01" min="0" value="${esc(po.frtAmt??"")}" style="width:90px"> + GST <input id="po-frtTax" data-pk="frtTax" type="number" step="any" min="0" value="${esc(po.frtTax??18)}" style="width:44px">%`:""}<div class="note" id="po-frtNote">${esc(poFrtTerm(po))}</div></td></tr></tbody></table>
   <p style="margin:6px 0"><b>Remark</b> ${inp("remark","80%")}</p>
   <div class="foot small">
     <div><b>Special Instruction :</b><br>1) Please mention our P.O. No. on your D.C. &amp; Invoice.<br>2) Send Delivery Challan &amp; Original Invoice (with Transporter's copy) along with the material.</div>
@@ -2180,9 +2181,11 @@ function poControls(){
   if(po&&po.rvOn)["#po-sup","#po-date"].forEach(id=>{const el=$(id);if(el){el.disabled=true;el.title="Supplier and PO date stay the same in a revision"}});
   poRevShow();
 }
+const poFrtRows=(p,c)=>c.fr?`<tr><td>Freight ₹ ${fmt(c.fr)} + GST ${poFrt(p).tax}%</td><td class="amt">${fmt(c.fr+c.frt)}</td></tr>`:"";
+const poFrtTerm=p=>{const f=poFrt(p);return p.frt==="inc"?"Included in the rates above. Do not bill freight separately.":f?`Fixed ₹ ${fmt(f.amt)} + GST ${f.tax}% (included in the total above). Bill no more than this.`:p.frt==="act"?"Extra at actuals. Show it separately on your invoice with the transporter's bill.":""};
 function renderTotals(){
   const c=poCalc();let rows=`<tr><td>Sub Total</td><td class="amt">${fmt(c.sub)}</td></tr>`;
-  rows+=poGstRows(po);
+  rows+=poGstRows(po)+poFrtRows(po,c);
   rows+=`<tr><td><b>Total</b></td><td class="amt"><b>${fmt(c.total)}</b></td></tr>`;
   $("#poTot").innerHTML=rows;$("#poWords").innerHTML=`<b>Amount In Words :</b> Rupees ${words(c.total)} Only.`;poRevShow();
 }
@@ -2202,6 +2205,8 @@ $("#paper").addEventListener("input",e=>{
   const t=e.target;
   if(t.id==="po-nofirst"){if(okNo(t.value)){const n=serFmt("po",po.plant,fyOf(po.date||today()),+t.value);if(!serList("po").some(x=>String(x)===n)){po.no=n;store.set("po",po)}}return}
   if(t.dataset.pk==="plant"){const old=po.deliv;if(!old||old===COMPANY.addr||plants().some(p=>plantAddr(p.id)===old))po.deliv=plantAddr(t.value);po.plant=t.value;if(poNew())po.no=nextPONo(t.value,fyOf(po.date||today()));store.set("po",po);renderPO();return}
+  if(t.dataset.pk==="frt"){po.frt=t.value;if(t.value==="fix"&&(po.frtTax==null||po.frtTax===""))po.frtTax=18;store.set("po",po);renderPO();return}
+  if(t.dataset.pk==="frtAmt"||t.dataset.pk==="frtTax"){po[t.dataset.pk]=t.value;renderTotals();const n=$("#po-frtNote");if(n)n.textContent=poFrtTerm(po);store.set("po",po);return}
   if(t.dataset.pk){po[t.dataset.pk]=t.value;if(t.dataset.pk==="ref"){ljHint($("#poBody"),t.value);$("#paper").querySelectorAll(".ljc").forEach(c=>c.classList.toggle("noprint",!lnMulti(po)))}
     if(t.dataset.pk==="sup"){const sp=suppliers.find(x=>key(x.name)===key(t.value));if(sp&&!po.supAddr){po.supAddr=sp.addr;$("#po-supAddr").value=sp.addr;if(sp.terms){po.terms=sp.terms;$("#po-terms").value=sp.terms}po.gstmode=sp.state&&sp.state!=="27"?"inter":"intra";$("#p-gstmode").value=po.gstmode;renderTotals()}}}
   else if(t.dataset.px!=null){const l=po.lines[+t.closest("tr").dataset.i];l.x=l.x||{};l.x[t.dataset.px]=t.value;poJoin(l)}
@@ -2250,7 +2255,7 @@ function recordPO(status,action,comment){
 function poCur(s){return s&&s.rvd||s}
 function poEdit(s){return JSON.parse(JSON.stringify(poCur(s)))}
 function poPendAppr(p){return(poCur(p)||{}).status==="Pending approval"}
-const PO_RV_KEYS=["lines","supAddr","deliv","terms","validity","ref","refDate","venCode","attn","transport","needBy","notes","remark","gstmode","xcols"];
+const PO_RV_KEYS=["frt","frtAmt","frtTax","lines","supAddr","deliv","terms","validity","ref","refDate","venCode","attn","transport","needBy","notes","remark","gstmode","xcols"];
 function poRvBase(i){return!!(po&&po.rvOn&&Array.isArray(po.rvBase)&&i<po.rvBase.length)}
 function poMark(p){const st=p.status==="Pending approval"?"PENDING APPROVAL":"DRAFT";return p.rvOn?`REV ${p.rev} · ${st}`:st+" · NOT VALID UNTIL APPROVED"}
 function poPrevLines(p){return p.rvOn?p.rvBase:(p.revs&&p.revs.length?p.revs[p.revs.length-1].lines:null)}
@@ -3286,6 +3291,40 @@ $("#pendBody").addEventListener("click",e=>{const r=e.target.dataset.preq,p=e.ta
   if(r!=null){const x=reqs.find(y=>y.no===r);if(x){show("req");cur=x;renderReq();setTimeout(()=>$("#reqBal").scrollIntoView({block:"start"}),50)}return}
   if(p!=null){const x=saved.find(y=>String(y.no)===String(p));if(x){po=poEdit(x);store.set("po",po);show("po")}}});
 function grnCalc(g){const sub=g.lines.reduce((a,l)=>a+((+l.recv||0)-(+l.rej||0))*lineNet(l),0);const tax=g.lines.reduce((a,l)=>a+((+l.recv||0)-(+l.rej||0))*lineNet(l)*(+l.tax||0)/100,0);return{sub,tax,total:Math.round(sub+tax)}}
+/* Other charges on a supplier's invoice that are not on the PO (transport, handling, packing…). Store types them at GRN: g.oc=[{k,amt,tax}].
+   Item rates stay at the PO rates. Up to the limit (or the PO's fixed freight) they are OK at once; above it g.ocSt="Waiting" until someone
+   who approves POs says Approved or Not agreed (then they are left out of what we owe). Counted in the bill, Tally (own ledger + input GST),
+   the GST purchase register and the project's cost. */
+const OC_KINDS=["Transport","Handling / loading","Packing & forwarding","Insurance","Other"];
+const OC_LIM={amt:1000,pct:2};
+const ocR=v=>Math.round((+v||0)*100)/100;
+const ocList=g=>(g&&Array.isArray(g.oc)?g.oc:[]).filter(c=>+c.amt);
+function ocCalc(g){let sub=0,tax=0;ocList(g).forEach(c=>{sub+=+c.amt;tax+=(+c.amt)*(+c.tax||0)/100});return{sub:ocR(sub),tax:ocR(tax),total:ocR(sub+tax)}}
+const ocOn=g=>ocList(g).length>0&&g.ocSt!=="Not agreed";
+const ocOwe=g=>ocOn(g)?ocCalc(g).total:0;
+const ocTxt=g=>ocList(g).map(c=>`${c.k||"Other"} ${fmt(+c.amt)}`).join(" · ");
+const FRT={inc:"Included in rate",fix:"Extra, fixed amount",act:"Extra at actuals (against bill)"};
+const poFrt=p=>p&&p.frt==="fix"&&+p.frtAmt>0?{amt:+p.frtAmt,tax:p.frtTax==null||p.frtTax===""?18:+p.frtTax}:null;
+/* amount before GST that Store may enter without approval */
+function ocAllowed(g){const p=saved.find(x=>String(x.no)===String(g.poNo));if(p&&p.frt==="inc")return 0;
+  const f=poFrt(p);if(f){const used=grns.filter(h=>h!==g&&String(h.no)!==String(g.no)&&String(h.poNo)===String(g.poNo)&&ocOn(h)).reduce((a,h)=>a+ocCalc(h).sub,0);return Math.max(0,f.amt-used)}
+  return Math.max(OC_LIM.amt,grnCalc(g).sub*OC_LIM.pct/100)}
+const ocNeedsOk=g=>ocList(g).length>0&&ocCalc(g).sub>ocAllowed(g)+0.5;
+const ocWaitList=()=>grns.filter(g=>g.ocSt==="Waiting"&&ocList(g).length);
+function ocDecide(g,ok){if(!g||g.ocSt!=="Waiting"||!has("po.approve"))return;let why="";if(!ok){why=prompt("Why are these charges not agreed? (the supplier will be told / paid without them)","");if(why==null)return}
+  g.ocSt=ok?"Approved":"Not agreed";g.ocBy=me.name;g.ocAt=today();if(why)g.ocWhy=why.trim();saveGRNs();
+  toast(ok?`Other charges on GRN ${g.no} approved`:`Other charges on GRN ${g.no} not agreed: left out of what we owe`)}
+function ocBox(g,edit){const L=Array.isArray(g.oc)?g.oc:[],c=ocCalc(g),p=saved.find(x=>String(x.no)===String(g.poNo)),f=poFrt(p);
+  const po=p&&p.frt?`<span class="note">PO freight: <b>${esc(FRT[p.frt]||"")}${f?` ₹ ${fmt(f.amt)} + GST ${f.tax}%`:""}</b></span>`:"";
+  if(!edit){if(!L.length)return"";const st=g.ocSt==="Waiting"?`<span class="chip st-Submitted">Waiting for approval</span>`:g.ocSt==="Not agreed"?`<span class="chip st-Back">Not agreed</span>`:g.ocSt==="Approved"?`<span class="chip st-PO">Approved</span>`:`<span class="chip st-PO">Within limit</span>`;
+    return`<div class="panel stack" style="padding:10px"><div class="row"><b>Other charges on the supplier's invoice</b>${st}${po}</div><div style="overflow-x:auto"><table class="est"><thead><tr><th>Charge</th><th class="num">Amount</th><th class="num">GST %</th><th class="num">GST</th><th class="num">Total</th></tr></thead><tbody>${ocList(g).map(x=>`<tr><td>${esc(x.k||"Other")}</td><td class="num">${fmt(+x.amt)}</td><td class="num">${+x.tax||0}</td><td class="num">${fmt((+x.amt)*(+x.tax||0)/100)}</td><td class="num">${fmt((+x.amt)*(1+(+x.tax||0)/100))}</td></tr>`).join("")}</tbody></table></div>
+    ${g.ocBy?`<div class="note">${esc(g.ocSt)} by ${esc(g.ocBy)} on ${dmy(g.ocAt)}${g.ocWhy?" · "+esc(g.ocWhy):""}</div>`:""}${g.ocSt==="Waiting"&&has("po.approve")?`<div class="row"><span style="flex:1"></span><button class="btn" type="button" data-ocno="${esc(g.no)}">Not agreed</button><button class="btn primary" type="button" data-ocok="${esc(g.no)}">Approve charges</button></div>`:""}</div>`}
+  const need=ocNeedsOk(g),lim=ocAllowed(g);
+  return`<div class="panel stack" style="padding:10px" id="grnOc"><div class="row"><b>Other charges on the supplier's invoice</b><span class="note">(transport, handling, packing… not on the PO)</span>${po}</div>
+  ${L.length?`<div class="tablebox"><table class="est" style="min-width:560px"><thead><tr><th>Charge</th><th class="num">Amount ₹ (before GST)</th><th class="num">GST %</th><th class="num">GST ₹</th><th></th></tr></thead><tbody>${L.map((x,i)=>`<tr data-oci="${i}"><td><input id="goc${i}-k" data-ock="k" list="ocKinds" value="${esc(x.k||"")}" placeholder="Transport"></td><td class="num"><input id="goc${i}-amt" data-ock="amt" type="number" step="0.01" min="0" value="${x.amt===""||x.amt==null?"":+x.amt}" style="width:110px"></td><td class="num"><input id="goc${i}-tax" data-ock="tax" type="number" step="any" min="0" value="${x.tax===""||x.tax==null?"":+x.tax}" style="width:60px"></td><td class="num" data-ocg>${fmt((+x.amt||0)*(+x.tax||0)/100)}</td><td><button class="x" type="button" data-ocdel="${i}" aria-label="Remove charge ${i+1}">×</button></td></tr>`).join("")}</tbody></table></div>`:""}
+  <datalist id="ocKinds">${OC_KINDS.map(k=>`<option value="${esc(k)}">`).join("")}</datalist>
+  <div class="row"><button class="btn" type="button" data-ocadd>+ Add charge</button><span class="note">Only if the supplier's invoice has a charge that is not on the PO.</span></div>
+  <div id="grnOcMsg">${L.length&&c.sub>0?(need?`<div class="banner" style="border-color:var(--sugg);color:var(--sugg);background:var(--sugg-bg)">₹ ${fmt(c.sub)} is above what can go through without approval (${p&&p.frt==="inc"?"the PO says freight is included in the rate":poFrt(p)?`₹ ${fmt(lim)}: the PO's fixed freight still unused`:`₹ ${fmt(lim)}: ₹ ${fmt0(OC_LIM.amt)} or ${OC_LIM.pct}% of the items, whichever is more`}). The GRN goes to Accounts now, but the bill can be booked only after someone who approves POs approves these charges.</div>`:`<div class="note">Within the limit: no approval needed.</div>`):""}</div></div>`}
 let grn=null;
 function renderGRN(){
   const open0=saved.filter(p=>p.status==="Approved"&&!p.closed&&pendingLines(p).length);fillPrj("gpo",open0.map(docJob));const open=byNew(open0.filter(p=>inPer(p.approvedAt||p.date,"gpo")&&lfOk("gpo",docJob(p),[p.no,p.sup,docJob(p),p.reqNo,lineTxt(p.lines)],p)),p=>p.approvedAt||p.date);
@@ -3296,6 +3335,9 @@ function renderGRN(){
   fillPrj("grn",grns.map(docJob));const GL=byNew(grns.filter(g=>inPer(g.date,"grn")&&inPlant(g)&&lfOk("grn",docJob(g),["GRN "+g.no,g.no,"PO "+g.poNo,g.sup,g.dc,g.inv,docJob(g),g.status,lineTxt(g.lines)],g)));$("#grnList").innerHTML=GL.length?ltT([["GRN No.","no"],["Project"],["Vendor"],["GRN date","dt"],["PO No."],["Supplier DC / Invoice"],["Amount","num"],["Received by"],["Status"],["Actions","act"]],GL.map(g=>{const pi=poIdxOf(g.poNo);return{c:[esc(g.no),ltPrj(docJob(g)),esc(g.sup),ltD(g.date),esc(g.poNo),`DC ${esc(g.dc||"-")}<br><span class="note">Inv ${esc(g.inv||"-")}${g.invDate?" · "+ltD(g.invDate):""}</span>`,ltAmt(grnCalc(g).total),esc(g.by||"-"),stChip(g.status),pi>=0?ltActs(`<button class="btn" type="button" data-pdf="${pi}">PO PDF</button>`):""]}})):grns.length?lfNone:`<div class="empty">No GRNs yet.</div>`;
   renderGRNForm();
 }
+/* items + other charges = what the invoice should say; compared with the invoice total the scan read */
+function grnOcTot(g){if(!ocList(g).length&&!(+g.invTotal>0))return"";const t=grnCalc(g).total+ocCalc(g).total,iv=+g.invTotal||0;
+  return`<div class="total"><span>${ocList(g).length?`+ other charges ₹ ${fmt(ocCalc(g).total)} = invoice total`:"Invoice total should be"}</span><b>${fmt(t)}</b>${iv>0?(Math.abs(iv-t)<=Math.max(2,iv*0.005)?` <span class="chip st-PO">matches invoice</span>`:` <span class="chip st-Back">invoice says ₹ ${fmt(iv)}</span>`):""}</div>`}
 function renderGRNForm(){
   const F=$("#grnForm");if(!grn){F.hidden=true;return}F.hidden=false;
   const f=(k,lab,type="text")=>`<label class="f">${lab}<input id="g-${k}" data-gk="${k}" type="${type}" value="${esc(grn[k])}"></label>`;
@@ -3308,7 +3350,8 @@ function renderGRNForm(){
     <td class="num"><input id="g${j}-rej" class="qty" data-lk="rej" type="number" step="any" min="0" value="${l.rej}"></td>
     <td class="num" data-acc>${fmt0((+l.recv||0)-(+l.rej||0))}</td>
     <td><input id="g${j}-remark" data-lk="remark" value="${esc(l.remark)}" placeholder="e.g. dent on 2 pcs"></td></tr>`).join("")}</tbody></table></div>
-  <div class="totalbar"><div class="total"><span>Accepted value incl. GST</span><b id="grnTotal">${fmt(grnCalc(grn).total)}</b></div><button class="btn primary" id="btn-g-save">Create GRN and send to Accounts</button></div>`;
+  ${ocBox(grn,true)}
+  <div class="totalbar"><div class="total"><span>Accepted value incl. GST</span><b id="grnTotal">${fmt(grnCalc(grn).total)}</b></div><div id="grnOcTot">${grnOcTot(grn)}</div><button class="btn primary" id="btn-g-save">Create GRN and send to Accounts</button></div>`;
   scanMark(grn,"grn");
 }
 $("#grnList").addEventListener("click",poPdfClick);
@@ -3333,10 +3376,14 @@ $("#grnPOs").addEventListener("click",e=>{const gc=e.target.closest("[data-gclos
     lines:pendingLines(p).map(({l,i,acc})=>({i,...(String(l.job||"").trim()?{job:String(l.job).trim()}:{}),...(lnJobs(l)?{jobs:l.jobs}:{}),desc:l.desc,unit:l.unit,rate:l.rate,dis:l.dis||0,tax:l.tax,hsn:l.hsn,ordered:+l.qty,prev:acc,recv:+((+l.qty)-acc).toFixed(3),rej:0,remark:""}))};
   if(p.atInward&&p.rgp!=null&&!grns.some(g=>String(g.poNo)===String(p.no))){grn.dc=p.rgpDc||"";grn.dcDate=p.rgpDate||today();grn.rgp=p.rgp;grn.remark="Against "+rcLbl(rgps.find(c=>c.no===p.rgp)||{no:p.rgp})}
   scanState.rec=null;grnTab("po");renderGRNForm();$("#grnForm").scrollIntoView({block:"start"})});
-$("#grnForm").addEventListener("input",e=>{const t=e.target;if(t.dataset.gk)grn[t.dataset.gk]=t.value;
-  else if(t.dataset.lk){const tr=t.closest("tr"),l=grn.lines[+tr.dataset.j];l[t.dataset.lk]=t.dataset.lk==="remark"?t.value:+t.value;tr.querySelector("[data-acc]").textContent=fmt0((+l.recv||0)-(+l.rej||0));$("#grnTotal").textContent=fmt(grnCalc(grn).total)}});
+$("#grnForm").addEventListener("input",e=>{const t=e.target;if(t.dataset.ock&&grn){const tr=t.closest("tr"),c=grn.oc[+tr.dataset.oci];c[t.dataset.ock]=t.dataset.ock==="k"?t.value:(t.value===""?"":+t.value);
+    tr.querySelector("[data-ocg]").textContent=fmt((+c.amt||0)*(+c.tax||0)/100);const box=document.createElement("div");box.innerHTML=ocBox(grn,true);const m=box.querySelector("#grnOcMsg");if(m)$("#grnOcMsg").innerHTML=m.innerHTML;$("#grnOcTot").innerHTML=grnOcTot(grn);return}
+  if(t.dataset.gk)grn[t.dataset.gk]=t.value;
+  else if(t.dataset.lk){const tr=t.closest("tr"),l=grn.lines[+tr.dataset.j];l[t.dataset.lk]=t.dataset.lk==="remark"?t.value:+t.value;tr.querySelector("[data-acc]").textContent=fmt0((+l.recv||0)-(+l.rej||0));$("#grnTotal").textContent=fmt(grnCalc(grn).total);const ot=$("#grnOcTot");if(ot)ot.innerHTML=grnOcTot(grn)}});
 $("#grnForm").addEventListener("click",e=>{
   if(e.target.id==="btn-g-cancel"){grn=null;renderGRNForm();return}
+  if(e.target.closest("[data-ocadd]")){const p=saved.find(x=>String(x.no)===String(grn.poNo)),used=(grn.oc||[]).map(c=>c.k);grn.oc=grn.oc||[];grn.oc.push({k:used.includes("Transport")?"":"Transport",amt:"",tax:p&&p.frt==="fix"&&p.frtTax!=null&&p.frtTax!==""?+p.frtTax:18});renderGRNForm();const i=grn.oc.length-1,el=$(`#goc${i}-${grn.oc[i].k?"amt":"k"}`);if(el)el.focus();return}
+  const od=e.target.closest("[data-ocdel]");if(od){grn.oc.splice(+od.dataset.ocdel,1);renderGRNForm();return}
   if(e.target.id!=="btn-g-save")return;
   if(!grn.dc.trim()&&!grn.inv.trim()){toast("Enter the delivery challan or invoice number");$("#g-dc").focus();return}
   if(grn.lines.some(l=>(+l.rej||0)>(+l.recv||0)||(+l.recv||0)<0)){toast("Rejected qty cannot be more than received");return}
@@ -3344,12 +3391,14 @@ $("#grnForm").addEventListener("click",e=>{
   grn.lines=grn.lines.filter(l=>(+l.recv||0)>0);if(!grn.lines.length){toast("Enter the received qty for at least one line");renderGRNForm();return}
   if($("#g-no")){const v=$("#g-no").value;if(!okNo(v)){toast("Type the GRN number in digits, e.g. 108");$("#g-no").focus();return}const n=serFmt("grn",grn.plant,fyOf(grn.date||today()),+v);if(grns.some(g=>String(g.no)===n)){toast(`GRN ${n} already exists. Pick another number.`);$("#g-no").focus();return}grn.no=n}
   else if(grns.some(g=>String(g.no)===String(grn.no)))grn.no=nextGRN(grn.plant,fyOf(grn.date||today()));
+  if((grn.oc||[]).some(c=>(+c.amt||0)<0||(+c.tax||0)<0)){toast("Other charges cannot be negative");return}
+  grn.oc=(grn.oc||[]).filter(c=>+c.amt>0).map(c=>({k:String(c.k||"").trim()||"Other",amt:ocR(c.amt),tax:+c.tax||0}));if(!grn.oc.length){delete grn.oc;delete grn.ocSt}else grn.ocSt=ocNeedsOk(grn)?"Waiting":"Within limit";
   grn.status="With accounts";grn.createdAt=new Date().toISOString();grns.unshift(grn);saveGRNs();
   const p=saved.find(x=>String(x.no)===String(grn.poNo));
   if(p){if(pendingLines(p).length){p.recv="Partly received"}else{p.recv="Closed";p.closed=true;p.closedAt=grns.filter(g=>String(g.poNo)===String(p.no)).map(g=>g.date).sort().pop();
     poReqs(p).forEach(r=>{if(reqDone(r)){r.status="Closed";r.closedAt=p.closedAt;saveReqs()}})}
     if(!p.firstGrnAt||grn.date<p.firstGrnAt)p.firstGrnAt=grn.date;store.set("saved",saved)}
-  toast(p&&p.closed?`GRN ${grn.no} created. PO ${p.no} is fully received and closed.`:`GRN ${grn.no} created (partial). PO stays open for the balance.`);grn=null;renderGRN()});
+  toast((p&&p.closed?`GRN ${grn.no} created. PO ${p.no} is fully received and closed.`:`GRN ${grn.no} created (partial). PO stays open for the balance.`)+(grn.ocSt==="Waiting"?" Other charges are waiting for approval.":""));grn=null;renderGRN()});
 
 
 /* ---------- read a document (supplier invoice / customer PO) to fill a form ---------- */
@@ -3430,7 +3479,7 @@ SCAN_H.grn=async file=>{if(!grn)return;const g=grn;
   if(f.supplier_name&&!sg&&bestMatch(f.supplier_name,[g.sup],new Set())<0)R.warn.push(`Invoice is from "${f.supplier_name}", the PO is for ${g.sup}`);
   if(f.po_no&&!key(f.po_no).split(" ").includes(key(g.poNo)))R.warn.push(`Invoice quotes PO "${f.po_no}", this GRN is for PO ${g.poNo}`);
   if(+f.grand_total>0)g.invTotal=Math.round(+f.grand_total*100)/100;
-  if(+f.grand_total>0&&used.size){const t=grnCalc(g).total;if(Math.abs(t-f.grand_total)>Math.max(2,f.grand_total*0.01))R.warn.push(`Invoice total ₹ ${fmt(+f.grand_total)}, GRN value at PO rates ₹ ${fmt(t)}`)}
+  if(+f.grand_total>0&&used.size){const t=grnCalc(g).total;if(Math.abs(t-f.grand_total)>Math.max(2,f.grand_total*0.01))R.warn.push(`Invoice total ₹ ${fmt(+f.grand_total)}, GRN value at PO rates ₹ ${fmt(t)}${f.grand_total>t?". If the difference is transport, handling or packing, add it under Other charges below.":""}`)}
   scanState.rec=g;scanState.auto=A;scanState.miss=M;scanState.res=R;g.scan={file:file.name,via,at:new Date().toISOString()};renderGRNForm();
   return`Filled ${A.size} field${A.size===1?"":"s"} from ${file.name}.`};
 
@@ -3496,10 +3545,10 @@ function docPO(p){
   `<div class="two"><div><b>${esc(p.sup)}</b><br>${esc(p.supAddr||"").replace(/\n/g,"<br>")}</div><div class="kv"><b>P.O. No.</b><span>${esc(p.no)}${p.rev?` <b>Rev ${esc(p.rev)}</b>`:""} &nbsp; <b>Date</b> ${dmy(p.date)}</span>${p.rev?`<b>Rev. date</b><span>${dmy(p.rvDate)}</span>`:""}<b>Delivery</b><span>${esc(p.deliv)}</span><b>Pay. Terms</b><span>${esc(p.terms)}</span><b>Validity</b><span>${esc(p.validity)}</span></div></div>
   <div class="two" style="border-top:none"><div class="kv"><b>Ref. No.</b><span>${esc(mj?docJob(p):p.ref)} &nbsp; <b>Dt.</b> ${dmy(p.refDate)}</span><b>Ven. Code</b><span>${esc(p.venCode)}</span></div><div class="kv"><b>Kind Attn.</b><span>${esc(p.attn)}</span><b>Transport</b><span>${esc(p.transport)}</span><b>Delivery by</b><span>${dmy(p.needBy)}</span></div></div>
   <table><thead><tr><th>Sn</th>${mj?"<th>Project</th>":""}${p.bop?poCols(p).map(c=>`<th>${esc(c)}</th>`).join("")+"<th>Item</th>":`<th>Description</th>${poCols(p).map(c=>`<th>${esc(c)}</th>`).join("")}`}<th>Quantity</th><th>Units</th><th>Rate</th><th>Dis%</th><th>Amount</th></tr></thead><tbody>${p.lines.map((l,i)=>`<tr><td>${i+1}</td>${mj?`<td style="white-space:nowrap">${esc(lnJob(l,p))}</td>`:""}${p.bop?poCols(p).map(c=>`<td style="white-space:nowrap">${esc((l.x||{})[c]||"")}</td>`).join(""):""}<td>${escBr(poCols(p).length&&l.x?[l.item,l.pn,l.xo].map(x=>String(x||"").trim()).filter(Boolean).join(" - ")+((String(l.desc||"").match(/ · (Finished size|Finished|Raw size|Raw|Grade|Total wt|Pcs): .*$/)||[""])[0]):String(l.desc||"").replace(/ · Total wt: [^·]*/,""))}${String(l.remark||"").trim()?`<br><span class="small"><b>Remark:</b> ${esc(String(l.remark).trim())}</span>`:""}${l.cnl?`<br><span class="small"><b>Balance cancelled</b>${+l.qty?" (qty = already received)":""}</span>`:""}</td>${p.bop?"":poCols(p).map(c=>`<td>${esc((l.x||{})[c]||"")}</td>`).join("")}<td class="r">${fmt(l.qty)}</td><td>${esc(l.unit)}</td><td class="r">${fmt(l.rate)}</td><td class="r">${l.dis||""}</td><td class="r">${fmt((+l.qty||0)*(+l.rate||0)*(1-(+l.dis||0)/100))}</td></tr>`).join("")}</tbody></table>
-  <table class="tot" style="margin-top:0"><tbody><tr><td>Sub Total</td><td class="amt">${fmt(c.sub)}</td></tr>${tax}<tr><td><b>Total</b></td><td class="amt"><b>${fmt(c.total)}</b></td></tr></tbody></table>
+  <table class="tot" style="margin-top:0"><tbody><tr><td>Sub Total</td><td class="amt">${fmt(c.sub)}</td></tr>${tax}${poFrtRows(p,c)}<tr><td><b>Total</b></td><td class="amt"><b>${fmt(c.total)}</b></td></tr></tbody></table>
   <p style="margin:4px 0"><b>Amount In Words :</b> Rupees ${words(c.total)} Only.</p>
   ${p.rev?`<div class="small" style="border:1px solid #999;padding:4px 6px;margin:6px 0"><b>Revision ${esc(p.rev)} dated ${dmy(p.rvDate)}</b>: this replaces ${p.rev>1?"Rev "+(p.rev-1):"our PO"}${p.rvPrevAt?" approved "+dmy(p.rvPrevAt):""}. Please follow this copy.${p.rvWhy?`<br><b>Reason:</b> ${esc(p.rvWhy)}`:""}${rvc.length?`<br><b>Changes:</b> ${rvc.map(esc).join("; ")}.`:""}</div>`:""}
-  <table class="small"><thead><tr><th style="width:30px">S.N.</th><th>Terms</th><th>Conditions</th></tr></thead><tbody><tr><td>1</td><td>Taxes</td><td>As Applicable</td></tr>${String(p.notes||"").trim()?`<tr><td>2</td><td>Notes</td><td>${esc(String(p.notes).trim()).replace(/\n/g,"<br>")}</td></tr>`:""}</tbody></table>
+  <table class="small"><thead><tr><th style="width:30px">S.N.</th><th>Terms</th><th>Conditions</th></tr></thead><tbody><tr><td>1</td><td>Taxes</td><td>As Applicable</td></tr>${String(p.notes||"").trim()?`<tr><td>2</td><td>Notes</td><td>${esc(String(p.notes).trim()).replace(/\n/g,"<br>")}</td></tr>`:""}${p.frt?`<tr><td>${String(p.notes||"").trim()?3:2}</td><td>Freight</td><td>${esc(poFrtTerm(p))}</td></tr>`:""}</tbody></table>
   <p style="margin:6px 0"><b>Remark</b> ${esc(p.remark)}</p>
   <div class="foot small"><div><b>Special Instruction :</b><br>1) Please mention our P.O. No. on your D.C. &amp; Invoice.<br>2) Send Delivery Challan &amp; Original Invoice (with Transporter's copy) along with the material.</div><div><b>Rejections :</b><br>If material received is found faulty or not matching the required specifications, we will intimate you within 4 weeks from receiving the material. Such material will be rejected and sent back at the cost and risk of the supplier. Corresponding deductions will apply to the supplier's account.</div></div>
   <div class="row small" style="justify-content:space-between;margin-top:6px"><span>" Subject to Pune jurisdiction only "</span><b>For ZOOM TECHNOLOGIES</b></div>
@@ -3996,6 +4045,7 @@ function jobRate(job,k){const ls=slips.filter(s=>s.type==="Issue"&&s.job===job).
 function projCost(){
   const m={};const row=j=>m[j]||(m[j]={job:j,po:0,iss:0,ret:0,n:0});
   saved.filter(p=>p.status==="Approved"&&docJob(p)).forEach(p=>byLineJob(p,l=>(+l.qty||0)*lineNet(l)).forEach(r=>{row(r.job).po+=r.amt}));/* each PO line counts for its own project */
+  grns.filter(g=>ocOn(g)&&docJobs(g).length).forEach(g=>{row(docJobs(g)[0]).po+=ocCalc(g).sub});/* transport, handling… the supplier billed on top of the PO */
   slips.filter(s=>s.job&&s.type!=="Opening").forEach(s=>{const r=row(s.job);r.n++;const v=s.lines.reduce((a,l)=>a+(+l.qty||0)*(+l.rate||0),0);if(s.type==="Issue")r.iss+=v;else r.ret+=v});
   return Object.values(m).sort((a,b)=>a.job.localeCompare(b.job));
 }
@@ -4290,7 +4340,7 @@ function backupBook(){
   add("Request lines",reqs.flatMap(r=>r.lines.map(l=>({Request:r.no,Description:rqText(l),Spec:rqSpec(l,r),Qty:l.qty,Unit:l.unit,Remark:l.remark}))));
   add("POs",byNew(saved).map(p=>({"PO No":p.no,Date:dmy(p.date),Supplier:p.sup,"Job/Ref":docJob(p),Status:p.status,Receipt:p.recv||"","Total incl GST":p.total,"Approved by":p.approvedBy||"","Approved on":dmy(p.approvedAt)})));
   add("PO lines",saved.flatMap(p=>p.lines.map(l=>({"PO No":p.no,Description:l.desc,HSN:l.hsn,"Tax%":l.tax,Qty:l.qty,Unit:l.unit,Rate:l.rate,"Dis%":l.dis||0,Amount:Math.round((+l.qty||0)*lineNet(l)*100)/100}))));
-  add("GRNs",grns.map(g=>({"GRN No":g.no,Date:dmy(g.date),"PO No":g.poNo,Supplier:g.sup,DC:g.dc,Invoice:g.inv,Status:g.status,Value:grnCalc(g).total,"Supplier bill":grnHasBill(g)?+g.billAmt:"",Paid:grnPaid(g),Balance:grnBal(g)})));
+  add("GRNs",grns.map(g=>({"GRN No":g.no,Date:dmy(g.date),"PO No":g.poNo,Supplier:g.sup,DC:g.dc,Invoice:g.inv,Status:g.status,Value:grnCalc(g).total,"Other charges":ocOn(g)?ocCalc(g).total:"","Other charges status":ocList(g).length?g.ocSt||"":"","Supplier bill":grnHasBill(g)?+g.billAmt:"",Paid:grnPaid(g),Balance:grnBal(g)})));
   add("Payments",pays.map(x=>({No:x.no,Date:dmy(x.date),Supplier:x.sup,Mode:x.mode,Ref:x.ref,Amount:x.amount,"Against GRN":x.adv?"Advance, PO "+x.po:(x.alloc||[]).map(a=>a.ob?obBill(a.ob):a.grn).join(", ")})));
   add("Items",items.map(x=>({"Item code":x.code||"","Item name":x.name,Category:x.cat||"",Unit:x.unit||"",HSN:x.hsn||"","GST %":x.gst??"",Rate:x.rate??"","Min stock":x.min??""})));
   add("Customers",customers.map(c=>({Customer:c.name,"Contact person":c.contact||"",Mobile:c.phone||"",Email:c.email||"",City:c.city||"",GSTIN:c.gstin||"",Address:c.addr||""})));
@@ -6762,7 +6812,7 @@ const grnPaid=g=>grnDirect(g)+grnAdv(g);
 const poAdvLeft=no=>Math.max(0,poAdv(no)-grns.filter(x=>String(x.poNo)===String(no)).reduce((a,h)=>a+grnAdv(h),0));
 /* what we owe for a GRN: the supplier's bill total typed when booking (freight, packing, rounding, rate difference), otherwise the GRN value */
 const grnHasBill=g=>g.billAmt!=null&&g.billAmt!==""&&!isNaN(+g.billAmt);
-const grnBill=g=>grnHasBill(g)?+g.billAmt:grnCalc(g).total;
+const grnBill=g=>grnHasBill(g)?+g.billAmt:grnCalc(g).total+ocOwe(g);
 const grnBal=g=>g.old?0:Math.round((grnBill(g)-grnPaid(g)-dnAdj(g))*100)/100;
 function vendSummary(){const m={};grns.filter(g=>g.status!=="With accounts"&&!g.old).forEach(g=>{const v=m[g.sup]||(m[g.sup]={sup:g.sup,booked:0,paid:0,overdue:0,due7:0});const b=grnBal(g);v.booked+=grnBill(g)-dnAdj(g);v.paid+=grnPaid(g);
   const d=dueDate(g);if(b>0&&d){if(d<today())v.overdue+=b;else if(d<=addDays(today(),7))v.due7+=b}});
@@ -6788,18 +6838,21 @@ function renderAcct(){
   <div class="grid-fields"><div><div class="note">Supplier invoice</div><b>${esc(g.inv||"-")}</b> ${g.invDate?dmy(g.invDate):""}</div><div><div class="note">Delivery challan</div><b>${esc(g.dc||"-")}</b> ${g.dcDate?dmy(g.dcDate):""}</div><div><div class="note">Payment terms</div><b>${esc(g.terms||"-")}</b></div><div><div class="note">Payment due</div><b>${dueDate(g)?dmy(dueDate(g)):"-"}</b></div></div>
   <div class="tablebox"><table class="est" style="min-width:640px"><thead><tr><th>Description</th><th>HSN</th><th class="num">Accepted</th><th class="num">Rejected</th><th class="num">Rate</th><th class="num">Tax%</th><th class="num">Amount</th></tr></thead><tbody>
   ${g.lines.map(l=>`<tr><td>${escBr(l.desc)}${lnMulti(g)?`<br><span class="note">Project ${esc(lnJob(l,g))}</span>`:""}</td><td>${esc(l.hsn||"")}</td><td class="num">${fmt0((+l.recv)-(+l.rej||0))} ${esc(l.unit)}</td><td class="num">${fmt0(l.rej||0)}</td><td class="num">${fmt(lineNet(l))}</td><td class="num">${l.tax}</td><td class="num">${fmt(((+l.recv)-(+l.rej||0))*lineNet(l))}</td></tr>`).join("")}</tbody></table></div>
-  <div class="row" style="justify-content:flex-end;gap:24px;font-variant-numeric:tabular-nums"><span>Taxable ₹ ${fmt(c.sub)}</span><span>${g.gstmode==="inter"?"IGST":"CGST + SGST"} ₹ ${fmt(c.tax)}</span><b>GRN value ₹ ${fmt(c.total)}</b>${grnHasBill(g)?`<b>Supplier bill ₹ ${fmt(grnBill(g))}</b>`:""}</div>
-  ${has("acct.book")&&(g.status==="With accounts"||grnPaid(g)<=0.004)?`<div class="grid-fields"><label class="f">Supplier bill total ₹ (as on their invoice)<input id="a-bill" type="number" step="0.01" value="${(grnHasBill(g)?+g.billAmt:+g.invTotal>0?+g.invTotal:c.total).toFixed(2)}" data-grn="${c.total}">${!grnHasBill(g)&&+g.invTotal>0?`<span class="note">Filled from the supplier invoice Store uploaded</span>`:""}</label><label class="f">Reason for any difference<input id="a-why" list="a-why-dl" value="${esc(g.billWhy||"")}" placeholder="Freight, packing, rounding, rate difference…"><datalist id="a-why-dl"><option value="Freight"><option value="Packing and forwarding"><option value="Rounding off"><option value="Rate difference"><option value="Quantity difference"><option value="Loading / unloading"></datalist></label><div><div class="note">Difference from GRN</div><b id="a-diff">${fmt((grnHasBill(g)?grnBill(g):+g.invTotal>0?+g.invTotal:c.total)-c.total)}</b></div></div>
-  <div class="note">Type the total exactly as on the supplier's bill. What we owe and pay uses this amount. If it is more than the GRN value because of a rate or quantity problem, ask Purchase or Store before booking; a short or rejected supply goes through a debit note instead.</div>${g.status!=="With accounts"?`<div class="row"><span style="flex:1"></span><button class="btn" type="button" id="btn-a-bill">Save bill amount</button></div>`:""}`:grnHasBill(g)&&Math.abs(grnBill(g)-c.total)>=0.5?`<div class="note">Supplier bill differs from the GRN by ₹ ${fmt(grnBill(g)-c.total)}${g.billWhy?" · "+esc(g.billWhy):""}</div>`:""}
+  <div class="row" style="justify-content:flex-end;gap:24px;font-variant-numeric:tabular-nums"><span>Taxable ₹ ${fmt(c.sub)}</span><span>${g.gstmode==="inter"?"IGST":"CGST + SGST"} ₹ ${fmt(c.tax)}</span><b>GRN value ₹ ${fmt(c.total)}</b>${ocList(g).length?`<span>${ocOn(g)?"+ Other charges":"Other charges (not agreed)"} ₹ ${fmt(ocCalc(g).total)}</span>`:""}${grnHasBill(g)?`<b>Supplier bill ₹ ${fmt(grnBill(g))}</b>`:ocOn(g)?`<b>To pay ₹ ${fmt(grnBill(g))}</b>`:""}</div>
+  ${ocBox(g,false)}
+  ${has("acct.book")&&(g.status==="With accounts"||grnPaid(g)<=0.004)?`<div class="grid-fields"><label class="f">Supplier bill total ₹ (as on their invoice)<input id="a-bill" type="number" step="0.01" value="${(grnHasBill(g)?+g.billAmt:+g.invTotal>0?+g.invTotal:c.total+ocOwe(g)).toFixed(2)}" data-grn="${c.total+ocOwe(g)}">${!grnHasBill(g)&&+g.invTotal>0?`<span class="note">Filled from the supplier invoice Store uploaded</span>`:""}</label><label class="f">Reason for any difference<input id="a-why" list="a-why-dl" value="${esc(g.billWhy||"")}" placeholder="Freight, packing, rounding, rate difference…"><datalist id="a-why-dl"><option value="Freight"><option value="Packing and forwarding"><option value="Rounding off"><option value="Rate difference"><option value="Quantity difference"><option value="Loading / unloading"></datalist></label><div><div class="note">Difference from GRN${ocOn(g)?" + other charges":""}</div><b id="a-diff">${fmt((grnHasBill(g)?grnBill(g):+g.invTotal>0?+g.invTotal:c.total+ocOwe(g))-c.total-ocOwe(g))}</b></div></div>
+  <div class="note">Type the total exactly as on the supplier's bill. What we owe and pay uses this amount. If it is more than the GRN value because of a rate or quantity problem, ask Purchase or Store before booking; a short or rejected supply goes through a debit note instead.</div>${g.status!=="With accounts"?`<div class="row"><span style="flex:1"></span><button class="btn" type="button" id="btn-a-bill">Save bill amount</button></div>`:""}`:grnHasBill(g)&&Math.abs(grnBill(g)-c.total-ocOwe(g))>=0.5?`<div class="note">Supplier bill differs from the GRN${ocOn(g)?" + other charges":""} by ₹ ${fmt(grnBill(g)-c.total-ocOwe(g))}${g.billWhy?" · "+esc(g.billWhy):""}</div>`:""}
   ${p?`<div class="note">PO ${esc(p.no)} total ₹ ${fmt(p.total)} · ${esc(p.recv||"")} · approved by ${esc(p.approvedBy||"-")}</div>`:""}
-  ${g.status==="With accounts"&&has("acct.book")?`<div class="row"><label class="f" style="flex:1 1 200px">Purchase voucher / bill entry no.<input id="a-voucher"></label><button class="btn primary" id="btn-a-book" style="align-self:flex-end">Mark as booked</button></div>`:""}
+  ${g.status==="With accounts"&&has("acct.book")&&g.ocSt==="Waiting"?`<div class="banner" style="border-color:var(--sugg);color:var(--sugg);background:var(--sugg-bg)">Other charges on this GRN are waiting for approval (To approve page). Book it after they are approved or marked not agreed.</div>`:""}
+  ${g.status==="With accounts"&&has("acct.book")&&g.ocSt!=="Waiting"?`<div class="row"><label class="f" style="flex:1 1 200px">Purchase voucher / bill entry no.<input id="a-voucher"></label><button class="btn primary" id="btn-a-book" style="align-self:flex-end">Mark as booked</button></div>`:""}
   ${g.status!=="With accounts"?`<div class="note">Booked as ${esc(g.voucher)} by ${esc(g.bookedBy)} on ${dmy(g.bookedAt)} · paid ₹ ${fmt(grnPaid(g))} · balance ₹ ${fmt(grnBal(g))}</div>${pays.filter(p=>p.alloc.some(x=>x.grn===g.no)).map(p=>{const a=p.alloc.find(x=>x.grn===g.no);return`<div class="note">Payment ${p.no} · ${dmy(p.date)} · ${esc(p.mode)} ${esc(p.ref)} · ₹ ${fmt(a.amt-(+a.tds||0))}${+a.tds?` + TDS ₹ ${fmt(a.tds)}`:""}</div>`}).join("")}`:""}`;
 }
 $("#acctDetail").addEventListener("input",e=>{if(e.target.id!=="a-bill")return;const d=$("#a-diff");if(d)d.textContent=fmt(r2((+e.target.value||0)-(+e.target.dataset.grn||0)))});
-["#acctPending","#acctDone"].forEach(id=>$(id).addEventListener("click",e=>{const n=e.target.dataset.acct;if(n!=null){acctSel=+n;renderAcct();$("#acctDetail").scrollIntoView({block:"start"})}}));
+["#acctPending","#acctDone"].forEach(id=>$(id).addEventListener("click",e=>{const n=e.target.dataset.acct;if(n!=null){const g0=grns.find(x=>String(x.no)===n);acctSel=g0?g0.no:n;renderAcct();$("#acctDetail").scrollIntoView({block:"start"})}}));
 $("#acctDetail").addEventListener("click",e=>{const g=grns.find(x=>x.no===acctSel);if(!g)return;
-  const billIn=()=>{const el=$("#a-bill");if(!el)return true;const v=el.value.trim(),why=($("#a-why")||{}).value||"",c=grnCalc(g);if(v===""||isNaN(+v)||+v<0){toast("Enter the supplier's bill total");el.focus();return false}
-    const b=r2(v),d=r2(b-c.total);if(Math.abs(d)>=1&&!why.trim()){toast("The bill differs from the GRN value. Write the reason (freight, rounding…)");$("#a-why").focus();return false}
+  const oc=e.target.closest("[data-ocok],[data-ocno]");if(oc){ocDecide(g,!!oc.dataset.ocok);renderAcct();return}
+  const billIn=()=>{const el=$("#a-bill");if(!el)return true;const v=el.value.trim(),why=($("#a-why")||{}).value||"",c0=grnCalc(g),c={total:c0.total+ocOwe(g)};if(v===""||isNaN(+v)||+v<0){toast("Enter the supplier's bill total");el.focus();return false}
+    const b=r2(v),d=r2(b-c.total);if(Math.abs(d)>=1&&!why.trim()){toast("The bill differs from the GRN value (with other charges). Write the reason (freight, rounding…)");$("#a-why").focus();return false}
     if(Math.abs(d)<0.005){delete g.billAmt;delete g.billWhy}else{g.billAmt=b;g.billWhy=why.trim()}return true};
   if(e.target.id==="btn-a-book"){const v=$("#a-voucher").value.trim();if(!v){toast("Enter the voucher or bill entry number");return}if(!billIn())return;g.status="Booked";g.voucher=v;g.bookedBy=me.name;g.bookedAt=today();saveGRNs();toast(`GRN ${g.no} booked`);renderAcct()}
   if(e.target.id==="btn-a-bill"){if(grnPaid(g)>0.004){toast("A payment is already made against this GRN");return}if(!billIn())return;if(grnBal(g)<=0.004&&g.status==="Booked")g.status="Paid";saveGRNs();toast(`Bill amount saved for GRN ${g.no}`);renderAcct()}
@@ -6815,7 +6868,7 @@ function renderVend(){
   const D=$("#vendDetail");if(!vendSel){D.hidden=true;return}D.hidden=false;
   const open=grns.filter(g=>g.sup===vendSel&&g.status!=="With accounts"&&grnBal(g)>0.004).sort((a,b)=>(dueDate(a)||"").localeCompare(dueDate(b)||""));
   const obo=obills.filter(o=>o.kind==="sup"&&o.party===vendSel&&obBal(o)>0.004).sort((a,b)=>(obDue(a)||a.date).localeCompare(obDue(b)||b.date));const opTot=open.reduce((a,g)=>a+grnBal(g),0)+obo.reduce((a,o)=>a+obBal(o),0);
-  const led=[];grns.filter(g=>g.sup===vendSel&&g.status!=="With accounts"&&!g.old).forEach(g=>led.push({d:g.bookedAt||g.date,t:`GRN ${g.no} booked (${g.voucher}) · PO ${g.poNo}${g.inv?" · bill "+g.inv:""}${grnHasBill(g)&&Math.abs(grnBill(g)-grnCalc(g).total)>=0.5?` · bill differs from GRN by ₹ ${fmt(grnBill(g)-grnCalc(g).total)}${g.billWhy?" ("+g.billWhy+")":""}`:""}`,cr:grnBill(g),dr:0}));
+  const led=[];grns.filter(g=>g.sup===vendSel&&g.status!=="With accounts"&&!g.old).forEach(g=>led.push({d:g.bookedAt||g.date,t:`GRN ${g.no} booked (${g.voucher}) · PO ${g.poNo}${g.inv?" · bill "+g.inv:""}${ocOn(g)?` · other charges ₹ ${fmt(ocCalc(g).total)} (${ocList(g).map(c=>c.k).join(", ")})`:""}${grnHasBill(g)&&Math.abs(grnBill(g)-grnCalc(g).total-ocOwe(g))>=0.5?` · bill differs from GRN by ₹ ${fmt(grnBill(g)-grnCalc(g).total-ocOwe(g))}${g.billWhy?" ("+g.billWhy+")":""}`:""}`,cr:grnBill(g),dr:0}));
   obills.filter(o=>o.kind==="sup"&&o.party===vendSel).forEach(o=>{led.push({d:o.date,t:`Opening bill ${o.bill||""} (old ERP)`,cr:+o.amt||0,dr:0});if(+o.prior)led.push({d:o.date,t:`Paid before start (old ERP) · bill ${o.bill||""}`,cr:0,dr:+o.prior})});
   dnotes.filter(d=>key(d.party)===key(vendSel)&&d.reason!=="Rejected at GRN").forEach(d=>led.push({d:d.date,t:`Debit note DN-${d.no} · ${d.reason}${d.grn?" · GRN "+d.grn:""}`,cr:0,dr:ntCalc("dn",d).grand}));
   pays.filter(p=>p.sup===vendSel).forEach(p=>{led.push({d:p.date,t:`Payment ${p.no} · ${p.mode} ${p.ref} · ${p.adv?"advance against PO "+p.po:p.alloc.map(x=>x.ob?obBill(x.ob):"GRN "+x.grn).join(", ")}`,cr:0,dr:p.amount});if(+p.tds)led.push({d:p.date,t:`TDS deducted on payment ${p.no}${p.tdsPct?" @ "+p.tdsPct+"%":""}`,cr:0,dr:+p.tds})});
@@ -6991,6 +7044,7 @@ function workItems(){
     if(has("hr.create")){const o=pcrs.filter(x=>inPlant(x)&&["Pending","Approved"].includes(x.status)).length;if(o)add(o,"Petty cash requests open","Waiting for approval or for Accounts","hr")}}
   if(has("gate.edit")){const g=gateToday();if(g.length)add(g.filter(a=>!a.gOut).length,"Gate passes to let out","Approved for today: note the time out and back","lv",true)}
   if(has("po.approve"))add(IP(saved).filter(poPendAppr).length,"POs to approve","Review, approve and sign","appr",true);
+  {const n=IP(ocWaitList()).length;if(n&&has("po.approve"))add(n,"GRN other charges to approve","Transport, handling… not on the PO","todo",true);if(n&&has("acct.book"))add(n,"GRNs held for other charges","Waiting for approval before booking","acct")}
   if(can("jw")){const A=jwins.filter(inPlant);add(A.filter(c=>jwOutPend(c).some(x=>x>0.0001)).length,"Customer material with us","Job work to finish, send back and bill","jw");add(A.filter(c=>jwSentUnbilled(c)>0.0001).length,"Job work sent back, not billed","Make the invoice","jw",true)}
   if(has("rgp.manage")){add(IP(rgps).filter(c=>c.status!=="Closed").length,"Returnable challans open","Material out, not yet back","grn");
     add(IP(rgps).filter(c=>c.status!=="Closed"&&c.expected&&c.expected<today()).length,"Challans overdue for return","Follow up with the party","grn",true)}
@@ -8709,7 +8763,8 @@ function gstRegRows(kind,mo){const rows=[];
     cnotes.filter(n=>gstInMo(n.date,mo)&&inPlant(n)).forEach(n=>{const c=custByName(n.party)||{},k=ntCalc("cn",n);const v=invoices.find(r=>ntInvId(r)===n.inv);k.groups.concat(k.groups.length?[]:[{rt:0,base:k.ass,tax:0}]).forEach((g,i)=>rows.push({Plant:plantName(n.plant),Type:"Credit note","Doc No":ntNo("cn",n),Date:dmy(n.date),Customer:n.party,GSTIN:c.gstin||"","Place of supply":stOf(c),"Taxable value":-r2(g.base),"GST %":g.rt,CGST:k.intra?-r2(g.tax/2):0,SGST:k.intra?-r2(g.tax/2):0,IGST:k.intra?0:-r2(g.tax),"Invoice total":i?"":-k.grand,IRN:i?"":(n.irn||""),"Against invoice":v?invNo(v):""}))})}
   else{grns.filter(g=>g.status!=="With accounts"&&gstInMo(g.invDate||g.date,mo)&&inPlant(g)).forEach(g=>{const s=suppliers.find(x=>key(x.name)===key(g.sup))||{},intra=(s.state||"27")==="27",by={};
       g.lines.forEach(l=>{const a=((+l.recv||0)-(+l.rej||0))*lineNet(l),rt=+l.tax||0,t=a*rt/100,b=by[rt]||(by[rt]={a:0,t:0});b.a+=a;b.t+=t});
-      Object.entries(by).forEach(([rt,b],n)=>rows.push({Plant:plantName(g.plant),Type:"Purchase","Supplier invoice":g.inv||"","Invoice date":dmy(g.invDate||g.date),Supplier:g.sup,GSTIN:s.gstin||"",GRN:g.no,PO:g.poNo,"Taxable value":r2(b.a),"GST %":+rt,CGST:intra?r2(b.t/2):0,SGST:intra?r2(b.t/2):0,IGST:intra?0:r2(b.t),"Bill total":n?"":r2(grnBill(g)),"GRN value":n?"":r2(grnCalc(g).total),"Difference":n?"":(grnHasBill(g)?r2(grnBill(g)-grnCalc(g).total):0),"Reason":n?"":(g.billWhy||""),Voucher:n?"":(g.voucher||"")}))});
+      if(ocOn(g))ocList(g).forEach(c=>{const a=+c.amt,rt=+c.tax||0,b=by[rt]||(by[rt]={a:0,t:0});b.a+=a;b.t+=a*rt/100});
+      Object.entries(by).forEach(([rt,b],n)=>rows.push({Plant:plantName(g.plant),Type:"Purchase","Supplier invoice":g.inv||"","Invoice date":dmy(g.invDate||g.date),Supplier:g.sup,GSTIN:s.gstin||"",GRN:g.no,PO:g.poNo,"Taxable value":r2(b.a),"GST %":+rt,CGST:intra?r2(b.t/2):0,SGST:intra?r2(b.t/2):0,IGST:intra?0:r2(b.t),"Bill total":n?"":r2(grnBill(g)),"GRN value":n?"":r2(grnCalc(g).total),"Difference":n?"":(grnHasBill(g)?r2(grnBill(g)-grnCalc(g).total):0),"Reason":n?"":([ocOn(g)?"Other charges: "+ocTxt(g):"",g.billWhy||""].filter(Boolean).join(" · ")),Voucher:n?"":(g.voucher||"")}))});
     dnotes.filter(d=>gstInMo(d.date,mo)&&inPlant(d)&&d.reason!=="Rejected at GRN").forEach(d=>{const s=suppliers.find(x=>key(x.name)===key(d.party))||{},k=ntCalc("dn",d);k.groups.forEach((g,i)=>rows.push({Plant:plantName(d.plant),Type:"Debit note","Supplier invoice":"DN-"+d.no,"Invoice date":dmy(d.date),Supplier:d.party,GSTIN:s.gstin||"",GRN:d.grn||"",PO:"","Taxable value":-r2(g.base),"GST %":g.rt,CGST:k.intra?-r2(g.tax/2):0,SGST:k.intra?-r2(g.tax/2):0,IGST:k.intra?0:-r2(g.tax),"Bill total":i?"":-k.grand,Voucher:""}))})}
   return rows}
 const gstRegTot=rows=>{const t=rows.reduce((a,r)=>{a.t+=+r["Taxable value"]||0;a.c+=+r.CGST||0;a.s+=+r.SGST||0;a.i+=+r.IGST||0;a.g+=+r["Invoice total"]||0;a.b+=+r["Bill total"]||0;return a},{t:0,c:0,s:0,i:0,g:0,b:0});return{t:r2(t.t),c:r2(t.c),s:r2(t.s),i:r2(t.i),g:r2(t.g),b:r2(t.b)}};
@@ -8967,6 +9022,8 @@ function todoItems(){if(!me)return[];const T=[],IP=A=>A.filter(inPlant),ds=x=>St
     ok:canBulkAppr()?()=>{apprSel.clear();apprSel.add(String(s0.no));$("#btn-appr-yes").onclick()}:null,okT:"Approve and sign",
     back:()=>{const c=askWhy(`Send PO ${s.no} back to the purchaser? Write what needs correcting:`,true);if(c==null)return;const keep=po;po=poEdit(s0);$("#po-comment").value=c;$("#btn-po-back").onclick();po=keep;store.set("po",po)},
     open:()=>{po=poEdit(s0);store.set("po",po);show("po")}})});
+  if(has("po.approve"))IP(ocWaitList()).forEach(g=>T.push({k:"oc",ic:"🚚",kind:"Other charges on GRN",no:"GRN "+g.no,who:esc(g.sup||""),what:esc(ocTxt(g))+`<br><span class="note">Not on PO ${esc(g.poNo)}${g.inv?" · invoice "+esc(g.inv):""} · item rates match the PO</span>`,amt:ocCalc(g).total,d:ds(g.createdAt||g.date),
+    ok:()=>ocDecide(g,true),okT:"Approve charges",backT:"Not agreed",back:()=>ocDecide(g,false),open:()=>{acctSel=g.no;show(can("acct")?"acct":"grn")}}));
   if(typeof lvToMe==="function"&&lvCan())lvToMe().forEach(a=>T.push({k:"lv",ic:a.kind==="ot"?"⏱️":a.kind==="gate"?"🚪":"🌴",kind:KINDL[a.kind]||"Leave",no:"LV-"+a.no,who:esc([a.name,a.dept].filter(Boolean).join(" · ")),what:lvWhat(a)+(a.reason?`<br><span class="note">${esc(a.reason)}</span>`:""),d:ds(a.at||a.from),
     ok:()=>lvDo(a,lvAs(a),true),okT:lvAs(a).length===1&&a.kind!=="gate"?"Approve as "+lvAs(a)[0]:"Approve",backT:"Reject",back:()=>{const n=askWhy(`Reject ${KINDL[a.kind]} LV-${a.no} of ${a.name}? Reason (the employee sees it):`);if(n!=null)lvDo(a,[],false,n)},open:()=>show("lv")}));
   if(typeof otWait==="function"&&lvCan())otWait().forEach(a=>T.push({k:"lv",ic:"⏱️",kind:"Overtime: final time",no:"LV-"+a.no,who:esc([a.name,a.dept].filter(Boolean).join(" · ")),what:lvWhat(a)+`<br><span class="note">Check against the punch and type the final time</span>`,d:ds(a.from),open:()=>show("lv")}));
@@ -8979,7 +9036,7 @@ function todoItems(){if(!me)return[];const T=[],IP=A=>A.filter(inPlant),ds=x=>St
   if(typeof capa!=="undefined"&&has("qc.edit"))capa.filter(c=>capaInPl(c)&&c.status==="RCA given").forEach(c=>T.push({k:"qc",ic:"🔍",kind:"CAPA RCA",no:"CAPA-"+c.no,who:esc(c.cust||c.by||""),what:esc(c.prob||c.title||"")+`<br><span class="note">Correct the wording, then approve on the CAPA page</span>`,d:ds(c.rcaAt||c.at||c.date),open:()=>show("qc")}));
   return T.sort((a,b)=>String(a.d).localeCompare(String(b.d)))}
 function todoReq(r,ok,c){const keep=cur;cur=r;$("#q-comment").value=c||"";(ok?$("#btn-q-approve"):$("#btn-q-back")).onclick();$("#q-comment").value="";cur=keep&&keep!==r?keep:null}
-const TODO_K=[["","All"],["req","📝 Requests"],["po","🛒 POs"],["lv","🌴 Leave and OT"],["adv","💸 Advances"],["pcr","💵 Petty cash"],["mnt","🛠️ Maintenance"],["kz","💡 Kaizen"],["qc","🔍 CAPA"]];
+const TODO_K=[["","All"],["req","📝 Requests"],["po","🛒 POs"],["oc","🚚 GRN charges"],["lv","🌴 Leave and OT"],["adv","💸 Advances"],["pcr","💵 Petty cash"],["mnt","🛠️ Maintenance"],["kz","💡 Kaizen"],["qc","🔍 CAPA"]];
 function todoCan(){return!!me&&(isRole("Admin","Director")||has("po.approve")||has("req.check")||has("req.approve")||(typeof lvCan==="function"&&lvCan())||(typeof advCan==="function"&&advCan())||(typeof pcrBoss==="function"&&pcrBoss())||has("qc.edit")||(typeof lvAmHod==="function"&&lvAmHod())||todoItems().length>0)}
 let todoRows=[];
 function renderTodo(){const all=todoItems(),q=key($("#todo-q").value||"");if(todoK&&!all.some(t=>t.k===todoK))todoK="";
@@ -9381,10 +9438,11 @@ function tlxDocs(kind,from,to){const C=tlxCfg(),M=tlxMarks(),B=tlAll().filter(x=
   else grns.filter(g=>g.status!=="With accounts"&&!g.old).forEach(g=>{const d0=g.invDate||g.date;if(!d0||(start&&d0<start)||(from&&d0<from)||(to&&d0>to))return;
     const s=suppliers.find(x=>key(x.name)===key(g.sup))||{},intra=stOf(s)==="27",p=tlxParty("sup",g.sup);let sub=0,cg=0,sg=0,ig=0;
     g.lines.forEach(l=>{const a=((+l.recv||0)-(+l.rej||0))*lineNet(l),t=a*(+l.tax||0)/100;sub+=a;if(intra){cg+=t/2;sg+=t/2}else ig+=t});
-    sub=r2(sub);cg=r2(cg);sg=r2(sg);ig=r2(ig);const bill=r2(grnBill(g)),rest=r2(bill-sub-cg-sg-ig),bno=g.inv||("GRN "+g.no);
+    let oc=0;if(ocOn(g))ocList(g).forEach(c=>{const a=+c.amt,t=a*(+c.tax||0)/100;oc+=a;if(intra){cg+=t/2;sg+=t/2}else ig+=t});/* other charges: own ledger, their GST as input credit */
+    sub=r2(sub);oc=r2(oc);cg=r2(cg);sg=r2(sg);ig=r2(ig);const bill=r2(grnBill(g)),rest=r2(bill-sub-oc-cg-sg-ig),bno=g.inv||("GRN "+g.no);
     fin({id:"grn:"+g.no,remote:"ZTERP-GRN-"+g.no,kind:"p",pk:"sup",vtype:C.vp,no:g.voucher||("GRN-"+g.no),date:d0,party:p.n,pok:p.ok,erp:g.sup,gstin:s.gstin||"",pos:"Maharashtra",ref:g.inv||"",refDate:g.invDate||"",bill:bno,plant:g.plant||"P1",
-      narr:["ZT-ERP",plantName(g.plant),"GRN "+g.no,g.poNo?"PO "+g.poNo:"",g.billWhy||""].filter(Boolean).join(" · "),ass:sub,tax:r2(cg+sg+ig),total:bill,
-      lines:[{led:p.n,amt:bill,bill:bno},{led:intra?C.pl:C.pi,amt:-sub},{led:C.cgi,amt:-cg},{led:C.sgi,amt:-sg},{led:C.igi,amt:-ig},{led:Math.abs(rest)<1?C.rnd:C.oth,amt:-rest}]})});
+      narr:["ZT-ERP",plantName(g.plant),"GRN "+g.no,g.poNo?"PO "+g.poNo:"",ocOn(g)?ocList(g).map(c=>c.k).join(", "):"",g.billWhy||""].filter(Boolean).join(" · "),ass:r2(sub+oc),tax:r2(cg+sg+ig),total:bill,
+      lines:[{led:p.n,amt:bill,bill:bno},{led:intra?C.pl:C.pi,amt:-sub},{led:C.oth,amt:-oc},{led:C.cgi,amt:-cg},{led:C.sgi,amt:-sg},{led:C.igi,amt:-ig},{led:Math.abs(rest)<1?C.rnd:C.oth,amt:-rest}]})});
   return out.sort((a,b)=>a.date.localeCompare(b.date)||String(a.no).localeCompare(String(b.no),undefined,{numeric:true}))}
 /* Tally XML import file (Gateway of Tally > Import > Transactions); works in TallyPrime and Tally.ERP 9 */
 function tlxXML(V){const x=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&apos;"}[c])).replace(/[^\x09\x0a\x0d\x20-\x7e]/g,c=>"&#"+c.charCodeAt(0)+";");
