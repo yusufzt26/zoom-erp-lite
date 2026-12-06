@@ -239,7 +239,7 @@ export function rcaSubmit(c, e, b, by, at) {
 }
 
 export function essApi(ctx) {
-  const { q, HIST, json, body, hashPass, checkPass, sha, randomBytes, randomInt, mastersDoc, notify, todayIST, help } = ctx;
+  const { q, HIST, json, body, hashPass, checkPass, sha, randomBytes, randomInt, mastersDoc, notify, todayIST, help, remind, reminds } = ctx;
   const put = async (coll, id, data, by) => (await q(HIST("INSERT INTO records(coll,id,data,deleted,rev,created_rev,updated_by) VALUES($1,$2,$3,FALSE,nextval('rev_seq'),currval('rev_seq'),$4) ON CONFLICT (coll,id) DO UPDATE SET data=EXCLUDED.data,deleted=FALSE,rev=EXCLUDED.rev,updated_at=NOW(),updated_by=EXCLUDED.updated_by"), [coll, id, JSON.stringify(data), by]))[0];
   const one = async (coll, id) => { const r = await q("SELECT data FROM records WHERE coll=$1 AND id=$2 AND NOT deleted", [coll, id]); return r[0] ? r[0].data : null; };
   const empById = async (id) => { const r = await q("SELECT id,data FROM records WHERE coll='emps' AND id=$1 AND NOT deleted", [String(id)]); return r[0] ? { ...r[0].data, id: r[0].id } : null; };
@@ -375,6 +375,9 @@ export function essApi(ctx) {
       await notify("leaves", null, saved, md, by).catch(() => {});
       return json({ ok: true, app: saved });
     }
+    // "Remind" on the employee's own leave / OT / gate pass, advance or kaizen that is waiting (owner 2026-12-06): pop-up to whoever has it, once in 20 hours
+    if (path === "ess/remind" && m === "POST" && remind) { const b = await body(req); return await remind(String(b.coll || ""), String(b.no ?? ""), { emp: String(e.id) }, String(e.name || by)); }
+    if (path === "ess/remind" && m === "GET" && reminds) return json({ reminds: (await reminds()).filter((x) => ["leaves", "adv", "kz"].includes(x.coll)) });
     if (path === "ess/cancel" && m === "POST") {
       const { no } = await body(req); const a = await one("leaves", String(no || ""));
       if (!a || a.eid !== String(e.id)) return json({ error: "Not found" }, 404);
