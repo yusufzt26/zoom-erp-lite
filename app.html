@@ -2147,14 +2147,17 @@ function renderPO(){
 }
 /* a PO already in the list needs the Edit right, except the person's own draft (saved, sent back, or made for them by Pre-machining):
    whoever may create POs can always finish and send their own draft */
-function poCanEditSaved(p,st){if(has("po.edit"))return true;return has("po.create")&&["Draft","Sent back"].includes(st)&&!!me&&poBy(p)===me.name}
+function poCanEditSaved(p,st){if(has("po.edit"))return true;if(p&&p.rvOn&&poCanRev()&&["Draft","Sent back"].includes(st))return true;return has("po.create")&&["Draft","Sent back"].includes(st)&&!!me&&poBy(p)===me.name}
+/* who may revise an approved PO: Purchase (create POs) and approvers (owner 2026-12-06: "approved also can be revised").
+   GUARD: the Revise PO button has gone missing twice; test/porev.test.mjs checks this rule and the button, keep them in step. */
+const poCanRev=()=>has("po.create")||has("po.approve");
 function poControls(){
   const st=po?po.status||"Draft":"";const editable=!!po&&["Draft","Sent back","Pending approval"].includes(st)&&(saved.some(x=>String(x.no)===String(po.no))?poCanEditSaved(po,st):has("po.create"));
   const review=!!po&&st==="Pending approval"&&has("po.approve");
   $("#btn-save").hidden=!editable;$("#btn-send").hidden=!editable||st==="Pending approval";$("#btn-save").textContent=st==="Pending approval"?"Save changes":"Save draft";
   const inList=!!po&&saved.some(x=>String(x.no)===String(po.no));const hasGrn=!!po&&grns.some(g=>String(g.poNo)===String(po.no));
   const sv=inList&&saved.find(x=>String(x.no)===String(po.no));
-  $("#btn-po-rev").hidden=!(sv&&st==="Approved"&&!po.rvOn&&!sv.rvd&&!sv.closed&&has("po.create"));if($("#btn-po-rev").hidden)$("#poRevise").hidden=true;
+  $("#btn-po-rev").hidden=!(sv&&st==="Approved"&&!po.rvOn&&!sv.rvd&&!sv.closed&&poCanRev());if($("#btn-po-rev").hidden)$("#poRevise").hidden=true;
   $("#btn-po-rvx").hidden=!(po&&po.rvOn&&(has("po.create")||has("po.approve")));
   $("#btn-po-del").hidden=!(inList&&has("po.delete")&&!(po&&po.rvOn));$("#btn-po-del").disabled=hasGrn;$("#btn-po-del").title=hasGrn?"Material has been received against this PO, so it cannot be deleted":"";if($("#btn-po-del").hidden)$("#poDelete").hidden=true;$("#btn-back").hidden=true;$("#btn-direct").hidden=!has("po.create");
   $("#btn-send").textContent=st==="Sent back"?"Resend for approval":"Send for approval";
@@ -2293,7 +2296,7 @@ function poRevDiscard(){const i=saved.findIndex(x=>String(x.no)===String(po&&po.
   saved[i]=f;store.set("saved",saved);po=JSON.parse(JSON.stringify(f));store.set("po",po);toast(`Revision discarded. PO ${po.no} stays as approved.`);renderPO()}
 $("#btn-po-rev").onclick=()=>{$("#poRevise").hidden=false;$("#po-rev-why").value="";$("#po-rev-why").focus()};
 $("#btn-rev-no").onclick=()=>{$("#poRevise").hidden=true};
-$("#btn-rev-ok").onclick=()=>{const w=$("#po-rev-why").value.trim();if(!w){toast("Write the reason for the revision");$("#po-rev-why").focus();return}if(!has("po.create"))return;$("#poRevise").hidden=true;poRevStart(w)};
+$("#btn-rev-ok").onclick=()=>{const w=$("#po-rev-why").value.trim();if(!w){toast("Write the reason for the revision");$("#po-rev-why").focus();return}if(!poCanRev())return;$("#poRevise").hidden=true;poRevStart(w)};
 $("#btn-po-rvx").onclick=e=>{if(!twoClick(e.target,"Click again to discard"))return;poRevDiscard()};
 function poNoBad(){const nf=$("#po-nofirst");if(!nf||!po)return false;if(!okNo(nf.value)){toast("Type the PO number in digits, e.g. 97");nf.focus();return true}const n=serFmt("po",po.plant,fyOf(po.date||today()),+nf.value);if(n!==String(po.no)){toast(`PO ${n} already exists. Pick another number.`);nf.focus();return true}return false}
 $("#btn-save").onclick=()=>{
