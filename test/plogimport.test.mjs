@@ -15,11 +15,12 @@ const form = [[], ["", "Date", new Date(2026, 10, 28)], [], ["", "Machine Name",
 const cam = [["Sr. No", "Date", "Mould Number", "Job Description", "No of Hours", "Name of the Employee", "Remarks", "DOD", "Weightage", "Month"], [], [1, new Date(2026, 10, 30), "ZT2337", "CORE REWORK", 3, "Binay Bala", "", 4, 12, ""]];
 let P = plogParse([{ sn: "Macro", rows: form }, { sn: "Raw Data", rows: raw }, { sn: "Raw Data Programming", rows: cam }], "P2");
 const day = (k, d) => P.days.find((x) => x.kind === k && x.date === d);
-assert.equal(day("vmc", "2026-11-28").rows.length, 2, "the form's copy of 28 Nov is skipped: Raw Data (more rows) has that day");
+assert.equal(day("vmc", "2026-11-28").rows.length, 3, "the form's copy of 28 Nov is skipped: Raw Data (more rows) has that day; its 'Operator' line is kept as (no name)");
+assert.equal(day("vmc", "2026-11-28").rows[2].opn, "(no name)", "a line typed just 'Operator' is kept as (no name): counted in the total, paid to no one (owner 2026-12-06)");
 assert.deepEqual(day("vmc", "2026-11-28").rows[0], { sh: "Day", mac: "Takumi", opn: "Sandip Kumar", prog: 7, sett: 1, d2: 2, dod: 0.85, op: "a" });
 assert.equal(day("vmc", "2026-11-28").rows[1].op, "c", "other name on the Employee master");
 assert.equal(day("vmc", "2026-11-28").rows[1].sh, "Night");
-assert.equal(P.skipped, 1, "a line typed just 'Operator' is left out");
+assert.equal(P.skipped, 1, "lines typed just 'Operator' are counted");
 assert.deepEqual(P.un, { Ramesh: 1 }, "an unknown name is kept but not linked");
 assert.equal(day("vmc", "2026-11-27").rows[1].op, "c", "first name alone when only one employee of the plant has it");
 assert.deepEqual(P.fname, { Sunil: "Sunil Rao" });
@@ -28,6 +29,6 @@ assert.deepEqual(day("cam", "2026-11-30").rows[0], { mould: "ZT2337", job: "CORE
 const gd = [["Date", "Shift", "Machine", "Operator", "Supervisor", "Straight", "Angular", "Availability", "Production", "Running Hours", "No of Settings", "Setting DOD", "Rejection (in Rs)", "Remarks"],
   [new Date(2026, 11, 2), "Day", 1, "Shiv Natekar", "", 4035, "", 11, 4035, 7.6, 8, 2, 150, ""], [new Date(2026, 11, 2), "Night", 2, "", "Supervisor A", 500, "", 11, 500, 7, 1, 1, "", ""], [new Date(2026, 11, 3), "Day", 1, "Shiv Natekar", "", "", "", 0, 0, 0, 0, 0, "", "no work"]];
 P = plogParse([{ sn: "Data", rows: gd }], "P1");
-assert.equal(P.days.length, 1, "a line with no production is not a line"); assert.equal(P.skipped, 1, "no operator name");
+assert.equal(P.days.length, 1, "a line with no production is not a line"); assert.equal(P.skipped, 1, "no operator name"); assert.equal(P.days[0].rows.length, 2);
 assert.deepEqual(P.days[0].rows[0], { sh: "Day", mac: "1", opn: "Shiv Natekar", str: 4035, set: 8, sdod: 2, rej: 150, op: "d" });
 console.log("plogimport ok");

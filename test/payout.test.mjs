@@ -20,16 +20,17 @@ assert.deepEqual([-1, 0, 1.5, 2, 2.5, 3, 3.5, 4, 6].map(H.pslab), [4, 2, 2, 1, 1
 const P1x = { ...fig, people: [
   { id: "A", by: "prod", dept: "GD", score: 300 }, { id: "B", by: "prod", sup: 1, dept: "GD", score: 100 }, { id: "C", by: "prod", dept: "GD", score: 0 },
   { id: "S", w: 1, sup: 1, dept: "GD", tot: 25, act: 25, pay: 30 }, { id: "T", w: 2, dept: "Office", tot: 25, act: 20, pay: 20 }, { id: "Q", w: 1, dept: "Store", tot: 25, act: 26, pay: 31 }] };
-let R = H.payout(P1x, { exact: 0 }, "P1"); // the capped way (exact off)
+let R = H.payout(P1x, {}, "P1"); // within the pot (default, owner 2026-12-06)
 assert.equal(R.direct, 15876); assert.equal(R.part, 2331); assert.equal(R.z, 155);
 assert.deepEqual(Object.fromEntries(Object.entries(R.rows).map(([k, v]) => [k, v.amt])), { A: 11907, B: 1985, C: 0, S: 4626, T: 3730, Q: 2951 });
 assert.equal(R.rows.S.supx, 1985); assert.equal(R.rows.Q.pts, 4); assert.equal(R.rows.T.pts, 0);
-// the Google Sheet's own way (default, owner 2026-12-06): share × pay days ÷ payout days also above 100 % (S 2,331 × 30 ÷ 25 = 2,797, Q 2,890),
+// the Google Sheet uncapped (exact: 1): share × pay days ÷ payout days also above 100 % (S 2,331 × 30 ÷ 25 = 2,797, Q 2,890),
 // attendance value = (9,417 paid by days − 9,324 shares) ÷ 6 points = 16
-R = H.payout(P1x, {}, "P1"); assert.equal(R.z, 16);
+R = H.payout(P1x, { exact: 1 }, "P1"); assert.equal(R.z, 16);
 assert.deepEqual(Object.fromEntries(Object.entries(R.rows).map(([k, v]) => [k, v.amt])), { A: 11907, B: 1985, C: 0, S: 4814, T: 3730, Q: 2954 });
 // points of lines with no operator's name count in the total (the sheet's "Operator" row), and that money is not paid: A 300 of 600 points
 assert.equal(H.payout({ ...P1x, unnamed: 200 }, {}, "P1").rows.A.amt, 7938);
+{ const t = Object.values(H.payout(P1x, {}, "P1").rows).reduce((a, q) => a + q.amt, 0); assert.ok(t <= 25200 && t >= 25190, "within the pot (rupee rounding): " + t); }
 // a supervisor-operator with no other supervisor in the department keeps it all
 R = H.payout({ ...fig, people: [{ id: "A", by: "prod", sup: 1, dept: "GD", score: 1 }, { id: "Q", w: 1, tot: 25, act: 25, pay: 30 }] }, {}, "P1");
 assert.equal(R.rows.A.amt, 15876);

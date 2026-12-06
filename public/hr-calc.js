@@ -631,7 +631,7 @@
   function poutSet(s, plant) {
     var o = {}, k; for (k in PDEF) o[k] = PDEF[k]; if (s && typeof s === "object") for (k in PDEF) if (s[k] !== undefined && s[k] !== null && s[k] !== "" && isFinite(+s[k])) o[k] = Math.max(0, +s[k]);
     if (o.pmax < o.pmin) o.pmax = o.pmin; o.rule = s && (s.rule === "p1" || s.rule === "p2") ? s.rule : (plant || "P1") === "P1" ? "p1" : "p2";
-    o.exact = !(s && (s.exact === 0 || s.exact === false)); o.live = !!(s && s.live); o.est = !!(s && s.est); o.from = s && /^\d{4}-\d{2}$/.test(s.from || "") ? s.from : ""; return o;
+    o.exact = !!(s && (s.exact === 1 || s.exact === true)); /* owner 2026-12-06: payout stays within the pot (sheet way, capped); exact: 1 = the sheet uncapped */ o.live = !!(s && s.live); o.est = !!(s && s.est); o.from = s && /^\d{4}-\d{2}$/.test(s.from || "") ? s.from : ""; return o;
   }
   var pslab = function (short) { return short < 0 ? 4 : short < 2 ? 2 : short < 3 ? 1 : short < 4 ? 0.5 : 0; };
   /* the pot from the month's figures { sale, cogs, pct, ctc } */
@@ -665,8 +665,8 @@
       Object.keys(gets).forEach(function (id) { var q = rows[id]; q.amt += gets[id]; q.supx = r(gets[id]); q.how += (q.how ? "; " : "") + "supervision share"; });
       /* indirect staff share by weightage; a supervisor who also runs machines (production + supervisor + a weightage) gets this share too, as the sheet paid (owner 2026-12-03) */
       var ind = P.filter(function (p) { return (p.by !== "prod" || p.sup) && p.w > 0; }), tw = ind.reduce(function (a, p) { return a + p.w; }, 0), part = tw ? r((pot - direct) / tw) : 0;
-      /* s.exact (default, owner 2026-12-06 "as per the Google Sheet"): the sheet's own way, share × pay days ÷ payout days rounded, also above the full share,
-         and the attendance value = (sum paid by days − sum of shares) ÷ points. Off: capped at the share and only money cut for absence is shared back */
+      /* default (owner 2026-12-06 "should stay within the pot"): share × pay days ÷ payout days, never above the full share, and the money cut for absence
+         is shared back by attendance points, so the total is the pot. s.exact: the sheet uncapped (over 100 % when pay days > payout days; (paid − shares) ÷ points) */
       var S = 0, U = 0, Y = 0, X = ind.map(function (p) { var e = p.w * part, g = !p.tot ? e : s.exact ? r(e * p.pay / p.tot) : p.pay >= p.tot ? e : e * p.pay / p.tot, y = short(p); S += e; U += g; Y += y; return [p, g, y]; });
       var z = Y ? r((s.exact ? U - S : S - U) / Y) : 0;
       X.forEach(function (x) { var q = rows[x[0].id]; q.amt += x[1] + x[2] * z; q.pts = x[2]; q.how += (q.how ? "; " : "") + "weightage" + (x[0].tot && x[0].pay < x[0].tot ? ", under payout days" : ""); });
