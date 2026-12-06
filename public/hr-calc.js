@@ -631,14 +631,15 @@
   function poutSet(s, plant) {
     var o = {}, k; for (k in PDEF) o[k] = PDEF[k]; if (s && typeof s === "object") for (k in PDEF) if (s[k] !== undefined && s[k] !== null && s[k] !== "" && isFinite(+s[k])) o[k] = Math.max(0, +s[k]);
     if (o.pmax < o.pmin) o.pmax = o.pmin; o.rule = s && (s.rule === "p1" || s.rule === "p2") ? s.rule : (plant || "P1") === "P1" ? "p1" : "p2";
-    o.live = !!(s && s.live); o.est = !!(s && s.est); o.from = s && /^\d{4}-\d{2}$/.test(s.from || "") ? s.from : ""; return o;
+    o.exact = !!(s && (s.exact === 1 || s.exact === true)); /* owner 2026-12-06: payout stays within the pot (sheet way, capped); exact: 1 = the sheet uncapped */ o.live = !!(s && s.live); o.est = !!(s && s.est); o.from = s && /^\d{4}-\d{2}$/.test(s.from || "") ? s.from : ""; return o;
   }
   var pslab = function (short) { return short < 0 ? 4 : short < 2 ? 2 : short < 3 ? 1 : short < 4 ? 0.5 : 0; };
   /* the pot from the month's figures { sale, cogs, pct, ctc } */
   function potOf(i, s) {
     var pct = i.pct === "" || i.pct == null ? s.pct : num(i.pct); pct = Math.min(s.pmax, Math.max(s.pmin, pct));
     var sale = num(i.sale), cogs = num(i.cogs), ctc = num(i.ctc), contrib = sale - cogs, budget = contrib * pct / 100, infl = ctc * s.infl / 100, left = Math.max(0, budget - ctc - infl);
-    var cpp = r(left * s.cpp / 100), ipp = r(left * s.ipp / 100);
+    /* IPP as the sheet: (budget − CTC − inflation − CPP) ÷ 2, worked from the rounded CPP (same as 40 % but rounds like the sheet) */
+    var cpp = r(left * s.cpp / 100), ipp = s.cpp < 100 ? r((left - cpp) * s.ipp / (100 - s.cpp)) : 0;
     return { sale: sale, cogs: cogs, ratio: sale ? cogs / sale * 100 : 0, contrib: contrib, pct: pct, budget: r(budget), ctc: ctc, infl: r(infl), left: r(left), cpp: cpp, ipp: ipp, pot: cpp + ipp };
   }
   var dkey = function (d) { return String(d || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim(); };
@@ -651,18 +652,23 @@
     P.forEach(function (p) { rows[p.id] = { amt: 0, pts: 0, score: p.score, how: "" }; });
     var short = function (p) { return p.tot > 0 ? pslab(p.tot - p.act) : 0; };
     if (s.rule === "p1") {
-      var direct = r(pot * s.dir / 100), ops = P.filter(function (p) { return p.by === "prod"; }), tsc = ops.reduce(function (a, p) { return a + (p.score > 0 ? p.score : 0); }, 0);
+      /* i.unnamed: points of log lines with no operator's name; they count in the total as in the sheet ("Operator" row), so that money is not paid to anyone */
+      /* operators: marked Production, or anyone not marked otherwise who has production points (the sheet pays everyone in the production report) */
+      var direct = r(pot * s.dir / 100), ops = P.filter(function (p) { return p.by === "prod" || (p.by === "" && p.score > 0); }), tsc = ops.reduce(function (a, p) { return a + (p.score > 0 ? p.score : 0); }, 0) + (num(i.unnamed) > 0 ? num(i.unnamed) : 0);
       var sups = {}; P.forEach(function (p) { if (p.sup) (sups[p.dept] = sups[p.dept] || []).push(p); });
       var gets = {};
       ops.forEach(function (p) { var m = p.score > 0 && tsc ? r(p.score / tsc * direct) : 0, keep = m, oth = (sups[p.dept] || []).filter(function (x) { return x.id !== p.id; });
         // an operator who is also a supervisor keeps 50 %; the cut goes in equal shares to the other supervisors of the department (none: no cut)
         if (p.sup && m && oth.length) { keep = m * (100 - s.supCut) / 100; oth.forEach(function (x) { gets[x.id] = (gets[x.id] || 0) + (m - keep) / oth.length; }); }
         rows[p.id].amt = keep; rows[p.id].how = p.score > 0 ? "production share" + (keep !== m ? ", " + s.supCut + "% to supervisors" : "") : "no production points"; });
+      out.unpaid = tsc && num(i.unnamed) > 0 ? r(num(i.unnamed) / tsc * direct) : 0; out.unnamed = num(i.unnamed) > 0 ? num(i.unnamed) : 0;
       Object.keys(gets).forEach(function (id) { var q = rows[id]; q.amt += gets[id]; q.supx = r(gets[id]); q.how += (q.how ? "; " : "") + "supervision share"; });
       /* indirect staff share by weightage; a supervisor who also runs machines (production + supervisor + a weightage) gets this share too, as the sheet paid (owner 2026-12-03) */
       var ind = P.filter(function (p) { return (p.by !== "prod" || p.sup) && p.w > 0; }), tw = ind.reduce(function (a, p) { return a + p.w; }, 0), part = tw ? r((pot - direct) / tw) : 0;
-      var S = 0, U = 0, Y = 0, X = ind.map(function (p) { var e = p.w * part, g = !p.tot || p.pay >= p.tot ? e : e * p.pay / p.tot, y = short(p); S += e; U += g; Y += y; return [p, g, y]; });
-      var z = Y ? r((S - U) / Y) : 0;
+      /* default (owner 2026-12-06 "should stay within the pot"): share × pay days ÷ payout days, never above the full share, and the money cut for absence
+         is shared back by attendance points, so the total is the pot. s.exact: the sheet uncapped (over 100 % when pay days > payout days; (paid − shares) ÷ points) */
+      var S = 0, U = 0, Y = 0, X = ind.map(function (p) { var e = p.w * part, g = !p.tot ? e : s.exact ? r(e * p.pay / p.tot) : p.pay >= p.tot ? e : e * p.pay / p.tot, y = short(p); S += e; U += g; Y += y; return [p, g, y]; });
+      var z = Y ? r((s.exact ? U - S : S - U) / Y) : 0;
       X.forEach(function (x) { var q = rows[x[0].id]; q.amt += x[1] + x[2] * z; q.pts = x[2]; q.how += (q.how ? "; " : "") + "weightage" + (x[0].tot && x[0].pay < x[0].tot ? ", under payout days" : ""); });
       out.part = part; out.direct = direct; out.z = z;
     } else {
@@ -713,12 +719,12 @@
   var PLOG_KINDS = { gd: "Gundrill production", vmc: "VMC machine hours", cam: "CAM programming" };
   /* month score per operator from the day sheets: days [{ kind, plant, date, rows: [{ op, opn, ... }] }], who(row) → employee id or "" */
   function plogScores(days, m, plant, who, macDod) {
-    var sc = {}, bad = {}, n = 0;
+    var sc = {}, bad = {}, bp = {}, n = 0; /* bp: points of lines with no name or a name not on the Employee master, by kind */
     (days || []).forEach(function (d) { if (!d || String(d.date || "").slice(0, 7) !== m || (d.plant || "P1") !== (plant || "P1")) return;
       (d.rows || []).forEach(function (x) { var id = who ? who(x) : x.op, pt = plogPts(d.kind, x, macDod ? macDod(x.mac) : 0); n++;
-        if (!id) { var k = String(x.opn || "(no name)"); bad[k] = (bad[k] || 0) + 1; return; }
+        if (!id) { var k = String(x.opn || "(no name)"); bad[k] = (bad[k] || 0) + 1; bp[d.kind] = (bp[d.kind] || 0) + pt; return; }
         var o = sc[id] || (sc[id] = { gd: 0, vmc: 0, cam: 0, rows: 0 }); o[d.kind] += pt; o.rows++; }); });
-    return { by: sc, bad: bad, rows: n };
+    return { by: sc, bad: bad, bp: bp, rows: n };
   }
   /* MY ZT pages per employee (Employee master > MY ZT pages; Admin, Director or HR with emp.edit): emp.mypg = { key: 1 | 0 }.
      A key not set follows the default: every page on, except Payout, which stays off until it is turned on for someone
