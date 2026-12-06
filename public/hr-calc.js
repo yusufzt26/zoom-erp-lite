@@ -668,7 +668,11 @@
     } else {
       var tw2 = num(i.tw) > 0 ? num(i.tw) : P.reduce(function (a, p) { return a + (p.w > 0 ? p.w : 0); }, 0);
       var val = tw2 ? r(T.cpp / tw2) + r(T.ipp / tw2) : 0; out.val = val; out.tw = tw2;
+      /* i.hrs (owner 2026-12-06): VMC and CAM staff are first paid the regular way (weightage × days); the Director switches a group to machine hours
+         in the final step, once the production and efficiency data are in. No i.hrs (back-tests): hours as before */
+      var useH = function (g) { return !i.hrs || !!i.hrs[g]; };
       ["vmc", "cam"].forEach(function (g) {
+        if (!useH(g)) return;
         var mem = P.filter(function (p) { return p.by === g; }), eff = mem.filter(function (p) { return p.score > 0; }); if (!eff.length) { mem.forEach(function (p) { rows[p.id].how = "no " + g.toUpperCase() + " hours"; }); return; }
         var pool = mem.reduce(function (a, p) { return a + p.w; }, 0) * val, tsc = eff.reduce(function (a, p) { return a + p.score; }, 0);
         var Pk = eff.map(function (p) { return r(p.score / tsc * pool); }), mx = Math.max.apply(null, Pk), R = Pk.map(function (v) { return v - s.gap / 100 * (mx - v); }), Z = eff.map(short);
@@ -677,10 +681,10 @@
         eff.forEach(function (p, k) { var q = rows[p.id]; q.amt = g === "vmc" ? (R[k] < 1 ? 0 : r(R[k] + Z[k] * a)) : Math.max(0, r(R[k] + Z[k] * a)); q.pts = Z[k]; q.how = g.toUpperCase() + " hours share"; });
         mem.forEach(function (p) { if (!(p.score > 0)) rows[p.id].how = "no " + g.toUpperCase() + " hours"; });
       });
-      var oth = P.filter(function (p) { return p.by !== "vmc" && p.by !== "cam" && p.w > 0; }), sF = 0, sG = 0, sY = 0;
+      var oth = P.filter(function (p) { return !((p.by === "vmc" || p.by === "cam") && useH(p.by)) && p.w > 0; }), sF = 0, sG = 0, sY = 0;
       var O = oth.map(function (p) { var f = r(p.w * val), g = p.tot ? r(f * p.act / p.tot) : f, y = short(p); sF += f; sG += g; sY += y; return [p, g, y]; });
       var a2 = sY ? r((sF - sG) / sY) : 0;
-      O.forEach(function (x) { var q = rows[x[0].id]; q.amt = r(x[1] + x[2] * a2); q.pts = x[2]; q.how = "weightage × days"; });
+      O.forEach(function (x) { var q = rows[x[0].id]; q.amt = r(x[1] + x[2] * a2); q.pts = x[2]; q.how = "weightage × days" + (x[0].by === "vmc" || x[0].by === "cam" ? " (" + x[0].by.toUpperCase() + " hours not used yet)" : ""); });
       out.z = a2;
     }
     Object.keys(rows).forEach(function (k) { rows[k].amt = r(rows[k].amt); out.total += rows[k].amt; });
