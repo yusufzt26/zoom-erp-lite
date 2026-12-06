@@ -94,7 +94,7 @@ export function salFor(s, m) {
 }
 
 // salary actually paid in an old month (imported by HR): only the amounts, not who entered it
-const PAID_F = ["days", "gross", "pf", "esic", "pt", "adv", "other", "ded", "net", "ctcp", "pout"];
+const PAID_F = ["days", "gross", "pf", "esic", "pt", "adv", "other", "ded", "net", "ctcp", "pout", "bb", "bh", "bd", "eb", "eh", "ed", "lww", "ot", "add1", "add2", "can", "tds", "d1", "d2", "dim", "pres", "wo", "wos", "ho", "hos", "lop", "lb", "fctc"];
 // payslip amounts HR imported for a month (payout, other additions, canteen, TDS, other deductions): numbers only
 const ADJ_F = ["payout", "add1", "add2", "can", "tds", "d1", "d2"];
 // reasons HR typed for canteen and the extra additions / deductions go with them, so the phone's slip shows the same heads
@@ -286,8 +286,9 @@ export function essApi(ctx) {
     ]);
     const co = coFor(e, set, (await q(CO_SQL, [String(e.id)])).map((x) => x.data));
     const P = HRC.myPages(e), payOn = P.pay;
-    const pv = P.pout ? poutOf(pset, prec, e.id, m) : null, adj = pv ? { ...(adjOf(sal, m) || {}), payout: pv.a } : adjOf(sal, m);
-    if (pv && !pv.a) delete adj.payout;
+    // the approved payout is part of the pay, so it goes on the employee's slip even while their MY ZT Payout page (score, estimate) is off (owner 2026-12-06)
+    const pa = poutOf(pset, prec, e.id, m), pv = P.pout ? pa : null, adj = pa ? { ...(adjOf(sal, m) || {}), payout: pa.a } : adjOf(sal, m);
+    if (pa && !pa.a) delete adj.payout;
     const pl = e.plant || "P1";
     return {
       emp: { id: e.id, code: e.code, name: e.name, dept: e.dept, desig: e.desig, plant: pl, photo: e.photo || "", doj: e.doj || "", dol: e.dol || "", shift: e.shift || "", shiftEnd: e.shiftEnd || "", rules: e.rules || null, otm: e.otm || "", sgrp: e.sgrp || "", etype: e.etype || "", uan: e.uan || "", esic: e.esic || "", pan: e.pan || "" },
@@ -297,7 +298,7 @@ export function essApi(ctx) {
       sal: payOn ? salFor(sal, m) : null, paid: payOn ? paidOf(sal, m) : null, paidList: !payOn ? [] : Object.keys((sal && sal.paid) || {}).filter((k) => /^\d{4}-\d{2}$/.test(k)).sort().reverse().slice(0, 36).map((k) => ({ m: k, ...paidOf(sal, k) })), ded: payOn && sal ? { pf: !!sal.pf, esic: !!sal.esic, pt: !!sal.pt } : null, adj: payOn && adj && Object.keys(adj).length ? adj : null, pout: pv, pest: P.pout ? pestOf(pset, pest, String(e.id), m) : null, poutTab: P.pout, poutOn: P.pout ? { est: !!(pset && pset.est), live: !!(pset && pset.live) } : null, ctc: payOn && sal && +sal.ctc > 0 ? Math.round(+sal.ctc) : 0, gender: e.gender || "",
       pg: P,
       // salary slip from ERP data only (owner 2026-12-05): trainee, canteen Yes, payout state and the paid date, for the slip's rules and "missing" marks
-      slipx: payOn ? { tr: HRC.isTrainee(e), can: HRC.canYes(e), ps: P.pout ? HRC.poutState(pset, prec, m) : null, pd: HRC.payDtOf(set || {}, pl, m) } : null,
+      slipx: payOn ? { tr: HRC.isTrainee(e), can: HRC.canYes(e), ps: HRC.poutState(pset, prec, m), pd: HRC.payDtOf(set || {}, pl, m) } : null,
       advs: P.adv ? adv.map((x) => x.data) : [], gfor: P.adv ? gadv.map((x) => guarFor(x.data)).filter(Boolean) : [], kz: P.kz ? kz.map((x) => x.data) : [], steps: stepsMap(stp), stepsPh: stepsPhone(stp),
       notices: ntc.map((x) => x.data).filter((n) => n && (!n.plant || n.plant === pl) && (!n.from || n.from <= todayIST()) && (!n.to || n.to >= todayIST())).sort((a, b) => String(b.at || "").localeCompare(String(a.at || ""))).slice(0, 10),
       macs: !P.mnt ? [] : macs.map((x) => x.data).filter((x) => x && (x.plant || "P1") === pl && x.status !== "Scrapped").map((x) => ({ id: x.id, code: x.code || "", name: x.name || "" })).sort((a, b) => String(a.code).localeCompare(String(b.code), undefined, { numeric: true })),

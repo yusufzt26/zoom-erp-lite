@@ -47,7 +47,7 @@ const S = [["Sr No", "Month", "Empl No", "Pending: 3", "Gender", "Category", "Pl
 const h = (w) => { const r = X.hrHead(S, X.W[w]); return r && Object.fromEntries(Object.entries(r.col).map(([k, j]) => [k, S[0][j]])); };
 assert.deepEqual(h("sal"), { code: "Empl No", rate: "Gross Payable Salary", from: "Month", can: "Canteen" }, "the payslip amounts of the month (canteen here) come along with the salary");
 assert.deepEqual(h("att"), { code: "Empl No" }, "day columns that are dates are enough for the monthly attendance sheet");
-assert.deepEqual(h("paid"), { code: "Empl No", mon: "Month", days: "Total Pay Days", gross: "Total Gross Earnings", pf: "PF Deduction", pt: "PT Deduction", esic: "ESI Deduction", other: "Canteen", adv: "Advance (Loan)", ded: "Total Deductions", net: "Net Pay", rate: "Gross Payable Salary" });
+assert.deepEqual(h("paid"), { code: "Empl No", mon: "Month", days: "Total Pay Days", gross: "Total Gross Earnings", pf: "PF Deduction", pt: "PT Deduction", esic: "ESI Deduction", can: "Canteen", adv: "Advance (Loan)", ded: "Total Deductions", net: "Net Pay", rate: "Gross Payable Salary", pres: "Total P" });
 
 // attendance marks used in the sheet
 await import("../public/hr-calc.js");

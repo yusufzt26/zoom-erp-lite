@@ -23,7 +23,7 @@ const sub = ["", "", "", "From ", "To ", ...Array.from({ length: 31 }, (_, i) =>
 const r1 = [1, 101, "Asha", "", "", ...Array.from({ length: 31 }, (_, i) => (i === 3 ? "P/2" : i % 7 === 6 ? "" : "P")), 24, 29, 30, 32000, 1000, 500, 1800, 0, 200, 3500, 28500];
 let rows = X.hrTwoRow([["Muster Roll Cum Wages"], [""], top, sub, r1, ["", "", "Total"]]);
 rows.mon = X.hrNameMonth("APR 26");
-assert.deepEqual(cols(rows, "paid"), { code: "Empl No", days: "Total Days", gross: "Gross Sal", adv: "Advance Deduction", other: "Canteen", pf: "P.F.", esic: "ESIC", pt: "P.T.", ded: "Total Deduction", net: "Net Wages Paid" });
+assert.deepEqual(cols(rows, "paid"), { code: "Empl No", dim: "Total Days", gross: "Gross Sal", adv: "Advance Deduction", can: "Canteen", pf: "P.F.", esic: "ESIC", pt: "P.T.", ded: "Total Deduction", net: "Net Wages Paid" });
 let h = X.hrHead(rows, X.W.att);
 assert.ok(h, "the muster roll is a monthly attendance sheet too");
 assert.equal(X.hrMonHint(rows, h), "2026-04");
@@ -32,7 +32,7 @@ assert.equal(h.H.filter((c) => X.hrDay(c)).length, 31);
 // Salary Register: Month column (Excel date) and Day 01..Day 31
 const reg = [["Sr No", "Month", "Empl No", "Name of Employee", ...Array.from({ length: 31 }, (_, i) => "Day " + String(i + 1).padStart(2, "0")), "Total Days", "Total Gross Earnings", "PT Deduction", "Net Pay"],
   [1, 46296, 3, "Asha", ...e(31).map(() => "P"), 31, 57000, 200, 54000], [2, 46296, 5, "Ravi", ...e(31).map(() => "WO"), 31, 50000, 200, 47000]];
-assert.deepEqual(cols(reg, "paid"), { code: "Empl No", mon: "Month", days: "Total Days", gross: "Total Gross Earnings", pt: "PT Deduction", net: "Net Pay" });
+assert.deepEqual(cols(reg, "paid"), { code: "Empl No", mon: "Month", dim: "Total Days", gross: "Total Gross Earnings", pt: "PT Deduction", net: "Net Pay" });
 h = X.hrHead(reg, X.W.att);
 assert.ok(h && X.hrMonHint(reg, h) === "2026-10" && X.hrDay("DAY 07") === 7 && X.hrDay("DAY 32") === 0);
 
