@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#1d3346">
-<meta name="zt-build" content="8d966be855df">
+<meta name="zt-build" content="f8a383bd9fe0">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/favicon.png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
@@ -5469,12 +5469,15 @@ function poutFcast(pl,m){const t=today(),cm=t.slice(0,7);if(m!==cm)return null;c
   const sum=x=>x?Object.values(x.rows).reduce((a,q)=>a+(q.amt||0),0):null,tgtTot=sum(tg);
   return{m,day:t,el,dim,sale,saleTyped,cogs,ratio,cogsMon:A.cogsMon,tgt:+r.tgt||0,ctc,per,prog,tot:{now:tg?Object.values(per).reduce((a,q)=>a+(q.now||0),0):sum(now),pace:null,tgt:tgtTot},pot:{now:now?now.pot.pot:null,tgt:tg?tg.pot.pot:null}}}
 /* the day's estimate kept in pout "est-<plant>-<month>" (only each person's own row reaches MY ZT); hist keeps the "so far" amount of each day */
+const poutJs=v=>JSON.stringify(v,(k,x)=>x&&typeof x==="object"&&!Array.isArray(x)?Object.keys(x).sort().reduce((a,q)=>(a[q]=x[q],a),{}):x);
 function poutSnap(pl,force){if(!poutDir())return;const F=poutFcast(pl,today().slice(0,7));if(!F)return;const id="est-"+pl+"-"+F.m;let r=pouts.find(x=>x.id===id);
   /* saved whenever a figure changes (owner 2026-12-05: ERP showed ₹31,833 at target while MY ZT still had the ₹26,985 saved under the old figures,
      because a change within the hour was not passed on); the "same" check below keeps it from saving when nothing changed */
   const hist=Object.assign({},r&&r.hist||{});Object.entries(F.per).forEach(([k,x])=>{hist[k]=Object.assign({},hist[k]||{},{[F.day.slice(8)]:x.now||0})});
   const o={id,plant:pl,m:F.m,kind:"est",v:2,day:F.day,at:new Date().toISOString(),tgt:F.tgt,per:F.per,hist};
-  const same=r&&JSON.stringify(r.per)===JSON.stringify(o.per)&&JSON.stringify(r.hist)===JSON.stringify(o.hist)&&r.tgt===o.tgt&&r.v===2;if(same&&!force)return;
+  /* compared with keys in a fixed order: the server's database hands records back with their keys reordered, so a plain JSON compare never
+     matched after a sync, the estimate was saved again every few seconds and the open page re-drew each time (owner 2026-12-06: pages "jumping and shaking") */
+  const same=r&&poutJs(r.per)===poutJs(o.per)&&poutJs(r.hist)===poutJs(o.hist)&&r.tgt===o.tgt&&r.v===2;if(same&&!force)return;
   if(r)Object.assign(r,o);else pouts.push(o);savePout()}
 function poutSnapAll(){try{if(!poutDir()||!me)return;okPlants(me).forEach(pl=>{const S=poutSetRec(pl);if(S&&S.est)poutSnap(pl)})}catch(e){console.error("payout estimate",e)}}
 const poutNear=(a,b)=>Math.abs(a-b)<=Math.max(50,0.05*Math.abs(b));
