@@ -11,6 +11,8 @@ assert.equal(H.potOf({ ...fig, pct: 35 }, H.poutSet({}, "P1")).pct, 30, "budget 
 assert.equal(H.potOf({ ...fig, pct: 20 }, H.poutSet({}, "P1")).pct, 25);
 assert.equal(H.potOf({ ...fig, ctc: 200000 }, H.poutSet({}, "P1")).pot, 0, "nothing left over: no payout, never below 0");
 assert.equal(H.poutSet({}, "P1").rule, "p1"); assert.equal(H.poutSet({}, "P2").rule, "p2"); assert.equal(H.poutSet({ rule: "p1" }, "P2").rule, "p1");
+// break-even sale: 400,000 + 108,000 ÷ 25 % = 832,000 (owner 2026-12-06); at that sale nothing is left, ₹1 above adds 15 % (25 % × 60 %)
+assert.equal(T.be, 832000); assert.equal(H.potOf({ ...fig, sale: 832000 }, H.poutSet({}, "P1")).pot, 0); assert.equal(T.perL, 15);
 // attendance points on days short of the payout days
 assert.deepEqual([-1, 0, 1.5, 2, 2.5, 3, 3.5, 4, 6].map(H.pslab), [4, 2, 2, 1, 1, 0.5, 0.5, 0, 0]);
 

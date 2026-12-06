@@ -94,7 +94,7 @@ export function salFor(s, m) {
 }
 
 // salary actually paid in an old month (imported by HR): only the amounts, not who entered it
-const PAID_F = ["days", "gross", "pf", "esic", "pt", "adv", "other", "ded", "net", "ctcp", "pout"];
+const PAID_F = ["days", "gross", "pf", "esic", "pt", "adv", "other", "ded", "net", "ctcp", "pout", "bb", "bh", "bd", "eb", "eh", "ed", "lww", "ot", "add1", "add2", "can", "tds", "d1", "d2", "dim", "pres", "wo", "wos", "ho", "hos", "lop", "lb", "fctc"];
 // payslip amounts HR imported for a month (payout, other additions, canteen, TDS, other deductions): numbers only
 const ADJ_F = ["payout", "add1", "add2", "can", "tds", "d1", "d2"];
 // reasons HR typed for canteen and the extra additions / deductions go with them, so the phone's slip shows the same heads
@@ -121,7 +121,7 @@ export function pestOf(set, est, eid, m) {
   if (!set || !set.est || !est || est.m !== m || !est.per || !est.per[eid]) return null;
   const q = est.per[eid], n = (v) => (v == null || v === "" || !isFinite(+v) ? null : Math.max(0, Math.round(+v)));
   const h = (est.hist && est.hist[eid]) || {}, days = Object.keys(h).filter((d) => /^\d{2}$/.test(d)).sort().map((d) => [m + "-" + d, n(h[d]) || 0]);
-  return { now: n(q.now), pace: n(q.pace), tgt: n(q.tgt), s: q.s == null ? null : Math.round(+q.s || 0), by: ["prod", "vmc", "cam"].includes(q.by) ? q.by : "", day: String(est.day || ""), sale: n(est.tgt), at: String(est.at || ""), days: days.slice(-31) };
+  return { now: n(q.now), pace: n(q.pace), tgt: n(q.tgt), s: q.s == null ? null : Math.round(+q.s || 0), by: ["prod", "vmc", "cam"].includes(q.by) ? q.by : "", day: String(est.day || ""), sale: n(est.tgt), be: n(est.be), sold: n(est.sold), at: String(est.at || ""), days: days.slice(-31) };
 }
 export function paidOf(s, m) { const p = s && s.paid && s.paid[m]; if (!p) return null; const o = {}; PAID_F.forEach((f) => { if (p[f] != null && p[f] !== "") o[f] = +p[f] || 0; }); return o; }
 
@@ -239,7 +239,7 @@ export function rcaSubmit(c, e, b, by, at) {
 }
 
 export function essApi(ctx) {
-  const { q, HIST, json, body, hashPass, checkPass, sha, randomBytes, randomInt, mastersDoc, notify, todayIST, help } = ctx;
+  const { q, HIST, json, body, hashPass, checkPass, sha, randomBytes, randomInt, mastersDoc, notify, todayIST, help, remind, reminds } = ctx;
   const put = async (coll, id, data, by) => (await q(HIST("INSERT INTO records(coll,id,data,deleted,rev,created_rev,updated_by) VALUES($1,$2,$3,FALSE,nextval('rev_seq'),currval('rev_seq'),$4) ON CONFLICT (coll,id) DO UPDATE SET data=EXCLUDED.data,deleted=FALSE,rev=EXCLUDED.rev,updated_at=NOW(),updated_by=EXCLUDED.updated_by"), [coll, id, JSON.stringify(data), by]))[0];
   const one = async (coll, id) => { const r = await q("SELECT data FROM records WHERE coll=$1 AND id=$2 AND NOT deleted", [coll, id]); return r[0] ? r[0].data : null; };
   const empById = async (id) => { const r = await q("SELECT id,data FROM records WHERE coll='emps' AND id=$1 AND NOT deleted", [String(id)]); return r[0] ? { ...r[0].data, id: r[0].id } : null; };
@@ -286,8 +286,9 @@ export function essApi(ctx) {
     ]);
     const co = coFor(e, set, (await q(CO_SQL, [String(e.id)])).map((x) => x.data));
     const P = HRC.myPages(e), payOn = P.pay;
-    const pv = P.pout ? poutOf(pset, prec, e.id, m) : null, adj = pv ? { ...(adjOf(sal, m) || {}), payout: pv.a } : adjOf(sal, m);
-    if (pv && !pv.a) delete adj.payout;
+    // the approved payout is part of the pay, so it goes on the employee's slip even while their MY ZT Payout page (score, estimate) is off (owner 2026-12-06)
+    const pa = poutOf(pset, prec, e.id, m), pv = P.pout ? pa : null, adj = pa ? { ...(adjOf(sal, m) || {}), payout: pa.a } : adjOf(sal, m);
+    if (pa && !pa.a) delete adj.payout;
     const pl = e.plant || "P1";
     return {
       emp: { id: e.id, code: e.code, name: e.name, dept: e.dept, desig: e.desig, plant: pl, photo: e.photo || "", doj: e.doj || "", dol: e.dol || "", shift: e.shift || "", shiftEnd: e.shiftEnd || "", rules: e.rules || null, otm: e.otm || "", sgrp: e.sgrp || "", etype: e.etype || "", uan: e.uan || "", esic: e.esic || "", pan: e.pan || "" },
@@ -297,7 +298,7 @@ export function essApi(ctx) {
       sal: payOn ? salFor(sal, m) : null, paid: payOn ? paidOf(sal, m) : null, paidList: !payOn ? [] : Object.keys((sal && sal.paid) || {}).filter((k) => /^\d{4}-\d{2}$/.test(k)).sort().reverse().slice(0, 36).map((k) => ({ m: k, ...paidOf(sal, k) })), ded: payOn && sal ? { pf: !!sal.pf, esic: !!sal.esic, pt: !!sal.pt } : null, adj: payOn && adj && Object.keys(adj).length ? adj : null, pout: pv, pest: P.pout ? pestOf(pset, pest, String(e.id), m) : null, poutTab: P.pout, poutOn: P.pout ? { est: !!(pset && pset.est), live: !!(pset && pset.live) } : null, ctc: payOn && sal && +sal.ctc > 0 ? Math.round(+sal.ctc) : 0, gender: e.gender || "",
       pg: P,
       // salary slip from ERP data only (owner 2026-12-05): trainee, canteen Yes, payout state and the paid date, for the slip's rules and "missing" marks
-      slipx: payOn ? { tr: HRC.isTrainee(e), can: HRC.canYes(e), ps: P.pout ? HRC.poutState(pset, prec, m) : null, pd: HRC.payDtOf(set || {}, pl, m) } : null,
+      slipx: payOn ? { tr: HRC.isTrainee(e), can: HRC.canYes(e), ps: HRC.poutState(pset, prec, m), pd: HRC.payDtOf(set || {}, pl, m) } : null,
       advs: P.adv ? adv.map((x) => x.data) : [], gfor: P.adv ? gadv.map((x) => guarFor(x.data)).filter(Boolean) : [], kz: P.kz ? kz.map((x) => x.data) : [], steps: stepsMap(stp), stepsPh: stepsPhone(stp),
       notices: ntc.map((x) => x.data).filter((n) => n && (!n.plant || n.plant === pl) && (!n.from || n.from <= todayIST()) && (!n.to || n.to >= todayIST())).sort((a, b) => String(b.at || "").localeCompare(String(a.at || ""))).slice(0, 10),
       macs: !P.mnt ? [] : macs.map((x) => x.data).filter((x) => x && (x.plant || "P1") === pl && x.status !== "Scrapped").map((x) => ({ id: x.id, code: x.code || "", name: x.name || "" })).sort((a, b) => String(a.code).localeCompare(String(b.code), undefined, { numeric: true })),
@@ -374,6 +375,9 @@ export function essApi(ctx) {
       await notify("leaves", null, saved, md, by).catch(() => {});
       return json({ ok: true, app: saved });
     }
+    // "Remind" on the employee's own leave / OT / gate pass, advance or kaizen that is waiting (owner 2026-12-06): pop-up to whoever has it, once in 20 hours
+    if (path === "ess/remind" && m === "POST" && remind) { const b = await body(req); return await remind(String(b.coll || ""), String(b.no ?? ""), { emp: String(e.id) }, String(e.name || by)); }
+    if (path === "ess/remind" && m === "GET" && reminds) return json({ reminds: (await reminds()).filter((x) => ["leaves", "adv", "kz"].includes(x.coll)) });
     if (path === "ess/cancel" && m === "POST") {
       const { no } = await body(req); const a = await one("leaves", String(no || ""));
       if (!a || a.eid !== String(e.id)) return json({ error: "Not found" }, 404);

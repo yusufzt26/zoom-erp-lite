@@ -20,6 +20,7 @@ export const ALERTS = [
   { k: "adv_new", label: "Salary advance asked, approved or to pay (HOD, Admin, HR)", who: "named", def: true, group: false },
   { k: "kz_new", label: "Kaizen to evaluate or approve (HOD, HR, Admin / Director)", who: "named", def: true, group: true },
   { k: "fb_new", label: "New anonymous feedback (HR, Director, Admin)", who: "named", def: true, group: false },
+  { k: "store_issue", label: "Request items to hand over from store", who: "right:stock.issue", def: true, group: true },
 ];
 // Telegram sending is switched off until the owner asks for it (set TELEGRAM_ALERTS=on on Netlify and TG_ON in app.html).
 // Phone pop-ups use the same alert list and work either way.
@@ -76,9 +77,11 @@ export function alertsFor(coll, before, after, masters, me) {
   if (coll === "adv" || coll === "kz" || coll === "fb") return hrAlerts(coll, before, after, masters, me);
   if (coll === "mreqs") return mntAlerts(before, after, masters, me);
   const was = before ? String(before.status || "") : "", st = String(after.status || "");
-  if (was === st) return [];
   const users = (masters && Array.isArray(masters.users) ? masters.users : []).filter(Boolean);
   const withRight = (k) => { const a = users.filter((u) => u.role !== "Admin" && userHas(u, k)).map((u) => u.name); return a.length ? a : users.filter((u) => u.role === "Admin").map((u) => u.name); };
+  // request lines closed as "From store" / "Not needed": the requester and the store team are told, whatever the status
+  const stA = coll === "reqs" ? reqStoreAlerts(before, after, withRight) : [];
+  if (was === st) return tidyAlerts(stA, me);
   const out = [], plant = after.plant ? ` · ${esc(after.plant)}` : "", what = lineTxt(after.lines);
   if (coll === "reqs") {
     const head = `<b>Purchase request ${esc(after.no)}</b>${plant}\n${esc(after.by || "")}${after.dept ? " (" + esc(after.dept) + ")" : ""}${after.job ? " · Job " + esc(after.job) : ""}${what ? "\n" + esc(what) : ""}`;
@@ -100,8 +103,25 @@ export function alertsFor(coll, before, after, masters, me) {
     if (st === "Approved" && was && maker) out.push({ k: "my_po", to: [maker], text: `✅ ${head}\nApproved${me ? " by " + esc(me) : ""}.` });
     if (st === "Sent back" && maker) out.push({ k: "my_po", to: [maker], text: `↩️ ${head}\nSent back${me ? " by " + esc(me) : ""}${after.backNote ? ": " + esc(after.backNote) : "."}` });
   }
-  // nobody is told about what they did themselves
-  return out.map((a) => ({ ...a, to: [...new Set(a.to.filter((n) => n && n !== me))] })).filter((a) => a.to.length || !["my_req", "my_po", "my_mnt"].includes(a.k));
+  return tidyAlerts([...stA, ...out], me);
+}
+// nobody is told about what they did themselves
+const tidyAlerts = (out, me) => out.map((a) => ({ ...a, to: [...new Set(a.to.filter((n) => n && n !== me))] })).filter((a) => a.to.length || !["my_req", "my_po", "my_mnt"].includes(a.k));
+
+// Request lines newly marked l.store = { q, how: "store" | "other" | "none", by, at, slip? } (Purchase or Store, ticked in bulk)
+function reqStoreAlerts(before, after, withRight) {
+  const L = (d) => (Array.isArray(d && d.lines) ? d.lines : []), bl = L(before);
+  const same = (a, b) => a && b && a.at === b.at && +a.q === +b.q && a.how === b.how;
+  const fresh = L(after).map((l, i) => ({ l, i })).filter(({ l, i }) => l && l.store && +l.store.q > 0 && !same(l.store, bl[i] && bl[i].store));
+  if (!fresh.length) return [];
+  const nm = (x) => `${esc(String(x.l.item || x.l.desc || "").slice(0, 60))} ${+x.l.store.q} ${esc(x.l.unit || "NOS")}`;
+  const list = (A) => A.slice(0, 5).map(nm).join(", ") + (A.length > 5 ? ` and ${A.length - 5} more` : "");
+  const given = fresh.filter((x) => x.l.store.how !== "none"), dropped = fresh.filter((x) => x.l.store.how === "none"), inS = given.filter((x) => x.l.store.slip);
+  const slips = [...new Set(inS.map((x) => "IS-" + x.l.store.slip))].join(", "), by = esc(fresh[0].l.store.by || "");
+  const head = `purchase request ${esc(after.no)}</b>${after.job ? " · Job " + esc(after.job) : ""}`, out = [];
+  if (after.by) out.push({ k: "my_req", to: [after.by], text: `📦 Your <b>${head}` + (given.length ? `\nFrom store${slips ? " (issue slip " + slips + ")" : ""}: ${list(given)}. Collect it from the store.` : "") + (dropped.length ? `\nNot needed, no PO: ${list(dropped)}.` : "") + (by ? `\nBy ${by}.` : "") });
+  if (inS.length) out.push({ k: "store_issue", to: withRight("stock.issue"), text: `📦 Issue slip ${slips} for <b>${head.replace(/^p/, "P")}\nHand over to ${esc(after.by || "the requester")}${after.dept ? " (" + esc(after.dept) + ")" : ""}: ${list(inS)}.` + (by ? `\nMarked by ${by}.` : "") });
+  return out;
 }
 
 // Maintenance requests: new -> maintenance team (and, at the same time, the raiser's HOD to confirm: never holds anything up);

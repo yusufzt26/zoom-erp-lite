@@ -91,7 +91,7 @@ assert.deepEqual(H.kzWaiting({ status: "Evaluated", hod: "Singh", hodEv: {}, hrE
 sl = H.oldSlip({ days: 30, gross: 24000, pf: 1440, pt: 200, adv: 2000, net: 20360 }, "2025-04");
 assert.equal(sl.old, true); assert.equal(sl.dedSum, 3640); assert.equal(sl.net, 20360); assert.deepEqual(sl.ded.map((d) => d[0]), ["PF", "Professional tax", "Salary advance recovered"]);
 sl = H.oldSlip({ gross: 20000, ded: 1500 }, "2025-05"); assert.deepEqual(sl.ded, [["Deductions", 1500]]); assert.equal(sl.net, 18500);
-assert.equal(H.oldSlip({}, "2025-05"), null); assert.ok(H.slipDoc([{ sl, emp: { name: "A", code: "E1" }, plant: {} }], { co: "Z" }).includes("old salary records"));
+assert.equal(H.oldSlip({}, "2025-05"), null); assert.ok(H.slipDoc([{ sl, emp: { name: "A", code: "E1" }, plant: {} }], { co: "Z" }).includes("salary register HR uploaded"));
 // an old register: late minutes (or just a late mark) with no in time
 R = H.month("2025-04", { emp: {}, rec: { d: { "01": { st: "P", late: 25 }, "02": { st: "P", late: true }, "03": { st: "P", in: "09:20", late: 99 } } }, sal: { type: "Monthly", rate: 30000 }, upto: "2025-04-03" });
 assert.equal(R.sum.late, 3); assert.equal(R.sum.lateMin, 25 + 20); assert.equal(R.days[0].lateMin, 25); assert.equal(R.days[1].late, 1);

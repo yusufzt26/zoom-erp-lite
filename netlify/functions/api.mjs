@@ -15,6 +15,7 @@ import { guessService, smtpCandidates, savesSent, sealer, cleanSend, fromLine, s
 import { promises as dns } from "node:dns";
 import { bioApi, bioKeyApi } from "../bio.mjs";
 import { helpApi } from "../help.mjs";
+import { REMIND_COLLS, remindAlerts, remindCheck } from "../remind.mjs";
 import { essApi, hrHas, hrHasIn, acctIn, todayIST, imgOk, MRIMG_RE, mrImgId } from "../ess.mjs";
 
 const COLLS = new Set(["reqs", "saved", "grns", "pays", "rgps", "slips", "deletedPOs", "suppliers", "rates", "bins", "masters", "costing", "items", "customers", "deals", "fups", "sorders", "dchallans", "invoices", "jobs", "dnotes", "cnotes", "obills", "bank", "jwins", "tallymap", "tallyout", "cash", "emps", "macs", "mreqs", "pms", "capa", "att", "leaves", "lvbal", "hols", "hrset", "sal", "adv", "kz", "kzimg", "fb", "ntc", "pcr", "pout", "plog"]);
@@ -450,8 +451,24 @@ async function telegramApi(me, m, req, url) {
 const PUSH = () => pushService(q);
 // alerts for a document written outside /api/sync (employee app): same alerts, same senders
 async function notifyDoc(coll, before, after, md, by) { const al = alertsFor(coll, before, after, md, by); if (al.length) await Promise.all([TG().dispatch(al, md).catch((e) => console.error("telegram", e && e.message)), PUSH().dispatch(al, md).catch((e) => console.error("push", e && e.message))]); }
+// "Remind" on a slow approval (owner 2026-12-06): pop-up (and Telegram, when on) to whoever has the document now, at most once in 20 hours.
+// who: { name, admin } for an ERP user, { emp } for an employee in MY ZT. Answers the names reminded and how many phones got it.
+async function remindRun(coll, id, who, by) {
+  coll = String(coll || ""); id = String(id ?? "").slice(0, 80);
+  if (!REMIND_COLLS.includes(coll) || !id) return json({ error: "Not found" }, 404);
+  const r = (await q("SELECT data FROM records WHERE coll=$1 AND id=$2 AND NOT deleted", [coll, id]))[0];
+  const last = (await q("SELECT at FROM reminders WHERE coll=$1 AND id=$2", [coll, id]))[0];
+  const why = remindCheck(coll, r && r.data, who, last ? new Date(last.at).toISOString() : "");
+  if (why) return json({ error: why }, why === "Not found" ? 404 : 400);
+  const md = await mastersDoc(); const al = remindAlerts(coll, r.data, md, by);
+  if (!al.length) return json({ error: "Nobody to remind: no approver is set for it. Ask the Admin." }, 400);
+  const [, sent] = await Promise.all([TG().dispatch(al, md).catch(() => 0), PUSH().dispatch(al, md).catch(() => 0)]);
+  await q("INSERT INTO reminders(coll,id,at,by_name) VALUES($1,$2,NOW(),$3) ON CONFLICT (coll,id) DO UPDATE SET at=NOW(),by_name=EXCLUDED.by_name,n=reminders.n+1", [coll, id, String(by || "").slice(0, 80)]);
+  return json({ ok: true, to: [...new Set(al.flatMap((a) => a.to))], sent: +sent || 0, at: new Date().toISOString() });
+}
+const remindsRecent = async () => q("SELECT coll,id,at FROM reminders WHERE at > NOW() - INTERVAL '20 hours'");
 let help; const HELP = () => (help = help || helpApi({ q, HIST, json, body }));
-let ess; const ESS = () => (ess = ess || essApi({ q, HIST, json, body, hashPass, checkPass, sha, randomBytes, randomInt, mastersDoc, notify: notifyDoc, todayIST, help: HELP }));
+let ess; const ESS = () => (ess = ess || essApi({ q, HIST, json, body, remind: remindRun, reminds: remindsRecent, hashPass, checkPass, sha, randomBytes, randomInt, mastersDoc, notify: notifyDoc, todayIST, help: HELP }));
 // ---------- email from each person's own mailbox (Users & rights email). One-time setup: their app password ----------
 let mailSeal = null;
 async function mailSealer() {
@@ -652,6 +669,11 @@ export default async (req, context) => {
     if (path === "esslogins" && (m === "GET" || m === "POST")) return await ESS().logins(me, m, req);
     // Help: answers added by the Admin, and questions nobody found an answer for (only the Admin reads them)
     if (path === "help" && (m === "GET" || m === "POST")) return await HELP().erp(me, await isAdmin(me), m, req);
+    if (path === "remind" && m === "GET") return json({ reminds: await remindsRecent() });
+    if (path === "remind" && m === "POST") {
+      const b = await body(req), u = await profile(me), admin = (await isAdmin(me)) || !!(u && u.role === "Director"), R = { leaves: "lv.edit", adv: "adv.edit", kz: "kz.edit" }[String(b.coll || "")];
+      return await remindRun(b.coll, b.id, { name: me, admin, hr: !!(R && u && userHas(u, R)) }, me);
+    }
     if (path === "kz" && m === "POST") return await ESS().kzNew(me, req);
     // a kaizen photo for the ERP pages (any logged-in user: kaizens are shown to everyone)
     if (path === "kzimg" && m === "GET") { const id = String(url.searchParams.get("id") || ""); if (!/^\d+\|(a|b)$/.test(id)) return json({ error: "Not found" }, 404); const r = await q("SELECT data FROM records WHERE coll='kzimg' AND id=$1 AND NOT deleted", [id]); return json({ img: r[0] ? r[0].data.img || "" : "" }); }
