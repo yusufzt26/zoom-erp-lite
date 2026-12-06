@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#1d3346">
-<meta name="zt-build" content="9dbb163268e7">
+<meta name="zt-build" content="bd3138223373">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/favicon.png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
@@ -2098,7 +2098,7 @@ $("#btn-convert").onclick=()=>{
   po={no:nextPONo(est.plant||defPlant()),date:today(),sup:sup.name,supAddr:sup.addr,ref:est.job,refDate:est.date,attn:"",venCode:sup.gstin||"",terms:sup.terms||"60 Days",transport:"",validity:"",
       reqNo:est.reqNo||"",needBy:est.need||"",plant:est.plant||defPlant(),deliv:plantAddr(est.plant||defPlant()),gstmode:sup.state&&sup.state!=="27"?"inter":"intra",remark:"",
       xcols:estCols().filter(c=>lines.some(l=>l.x&&l.x[c])),
-      lines:lines.map(l=>{const it=itemByName(l.item);if(estCols().length&&l.x){const pl={x:Object.assign({},l.x),xo:l.xo||"",pn:it?"":l.item,item:it?it.name:"",spec:"",desc:"",hsn:(it&&it.hsn)||"84801000",tax:it&&it.gst!==""&&it.gst!=null?+it.gst:18,qty:l.qty,unit:l.unit||(it&&it.unit)||"NOS",rate:l.rate,dis:itDis(l.item)};return pl}return{desc:[l.item,l.spec].filter(Boolean).join(" - "),item:it?it.name:"",spec:it?(l.spec||""):[l.item,l.spec].filter(Boolean).join(" - "),hsn:(it&&it.hsn)||"84801000",tax:it&&it.gst!==""&&it.gst!=null?+it.gst:18,qty:l.qty,unit:l.unit||(it&&it.unit)||"NOS",rate:l.rate,dis:itDis(l.item)}})};
+      lines:lines.map(l=>{const it=itemByName(l.item);if(estCols().length&&l.x){const pl={x:Object.assign({},l.x),xo:l.xo||"",pn:it?"":l.item,item:it?it.name:"",spec:"",desc:"",hsn:(it&&it.hsn)||"84801000",tax:itTax(it)??18,qty:l.qty,unit:l.unit||(it&&it.unit)||"NOS",rate:l.rate,dis:itDis(l.item)};return pl}return{desc:[l.item,l.spec].filter(Boolean).join(" - "),item:it?it.name:"",spec:it?(l.spec||""):[l.item,l.spec].filter(Boolean).join(" - "),hsn:(it&&it.hsn)||"84801000",tax:itTax(it)??18,qty:l.qty,unit:l.unit||(it&&it.unit)||"NOS",rate:l.rate,dis:itDis(l.item)}})};
   po.lines.forEach((pl,k)=>{if(lines[k]&&lines[k].rq!=null)pl.rq=lines[k].rq;if(lines[k]&&lines[k].remark)pl.remark=lines[k].remark}); /* link back to the request line, for the pending balance */
   if(poCols(po).length)po.lines.forEach(l=>{if(l.x)poJoin(l)});
   store.set("po",po);show("po");
@@ -2106,6 +2106,14 @@ $("#btn-convert").onclick=()=>{
 /* GST lines on the PO, one per tax rate */
 function poGstRows(p){const g={};p.lines.forEach(l=>{const b=(+l.qty||0)*(+l.rate||0)*(1-(+l.dis||0)/100),t=+l.tax||0;if(!b||!t)return;g[t]=(g[t]||0)+b});
   return Object.keys(g).sort((a,b)=>a-b).map(t=>{const b=g[t],x=b*t/100;return p.gstmode==="intra"?`<tr><td>C-GST ${t/2}% On Amt : ${fmt(b)}</td><td class="amt">${fmt(x/2)}</td></tr><tr><td>S-GST ${t/2}% On Amt : ${fmt(b)}</td><td class="amt">${fmt(x/2)}</td></tr>`:`<tr><td>I-GST ${t}% On Amt : ${fmt(b)}</td><td class="amt">${fmt(x)}</td></tr>`}).join("")}
+/* GST on a purchase line: only the real GST rates. The Tax% box on the PO was a free number box, so a slip (typing, arrow keys,
+   the mouse wheel over a clicked box) or a wrong GST % on an item in Masters could put 104% on a line (owner 2026-12-06). */
+const GST_RATES=[0,5,12,18,28];
+const gstOk=v=>v!==""&&v!=null&&GST_RATES.includes(+v);
+const itTax=it=>it&&gstOk(it.gst)?+it.gst:null;
+const poTaxBad=p=>(p.lines||[]).findIndex(l=>(+l.qty||0)*(+l.rate||0)>0&&!gstOk(l.tax));
+function poTaxSel(l,i){const bad=!gstOk(l.tax),no=l.tax===""||l.tax==null;
+  return`<select id="pl${i}-tax" data-lk="tax" aria-label="GST % of line ${i+1}" style="width:58px;padding:2px${bad?";outline:2px solid #c0392b;color:#c0392b":""}"${bad?` title="${no?"No GST rate":esc(l.tax)+"% is not a GST rate"}: pick 0, 5, 12, 18 or 28"`:""}>${bad?`<option value="${esc(l.tax??"")}" selected>${no?"Pick":esc(l.tax)+" ✗"}</option>`:""}${GST_RATES.map(r=>`<option value="${r}"${!bad&&+l.tax===r?" selected":""}>${r}</option>`).join("")}</select>`}
 function poCalc(){
   const sub=po.lines.reduce((a,l)=>a+(+l.qty||0)*(+l.rate||0)*(1-(+l.dis||0)/100),0);
   const tax=po.lines.reduce((a,l)=>a+(+l.qty||0)*(+l.rate||0)*(1-(+l.dis||0)/100)*(+l.tax||0)/100,0);
@@ -2138,7 +2146,7 @@ function renderPO(){
     ${poCols(po).map((c,k)=>`<td><input id="pl${i}-x${k}" data-px="${esc(c)}" value="${esc((l.x||{})[c]||"")}" aria-label="${esc(c)}" style="min-width:${c==="Size"?110:64}px"></td>`).join("")}
     <td><textarea id="pl${i}-desc" data-lk="pdesc" data-ac="desc" autocomplete="off" placeholder="Description / finished size" style="width:100%;min-width:170px" rows="1" class="lndesc">${esc(poDesc(l))}</textarea>${poRawOn(l)?poRawBox(l,i):po.bop?"":`<button class="noprint" type="button" data-praw="${i}" style="font-size:11px;border:none;background:none;color:var(--accent,#0b6e8a);cursor:pointer;padding:2px 0">+ raw size</button>`}${poRemBox(l,i)}${clubNote(l,true)&&!po.rvOn?`<div class="clubnote noprint">Clubbed ${l.src.length} lines: ${esc(clubNote(l,true))} <button type="button" data-punclub="${i}" title="Make it separate lines again, one per request line">Split back</button></div>`:""}</td>
     <td><input id="pl${i}-hsn" data-lk="hsn" value="${esc(l.hsn)}" style="width:72px"></td>
-    <td class="r"><input id="pl${i}-tax" data-lk="tax" type="number" value="${l.tax}" style="width:44px"></td>
+    <td class="r">${poTaxSel(l,i)}</td>
     <td class="r"><input id="pl${i}-qty" data-lk="qty" type="number" step="any" value="${l.qty}" style="width:56px">${poRvBase(i)?poRvQty(l,i):""}</td>
     <td><input id="pl${i}-unit" data-lk="unit" value="${esc(l.unit)}" style="width:44px"></td>
     <td class="r"><input id="pl${i}-rate" data-lk="rate" type="number" step="0.01" value="${l.rate}" style="width:72px"></td>
@@ -2197,17 +2205,18 @@ function renderTotals(){
   rows+=`<tr><td><b>Total</b></td><td class="amt"><b>${fmt(c.total)}</b></td></tr>`;
   $("#poTot").innerHTML=rows;$("#poWords").innerHTML=`<b>Amount In Words :</b> Rupees ${words(c.total)} Only.`;poRevShow();
 }
-$("#paper").addEventListener("change",e=>{if(e.target.dataset.lk==="pdesc"){/* a description that is a master item name brings its HSN, GST and unit */
+$("#paper").addEventListener("change",e=>{if(e.target.dataset.lk==="tax"){const tr=e.target.closest("tr"),i=+tr.dataset.i;e.target.outerHTML=poTaxSel(po.lines[i],i);return}
+  if(e.target.dataset.lk==="pdesc"){/* a description that is a master item name brings its HSN, GST and unit */
     const tr=e.target.closest("tr"),i=+tr.dataset.i,l=po.lines[i],it=itemByName(e.target.value);if(!it||it.active==="No")return;
-    l.item=it.name;l.spec="";poSetDesc(l);if(it.hsn)l.hsn=it.hsn;if(it.gst!==""&&it.gst!=null)l.tax=+it.gst;if(it.unit)l.unit=it.unit;poDisFill(l,it);store.set("po",po);
+    l.item=it.name;l.spec="";poSetDesc(l);if(it.hsn)l.hsn=it.hsn;if(itTax(it)!=null)l.tax=itTax(it);if(it.unit)l.unit=it.unit;poDisFill(l,it);store.set("po",po);
     if(poRawOn(l)&&!tr.querySelector("[data-lk=raw]")){renderPO();return}poLineShow(l,i);return}
   if(e.target.dataset.lk==="unit"){const tr=e.target.closest("tr"),l=po.lines[+tr.dataset.i];if(poRawOn(l)){poRawCalc(l,true);store.set("po",po);renderPO()}return}if(e.target.dataset.lk!=="item")return;const l=po.lines[+e.target.closest("tr").dataset.i],it=itemByName(l.item);
   e.target.classList.toggle("hintcell",poBad(l));e.target.title=poBad(l)?BADITEM:"";if(!it){store.set("po",po);return}
   const wasRaw=!!e.target.closest("tr").querySelector("[data-lk=raw]");l.item=it.name;poSetDesc(l);e.target.value=it.name;e.target.classList.remove("hintcell");e.target.title="";
-  if(!wasRaw&&poRawOn(l)){const i=+e.target.closest("tr").dataset.i;if(it.hsn)l.hsn=it.hsn;if(it.gst!==""&&it.gst!=null)l.tax=+it.gst;if(it.unit)l.unit=it.unit;store.set("po",po);renderPO();const r=$("#pl"+i+"-raw");if(r)r.focus();return}if(it.hsn)l.hsn=it.hsn;if(it.gst!==""&&it.gst!=null)l.tax=+it.gst;if(it.unit)l.unit=it.unit;poDisFill(l,it);const i=+e.target.closest("tr").dataset.i;poLineShow(l,i);store.set("po",po)});
+  if(!wasRaw&&poRawOn(l)){const i=+e.target.closest("tr").dataset.i;if(it.hsn)l.hsn=it.hsn;if(itTax(it)!=null)l.tax=itTax(it);if(it.unit)l.unit=it.unit;store.set("po",po);renderPO();const r=$("#pl"+i+"-raw");if(r)r.focus();return}if(it.hsn)l.hsn=it.hsn;if(itTax(it)!=null)l.tax=itTax(it);if(it.unit)l.unit=it.unit;poDisFill(l,it);const i=+e.target.closest("tr").dataset.i;poLineShow(l,i);store.set("po",po)});
 /* a master item with a default discount fills Dis% on the PO line when it is blank (a discount typed on the line is kept) */
 function poDisFill(l,it){if(!(+l.dis>0)&&disOk(it&&it.dis))l.dis=disOk(it.dis)}
-function poLineShow(l,i){[["hsn","hsn"],["tax","tax"],["unit","unit"],["dis","dis"]].forEach(([f,k])=>{const el=$(`#pl${i}-${f}`);if(el)el.value=k==="dis"?(l.dis||""):l[k]});
+function poLineShow(l,i){[["hsn","hsn"],["tax","tax"],["unit","unit"],["dis","dis"]].forEach(([f,k])=>{const el=$(`#pl${i}-${f}`);if(!el)return;if(f==="tax"){el.outerHTML=poTaxSel(l,i);return}el.value=k==="dis"?(l.dis||""):l[k]});
   const a=$(`#poBody tr[data-i="${i}"] [data-amt]`);if(a)a.textContent=fmt((+l.qty||0)*(+l.rate||0)*(1-(+l.dis||0)/100));renderTotals()}
 $("#paper").addEventListener("input",e=>{
   const t=e.target;
@@ -2319,6 +2328,7 @@ $("#btn-send").onclick=()=>{
   if(!po)return;if(poNoBad())return;if(!po.sup.trim()){toast("Fill in the supplier first");return}
   if(!po.lines.some(l=>l.desc&&(+l.qty)*(+l.rate)>0)){toast("Add at least one line with qty and rate");return}
   if(!po.needBy){toast("Fill in the delivery-by date on the PO");$("#po-needBy").focus();return}
+  {const b=poTaxBad(po);if(b>=0){const t=po.lines[b].tax;toast(`Line ${b+1}: GST ${t===""||t==null?"is empty":t+"% is not a GST rate"}. Pick 0, 5, 12, 18 or 28`);const el=$(`#pl${b}-tax`);if(el)el.focus();return}}
   if(po.rvOn){const b=po.lines.findIndex((l,i)=>poRvBase(i)&&(+l.qty||0)<acceptedSoFar(po.no,i)-0.0001);if(b>=0){toast(`Line ${b+1}: qty can't be less than the ${fmt0(acceptedSoFar(po.no,b))} already received`);$(`#pl${b}-qty`).focus();return}
     if(!poRevChanges(po).length&&!(po.notes!==(saved.find(x=>String(x.no)===String(po.no))||{}).notes)){toast("Nothing has changed yet in this revision");return}
     recordPO("Pending approval",`Revision ${po.rev} sent for approval`,po.rvWhy);learnFromPO();toast(`Revision ${po.rev} of PO ${po.no} sent for approval`);renderPO();return}
@@ -2335,7 +2345,7 @@ $("#btn-del-ok").onclick=()=>{
   saved=saved.filter(x=>String(x.no)!==String(po.no));store.set("saved",saved);
   poReqs(po).forEach(r=>{const o=reqPOs(r);if(!o.length){r.status="Approved";delete r.poNo}else r.poNo=o[o.length-1].no});saveReqs();
   const n=po.no;po=null;store.set("po",null);$("#poDelete").hidden=true;toast(`PO ${n} deleted`);renderPO()};
-$("#btn-approve").onclick=()=>{po.approvedBy=me.name;po.approvedAt=today();po.sig=me.sig||"";recordPO("Approved",po.rvOn?`Revision ${po.rev} approved`:"Approved",$("#po-comment").value.trim());
+$("#btn-approve").onclick=()=>{{const b=poTaxBad(po);if(b>=0){toast(`Line ${b+1}: GST ${po.lines[b].tax}% is not a GST rate. Send it back to correct it`);return}}po.approvedBy=me.name;po.approvedAt=today();po.sig=me.sig||"";recordPO("Approved",po.rvOn?`Revision ${po.rev} approved`:"Approved",$("#po-comment").value.trim());
   poReqs(po).forEach(r=>{r.status="PO approved"});saveReqs();
   $("#po-comment").value="";toast(`PO ${po.no} approved and signed`);renderPO()};
 $("#btn-po-back").onclick=()=>{const c=$("#po-comment").value.trim();if(!c){toast("Write what needs correcting first");$("#po-comment").focus();return}
@@ -3182,7 +3192,7 @@ function buyBuild(all){
           return Object.assign(base,{desc:full,item:"",spec:full,hsn:String((P&&P.sac)||"998898").trim()||"998898",tax:18,qty:+c.qty,unit:x.unit||(P&&P.unit)||"NOS",rate:+c.rate,rq:x.i,...(pr?{proc:pr}:{})})}
         const bop=cat==="BOP",it=itemByName(x.name)||(bop?itemByName(bopItem(b)):null),sz=[lineX(x.l,"Size"),lineX(x.l,"L")].filter(Boolean).join(" x "),
           spec=bop?[[bopSize(b),bopLen(b)].filter(Boolean).join(" x "),bopNote(b)].filter(Boolean).join(" · "):cat==="Tools & cutters"?[sz,x.l.spec].filter(Boolean).join(" · "):b.spec,full=[bop?(it?it.name:bopItem(b)):x.name,spec].filter(Boolean).join(" - ");
-        return Object.assign(base,{desc:full,item:it?it.name:"",spec:it?spec:full,hsn:(it&&it.hsn)||base.hsn,tax:it&&it.gst!==""&&it.gst!=null?+it.gst:18,qty:+c.qty,unit:x.unit||(it&&it.unit)||"NOS",rate:+c.rate,dis:disOk(c.dis),rq:x.i})})};
+        return Object.assign(base,{desc:full,item:it?it.name:"",spec:it?spec:full,hsn:(it&&it.hsn)||base.hsn,tax:itTax(it)??18,qty:+c.qty,unit:x.unit||(it&&it.unit)||"NOS",rate:+c.rate,dis:disOk(c.dis),rq:x.i})})};
     if(R.every(o=>o.b.cat==="BOP"))bopPO(p,R);
     if(buyClub){const L=clubLines(p.lines,p);p.clubbed=p.lines.length-L.length;p.lines=L}
     out.push(p)});
@@ -7555,7 +7565,7 @@ $("#itNew").addEventListener("click",e=>{const n=e.target.dataset.itnew;if(n==nu
 $("#it-q").oninput=()=>{itShow=100;renderItems()};$("#it-cat").onchange=()=>{itShow=100;renderItems()};$("#it-kind").onchange=()=>{itShow=100;renderItems()};$("#it-st").onchange=()=>{itShow=100;renderItems()};
 $("#itMore").addEventListener("click",e=>{if(e.target.id==="btn-it-more"){itShow+=200;renderItems()}});
 $("#m-items").addEventListener("change",e=>{const f=e.target.dataset.if,tr=e.target.closest("tr");if(!f||!tr)return;const x=items[+tr.dataset.ii];let v=e.target.value.trim();
-  if(["gst","rate","dis","srate","min"].includes(f))v=v===""?"":+v;if(f==="dis"&&v!==""&&!(v>=0&&v<100)){toast("Discount % must be from 0 to 99.99");e.target.value=x.dis??"";return}if(f==="unit")v=v.toUpperCase();
+  if(["gst","rate","dis","srate","min"].includes(f))v=v===""?"":+v;if(f==="dis"&&v!==""&&!(v>=0&&v<100)){toast("Discount % must be from 0 to 99.99");e.target.value=x.dis??"";return}if(f==="gst"&&v!==""&&!gstOk(v)){toast("GST % must be 0, 5, 12, 18 or 28");e.target.value=x.gst??"";return}if(f==="unit")v=v.toUpperCase();
   if(f==="name"&&!v){toast("The item name cannot be empty");e.target.value=x.name;return}
   if(f==="name"&&items.some(o=>o!==x&&key(o.name)===key(v))){toast(`${v} is already in the list`);e.target.value=x.name;return}
   if(f==="code"&&v&&items.some(o=>o!==x&&key(o.code)===key(v))){toast(`Code ${v} is already used`);e.target.value=x.code||"";return}
@@ -7564,6 +7574,7 @@ $("#m-items").addEventListener("click",e=>{const a=e.target.dataset.iact;if(a!=n
 $("#m-item-form").onsubmit=e=>{e.preventDefault();const n=$("#mi-name").value.trim(),c=$("#mi-code").value.trim();if(!n){toast("Fill in the item name");return}
   if(items.some(o=>key(o.name)===key(n))){toast(`${n} is already in the list`);return}
   if(c&&items.some(o=>key(o.code)===key(c))){toast(`Code ${c} is already used`);return}
+  if($("#mi-gst").value!==""&&!gstOk($("#mi-gst").value)){toast("GST % must be 0, 5, 12, 18 or 28");$("#mi-gst").focus();return}
   items.push({id:itId(),kind:$("#mi-kind").value,active:"Yes",code:c,name:n,cat:$("#mi-cat").value.trim(),unit:($("#mi-unit").value.trim()||"NOS").toUpperCase(),hsn:$("#mi-hsn").value.trim(),gst:$("#mi-gst").value===""?"":+$("#mi-gst").value,rate:"",min:""});
   saveItems();["#mi-code","#mi-name","#mi-unit","#mi-hsn","#mi-gst"].forEach(s=>$(s).value="");renderItems();toast(`Added ${n}`);$("#mi-name").focus()};
 $("#btn-it-export").onclick=async()=>{if(!window.XLSX){toast("Excel tools did not load. Check the connection and reload.");return}
@@ -10495,7 +10506,7 @@ function mpOpen(kind,idx,o){o=o||{};const K=MP_KIND[kind];if(!K)return;const A=K
     if(A.some(y=>y!==x&&key(y.name)===key(val.name))){toast(`${val.name} is already in the list`);return}
     const r=x||(kind==="sup"?{name:"",addr:"",gstin:"",state:"27",terms:"",contact:""}:{id:itId(),name:""});
     if(kind==="item"){val.code=val.code.toUpperCase();if(val.code&&A.some(y=>y!==x&&key(y.code)===key(val.code))){toast(`Code ${val.code} is already used`);return}
-      ["gst","rate","dis","srate","min"].forEach(f=>{val[f]=val[f]===""?"":+val[f]});if(val.dis!==""&&!(val.dis>=0&&val.dis<100)){toast("Discount % must be from 0 to 99.99");return}val.unit=(val.unit||"NOS").toUpperCase()}
+      ["gst","rate","dis","srate","min"].forEach(f=>{val[f]=val[f]===""?"":+val[f]});if(val.dis!==""&&!(val.dis>=0&&val.dis<100)){toast("Discount % must be from 0 to 99.99");return}if(val.gst!==""&&!gstOk(val.gst)){toast("GST % must be 0, 5, 12, 18 or 28");return}val.unit=(val.unit||"NOS").toUpperCase()}
     else{val.gstin=val.gstin.toUpperCase();if(val.pan!=null)val.pan=val.pan.toUpperCase();const s=val.gstin.slice(0,2);if(/^\d\d$/.test(s))r.state=s;else if(!x)r.state="27";delete val.state;
       val.addr=kind==="sup"?val.addr.replace(/,\s*/g,",\n"):val.addr;if(kind==="sup"&&!val.terms&&!x)val.terms="60 Days"}
     const act=val.active;delete val.active;Object.keys(val).forEach(f=>{r[f]=val[f]});r.active=act?"Yes":"No";
@@ -11805,6 +11816,8 @@ function hlpBind(D){
 $("#helpBtn").onclick=()=>hlpOpen();
 document.addEventListener("keydown",e=>{if(e.key==="F1"&&me){e.preventDefault();hlpOpen()}});
 
+/* the mouse wheel over a clicked number box (qty, rate, %) changed its value while scrolling the page; now the box lets go and the page scrolls */
+document.addEventListener("wheel",e=>{const t=e.target;if(t&&t.matches&&t.matches('input[type="number"]')&&document.activeElement===t)t.blur()},{passive:true});
 bindHeader();renderEst();setMe(store.get("me","Admin"));renderMasters();
 }
 </script>
