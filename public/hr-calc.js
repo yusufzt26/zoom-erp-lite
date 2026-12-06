@@ -538,15 +538,15 @@
       if (MK.can) dedR[3][0] += mk("can");
       var B = s.base || [s.full, 0, 0], W = s.earn || [s.pay, 0, 0], ad = {}, AL = {}; (s.adds || []).forEach(function (x) { var k = String(x[0]).replace(/ \(.*\)$/, ""); ad[k] = x[1]; AL[k] = x[0]; });
       var base = s.old ? [["Gross salary (old record)", s.full]] : [["Basic Salary", B[0]], ["House Rent Allowance", B[1]], ["Duty Allowance", B[2]]].concat(s.type === "Daily" ? [["(day rate ₹" + n0(s.rate) + " × " + dd(d.inMonth - (d.wo || 0) - (d.hol || 0)) + " days)", null]] : []);
-      var earn = (s.old ? [["Salary paid" + (d.paid ? " (" + dd(d.paid) + " days)" : ""), s.pay]] : [["Basic Salary", W[0]], ["House Rent Allowance", W[1]], ["Duty Allowance", W[2]], ["Leave With Wages", ad["Leave With Wages"] || 0], ["Overtime" + (s.ot && s.ot.mins ? " (" + dur(s.ot.mins) + ")" : "") + mk("ot"), s.ot ? s.ot.amt : 0], ["Payout" + mk("payout"), ad.Payout || 0]]
+      var earn = (s.old ? [["Salary paid" + (d.paid ? " (" + dd(d.paid) + " days)" : ""), s.pay]].concat(ad.Payout ? [["Payout", ad.Payout]] : []) : [["Basic Salary", W[0]], ["House Rent Allowance", W[1]], ["Duty Allowance", W[2]], ["Leave With Wages", ad["Leave With Wages"] || 0], ["Overtime" + (s.ot && s.ot.mins ? " (" + dur(s.ot.mins) + ")" : "") + mk("ot"), s.ot ? s.ot.amt : 0], ["Payout" + mk("payout"), ad.Payout || 0]]
         .concat(ad["Any Other Addition 1"] ? [[AL["Any Other Addition 1"], ad["Any Other Addition 1"]]] : []).concat(ad["Any Other Addition 2"] ? [[AL["Any Other Addition 2"], ad["Any Other Addition 2"]]] : [])).concat(s.extra);
       var rows = Math.max(base.length, earn.length, dedR.length), tr = "", cell = function (x, z) { return x ? "<td>" + e(x[0]) + "</td><td class=n>" + (x[1] == null ? (z ? "0" : "") : n0(x[1])) + "</td>" : "<td></td><td></td>"; };
       for (var i = 0; i < rows; i++) tr += "<tr>" + cell(base[i]) + cell(earn[i]) + cell(dedR[i], dedR[i] && dedR[i][2]) + "</tr>";
-      var lop = s.old ? null : (d.absent || 0) + (d.lwp || 0) + (d.half || 0) / 2 + (d.lateCut || 0), pay = s.old ? d.paid : d.inMonth - lop;
+      var lop = s.old ? null : (d.absent || 0) + (d.lwp || 0) + (d.half || 0) / 2 + (d.lateCut || 0), pay = s.old ? d.paid : d.payable != null ? d.payable : d.inMonth - lop;
       /* the company payslip's employee details, in its order */
       var gone = function (k, v) { return MK[k] && !/[a-z0-9]/i.test(String(v == null ? "" : v).replace(/^(na|n\/a)$/i, "")) ? "Missing" : v; };
-      var info = [["Employee Name", em.name, "Employee Code", em.code], ["Date of Joining", dmy(em.doj), "Pay Slip Date", it.payDt ? dmy(it.payDt) : dmy(today) + (s.old ? "" : " (running)")],
-        ["UAN No.", gone("uan", em.uan), "PAN No.", gone("pan", em.pan)], ["ESI No.", gone("esi", em.esic), "Present Days", s.old ? "" : dd(d.present)], ["Days in Month", s.old ? "" : d.inMonth, "PH", s.old ? "" : d.hol],
+      var info = [["Employee Name", em.name, "Employee Code", em.code], ["Date of Joining", dmy(em.doj), "Pay Slip Date", it.payDt ? dmy(it.payDt) : (s.reg ? "" : dmy(today) + (s.old ? "" : " (running)"))],
+        ["UAN No.", gone("uan", em.uan), "PAN No.", gone("pan", em.pan)], ["ESI No.", gone("esi", em.esic), "Present Days", s.old || d.present == null ? "" : dd(d.present)], ["Days in Month", s.old ? "" : d.inMonth, "PH", s.old ? "" : d.hol],
         ["LOP", s.old ? "" : dd(lop), "Weekly Off", s.old ? "" : d.wo], ["Coff Days", s.old || !d.coff ? "" : dd(d.coff), "Payable Days", pay ? dd(pay) + (!s.old && d.leave ? " (incl. " + dd(d.leave) + " leave)" : "") : ""]];
       var v = function (x) { return x === "Missing" ? '<td class="miss">\u26A0 Missing</td>' : "<td>" + e(x == null ? "" : x) + "</td>"; };
       return '<div class="slip"><div class="hd">' + (logo ? '<div class="lg"><img src="' + e(logo) + '" alt=""></div>' : "") + '<div class="co"><b>' + e(String(o.co || "").toUpperCase()) + "</b>" + (pl.addr ? "<small>" + e(pl.addr) + "</small>" : "") + (pl.name ? "<small>" + e(pl.name) + "</small>" : "") + '</div><div class="mo"><small>PAYSLIP FOR THE MONTH OF</small><b>' + e(mo) + "</b></div></div>" +
@@ -558,7 +558,7 @@
         (s.miss && s.miss.length ? '<div class="mis"><b>\u26A0 Missing or not final yet</b>' + s.miss.map(function (x) { return "<div>" + e(x[1]) + "</div>"; }).join("") + "</div>" : "") +
         '<div class="net"><span>NET PAY</span><b>' + r(s.net) + '</b></div><div class="wd">Rupees ' + e(words(s.net).replace(/(^|[ -])([a-z])/g, function (m, a, b) { return a + b.toUpperCase(); })) + " Only</div>" +
         '<div class="bx"><div><span>Loan Balance</span><b>' + r(s.advLeft || 0) + "</b></div><div><span>" + (s.old ? "Gross Salary For The Month" : "Fixed Cost to Company Per Month") + "</span><b>" + r(s.old ? s.full : s.ctc || s.full) + "</b></div></div>" +
-        (s.old ? '<div class="note">From the old salary records entered by HR.</div>' : "") +
+        (s.old || s.reg ? '<div class="note">From the salary register HR uploaded for this month.</div>' : "") +
         '<div class="ft">This is a computer-made payslip and needs no signature. For any question, speak to HR.</div></div>';
     };
     return '<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Payslip</title><style>' +
@@ -580,14 +580,26 @@
       "@media print{body{padding:0}.bar{display:none}.slip{border-radius:0}*{-webkit-print-color-adjust:exact;print-color-adjust:exact}}.bar{max-width:780px;margin:0 auto 10px;text-align:right}.bar button{font:inherit;padding:8px 14px}" +
       "</style></head><body>" + (o.print ? "" : '<div class="bar"><button onclick="print()">🖨️ Print / Save as PDF</button></div>') + items.map(one).join("") + (o.print ? "<script>print()<\/script>" : "") + "</body></html>";
   }
-  // salary paid in an old month, as HR imported it ({ days, gross, pf, esic, pt, adv, other, ded, net }), shaped like slip() for slipDoc
-  function oldSlip(p, m) {
-    if (!p || !(+p.net > 0 || +p.gross > 0)) return null; var ded = [];
-    [["PF", p.pf], ["ESIC", p.esic], ["Professional tax", p.pt], ["Salary advance recovered", p.adv], ["Other deductions", p.other]].forEach(function (x) { if (+x[1] > 0) ded.push([x[0], Math.round(+x[1])]); });
+  // salary paid in an old month, as HR imported it ({ days, gross, pf, esic, pt, adv, other, ded, net, pout, ... }), shaped like slip() for slipDoc.
+  // A salary register with the company payslip's columns (Actual Basic/HRA/Duty, Leave With Wages, OT Amount, Payout, Canteen, TDS, other
+  // additions/deductions, Total P/WO/HO/LOP, Fixed CTC, Loan Balance) prints in the full company layout, payout included (owner 2026-12-06).
+  // o (optional): { rate: monthly salary in force, ctc, set } to show the base breakup when the register has no Basic/HRA/Duty columns.
+  function oldSlip(p, m, o) {
+    if (!p || !(+p.net > 0 || +p.gross > 0)) return null; o = o || {}; var N = function (k) { return Math.round(+p[k] || 0); }, ded = [];
+    var full = !!(p.eb != null || p.bb != null || +o.rate > 0 || p.lww != null || p.ot != null);
+    [["PF", p.pf], ["ESIC", p.esic], ["Professional tax", p.pt], ["Canteen", p.can], ["Salary advance recovered", p.adv], ["TDS", p.tds], ["Any Other Deduction 1", (+p.d1 || 0) + (+p.other || 0)], ["Any Other Deduction 2", p.d2]].forEach(function (x) { if (+x[1] > 0) ded.push([x[0], Math.round(+x[1])]); });
     var part = ded.reduce(function (t, x) { return t + x[1]; }, 0), dedSum = p.ded != null && p.ded !== "" ? Math.round(+p.ded || 0) : part;
-    if (dedSum > part) ded.push([ded.length ? "Other deductions" : "Deductions", dedSum - part]);
+    if (dedSum > part) ded.push([full ? "Any Other Deduction 2" : ded.length ? "Other deductions" : "Deductions", dedSum - part]);
     var net = +p.net > 0 ? Math.round(+p.net) : Math.max(0, Math.round(+p.gross || 0) - dedSum), gross = +p.gross > 0 ? Math.round(+p.gross) : net + dedSum;
-    return { old: true, month: m, type: "", rate: 0, full: gross, lost: [], lostSum: 0, pay: gross, extra: [], gross: gross, ded: ded, dedSum: dedSum, net: net, advLeft: 0, days: { paid: +p.days || 0 } };
+    var adds = [["Payout", N("pout")]].filter(function (x) { return x[1] > 0; });
+    if (!full) return { old: true, month: m, type: "", rate: 0, full: gross, lost: [], lostSum: 0, pay: gross - N("pout"), adds: adds, extra: [], gross: gross, ded: ded, dedSum: dedSum, net: net, advLeft: N("lb"), days: { paid: +p.days || 0 } };
+    var set = settings(o.set), lww = N("lww"), ot = N("ot");
+    adds = [["Leave With Wages", lww], ["Payout", N("pout")], ["Any Other Addition 1", N("add1")], ["Any Other Addition 2", N("add2")]].filter(function (x) { return x[1] > 0; });
+    var rest = gross - adds.reduce(function (t, x) { return t + x[1]; }, 0) - ot, earn = p.eb != null ? [N("eb"), N("eh"), N("ed")] : split(Math.max(0, rest), set);
+    var fullAmt = p.bb != null ? N("bb") + N("bh") + N("bd") : Math.round(+p.rate || +o.rate || 0), base = p.bb != null ? [N("bb"), N("bh"), N("bd")] : split(fullAmt, set);
+    var nd = +p.dim > 0 ? +p.dim : dim(m), wo = p.wos != null ? +p.wos : +p.wo || 0, ho = p.hos != null ? +p.hos : +p.ho || 0;
+    return { reg: true, month: m, type: "", rate: fullAmt, full: fullAmt, base: base, earn: earn, adds: adds, ot: ot ? { amt: ot, mins: 0 } : null, ctc: N("fctc") || Math.round(+o.ctc || 0), lost: [], lostSum: 0, pay: earn[0] + earn[1] + earn[2], extra: [], gross: gross, ded: ded, dedSum: dedSum, net: net, advLeft: N("lb"),
+      days: { inMonth: nd, present: p.pres != null ? +p.pres : null, hol: ho, wo: wo, absent: p.lop != null ? +p.lop : Math.max(0, nd - (+p.days || 0)), payable: +p.days || 0, paid: +p.days || 0 } };
   }
   var KZ_CATS = ["Safety", "Quality", "Productivity", "Cost saving", "5S / workplace", "Machine / tool", "Other"];
   var ST_LABEL = { P: "Present", HD: "Half day", A: "Absent", L: "Leave", LWP: "Unpaid leave", WO: "Weekly off", H: "Holiday", NM: "Not marked", NA: "Not on rolls", coming: "" };
