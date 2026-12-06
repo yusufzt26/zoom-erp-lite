@@ -653,13 +653,15 @@
     var short = function (p) { return p.tot > 0 ? pslab(p.tot - p.act) : 0; };
     if (s.rule === "p1") {
       /* i.unnamed: points of log lines with no operator's name; they count in the total as in the sheet ("Operator" row), so that money is not paid to anyone */
-      var direct = r(pot * s.dir / 100), ops = P.filter(function (p) { return p.by === "prod"; }), tsc = ops.reduce(function (a, p) { return a + (p.score > 0 ? p.score : 0); }, 0) + (num(i.unnamed) > 0 ? num(i.unnamed) : 0);
+      /* operators: marked Production, or anyone not marked otherwise who has production points (the sheet pays everyone in the production report) */
+      var direct = r(pot * s.dir / 100), ops = P.filter(function (p) { return p.by === "prod" || (p.by === "" && p.score > 0); }), tsc = ops.reduce(function (a, p) { return a + (p.score > 0 ? p.score : 0); }, 0) + (num(i.unnamed) > 0 ? num(i.unnamed) : 0);
       var sups = {}; P.forEach(function (p) { if (p.sup) (sups[p.dept] = sups[p.dept] || []).push(p); });
       var gets = {};
       ops.forEach(function (p) { var m = p.score > 0 && tsc ? r(p.score / tsc * direct) : 0, keep = m, oth = (sups[p.dept] || []).filter(function (x) { return x.id !== p.id; });
         // an operator who is also a supervisor keeps 50 %; the cut goes in equal shares to the other supervisors of the department (none: no cut)
         if (p.sup && m && oth.length) { keep = m * (100 - s.supCut) / 100; oth.forEach(function (x) { gets[x.id] = (gets[x.id] || 0) + (m - keep) / oth.length; }); }
         rows[p.id].amt = keep; rows[p.id].how = p.score > 0 ? "production share" + (keep !== m ? ", " + s.supCut + "% to supervisors" : "") : "no production points"; });
+      out.unpaid = tsc && num(i.unnamed) > 0 ? r(num(i.unnamed) / tsc * direct) : 0; out.unnamed = num(i.unnamed) > 0 ? num(i.unnamed) : 0;
       Object.keys(gets).forEach(function (id) { var q = rows[id]; q.amt += gets[id]; q.supx = r(gets[id]); q.how += (q.how ? "; " : "") + "supervision share"; });
       /* indirect staff share by weightage; a supervisor who also runs machines (production + supervisor + a weightage) gets this share too, as the sheet paid (owner 2026-12-03) */
       var ind = P.filter(function (p) { return (p.by !== "prod" || p.sup) && p.w > 0; }), tw = ind.reduce(function (a, p) { return a + p.w; }, 0), part = tw ? r((pot - direct) / tw) : 0;
@@ -717,12 +719,12 @@
   var PLOG_KINDS = { gd: "Gundrill production", vmc: "VMC machine hours", cam: "CAM programming" };
   /* month score per operator from the day sheets: days [{ kind, plant, date, rows: [{ op, opn, ... }] }], who(row) → employee id or "" */
   function plogScores(days, m, plant, who, macDod) {
-    var sc = {}, bad = {}, n = 0;
+    var sc = {}, bad = {}, bp = {}, n = 0; /* bp: points of lines with no name or a name not on the Employee master, by kind */
     (days || []).forEach(function (d) { if (!d || String(d.date || "").slice(0, 7) !== m || (d.plant || "P1") !== (plant || "P1")) return;
       (d.rows || []).forEach(function (x) { var id = who ? who(x) : x.op, pt = plogPts(d.kind, x, macDod ? macDod(x.mac) : 0); n++;
-        if (!id) { var k = String(x.opn || "(no name)"); bad[k] = (bad[k] || 0) + 1; return; }
+        if (!id) { var k = String(x.opn || "(no name)"); bad[k] = (bad[k] || 0) + 1; bp[d.kind] = (bp[d.kind] || 0) + pt; return; }
         var o = sc[id] || (sc[id] = { gd: 0, vmc: 0, cam: 0, rows: 0 }); o[d.kind] += pt; o.rows++; }); });
-    return { by: sc, bad: bad, rows: n };
+    return { by: sc, bad: bad, bp: bp, rows: n };
   }
   /* MY ZT pages per employee (Employee master > MY ZT pages; Admin, Director or HR with emp.edit): emp.mypg = { key: 1 | 0 }.
      A key not set follows the default: every page on, except Payout, which stays off until it is turned on for someone
