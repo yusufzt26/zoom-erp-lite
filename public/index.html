@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#1d3346">
-<meta name="zt-build" content="8a88dcf634cb">
+<meta name="zt-build" content="86c0d3f40228">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/favicon.png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
@@ -962,7 +962,7 @@ setTimeout(function(){var b=document.body;if(b&&!b.classList.contains("ready")&&
     <div class="tablebox"><table class="est" style="min-width:980px"><thead id="buyHead"></thead><tbody id="buyBody"></tbody></table></div>
     <div class="note" id="buyNote"></div>
     <label class="f" style="max-width:760px">Notes for the PO (terms and conditions)<textarea id="buy-notes" rows="2" placeholder="Any comment for the supplier. It goes into the Notes row of the terms on each PO made here, and you can still change it on the PO." style="font:inherit;resize:vertical"></textarea></label>
-    <div class="row"><b id="buy-tot"></b><span style="flex:1"></span><span class="note" id="buy-msg"></span><label class="clubopt" title="Lines for the same item (same description, unit and rate) going to the same supplier become one PO line with the total qty. The PO still remembers each request and project."><input type="checkbox" id="buy-club" style="width:auto;margin:0"> Club same items into one PO line<span class="note" id="buy-club-n"></span></label><button class="btn primary" id="btn-buy-make">Preview POs and send for approval</button></div>
+    <div class="row"><b id="buy-tot"></b><span style="flex:1"></span><span class="note" id="buy-msg"></span><label class="clubopt" title="Lines for the same item (same description, unit and rate) going to the same supplier become one PO line with the total qty. The PO still remembers each request and project."><input type="checkbox" id="buy-club" style="width:auto;margin:0"> Club same items into one PO line<span class="note" id="buy-club-n"></span></label><button class="btn" id="btn-buy-store" type="button" title="The ticked lines were given from our own store: they close without a PO. Items in store stock get an issue slip.">📦 From store</button><button class="btn primary" id="btn-buy-make">Preview POs and send for approval</button></div>
   </div>
 </section>
 
@@ -2840,7 +2840,7 @@ const clubNote=(l,withReq)=>Array.isArray(l.src)&&l.src.length>1?l.src.map(e=>`$
 function rqUsed(pl,rl){/* PO line qty in the request line's unit: a KG raw-material line counts its pieces */
   if(key(pl.unit||"NOS")!==key(rl.unit||"NOS")&&poKgUnit(pl))return +pl.pcs||1;return +pl.qty||0}
 function reqBal(r){
-  const rows=(r.lines||[]).map((l,i)=>({l,i,name:rqText(l),unit:l.unit||"NOS",qty:+l.qty||0,onPO:0,recv:0,pos:[]})).filter(x=>x.name);
+  const rows=(r.lines||[]).map((l,i)=>({l,i,name:rqText(l),unit:l.unit||"NOS",qty:+l.qty||0,onPO:0,recv:0,pos:[],store:+(l.store&&l.store.q)||0})).filter(x=>x.name);
   reqPOs(r).forEach(p=>{const linked=p.lines.some(pl=>pl.rq!=null||Array.isArray(pl.src));
     p.lines.forEach((pl,j)=>{let x=null;
       if(Array.isArray(pl.src)&&pl.src.length){/* clubbed line: each request line counts its own share (scaled if the qty was changed on the PO) */
@@ -2852,7 +2852,7 @@ function reqBal(r){
       if(!x)return;const q=rqUsed(pl,x.l),pq=+pl.qty||0;x.onPO+=q;
       if(pq>0)x.recv+=Math.min(q,acceptedSoFar(p.no,j)/pq*q);
       if(!x.pos.includes(p.no))x.pos.push(p.no)})});
-  rows.forEach(x=>{x.toOrder=r.balClosed?0:Math.max(0,+(x.qty-x.onPO).toFixed(3));x.toRecv=Math.max(0,+(x.onPO-x.recv).toFixed(3))});
+  rows.forEach(x=>{x.toOrder=r.balClosed?0:Math.max(0,+(x.qty-x.onPO-x.store).toFixed(3));x.toRecv=Math.max(0,+(x.onPO-x.recv).toFixed(3))});
   return rows}
 /* request finished: nothing left to order and every PO for it closed */
 const reqDone=r=>reqBal(r).every(x=>x.toOrder<0.0001)&&reqPOs(r).every(p=>p.closed);
@@ -2862,16 +2862,67 @@ function pendToRecv(){return saved.filter(p=>!p.closed&&p.status!=="Rejected").f
 function reqPendChip(r){if(!reqHadPO(r)||r.status==="Closed")return"";const B=reqBal(r),o=B.filter(x=>x.toOrder>0.0001).length,v=B.filter(x=>x.toRecv>0.0001).length;
   return o?` <span class="chip st-Back">Balance: ${o} item${o>1?"s":""} not on PO yet</span>`:v?` <span class="chip sugg">${v} to receive</span>`:""}
 const q3=n=>fmt0(Math.round((+n||0)*1000)/1000);
-/* request page: what is ordered and received against each line */
+/* ---------- Request lines covered from our own store, or not needed (owner 2026-12-06) ----------
+   Purchase (or Store) ticks many lines at once, on the request page or on Make PO, and clicks "From store" or "Not needed" once:
+   the whole balance still to order closes, with who and when. Lines whose item is in store stock get one issue slip per
+   request (to the requester, for the request's project), so stock goes down; lines not in the ERP stock are only recorded.
+   Stored on the request line: l.store={q,how:"store"|"other"|"none",by,at,note,slip}. Undo takes the line back out of its slip.
+   The requester and the store team get a phone pop-up (netlify/telegram.mjs reqStoreAlerts). */
+const canStore=()=>has("po.create")||has("stock.issue");
+let _si=null,_sit=0;
+function stkIdx(){if(_si&&Date.now()-_sit<2000)return _si;const m=new Map();try{stockItems().forEach(i=>m.set(i.k,i))}catch(e){}_si=m;_sit=Date.now();return m}
+const stkOf=name=>stkIdx().get(key(name))||null;
+const stkBal=name=>{const it=stkOf(name);return it?Math.max(0,it.bal):0};
+const rqStTxt=st=>st.how==="none"?"Not needed":st.how==="other"?"From store (not in ERP stock)":"From store";
+/* L = [{r,i}] lines of one or more requests; how "store" or "none" */
+function rqStoreDo(L,how,note){if(!canStore()||!L.length)return 0;const at=new Date().toISOString(),by=me.name,R=new Map();_si=null;
+  const used={};let n=0;
+  L.forEach(({r,i})=>{if(how==="store"&&isJwReq(r))return;/* job work is a service: it cannot come from the store */
+    const x=reqBal(r).find(y=>y.i===i);if(!x||x.toOrder<0.0001)return;const l=r.lines[i];
+    const st={q:+x.toOrder.toFixed(3),how,by,at};if(note)st.note=note;
+    if(how==="store"){const it=stkOf(x.name);if(it&&it.bal-(used[it.k]||0)>=st.q-1e-4){used[it.k]=(used[it.k]||0)+st.q;(R.get(r)||R.set(r,[]).get(r)).push({l,st,it})}else st.how="other"}
+    l.store=st;n++;if(!R.has(r))R.set(r,[])});
+  R.forEach((A,r)=>{if(A.length){const s={type:"Issue",no:nextSlip("Issue"),date:today(),job:String(r.job||""),to:r.by||"",remark:"Request "+r.no+(note?" · "+note:""),by,req:String(r.no),
+      lines:A.map(({it,st})=>({k:it.k,desc:it.desc,unit:it.unit,qty:st.q,rate:+(it.avg||0).toFixed(2),loc:bins[it.k]||""})),createdAt:at};
+    slips.unshift(s);A.forEach(({st})=>st.slip=s.no)}
+    if(reqDone(r)&&r.status!=="Closed"){r.status="Closed";r.closedAt=today()}});
+  if(R.size){saveReqs();if([...R.values()].some(A=>A.length))saveSlips();_si=null}return n}
+function rqStoreUndo(r,i){const l=r&&r.lines[i],st=l&&l.store;if(!st||!canStore())return;
+  if(st.slip){const s=slips.find(z=>z.type==="Issue"&&String(z.no)===String(st.slip));if(s){const k=key(rqText(l)),q=z=>Math.abs((+z.qty||0)-st.q)<1e-4;
+    let j=s.lines.findIndex(z=>q(z)&&z.k===k);if(j<0)j=s.lines.findIndex(q);if(j>=0)s.lines.splice(j,1);if(!s.lines.length)slips.splice(slips.indexOf(s),1);saveSlips()}}
+  delete l.store;_si=null;
+  if(r.status==="Closed"&&!reqDone(r)){r.status=reqPOs(r).some(p=>p.status==="Approved")?"PO approved":reqPOs(r).length?"PO raised":"Approved";delete r.closedAt}
+  saveReqs();toast(`Request ${r.no}: line ${i+1} is back to order`)}
+/* small "12 in store" chip for a line still to order */
+function stkChip(name,need){const b=stkBal(name);if(!(b>0.0001))return"";const ok=b>=need-1e-4;
+  return`<span class="chip ${ok?"st-Approved":"sugg"}" title="Store stock of this item (Store > Stock &amp; issue)${ok?": enough to give from store":""}">${ok?"✓ ":""}${q3(b)} in store</span>`}
+let rqSel=new Set();
+/* request page: what is ordered, received and given from store against each line */
 function renderReqBal(r){const P=$("#reqBal");const pos=reqPOs(r);
-  if(!r||!reqHadPO(r)){P.hidden=true;P.innerHTML="";return}
-  const B=reqBal(r),toO=B.filter(x=>x.toOrder>0.0001).length,toR=B.filter(x=>x.toRecv>0.0001).length,pur=has("po.create");
+  const B=r?reqBal(r):[],stN=B.filter(x=>x.store>0).length;
+  const stOk=!!r&&reqs.includes(r)&&canStore()&&REQ_OPEN.includes(r.status)&&!r.balClosed;
+  if(!r||!(reqHadPO(r)||stN||(stOk&&B.some(x=>x.toOrder>0.0001)))){P.hidden=true;P.innerHTML="";return}
+  const toO=B.filter(x=>x.toOrder>0.0001).length,toR=B.filter(x=>x.toRecv>0.0001).length,pur=has("po.create"),open=stOk?B.filter(x=>x.toOrder>0.0001):[];
+  const sk=x=>r.no+":"+x.i;[...rqSel].forEach(k=>{if(k.startsWith(r.no+":")&&!open.some(x=>sk(x)===k))rqSel.delete(k)});
+  const jw=isJwReq(r),sel=open.filter(x=>rqSel.has(sk(x))),inS=jw?[]:open.filter(x=>stkBal(x.name)>=x.toOrder-1e-4),SN=x=>x.store>0?x.l.store:null;
   P.hidden=false;
-  P.innerHTML=`<div class="row"><h2 class="sec">Ordered and received</h2><span class="note">${pos.map(p=>"PO "+esc(p.no)+" ("+esc(p.closed?"Closed":p.recv||p.status||"Draft")+")").join(" · ")}</span></div>
-  <div class="note">${toO?`<b style="color:var(--danger)">${toO} item${toO>1?"s are":" is"} not on a PO yet.</b> `:r.balClosed?`Balance closed by ${esc(r.balBy||"")} on ${dmy(r.balAt)}: the rest is not needed. `:"Every item is on a PO. "}${toR?`${toR} item${toR>1?"s are":" is"} still to be received.`:"Nothing left to receive."}</div>
-  <div class="tablebox"><table class="est" style="min-width:640px"><thead><tr><th style="width:34px">Sr</th><th>Item</th><th class="num">Requested</th><th class="num">On PO</th><th class="num">Received</th><th class="num">Not on PO yet</th><th class="num">Not received yet</th></tr></thead><tbody>
-  ${B.map((x,k)=>`<tr><td>${x.i+1}</td><td>${esc(x.name)}${x.pos.length?`<br><span class="note">PO ${x.pos.map(esc).join(", ")}</span>`:""}</td><td class="num">${q3(x.qty)} ${esc(x.unit)}</td><td class="num">${q3(x.onPO)}</td><td class="num">${q3(x.recv)}</td><td class="num">${x.toOrder>0.0001?`<b style="color:var(--danger)">${q3(x.toOrder)}</b>`:"-"}</td><td class="num">${x.toRecv>0.0001?`<b>${q3(x.toRecv)}</b>`:"-"}</td></tr>`).join("")}</tbody></table></div>
-  ${pur?`<div class="row">${toO?`<button class="btn primary" type="button" id="btn-q-bal-now" title="Last supplier and rate, straight to the PO preview">Make PO now</button><button class="btn" type="button" id="btn-q-bal-est">Order the ${toO} pending item${toO>1?"s":""} on Make PO</button>`:""}${toO?`<button class="btn" type="button" id="btn-q-bal-close" title="Use when the rest of this request is no longer needed">Rest not needed</button>`:""}${r.balClosed?`<button class="btn" type="button" id="btn-q-bal-open">Reopen balance</button>`:""}</div>`:""}`;
+  P.innerHTML=`<div class="row"><h2 class="sec">Ordered and received</h2><span class="note">${pos.length?pos.map(p=>"PO "+esc(p.no)+" ("+esc(p.closed?"Closed":p.recv||p.status||"Draft")+")").join(" · "):"No PO yet"}</span></div>
+  <div class="note">${toO?`<b style="color:var(--danger)">${toO} item${toO>1?"s are":" is"} not on a PO yet.</b> `:r.balClosed?`Balance closed by ${esc(r.balBy||"")} on ${dmy(r.balAt)}: the rest is not needed. `:"Every item is on a PO or covered. "}${stN?`${stN} item${stN>1?"s":""} from store or not needed. `:""}${toR?`${toR} item${toR>1?"s are":" is"} still to be received.`:pos.length?"Nothing left to receive.":""}</div>
+  <div class="tablebox"><table class="est" style="min-width:760px"><thead><tr>${stOk?`<th style="width:30px">${open.length?`<input type="checkbox" id="rq-sall" aria-label="Tick all lines still to order"${sel.length&&sel.length===open.length?" checked":""}>`:""}</th>`:""}<th style="width:34px">Sr</th><th>Item</th><th class="num">Requested</th><th class="num">On PO</th><th class="num">Received</th><th class="num">Not on PO yet</th><th class="num">Not received yet</th><th>From store / not needed</th></tr></thead><tbody>
+  ${B.map(x=>{const st=SN(x),can=open.includes(x);return`<tr>${stOk?`<td>${can?`<input type="checkbox" data-rqs="${x.i}"${rqSel.has(sk(x))?" checked":""} aria-label="Tick line ${x.i+1}">`:""}</td>`:""}<td>${x.i+1}</td><td>${esc(x.name)}${x.pos.length?`<br><span class="note">PO ${x.pos.map(esc).join(", ")}</span>`:""}</td><td class="num">${q3(x.qty)} ${esc(x.unit)}</td><td class="num">${q3(x.onPO)}</td><td class="num">${q3(x.recv)}</td><td class="num">${x.toOrder>0.0001?`<b style="color:var(--danger)">${q3(x.toOrder)}</b>`:"-"}</td><td class="num">${x.toRecv>0.0001?`<b>${q3(x.toRecv)}</b>`:"-"}</td>
+    <td>${st?`<span class="chip ${st.how==="none"?"":"calc"}">✓ ${esc(rqStTxt(st))} ${q3(st.q)}</span><br><span class="note">${[st.slip?"Issue slip IS-"+esc(st.slip):"",esc(st.by||""),st.at?dmy(String(st.at).slice(0,10)):"",esc(st.note||"")].filter(Boolean).join(" · ")}</span>${canStore()&&r.status!=="Cancelled"?` <button class="linkbtn" type="button" data-rqundo="${x.i}">Undo</button>`:""}`:""}${x.toOrder>0.0001?stkChip(x.name,x.toOrder):""}</td></tr>`}).join("")}</tbody></table></div>
+  ${stOk&&open.length?`<div class="row" style="gap:8px;flex-wrap:wrap;align-items:center"><span class="note"><b>${sel.length?`${sel.length} ticked`:"Tick the lines"}</b> taken from our store or not needed:</span>${inS.length?`<button class="btn" type="button" id="btn-q-st-auto" title="Ticks every line whose full qty is in store stock">Tick lines in store (${inS.length})</button>`:""}
+    <input id="q-st-note" placeholder="Note (optional)" style="width:200px" aria-label="Note for the ticked lines">${jw?"":`<button class="btn primary" type="button" id="btn-q-st"${sel.length?"":" disabled"}>📦 From store${sel.length?` (${sel.length})`:""}</button>`}<button class="btn" type="button" id="btn-q-nn"${sel.length?"":" disabled"}>Not needed${sel.length?` (${sel.length})`:""}</button></div>
+    <div class="note">${jw?"Job work is a service, so it cannot come from the store: only Not needed. ":""}The full qty still to order closes, saved with your name and date. Items in store stock get an issue slip to ${esc(r.by||"the requester")}${r.job?" for "+esc(r.job):""}, so stock goes down. ${esc(r.by||"The requester")} and the store get a phone alert.</div>`:""}
+  ${pur&&(toO||r.balClosed)?`<div class="row">${toO?`<button class="btn primary" type="button" id="btn-q-bal-now" title="Last supplier and rate, straight to the PO preview">Make PO now</button><button class="btn" type="button" id="btn-q-bal-est">Order the ${toO} pending item${toO>1?"s":""} on Make PO</button>`:""}${toO&&reqHadPO(r)?`<button class="btn" type="button" id="btn-q-bal-close" title="Use when the rest of this request is no longer needed">Rest not needed</button>`:""}${r.balClosed?`<button class="btn" type="button" id="btn-q-bal-open">Reopen balance</button>`:""}</div>`:""}`;
+  P.onchange=e=>{const t=e.target;if(t.id==="rq-sall"){open.forEach(x=>t.checked?rqSel.add(sk(x)):rqSel.delete(sk(x)));renderReqBal(r);return}
+    if(t.dataset.rqs!=null){const k=r.no+":"+t.dataset.rqs;t.checked?rqSel.add(k):rqSel.delete(k);const nt=$("#q-st-note"),v=nt?nt.value:"";renderReqBal(r);if(v&&$("#q-st-note"))$("#q-st-note").value=v}};
+  P.onclick=e=>{const t=e.target;
+    if(t.id==="btn-q-st-auto"){inS.forEach(x=>rqSel.add(sk(x)));renderReqBal(r);return}
+    if(t.id==="btn-q-st"||t.id==="btn-q-nn"){const L=sel.map(x=>({r,i:x.i})),how=t.id==="btn-q-st"?"store":"none",note=($("#q-st-note").value||"").trim();
+      const n=rqStoreDo(L,how,note);sel.forEach(x=>rqSel.delete(sk(x)));const sl=r.lines.map(l=>l.store&&l.store.slip).filter(Boolean).pop();
+      toast(`Request ${r.no}: ${n} line${n>1?"s":""} ${how==="none"?"marked not needed":"taken from store"}${how==="store"&&sl&&L.some(({i})=>r.lines[i].store&&r.lines[i].store.slip)?` · issue slip IS-${sl}`:""}${r.status==="Closed"?" · request closed":""}`);renderReq();renderBadges();return}
+    if(t.dataset.rqundo!=null){rqStoreUndo(r,+t.dataset.rqundo);renderReq();renderBadges();return}};
   const be=$("#btn-q-bal-est");if(be)be.onclick=()=>openBuy(r);const bn=$("#btn-q-bal-now");if(bn)bn.onclick=()=>poNow(r);
   const bc=$("#btn-q-bal-close");if(bc)bc.onclick=()=>{if(!bc.dataset.sure){bc.dataset.sure="1";bc.textContent="Click again: close the balance";bc.style.color="#b42318";setTimeout(()=>{if(bc.isConnected){delete bc.dataset.sure;bc.textContent="Rest not needed";bc.style.color=""}},5000);return}
     r.balClosed=true;r.balBy=me.name;r.balAt=today();if(reqDone(r)){r.status="Closed";r.closedAt=today()}saveReqs();renderReq();toast(`Request ${r.no}: the rest is marked not needed`)};
@@ -3070,8 +3121,8 @@ function poNow(r){if(!r||!has("po.create"))return;const mine=buyRows().filter(b=
 let buyProj="";
 const bMatch=(b,q)=>(!buyProj||String(b.x.r.job||"")===buyProj)&&(!q||key([b.x.r.no,b.x.r.job,b.x.name,b.spec,b.c.sup,b.x.r.by,b.x.r.dept].join(" ")).includes(q));
 /* the request line's remark, shown on Make PO and carried to the PO line */
-const bRem=b=>{const r=String(b.x.l.remark||"").trim(),sv=rqSugSup(b.x.r),sr=rqSugOn(b.x.r)?rqCost(b.x.l):0;
-  return(r?`<br><span class="note" data-brem>Remark: ${esc(r)}</span>`:"")+(sv||sr?`<br><span class="chip sugg" data-bsug title="Given by ${esc(b.x.r.by||"the requester")} on request ${esc(b.x.r.no)}">Requester suggests: ${esc([sr?"₹ "+fmt(sr)+" / "+(b.x.unit||"unit"):"",sv].filter(Boolean).join(" · "))}</span>`:"")};
+const bRem=b=>{const r=String(b.x.l.remark||"").trim(),sv=rqSugSup(b.x.r),sr=rqSugOn(b.x.r)?rqCost(b.x.l):0,sk=stkChip(b.x.name,b.x.toOrder);
+  return(sk?"<br>"+sk:"")+(r?`<br><span class="note" data-brem>Remark: ${esc(r)}</span>`:"")+(sv||sr?`<br><span class="chip sugg" data-bsug title="Given by ${esc(b.x.r.by||"the requester")} on request ${esc(b.x.r.no)}">Requester suggests: ${esc([sr?"₹ "+fmt(sr)+" / "+(b.x.unit||"unit"):"",sv].filter(Boolean).join(" · "))}</span>`:"")};
 const autoSt=on=>on?"background:color-mix(in srgb,#ffe600 28%,transparent)":"";
 function renderBuy(){
   if(!$("#view-buy"))return;const A=document.activeElement,fk=A&&A.closest&&A.closest("#buyBody [data-bk]")?[A.closest("[data-bk]").dataset.bk,A.dataset.bf]:null,gk=A&&A.closest&&A.closest("#buyBody tr.bgrp")?[A.closest("tr.bgrp").dataset.bg,A.dataset.bgon!=null]:null;$("#buy-q").value=buyQ;fillGradeList();
@@ -3136,7 +3187,14 @@ function buyTotals(all){all=all||buyRows();const on=all.filter(b=>b.on),ready=on
   $("#buy-tot").textContent=ready.length?`${ready.length} line${ready.length>1?"s":""} ready in all tabs · ₹ ${fmt(out.reduce((a,o)=>a+o.amt,0))} before GST`:on.length?"":"Tick the lines to order now.";
   $("#buy-msg").innerHTML=bad.length?`<span style="color:var(--danger)">${bad.length} ticked line${bad.length>1?"s have":" has"} no supplier, rate or size yet (${[...new Set(bad.map(b=>b.cat))].map(esc).join(", ")}) and will stay pending.</span>`:on.length?"Unticked lines stay pending for the next PO.":"";
   {const C=$("#buy-club");C.checked=!!buyClub;const sv=buyClubSaves(all);$("#buy-club-n").textContent=sv?` (${sv} line${sv>1?"s":""} fewer)`:ready.length?" (no repeats)":"";C.closest("label").hidden=!ready.length}
-  const B=$("#btn-buy-make");B.textContent=sups?`Preview ${sups} PO${sups>1?"s":""} and send for approval`:"Preview POs and send for approval";B.title=ready.length?"Opens each PO as the approver and supplier will see it. Nothing is saved until you click Send.":"Tick the lines to order, with supplier and rate, to preview the POs";B.disabled=!ready.length||!has("po.create")}
+  const B=$("#btn-buy-make");B.textContent=sups?`Preview ${sups} PO${sups>1?"s":""} and send for approval`:"Preview POs and send for approval";B.title=ready.length?"Opens each PO as the approver and supplier will see it. Nothing is saved until you click Send.":"Tick the lines to order, with supplier and rate, to preview the POs";B.disabled=!ready.length||!has("po.create");
+  {const S=$("#btn-buy-store");if(S){S.hidden=!canStore()||!on.length||buyTab==="Job work"||on.some(b=>isJwReq(b.x.r));S.textContent=`📦 From store (${on.length})`}}}
+/* Make PO: the ticked lines were given from our own store (owner 2026-12-06): one click closes them all, no window per line */
+$("#btn-buy-store").onclick=()=>{const B=$("#btn-buy-store"),on=buyRows().filter(b=>b.on);if(!on.length)return;
+  if(!B.dataset.sure){B.dataset.sure="1";B.textContent=`Click again: ${on.length} line${on.length>1?"s":""} from store`;B.style.color="#0b6e7f";setTimeout(()=>{if(B.isConnected){delete B.dataset.sure;B.style.color="";buyTotals()}},5000);return}
+  delete B.dataset.sure;B.style.color="";const n=rqStoreDo(on.map(b=>({r:b.x.r,i:b.x.i})),"store","");on.forEach(b=>{delete buyDraft[b.k]});saveBuy();
+  const sl=[...new Set(on.map(b=>b.x.r.lines[b.x.i].store&&b.x.r.lines[b.x.i].store.slip).filter(Boolean))];
+  toast(`${n} line${n>1?"s":""} taken from store${sl.length?" · issue slip "+sl.map(x=>"IS-"+x).join(", "):""}. Undo on the request if needed.`);renderBuy();renderBadges()};
 $("#buy-club").onchange=e=>{buyClub=e.target.checked;store.set("buyClub",buyClub);buyTotals()};
 $("#buyTabs").addEventListener("click",e=>{const b=e.target.closest("[data-btab]");if(b){buyTab=b.dataset.btab;renderBuy()}});
 $("#buy-q").addEventListener("input",e=>{buyQ=e.target.value;renderBuy()});
@@ -10564,13 +10622,13 @@ function renderLogins(){const P=$("#loginPanel");if(!P)return;if(!CLOUD){P.hidde
   ${M.users.map((u,i)=>`<div class="listrow"><b>${esc(u.name)}</b><span class="wide">${esc(u.role)}${u.dept?" · "+esc(u.dept):""}</span><span>${L[u.name]===true?`<span class="chip st-PO">Can log in</span>`:L[u.name]===false?`<span class="chip st-Back">Disabled</span>`:`<span class="chip st-Draft">No password</span>`}</span><span></span><span class="row" style="gap:6px;flex-wrap:nowrap"><button class="btn" data-lpw="${i}">${L[u.name]==null?"Set password":"Reset password"}</button>${L[u.name]===true&&u.name!==me.name?`<button class="btn" data-loff="${i}">Disable</button>`:""}</span></div>`).join("")}`}
 async function loginAction(body,ok){try{await api("logins",{method:"POST",body});await cloudPull();renderLogins();if(ok)toast(ok)}catch(e){if(!e.auth)toast(e.message)}}
 /* ---------- Telegram alerts (free bot): each user links their own Telegram, the Admin adds the bot token and picks alerts for groups ---------- */
-const TG_ALERTS=[["req_check","Purchase request waiting for my approval",1],["req_approve","Purchase request waiting for director approval",1],["req_ready","Approved purchase request ready for PO",1],["po_approval","PO waiting for approval",1],["my_req","My purchase request approved or sent back",0],["my_po","My PO approved or sent back",0],["pay_due","Supplier payments due (daily, 9:30 AM)",1],["mnt_new","New breakdown or maintenance request",1],["my_mnt","My maintenance request taken up or done",0],["mnt_hod","Maintenance request from my team to confirm (HOD)",0],["lv_new","Leave, short leave or gate pass applied (employee's HOD, HR and Admin)",1],["gp_gate","Gate pass approved: let the employee out",1],["adv_new","Salary advance asked, approved or to pay (HOD, Admin, HR)",1],["kz_new","Kaizen to evaluate or approve (HOD, HR, Admin / Director)",1],["fb_new","New anonymous feedback (HR, Director, Admin)",1]];
+const TG_ALERTS=[["req_check","Purchase request waiting for my approval",1],["req_approve","Purchase request waiting for director approval",1],["req_ready","Approved purchase request ready for PO",1],["po_approval","PO waiting for approval",1],["my_req","My purchase request approved or sent back",0],["my_po","My PO approved or sent back",0],["pay_due","Supplier payments due (daily, 9:30 AM)",1],["mnt_new","New breakdown or maintenance request",1],["my_mnt","My maintenance request taken up or done",0],["mnt_hod","Maintenance request from my team to confirm (HOD)",0],["lv_new","Leave, short leave or gate pass applied (employee's HOD, HR and Admin)",1],["gp_gate","Gate pass approved: let the employee out",1],["adv_new","Salary advance asked, approved or to pay (HOD, Admin, HR)",1],["kz_new","Kaizen to evaluate or approve (HOD, HR, Admin / Director)",1],["fb_new","New anonymous feedback (HR, Director, Admin)",1],["store_issue","Request items to hand over from store",1]];
 /* Telegram is built but switched off until the owner asks for it (server: TELEGRAM_ALERTS=on). While off, nothing about Telegram shows. */
 const TG_ON=false;
 let tgS=null,tgErr="",tgBusy=false;
 /* preview (no server): a pretend bot kept in this browser, so the screens can be tried */
 const tgDemo={get(){try{return JSON.parse(localStorage.getItem("zpo:tgdemo")||"{}")}catch(e){return{}}},put(d){try{localStorage.setItem("zpo:tgdemo",JSON.stringify(d))}catch(e){}}};
-function tgDemoState(){const d=tgDemo.get(),nm=me?me.name:"",adm=has("page.users");const el=TG_ALERTS.filter(([k])=>({req_approve:has("req.approve"),req_ready:has("po.create"),po_approval:has("po.approve"),pay_due:has("acct.view")||isRole("Admin"),mnt_new:has("mnt.edit")})[k]!==false);
+function tgDemoState(){const d=tgDemo.get(),nm=me?me.name:"",adm=has("page.users");const el=TG_ALERTS.filter(([k])=>({req_approve:has("req.approve"),req_ready:has("po.create"),po_approval:has("po.approve"),pay_due:has("acct.view")||isRole("Admin"),mnt_new:has("mnt.edit"),store_issue:has("stock.issue")})[k]!==false);
   const l=(d.links||{})[nm];return{preview:true,configured:!!d.bot,bot:d.bot||"",admin:adm,link:l?{tg_name:l.tg_name,at:l.at}:null,alerts:el.map(([k,label,group])=>({k,label,group:!!group,on:l&&l.prefs&&k in l.prefs?l.prefs[k]:!(isRole("Admin")&&!["po_approval","pay_due","my_req","my_po","mnt_new","my_mnt"].includes(k))})),allAlerts:TG_ALERTS.map(([k,label,group])=>({k,label,group:!!group})),
     masked:d.token?d.token.split(":")[0]+":…"+d.token.slice(-4):"",site:location.origin,links:Object.entries(d.links||{}).map(([name,x])=>({name,tg_name:x.tg_name,at:x.at})),groups:d.bot?(d.groups||[]):[],log:d.log||[],dues:d.bot?{at:new Date().toISOString(),by_name:nm,n:tgDueBills().length}:null}}
 function tgDemoDo(b){const d=tgDemo.get(),nm=me?me.name:"";d.links=d.links||{};d.log=d.log||[];const L=(kind,info)=>d.log.unshift({at:new Date().toISOString(),kind,ok:true,info});
