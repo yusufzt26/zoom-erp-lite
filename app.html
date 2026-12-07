@@ -9307,7 +9307,7 @@ function renderPj(){const P=$("#pjList");if(!P)return;const A=pjCan("a","view"),
   const nb=r=>r.s.k==="disp"&&r.c&&r.c.order>0&&r.c.billed<0.5;
   const cnt={open:all.filter(r=>r.s.k!=="disp").length,late:all.filter(r=>r.s.k==="late").length,soon:all.filter(r=>r.s.soon).length,nb:all.filter(nb).length,ob:all.filter(r=>r.b&&r.b.ov.length).length,disp:all.filter(r=>r.s.k==="disp").length,all:all.length};
   const q=key(pjQ),L=all.filter(r=>(pjF==="all"||(pjF==="open"?r.s.k!=="disp":pjF==="soon"?r.s.soon:pjF==="nb"?nb(r):pjF==="ob"?!!(r.b&&r.b.ov.length):r.s.k===pjF))&&(!q||key([r.no,r.v.cust,r.v.proj,A?soLbl(r.v.so):"",A?r.v.pa.custPO:"",r.v.pb.size,r.v.rep].join(" ")).includes(q)))
-    .sort((a,b)=>(key(b.no)===key(pjHi))-(key(a.no)===key(pjHi))||(pjF==="disp"||pjF==="all"?zNum(b.no)-zNum(a.no):String((A&&a.v.pa.cdue)||a.v.pb.plan||"9").localeCompare(String((A&&b.v.pa.cdue)||b.v.pb.plan||"9"))||zNum(b.no)-zNum(a.no)));
+    .sort((a,b)=>(key(b.no)===key(pjHi))-(key(a.no)===key(pjHi))||(pjF==="late"||pjF==="soon"?String((A&&a.v.pa.cdue)||a.v.pb.plan||"9").localeCompare(String((A&&b.v.pa.cdue)||b.v.pb.plan||"9")):0)||zNum(b.no)-zNum(a.no));/* newest project on top (owner 2026-12-07); Late and Due soon stay in date order */
   const sheet=all.filter(r=>r.v.src==="sheet").length;
   $("#pjFil").innerHTML=[["open","Open"],["late","Late"],["soon","Due in 7 days"],...(A?[["nb","Dispatched, not billed"]]:[]),...(BS?[["ob","Over budget"]]:[]),["disp","Dispatched"],["all","All"]].map(([k,l])=>`<button class="btn${pjF===k?" primary":""}" type="button" data-pjf="${k}">${l} (${cnt[k]})</button>`).join("")+
     (sheet?`<span class="note">${sheet} only in the Google Sheet so far${isRole("Admin")?` <button class="btn" type="button" id="btn-pj-gs">Bring them in now</button>`:""}</span>`:"");
@@ -9484,9 +9484,8 @@ async function pjImportFile(f){let wb;try{wb=XLSX.read(await f.arrayBuffer(),{ty
    see budgets and balances (owner: purchasers do not). No extra approval: a PO that takes a heading over budget is only marked "Over budget". */
 const BUD_SUG=[["Raw material","Raw material"],["Round parts with grinding","BOP"],["Round parts without grinding","BOP"],["Child parts","Child parts"],["VMC child parts raw material","Raw material"],["BOP","BOP"],["Pre-machining (excluding grinding)","Job work"],["Insulation sheet","BOP"],["Hardening","Job work"],["Wooden box","Others"],["Transportation","Others"],["Surface grinding","Job work"]];
 const BUD_TR="Transportation";
-/* in-house work lines the owner wants on every project (2026-12-07); hours per class live in Masters (M.budIH) */
+/* in-house work lines the owner wants on every project (2026-12-07); % of the order value per class lives in Masters (M.budIH), outside the purchase limit */
 const BUD_IH=["Design","VMC","Grinding","Child parts suiting","Assembly","Bench work","Radial drilling","QC","CMM"];
-const ihRate=h=>{const k=budXKey(h);if(k.length<2)return 0;const m=machines().find(x=>key(x.name).includes(k));return m?+m.rate||0:0};
 const budIH=c=>((M.budIH||{})[c])||{};
 const BUD_OTHER="Other";
 /* owner 2026-12-07: the total purchase budget can be at most a % of the sales order / project value, by mould class (Part B):
@@ -9562,9 +9561,9 @@ const budSplit=c=>((M.budSplit||{})[c])||BUD_SPLIT0[c]||{};
 const budHeadsO=()=>budHeads().concat(BUD_OTHER);
 function budAuto(j){const S=budSplit(budCls(j)),v=budVal(j),T=j._bt||{};budAutoX(j);if(!v||!Object.keys(S).length)return;const b=j.bud||(j.bud={});
   budHeadsO().forEach(h=>{if(T[h])return;const pc=+S[h]||0,a=Math.floor(v*pc/100/100)*100;if(a>0)b[h]=a;else delete b[h]})}
-/* the in-house lines come ready too: hours per class x the machine-hour rate. A line someone has touched keeps its own figures. */
-function budAutoX(j){const IH=budIH(budCls(j)),mine=(j.budX||[]).filter(x=>!x.a),auto=[];
-  BUD_IH.forEach(h=>{const hrs=+IH[h]||0;if(!hrs||mine.some(x=>key(x.h)===key(h)))return;auto.push({h,k:"Service",hrs,amt:Math.round(hrs*ihRate(h)),a:1})});
+/* the in-house lines come ready too: % per class of what is left after the purchase limit (owner 2026-12-07 "we can define on percentage", "of remaining part of 38, 45 and 50%": class A ₹10 L leaves ₹6.2 L, VMC 20% of it = ₹1.24 L). A line someone has touched keeps its own figures. */
+function budAutoX(j){const IH=budIH(budCls(j)),v=budVal(j),mine=(j.budX||[]).filter(x=>!x.a),auto=[];
+  BUD_IH.forEach(h=>{const pc=+IH[h]||0;if(!pc||mine.some(x=>key(x.h)===key(h)))return;const rest=v*(1-budCap(j)),amt=v&&budCls(j)?Math.floor(rest*pc/100/100)*100:"";auto.push({h,k:"Service",hrs:"",amt,a:1})});
   if(auto.length||mine.length)j.budX=auto.concat(mine);else delete j.budX}
 /* projects made before the budget (imported from the sheet) get their class budget in one click: Director/Admin only, owner 2026-12-07 */
 function budFillList(){if(!budSee()||!isRole("Admin","Director"))return[];
@@ -9586,11 +9585,11 @@ function renderBudSplit(){const R=$("#budSplitRow");if(!R)return;const ed=has("m
   R.onchange=e=>{const c=e.target.dataset.bsp,h=e.target.dataset.bsh;if(!c)return;const v=e.target.value===""?null:+e.target.value;if(v!=null&&!(v>=0&&v<=100)){toast("Type a % from 0 to 100");return}
     const S=M.budSplit||(M.budSplit={}),X=S[c]||(S[c]=Object.assign({},BUD_SPLIT0[c]||{}));if(v==null||v===0)delete X[h];else X[h]=v;saveM();renderBudSplit()}}
 function renderBudIH(){const R=$("#budIHRow");if(!R)return;const ed=has("mast.edit")||isRole("Admin");
-  R.innerHTML=`<b>In-house work: hours per class</b> <span class="note">The usual hours for each of our own operations. The New project window puts them in with the amount (hours × the machine-hour rate in Masters > Machines); they are outside the purchase limit and can be changed on each project.</span>
-  <div class="tablebox"><table class="mt" style="min-width:560px"><thead><tr><th>In-house work</th><th class="num">Rate ₹/hr</th>${"ABCD".split("").map(c=>`<th class="num">Class ${c} hours</th>`).join("")}</tr></thead><tbody>
-  ${BUD_IH.map(h=>`<tr><td>${esc(h)}</td><td class="num note">${ihRate(h)?fmt0(ihRate(h)):"no machine rate"}</td>${"ABCD".split("").map(c=>`<td class="num"><input type="number" min="0" step="0.5" data-bih="${c}" data-bihh="${esc(h)}" value="${budIH(c)[h]??""}" style="width:70px;text-align:right"${ed?"":" disabled"}></td>`).join("")}</tr>`).join("")}
-  </tbody><tfoot><tr><td><b>Total ₹</b></td><td></td>${"ABCD".split("").map(c=>`<td class="num"><b>${fmt0(BUD_IH.reduce((a,h)=>a+(+budIH(c)[h]||0)*ihRate(h),0))}</b></td>`).join("")}</tr></tfoot></table></div>`;
-  R.onchange=e=>{const c=e.target.dataset.bih,h=e.target.dataset.bihh;if(!c)return;const v=e.target.value===""?null:+e.target.value;if(v!=null&&!(v>=0)){toast("Type the hours, 0 or more");return}
+  R.innerHTML=`<b>In-house work: % per class</b> <span class="note">% of what is left of the order value after the purchase limit (class A: 62%, B: 55%, C and D: 50%). Example: class A, order ₹10,00,000 leaves ₹6,20,000; VMC 20% of that = ₹1,24,000. The New project window puts the amount in; it is outside the purchase limit and can be changed on each project (hours too).</span>
+  <div class="tablebox"><table class="mt" style="min-width:520px"><thead><tr><th>In-house work</th>${"ABCD".split("").map(c=>`<th class="num">Class ${c} %</th>`).join("")}</tr></thead><tbody>
+  ${BUD_IH.map(h=>`<tr><td>${esc(h)}</td>${"ABCD".split("").map(c=>`<td class="num"><input type="number" min="0" max="100" step="0.1" data-bih="${c}" data-bihh="${esc(h)}" value="${budIH(c)[h]??""}" style="width:70px;text-align:right"${ed?"":" disabled"}></td>`).join("")}</tr>`).join("")}
+  </tbody><tfoot><tr><td><b>Total</b> <span class="note">(of the part left after the purchase limit)</span></td>${"ABCD".split("").map(c=>`<td class="num"><b>${Math.round(BUD_IH.reduce((a,h)=>a+(+budIH(c)[h]||0),0)*10)/10}%</b></td>`).join("")}</tr></tfoot></table></div>`;
+  R.onchange=e=>{const c=e.target.dataset.bih,h=e.target.dataset.bihh;if(!c)return;const v=e.target.value===""?null:+e.target.value;if(v!=null&&!(v>=0&&v<=100)){toast("Type a % from 0 to 100");return}
     const S=M.budIH||(M.budIH={}),X=S[c]||(S[c]={});if(v==null||v===0)delete X[h];else X[h]=v;saveM();renderBudIH()}}
 function renderBudCap(){try{renderBudSplit();renderBudIH()}catch(e){}const R=$("#budCapRow");if(!R)return;const C=budCaps(),ed=has("mast.edit")||isRole("Admin");
   R.innerHTML=`<b>Project purchase budget limit</b><span class="note">most % of the sales order value, by mould class:</span>${"ABCD".split("").map(c=>`<label class="row" style="gap:4px">Class ${c}<input type="number" min="1" max="100" data-bcap="${c}" value="${C[c]}" style="width:64px"${ed?"":" disabled"}>%</label>`).join("")}`;
