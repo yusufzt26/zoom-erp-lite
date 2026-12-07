@@ -9466,9 +9466,9 @@ const BUD_SUG=[["Raw material","Raw material"],["Round parts with grinding","BOP
 const BUD_TR="Transportation";
 const BUD_OTHER="Other";
 /* owner 2026-12-07: the total purchase budget can be at most a % of the sales order / project value, by mould class (Part B):
-   class A and B 40%, class C and D 50%; class not set or other: the lowest %. Kept in Masters (M.budCap), editable in Masters > Purchase types.
+   class A 38%, B 45%, C and D 50% (owner's sheet 2026-12-07, was A/B 40, C/D 50); class not set or other: the lowest %. Kept in Masters (M.budCap), editable in Masters > Purchase types.
    The budget is in effect the COGS side of the payout. */
-const BUD_CAP0={A:40,B:40,C:50,D:50};
+const BUD_CAP0={A:38,B:45,C:50,D:50};
 const budCaps=()=>Object.assign({},BUD_CAP0,M.budCap||{});
 function budCls(j){const c=String(((j&&j.pb)||{}).cls||"").trim().toUpperCase().charAt(0);return"ABCD".includes(c)&&c?c:""}
 function budCap(j){const C=budCaps(),c=budCls(j);return(c?+C[c]:Math.min(...Object.values(C).map(Number)))/100}
@@ -9530,17 +9530,22 @@ function budPanel(j,ro){const R=budRows(j),bu=R.reduce((a,r)=>a+r.bu,0),ap=R.red
 /* a heading budgeted here that is not a purchase type yet becomes one, so purchasers can pick it on requests */
 /* automatic budget split (owner 2026-12-07: "% per class, set once by you"): M.budSplit = {A:{heading:%},...} of the order value.
    In the New project window the headings Sales has not typed follow the split of the class picked; Sales changes only what differs. */
-const budSplit=c=>((M.budSplit||{})[c])||{};
+/* owner's % per heading per class (sheet uploaded 2026-12-07); Masters > Purchase types can change it (M.budSplit) */
+const BUD_SPLIT0=(()=>{const H=["Raw material","Round parts with grinding","Round parts without grinding","Child parts","VMC child parts raw material","BOP","Pre-machining (excluding grinding)","Insulation sheet","Hardening","Wooden box","Transportation",BUD_OTHER],
+  V={A:[20,0,3.5,5,2,1,2,0.8,0.5,0.3,2,0.9],B:[26,0,3.5,5,2,1,2,0.7,0.5,0.3,2,2],C:[30,0,4,5,2,1,2,0.5,0.5,0.3,2,2.7],D:[35,0,3,2,2,0.7,2,0.5,0.5,0.3,2,2]},o={};
+  Object.keys(V).forEach(c=>{o[c]={};H.forEach((h,i)=>{if(V[c][i])o[c][h]=V[c][i]})});return o})();
+const budSplit=c=>((M.budSplit||{})[c])||BUD_SPLIT0[c]||{};
+const budHeadsO=()=>budHeads().concat(BUD_OTHER);
 function budAuto(j){const S=budSplit(budCls(j)),v=budVal(j),T=j._bt||{};if(!v||!Object.keys(S).length)return;const b=j.bud||(j.bud={});
-  budHeads().forEach(h=>{if(T[h])return;const pc=+S[h]||0,a=Math.round(v*pc/100/100)*100;if(a>0)b[h]=a;else delete b[h]})}
-function renderBudSplit(){const R=$("#budSplitRow");if(!R)return;const ed=has("mast.edit")||isRole("Admin"),H=budHeads(),C=budCaps();
+  budHeadsO().forEach(h=>{if(T[h])return;const pc=+S[h]||0,a=Math.floor(v*pc/100/100)*100;if(a>0)b[h]=a;else delete b[h]})}
+function renderBudSplit(){const R=$("#budSplitRow");if(!R)return;const ed=has("mast.edit")||isRole("Admin"),H=budHeadsO(),C=budCaps();
   const sum=c=>H.reduce((a,h)=>a+(+budSplit(c)[h]||0),0);
   R.innerHTML=`<b>Budget split per class</b> <span class="note">% of the order value for each heading. The New project window fills the budget from it; Sales changes only what is different.</span>
   <div class="tablebox"><table class="mt" style="min-width:520px"><thead><tr><th>Heading</th>${"ABCD".split("").map(c=>`<th class="num">Class ${c} %</th>`).join("")}</tr></thead><tbody>
-  ${H.map(h=>`<tr><td>${esc(h)}</td>${"ABCD".split("").map(c=>`<td class="num"><input type="number" min="0" max="100" step="0.5" data-bsp="${c}" data-bsh="${esc(h)}" value="${budSplit(c)[h]??""}" style="width:70px;text-align:right"${ed?"":" disabled"}></td>`).join("")}</tr>`).join("")}
+  ${H.map(h=>`<tr><td>${esc(h)}</td>${"ABCD".split("").map(c=>`<td class="num"><input type="number" min="0" max="100" step="0.1" data-bsp="${c}" data-bsh="${esc(h)}" value="${budSplit(c)[h]??""}" style="width:70px;text-align:right"${ed?"":" disabled"}></td>`).join("")}</tr>`).join("")}
   </tbody><tfoot><tr><td><b>Total</b> <span class="note">(limit)</span></td>${"ABCD".split("").map(c=>{const t=Math.round(sum(c)*10)/10;return`<td class="num"${t>+C[c]?' style="color:var(--danger,#d63b3b)"':""}><b>${t}%</b> <span class="note">(${C[c]}%)</span></td>`}).join("")}</tr></tfoot></table></div>`;
   R.onchange=e=>{const c=e.target.dataset.bsp,h=e.target.dataset.bsh;if(!c)return;const v=e.target.value===""?null:+e.target.value;if(v!=null&&!(v>=0&&v<=100)){toast("Type a % from 0 to 100");return}
-    const S=M.budSplit||(M.budSplit={}),X=S[c]||(S[c]={});if(v==null||v===0)delete X[h];else X[h]=v;saveM();renderBudSplit()}}
+    const S=M.budSplit||(M.budSplit={}),X=S[c]||(S[c]=Object.assign({},BUD_SPLIT0[c]||{}));if(v==null||v===0)delete X[h];else X[h]=v;saveM();renderBudSplit()}}
 function renderBudCap(){try{renderBudSplit()}catch(e){}const R=$("#budCapRow");if(!R)return;const C=budCaps(),ed=has("mast.edit")||isRole("Admin");
   R.innerHTML=`<b>Project purchase budget limit</b><span class="note">most % of the sales order value, by mould class:</span>${"ABCD".split("").map(c=>`<label class="row" style="gap:4px">Class ${c}<input type="number" min="1" max="100" data-bcap="${c}" value="${C[c]}" style="width:64px"${ed?"":" disabled"}>%</label>`).join("")}`;
   R.onchange=e=>{const c=e.target.dataset.bcap;if(!c)return;const v=+e.target.value;if(!(v>0&&v<=100)){toast("Type a % from 1 to 100");e.target.value=budCaps()[c];return}M.budCap=Object.assign(budCaps(),{[c]:v});saveM();toast(`Class ${c} budget limit: ${v}%`)}}
@@ -9558,7 +9563,7 @@ function budInput(j,el,q){if(el.dataset.bx!=null){const x=(j.budX||[])[+el.datas
 /* the budget is made in the New project window (owner 2026-12-07: "budget is prepared with project creation only", class picked there too).
    After that it is locked: only a Director or the Admin can change it, with a reason kept in j.budLog. */
 const budCanEdit=(j,isNew)=>budSee()&&(isNew?pjCan("a","create"):isRole("Admin","Director"));
-function budNewHTML(j){const all=budHeads(),H=j._allH?all:all.filter(h=>BUD_SUG.some(x=>x[0]===h)||+(j.bud||{})[h]>0),more=all.length-H.length;const X=j.budX||[];
+function budNewHTML(j){const all=budHeadsO(),H=j._allH?all:all.filter(h=>h===BUD_OTHER||BUD_SUG.some(x=>x[0]===h)||+(j.bud||{})[h]>0),more=all.length-H.length;const X=j.budX||[];
   return`<div class="pjh">Purchase budget <span class="note" style="text-transform:none;letter-spacing:0">(made now, locked after the project is created)</span></div>
   <div class="tablebox mpw"><table class="mt"><thead><tr><th>Budget heading</th><th>Item / Service</th><th class="num">Budget ₹</th></tr></thead><tbody>
   ${H.map(h=>`<tr><td>${esc(h)}</td><td>${budKSel(budKind(j,h),`data-budk="${esc(h)}"`,false)}</td><td class="num"><input type="number" min="0" data-bud="${esc(h)}" value="${(j.bud||{})[h]||""}" style="width:120px;text-align:right">${j._bt&&!j._bt[h]&&+budSplit(budCls(j))[h]>0?` <span class="note" style="color:#8a5a00" title="From the class split in Masters">auto ${budSplit(budCls(j))[h]}%</span>`:""}</td></tr>`).join("")}

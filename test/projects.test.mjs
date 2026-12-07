@@ -29,7 +29,7 @@ console.log("projects ok");
   assert.ok(app.includes('[["ob","Over budget"]]'), "Over budget filter");
 }
 console.log("budget ok");
-assert.ok(app.includes('const BUD_CAP0={A:40,B:40,C:50,D:50};') && app.includes('if(t>m)return') && app.includes('m=Math.floor(v*budCap(j))'), "budget limit by mould class (A/B 40%, C/D 50%), checked on save");
+assert.ok(app.includes('const BUD_CAP0={A:38,B:45,C:50,D:50};') && app.includes('if(t>m)return') && app.includes('m=Math.floor(v*budCap(j))'), "budget limit by mould class (A/B 40%, C/D 50%), checked on save");
 console.log("budget limit ok");
 assert.ok(app.includes('const budTot=j=>Object.values(j.bud||{})') && app.includes('id="bud-addx"'), "extra in-house lines can be added and stay outside the purchase limit");
 console.log("budget extra lines ok");
@@ -49,3 +49,4 @@ console.log("simpler new project ok");
 assert.ok(app.includes('function budAuto(j)') && app.includes('if(T[h])return;') && app.includes('if(j._bt)j._bt[el.dataset.bud]=1;') && app.includes('data-bsp="${c}"'), "budget filled from the % split per class (Masters), every figure stays editable");
 console.log("budget split ok");
 assert.ok(app.includes('["Transportation","Others"]') && app.includes('cell(docJobs(g)[0],BUD_TR).ap+=ocCalc(g).sub') && app.includes('cell(j.no,BUD_TR).ap+=+j.pb.tcost') && app.includes('h===BUD_TR?"Service"'), "Transportation heading: PO freight, GRN other charges and dispatch transit cost; a service");
+assert.ok(app.includes("V={A:[20,0,3.5,5,2,1,2,0.8,0.5,0.3,2,0.9]") && app.includes("||BUD_SPLIT0[c]||{}") && app.includes("H=budHeadsO(),C=budCaps()"), "owner's % split per class is the default, Other heading included; Masters can change it");
