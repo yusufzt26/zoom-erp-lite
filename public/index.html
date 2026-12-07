@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#1d3346">
-<meta name="zt-build" content="5fbe9c36f0f5">
+<meta name="zt-build" content="05a3efeb4f19">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/favicon.png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
@@ -1311,6 +1311,7 @@ setTimeout(function(){var b=document.body;if(b&&!b.classList.contains("ready")&&
       <div class="note">The list for "What are you purchasing?" on purchase requests. "Works like" decides the extra columns (finished size, grade, length; Job work adds Process and Cost) and the Make PO tab the lines go to. An inactive type is hidden from new requests; old requests keep it.</div>
       <div class="row" id="budCapRow" style="gap:8px;flex-wrap:wrap;align-items:center"></div>
       <div class="stack" id="budSplitRow"></div>
+      <div class="stack" id="budIHRow"></div>
       <form class="addrow" id="m-pt-form"><input id="mpt-name" placeholder="New type, e.g. Hardware"><select id="mpt-like" aria-label="Works like" title="Works like"></select><button class="btn primary" type="submit">Add</button></form>
       <div class="tablebox"><table class="mt"><thead><tr><th>Purchase type</th><th>Works like</th><th class="num">Requests</th><th>Status</th><th></th></tr></thead><tbody id="m-pts"></tbody></table></div></div>
     <div class="panel stack" data-mp="jwprocs"><h2 class="sec">Outside job work processes</h2>
@@ -9494,6 +9495,10 @@ async function pjImportFile(f){let wb;try{wb=XLSX.read(await f.arrayBuffer(),{ty
    see budgets and balances (owner: purchasers do not). No extra approval: a PO that takes a heading over budget is only marked "Over budget". */
 const BUD_SUG=[["Raw material","Raw material"],["Round parts with grinding","BOP"],["Round parts without grinding","BOP"],["Child parts","Child parts"],["VMC child parts raw material","Raw material"],["BOP","BOP"],["Pre-machining (excluding grinding)","Job work"],["Insulation sheet","BOP"],["Hardening","Job work"],["Wooden box","Others"],["Transportation","Others"],["Surface grinding","Job work"]];
 const BUD_TR="Transportation";
+/* in-house work lines the owner wants on every project (2026-12-07); hours per class live in Masters (M.budIH) */
+const BUD_IH=["Design","VMC","Grinding","Child parts suiting","Assembly","Bench work","Radial drilling","QC","CMM"];
+const ihRate=h=>{const k=budXKey(h);if(k.length<2)return 0;const m=machines().find(x=>key(x.name).includes(k));return m?+m.rate||0:0};
+const budIH=c=>((M.budIH||{})[c])||{};
 const BUD_OTHER="Other";
 /* owner 2026-12-07: the total purchase budget can be at most a % of the sales order / project value, by mould class (Part B):
    class A 38%, B 45%, C and D 50% (owner's sheet 2026-12-07, was A/B 40, C/D 50); class not set or other: the lowest %. Kept in Masters (M.budCap), editable in Masters > Purchase types.
@@ -9566,8 +9571,12 @@ const BUD_SPLIT0=(()=>{const H=["Raw material","Round parts with grinding","Roun
   Object.keys(V).forEach(c=>{o[c]={};H.forEach((h,i)=>{if(V[c][i])o[c][h]=V[c][i]})});return o})();
 const budSplit=c=>((M.budSplit||{})[c])||BUD_SPLIT0[c]||{};
 const budHeadsO=()=>budHeads().concat(BUD_OTHER);
-function budAuto(j){const S=budSplit(budCls(j)),v=budVal(j),T=j._bt||{};if(!v||!Object.keys(S).length)return;const b=j.bud||(j.bud={});
+function budAuto(j){const S=budSplit(budCls(j)),v=budVal(j),T=j._bt||{};budAutoX(j);if(!v||!Object.keys(S).length)return;const b=j.bud||(j.bud={});
   budHeadsO().forEach(h=>{if(T[h])return;const pc=+S[h]||0,a=Math.floor(v*pc/100/100)*100;if(a>0)b[h]=a;else delete b[h]})}
+/* the in-house lines come ready too: hours per class x the machine-hour rate. A line someone has touched keeps its own figures. */
+function budAutoX(j){const IH=budIH(budCls(j)),mine=(j.budX||[]).filter(x=>!x.a),auto=[];
+  BUD_IH.forEach(h=>{const hrs=+IH[h]||0;if(!hrs||mine.some(x=>key(x.h)===key(h)))return;auto.push({h,k:"Service",hrs,amt:Math.round(hrs*ihRate(h)),a:1})});
+  if(auto.length||mine.length)j.budX=auto.concat(mine);else delete j.budX}
 /* projects made before the budget (imported from the sheet) get their class budget in one click: Director/Admin only, owner 2026-12-07 */
 function budFillList(){if(!budSee()||!isRole("Admin","Director"))return[];
   return jobs.filter(j=>j&&j.status!=="Completed"&&!j.doneAt&&!(j.pb&&j.pb.actual)&&budCls(j)&&budVal(j)>0&&!budTot(j)&&Object.keys(budSplit(budCls(j))).length)}
@@ -9587,7 +9596,14 @@ function renderBudSplit(){const R=$("#budSplitRow");if(!R)return;const ed=has("m
   </tbody><tfoot><tr><td><b>Total</b> <span class="note">(limit)</span></td>${"ABCD".split("").map(c=>{const t=Math.round(sum(c)*10)/10;return`<td class="num"${t>+C[c]?' style="color:var(--danger,#d63b3b)"':""}><b>${t}%</b> <span class="note">(${C[c]}%)</span></td>`}).join("")}</tr></tfoot></table></div>`;
   R.onchange=e=>{const c=e.target.dataset.bsp,h=e.target.dataset.bsh;if(!c)return;const v=e.target.value===""?null:+e.target.value;if(v!=null&&!(v>=0&&v<=100)){toast("Type a % from 0 to 100");return}
     const S=M.budSplit||(M.budSplit={}),X=S[c]||(S[c]=Object.assign({},BUD_SPLIT0[c]||{}));if(v==null||v===0)delete X[h];else X[h]=v;saveM();renderBudSplit()}}
-function renderBudCap(){try{renderBudSplit()}catch(e){}const R=$("#budCapRow");if(!R)return;const C=budCaps(),ed=has("mast.edit")||isRole("Admin");
+function renderBudIH(){const R=$("#budIHRow");if(!R)return;const ed=has("mast.edit")||isRole("Admin");
+  R.innerHTML=`<b>In-house work: hours per class</b> <span class="note">The usual hours for each of our own operations. The New project window puts them in with the amount (hours × the machine-hour rate in Masters > Machines); they are outside the purchase limit and can be changed on each project.</span>
+  <div class="tablebox"><table class="mt" style="min-width:560px"><thead><tr><th>In-house work</th><th class="num">Rate ₹/hr</th>${"ABCD".split("").map(c=>`<th class="num">Class ${c} hours</th>`).join("")}</tr></thead><tbody>
+  ${BUD_IH.map(h=>`<tr><td>${esc(h)}</td><td class="num note">${ihRate(h)?fmt0(ihRate(h)):"no machine rate"}</td>${"ABCD".split("").map(c=>`<td class="num"><input type="number" min="0" step="0.5" data-bih="${c}" data-bihh="${esc(h)}" value="${budIH(c)[h]??""}" style="width:70px;text-align:right"${ed?"":" disabled"}></td>`).join("")}</tr>`).join("")}
+  </tbody><tfoot><tr><td><b>Total ₹</b></td><td></td>${"ABCD".split("").map(c=>`<td class="num"><b>${fmt0(BUD_IH.reduce((a,h)=>a+(+budIH(c)[h]||0)*ihRate(h),0))}</b></td>`).join("")}</tr></tfoot></table></div>`;
+  R.onchange=e=>{const c=e.target.dataset.bih,h=e.target.dataset.bihh;if(!c)return;const v=e.target.value===""?null:+e.target.value;if(v!=null&&!(v>=0)){toast("Type the hours, 0 or more");return}
+    const S=M.budIH||(M.budIH={}),X=S[c]||(S[c]={});if(v==null||v===0)delete X[h];else X[h]=v;saveM();renderBudIH()}}
+function renderBudCap(){try{renderBudSplit();renderBudIH()}catch(e){}const R=$("#budCapRow");if(!R)return;const C=budCaps(),ed=has("mast.edit")||isRole("Admin");
   R.innerHTML=`<b>Project purchase budget limit</b><span class="note">most % of the sales order value, by mould class:</span>${"ABCD".split("").map(c=>`<label class="row" style="gap:4px">Class ${c}<input type="number" min="1" max="100" data-bcap="${c}" value="${C[c]}" style="width:64px"${ed?"":" disabled"}>%</label>`).join("")}`;
   R.onchange=e=>{const c=e.target.dataset.bcap;if(!c)return;const v=+e.target.value;if(!(v>0&&v<=100)){toast("Type a % from 1 to 100");e.target.value=budCaps()[c];return}M.budCap=Object.assign(budCaps(),{[c]:v});saveM();toast(`Class ${c} budget limit: ${v}%`)}}
 /* extra budget lines (owner 2026-12-07): in-house work such as VMC hours or other operations, j.budX=[{h,hrs,amt}].
@@ -9598,7 +9614,7 @@ function budKind0(h){const s=BUD_SUG.find(x=>x[0]===h),t=ptList().find(x=>x.name
 const budKind=(j,h)=>((j.budK||{})[h])||budKind0(h);
 const budKSel=(v,attr,ro)=>`<select ${attr} style="width:auto"${ro?" disabled":""}>${["Item","Service"].map(x=>`<option${x===v?" selected":""}>${x}</option>`).join("")}</select>`;
 /* typing in a budget table (project window or New project window) */
-function budInput(j,el,q){if(el.dataset.bx!=null){const x=(j.budX||[])[+el.dataset.bx];if(x){const f=el.dataset.bxk;x[f]=f==="h"||f==="k"?el.value:(el.value===""?"":+el.value)}return true}
+function budInput(j,el,q){if(el.dataset.bx!=null){const x=(j.budX||[])[+el.dataset.bx];if(x){const f=el.dataset.bxk;x[f]=f==="h"||f==="k"?el.value:(el.value===""?"":+el.value);delete x.a}return true}
   if(el.dataset.budk!=null){const K=j.budK||(j.budK={}),h=el.dataset.budk;if(el.value===budKind0(h))delete K[h];else K[h]=el.value;if(!Object.keys(K).length)delete j.budK;return true}
   if(el.dataset.bud!=null){if(j._bt)j._bt[el.dataset.bud]=1;const b=j.bud||(j.bud={}),v=+el.value||0;if(v>0)b[el.dataset.bud]=v;else delete b[el.dataset.bud];const n=q("#bud-lim");if(n)n.innerHTML=budLimTxt(j);return true}return false}
 /* the budget is made in the New project window (owner 2026-12-07: "budget is prepared with project creation only", class picked there too).
