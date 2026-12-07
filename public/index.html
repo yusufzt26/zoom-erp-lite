@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#1d3346">
-<meta name="zt-build" content="83c0f54d5ce9">
+<meta name="zt-build" content="0ee9a340d066">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/favicon.png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
@@ -1087,8 +1087,9 @@ setTimeout(function(){var b=document.body;if(b&&!b.classList.contains("ready")&&
 
 <!-- REPORTS -->
 <section id="view-rep" class="stack" hidden>
-  <div class="note">Delay = date the PO was closed (final GRN) minus the date the requester needed the material. Open items past their required date count as running late.</div>
+  <div class="note">Delay = date of the last GRN on the PO minus the date the requester needed the material. Open items past their required date count as running late. POs closed without any GRN, and the delivery date from the old ERP (always the PO date), are left out of these figures: see Purchase data check below.</div>
   <div class="cards" id="repCards"></div>
+  <div class="panel stack" id="repCheck"></div>
   <div class="panel stack"><h2 class="sec">Requirement tracking</h2><div class="tablebox" id="repTrack"></div></div>
   <div class="masters">
     <div class="panel stack"><h2 class="sec">Purchaser efficiency</h2><div class="tablebox" id="repBuyer"></div></div>
@@ -7163,18 +7164,49 @@ $("#custStPanel").addEventListener("change",e=>{if(e.target.id==="cs-from"){csFr
 /* ---------- reports ---------- */
 const dd=(a,b)=>a&&b?Math.round((new Date(b)-new Date(a))/864e5):null;
 const hAt=(p,act)=>{const h=(p.history||[]).find(x=>x.action===act);return h?h.at.slice(0,10):""};
+/* purchase tracking rows. Dates that are not real tracking data are left out of the figures (see poDataIssues):
+   - end = date of the last GRN on the PO; a PO closed without any GRN (closed by hand or closed at import) has no delivery date
+   - old-ERP POs: Mark Server's "delivery date" is always the PO date, so it is not a required date
+   - sent/approved come from the PO history with time, so same-day approvals show in hours */
+const hTs=(p,re)=>{const h=(p.history||[]).find(x=>re.test(x.action||""));return h?h.at||"":""};
+const dh=(a,b)=>a&&b&&a.length>10&&b.length>10?(new Date(b)-new Date(a))/864e5:dd(a&&a.slice(0,10),b&&b.slice(0,10));
+const poNeed=(p,r)=>{const n=(r&&r.need)||p.needBy||"";return p.old&&n&&n<=String(p.date||"")?"":n};
 function trackRows(){
-  return byNew(saved.filter(p=>p.status!=="Draft"||p.reqNo)).map(p=>{const r=p.reqNo?(idx("reqs:no",reqs,A=>{const m=new Map();A.forEach(x=>{if(!m.has(x.no))m.set(x.no,x)});return m}).get(p.reqNo)||null):null;const need=(r&&r.need)||p.needBy||"";
-    const sent=hAt(p,"Sent for approval"),appr=p.approvedAt||hAt(p,"Approved");const end=p.closedAt||"";
-    const delay=need?(end?dd(need,end):(today()>need?dd(need,today()):null)):null;
-    return{p,r,need,reqDate:r?r.date:"",hod:r?r.apprAt||"":"",sent,appr,first:p.firstGrnAt||"",end,buyer:(p.history||[]).find(h=>h.action==="Sent for approval")?.by||"",
-      proc:r&&r.apprAt&&sent?dd(r.apprAt,sent):null,apprDays:sent&&appr?dd(sent,appr):null,supDays:appr&&end?dd(appr,end):null,delay,open:!end}});
+  return byNew(saved.filter(p=>p.status!=="Draft"||p.reqNo)).map(p=>{const r=p.reqNo?(idx("reqs:no",reqs,A=>{const m=new Map();A.forEach(x=>{if(!m.has(x.no))m.set(x.no,x)});return m}).get(p.reqNo)||null):null;const need=poNeed(p,r);
+    const sentTs=hTs(p,/sent for approval/i),apprTs=hTs(p,/^(Approved|Auto-approved)/)||p.approvedAt||"";const sent=sentTs.slice(0,10),appr=(p.revs&&p.revs[0]&&p.revs[0].approvedAt)||apprTs.slice(0,10);
+    const G=grnsOfPO(p.no).map(g=>String(g.date||"").slice(0,10)).filter(Boolean).sort(),lastG=G[G.length-1]||"";
+    const shut=!!(p.closed||p.closedAt),end=shut?lastG:"",noGrn=shut&&!lastG;
+    const delay=need&&!noGrn?(end?dd(need,end):(today()>need?dd(need,today()):null)):null;
+    const sup=appr&&end?dd(appr,end):null;
+    return{p,r,need,reqDate:r?r.date:"",hod:r?r.apprAt||"":"",sent,appr,first:p.firstGrnAt||G[0]||"",end,closedAt:p.closedAt||"",noGrn,buyer:(p.history||[]).find(h=>/sent for approval/i.test(h.action||""))?.by||"",
+      proc:r&&r.apprAt&&sent?Math.max(0,dd(r.apprAt,sent)):null,apprDays:sentTs&&apprTs&&!p.old?Math.max(0,dh(sentTs,apprTs)):null,supDays:sup!=null&&sup>=0?sup:null,delay,open:!shut}});
 }
+/* records that would make the purchase figures wrong, with the suggested correction */
+const OLD_OPEN_DAYS=90;
+function poDataIssues(T){const out=[],t0=today(),add=(t,issue,fix,k)=>out.push({t,issue,fix,k});
+  T.forEach(t=>{const p=t.p;if(p.status!=="Approved")return;
+    if(t.noGrn){if(!p.old||dd(p.date,t.closedAt)>30)add(t,"Closed without any GRN"+(t.closedAt?" on "+dmy(t.closedAt):""),p.old?"Nothing to do: left out of delivery figures (old ERP PO, no GRN in the ERP)":"Left out of delivery figures. If material came, enter the GRN","nogrn")}
+    else if(t.open&&p.old&&dd(p.date,t0)>OLD_OPEN_DAYS)add(t,"Old ERP PO still open, "+dd(p.date,t0)+" days old","Close it if the material is not coming (button above the list)","oldopen");
+    else if(t.open&&t.delay!=null&&t.delay>60)add(t,"Open, "+t.delay+" days past required date","Chase the supplier, or close the PO or its balance","late");
+    if(t.end&&t.appr&&dd(t.appr,t.end)<0)add(t,"Last GRN ("+dmy(t.end)+") is before PO approval ("+dmy(t.appr)+")","Check the GRN date or PO date","neg");
+    if(!p.old&&!t.need&&!t.noGrn)add(t,"No required date on the PO or request","Fill Need by on new POs (not counted in on-time)","noneed")});
+  const ord={oldopen:0,neg:1,late:2,nogrn:3,noneed:4};return out.sort((a,b)=>ord[a.k]-ord[b.k])}
+let repChkOpen=false;
+function renderRepCheck(T){const P=$("#repCheck");if(!P)return;const I=poDataIssues(T),c=k=>I.filter(x=>x.k===k).length;
+  const oldOpen=I.filter(x=>x.k==="oldopen"),lbl={nogrn:"closed without GRN",oldopen:"old ERP POs still open",late:"open over 60 days late",neg:"GRN before approval",noneed:"no required date"};
+  P.innerHTML=`<div class="row" style="gap:8px;flex-wrap:wrap;align-items:center"><h2 class="sec" style="margin:0">Purchase data check</h2>${Object.keys(lbl).filter(c).map(k=>`<span class="chip${k==="oldopen"||k==="neg"?" st-Draft":""}">${fmt0(c(k))} ${lbl[k]}</span>`).join("")||`<span class="chip">Nothing to correct</span>`}<span style="flex:1"></span>
+    ${I.length?`<button class="btn" type="button" id="repChkShow">${repChkOpen?"Hide list":"Show list"}</button><button class="btn" type="button" id="repChkXl">Excel</button>`:""}${oldOpen.length&&canClosePO()?`<button class="btn primary" type="button" id="repChkClose">Close ${fmt0(oldOpen.length)} old ERP POs</button>`:""}</div>
+  <div class="note">POs whose dates would make the figures above wrong. Where the dates are not real they are already left out of the figures; correct them here to clean the data.</div>
+  ${repChkOpen&&I.length?`<div class="tablebox"><table class="est" style="min-width:900px"><thead><tr><th>PO</th><th>Supplier</th><th>PO date</th><th>Required by</th><th>Last GRN</th><th>Issue</th><th>Suggested fix</th></tr></thead><tbody>${I.slice(0,300).map(x=>`<tr><td>${esc(x.t.p.no)}</td><td>${esc(x.t.p.sup)}</td><td>${dmy(x.t.p.date)}</td><td>${dmy(x.t.need)||"-"}</td><td>${dmy(x.t.end)||"-"}</td><td>${esc(x.issue)}</td><td>${esc(x.fix)}</td></tr>`).join("")}</tbody></table>${I.length>300?`<div class="note">First 300 of ${fmt0(I.length)}. Excel has all.</div>`:""}</div>`:""}`;
+  const b=$("#repChkShow");if(b)b.onclick=()=>{repChkOpen=!repChkOpen;renderRepCheck(trackRows())};
+  const x=$("#repChkXl");if(x)x.onclick=()=>{const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(I.map(i=>({"PO No":i.t.p.no,Plant:plantName(i.t.p.plant),Supplier:i.t.p.sup,"From old ERP":i.t.p.old?"Yes":"","PO date":dmy(i.t.p.date),"PO approved":dmy(i.t.appr),"Required by":dmy(i.t.need),"Last GRN":dmy(i.t.end),"Closed on":dmy(i.t.closedAt),Status:i.t.open?(i.t.p.recv||"Open"):"Closed",Issue:i.issue,"Suggested fix":i.fix}))),"Purchase data check");XLSX.writeFile(wb,`Purchase-data-check-${today()}.xlsx`)};
+  const cl=$("#repChkClose");if(cl)cl.onclick=()=>{if(!confirm(`Close ${oldOpen.length} POs imported from the old ERP that are still open and over ${OLD_OPEN_DAYS} days old?\n\nThey leave "Running late now" and the material due lists. No stock or supplier dues change. Download the Excel first if you want the list.`))return;
+    markPOsReceived(oldOpen.map(x=>x.t.p),"Closed in data clean-up: old ERP PO, material not coming");renderRep()}}
 const avg=a=>{const v=a.filter(x=>x!=null);return v.length?(v.reduce((x,y)=>x+y,0)/v.length):null};
-const dfmt=v=>v==null?"-":(Math.round(v*10)/10)+" d";
+const dfmt=v=>v==null?"-":v<1?(Math.round(v*24*10)/10)+" h":(Math.round(v*10)/10)+" d";
 function renderRep(){
   $("#repProj").innerHTML=projCostHTML();
-  const T=trackRows();const closed=T.filter(t=>!t.open&&t.need);const ontime=closed.filter(t=>t.delay<=0).length;
+  const T=trackRows();const closed=T.filter(t=>!t.open&&t.need&&!t.noGrn);const ontime=closed.filter(t=>t.delay<=0).length;
   const late=T.filter(t=>t.open&&t.delay>0);
   const cards=[[closed.length?Math.round(ontime/closed.length*100)+"%":"-","On-time delivery",`${ontime} of ${closed.length} closed POs on or before the required date`],
     [dfmt(avg(closed.filter(t=>t.delay>0).map(t=>t.delay))),"Average delay when late","Final GRN after required date"],
@@ -7182,12 +7214,13 @@ function renderRep(){
     [dfmt(avg(T.map(t=>t.proc))),"Purchase processing","Request approval to PO sent"],
     [dfmt(avg(T.map(t=>t.apprDays))),"PO approval time","Sent to approved"],
     [dfmt(avg(T.map(t=>t.supDays))),"Supplier delivery","PO approved to final GRN"]];
+  renderRepCheck(T);
   $("#repCards").innerHTML=cards.map(([n,t,d,w])=>`<div class="card${w?" warn":""}" style="cursor:default"><span class="n">${n}</span><span class="t">${t}</span><span class="d">${d}</span></div>`).join("");
   const dc=t=>t.delay==null?"-":t.delay>0?`<b style="color:var(--danger)">${t.delay} d late${t.open?" (open)":""}</b>`:`<span style="color:var(--accent)">${t.delay===0?"On time":(-t.delay)+" d early"}</span>`;
   $("#repTrack").innerHTML=T.length?`<table class="est" style="min-width:1000px"><thead><tr><th>Request</th><th>PO</th><th>Supplier</th><th>Required by</th><th>Request approved</th><th>PO sent</th><th>PO approved</th><th>First GRN</th><th>Closed</th><th>Delay</th></tr></thead><tbody>${T.slice(0,limN("repTrack",200)).map(t=>`<tr><td>${t.r?esc(t.r.no)+" · "+esc(t.r.by):"<span class='note'>Direct</span>"}</td><td>${esc(t.p.no)}</td><td>${esc(t.p.sup)}</td><td>${dmy(t.need)||"-"}</td><td>${dmy(t.hod)||"-"}</td><td>${dmy(t.sent)||"-"}</td><td>${dmy(t.appr)||"-"}</td><td>${dmy(t.first)||"-"}</td><td>${t.end?dmy(t.end):stChip(t.p.recv||t.p.status)}</td><td>${dc(t)}</td></tr>`).join("")}</tbody></table>${limMore("repTrack",T.length,200,renderRep)}`:`<div class="empty">No POs yet. Rows appear once a PO is sent for approval.</div>`;
   const grp=(k)=>{const m={};T.forEach(t=>{const g=t[k]||"-";(m[g]=m[g]||[]).push(t)});return m};
-  const B=grp("buyer");$("#repBuyer").innerHTML=Object.keys(B).length?`<table class="est" style="min-width:420px"><thead><tr><th>Purchaser</th><th class="num">POs</th><th class="num">Avg processing</th><th class="num">On time</th><th class="num">Late now</th></tr></thead><tbody>${Object.entries(B).map(([n,a])=>{const c=a.filter(t=>!t.open&&t.need);return`<tr><td>${esc(n)}</td><td class="num">${a.length}</td><td class="num">${dfmt(avg(a.map(t=>t.proc)))}</td><td class="num">${c.length?Math.round(c.filter(t=>t.delay<=0).length/c.length*100)+"%":"-"}</td><td class="num">${a.filter(t=>t.open&&t.delay>0).length}</td></tr>`}).join("")}</tbody></table>`:`<div class="empty">No data yet.</div>`;
-  const S={};T.forEach(t=>{(S[t.p.sup]=S[t.p.sup]||[]).push(t)});$("#repSup").innerHTML=Object.keys(S).length?`<table class="est" style="min-width:420px"><thead><tr><th>Supplier</th><th class="num">POs</th><th class="num">Avg delivery</th><th class="num">On time</th><th class="num">Avg delay</th></tr></thead><tbody>${Object.entries(S).map(([n,a])=>{const c=a.filter(t=>!t.open&&t.need);return`<tr><td>${esc(n)}</td><td class="num">${a.length}</td><td class="num">${dfmt(avg(a.map(t=>t.supDays)))}</td><td class="num">${c.length?Math.round(c.filter(t=>t.delay<=0).length/c.length*100)+"%":"-"}</td><td class="num">${dfmt(avg(c.map(t=>t.delay)))}</td></tr>`}).join("")}</tbody></table>`:`<div class="empty">No data yet.</div>`;
+  const B=grp("buyer");$("#repBuyer").innerHTML=Object.keys(B).length?`<table class="est" style="min-width:420px"><thead><tr><th>Purchaser</th><th class="num">POs</th><th class="num">Avg processing</th><th class="num">On time</th><th class="num">Late now</th></tr></thead><tbody>${Object.entries(B).map(([n,a])=>{const c=a.filter(t=>!t.open&&t.need&&!t.noGrn);return`<tr><td>${esc(n)}</td><td class="num">${a.length}</td><td class="num">${dfmt(avg(a.map(t=>t.proc)))}</td><td class="num">${c.length?Math.round(c.filter(t=>t.delay<=0).length/c.length*100)+"%":"-"}</td><td class="num">${a.filter(t=>t.open&&t.delay>0).length}</td></tr>`}).join("")}</tbody></table>`:`<div class="empty">No data yet.</div>`;
+  const S={};T.forEach(t=>{(S[t.p.sup]=S[t.p.sup]||[]).push(t)});$("#repSup").innerHTML=Object.keys(S).length?`<table class="est" style="min-width:420px"><thead><tr><th>Supplier</th><th class="num">POs</th><th class="num">Avg delivery</th><th class="num">On time</th><th class="num">Avg delay</th></tr></thead><tbody>${Object.entries(S).map(([n,a])=>{const c=a.filter(t=>!t.open&&t.need&&!t.noGrn);return`<tr><td>${esc(n)}</td><td class="num">${a.length}</td><td class="num">${dfmt(avg(a.map(t=>t.supDays)))}</td><td class="num">${c.length?Math.round(c.filter(t=>t.delay<=0).length/c.length*100)+"%":"-"}</td><td class="num">${dfmt(avg(c.map(t=>t.delay)))}</td></tr>`}).join("")}</tbody></table>`:`<div class="empty">No data yet.</div>`;
 }
 
 /* ---------- home ---------- */
@@ -11593,7 +11626,7 @@ const monLbl=k=>isWkKey(k)?`${+k.slice(8,10)}–${wkEnd(k)} `+new Date(k+"T00:00
 const byMonth=(MS,arr,dateOf,valOf)=>{const b=bkOf(MS[0]||"");return MS.map(k=>arr.filter(x=>{const d=dateOf(x);return d&&b(d)===k}).reduce((a,x)=>a+(valOf?(+valOf(x)||0):1),0))};
 const sum=a=>a.reduce((x,y)=>x+(+y||0),0);
 const pct=(a,b)=>b?Math.round(a/b*100)+"%":"-";
-const daysTxt=v=>{if(v==null)return"-";const x=Math.round(v*10)/10;return x+(x===1?" day":" days")};
+const daysTxt=v=>{if(v==null)return"-";if(v<1){const h=Math.round(v*24*10)/10;return h+(h===1?" hour":" hours")}const x=Math.round(v*10)/10;return x+(x===1?" day":" days")};
 /* money on the dashboard: crores and lakhs with two decimals (₹ 17.84 Cr, ₹ 12.35 L), below a lakh the exact rupees (₹ 62,345).
    moneyFull is the exact rupee figure in Indian grouping; amtH shows the short figure with the exact one on hover (and on tap on phones). */
 const shortL=v=>{v=+v||0;const a=Math.abs(v);return a>=1e7?(v/1e7).toFixed(2)+" Cr":a>=1e5?(v/1e5).toFixed(2)+" L":Math.round(v).toLocaleString("en-IN")};
@@ -11748,7 +11781,7 @@ function dashMine(U){const MS=dashMonths(),inP=inMS(MS),t=today(),cm=t.slice(0,7
   /* purchase orders prepared */
   const T=trackRows().filter(x=>x.buyer===U&&inPlant(x.p));const PO=saved.filter(p=>inPlant(p)&&((p.history||[]).find(h=>h.action==="Sent for approval")||{}).by===U);
   if(PO.length||hasR("po.create")){const sentAt=p=>((p.history||[]).find(h=>h.action==="Sent for approval")||{}).at||p.date;const PP=PO.filter(p=>inP(sentAt(p)));
-    const TP=T.filter(x=>inP(x.sent||x.p.date)),closed=TP.filter(x=>!x.open&&x.need),late=T.filter(x=>x.open&&x.delay>0);
+    const TP=T.filter(x=>inP(x.sent||x.p.date)),closed=TP.filter(x=>!x.open&&x.need&&!x.noGrn),late=T.filter(x=>x.open&&x.delay>0);
     S("My purchase orders",[tile(fmt0(PP.length),"POs sent","For approval in the period"),tile(amtH(sum(PP.map(p=>p.total))),"PO value","Incl. GST"),tile(daysTxt(avg(TP.map(x=>x.proc))),"Processing time","Request approved to PO sent"),
       tile(pct(closed.filter(x=>x.delay<=0).length,closed.length),"On-time delivery",`${closed.length} closed POs with a required date`),tile(fmt0(late.length),"Running late now","Open POs past required date",late.length>0,go("saved"))],
       [chartBox("PO value by month","Sent for approval, incl. GST",vBars(MS,[{name:"PO value",c:"var(--s1)",vals:byMonth(MS,PO,sentAt,p=>p.total)}],{money:true})),
@@ -11758,7 +11791,7 @@ function dashMine(U){const MS=dashMonths(),inP=inMS(MS),t=today(),cm=t.slice(0,7
   const PA=saved.filter(p=>inPlant(p)&&p.approvedBy===U&&p.status==="Approved");
   if(PA.length||hasR("po.approve")){const PAP=PA.filter(p=>inP(p.approvedAt));
     S("POs I approved",[tile(fmt0(PAP.length),"Approved","In the period"),tile(amtH(sum(PAP.map(p=>p.total))),"Value approved","Incl. GST"),
-      tile(daysTxt(avg(PAP.map(p=>{const s=hAt(p,"Sent for approval");return s?dd(s,p.approvedAt):null}))),"Approval time","Sent to approved"),
+      tile(daysTxt(avg(PAP.map(p=>{const s=hTs(p,/sent for approval/i),a=hTs(p,/^(Approved|Auto-approved)/)||p.approvedAt;return s&&!p.old?Math.max(0,dh(s,a)):null}))),"Approval time","Sent to approved"),
       tile(fmt0(saved.filter(p=>inPlant(p)&&p.status==="Pending approval").length),"Waiting now","POs pending approval",saved.some(p=>inPlant(p)&&p.status==="Pending approval"),go("appr"))],
       [chartBox("Value approved by month","Incl. GST",vBars(MS,[{name:"Approved",c:"var(--s1)",vals:byMonth(MS,PA,p=>p.approvedAt,p=>p.total)}],{money:true}))])}
 
@@ -11875,7 +11908,7 @@ function dashCompany(){const MS=dashMonths(),inP=inMS(MS),t=today();
   /* purchase flow now */
   const st=s=>reqs.filter(r=>inPlant(r)&&r.status===s).length;
   ch.push(chartBox("Purchase flow right now","How many documents are waiting at each step",hBars([["Requests waiting approval",st("Submitted"),"req"],["Approved requests, no PO yet",st("Approved")+st("Estimated"),"req"],["POs with approver",saved.filter(p=>inPlant(p)&&p.status==="Pending approval").length,"appr"],["Approved POs, material due",saved.filter(p=>inPlant(p)&&p.status==="Approved"&&!p.closed).length,"grn"],["GRNs to book",grns.filter(g=>inPlant(g)&&g.status==="With accounts").length,"acct"],["GRNs unpaid",grns.filter(g=>inPlant(g)&&["Booked","Part paid"].includes(g.status)).length,"acct"]].map(([l,v,g])=>({label:l,val:v,go:go(g)})),{empty:"Nothing waiting."})));
-  const T=trackRows().filter(x=>inPlant(x.p)&&inP(x.sent||x.p.date)),closed=T.filter(x=>!x.open&&x.need);
+  const T=trackRows().filter(x=>inPlant(x.p)&&inP(x.sent||x.p.date)),closed=T.filter(x=>!x.open&&x.need&&!x.noGrn);
   const rq=reqs.filter(r=>inPlant(r)&&r.subAt&&r.apprAt&&inP(r.apprAt)).map(r=>dd(r.subAt,r.apprAt));
   const cyc=[["Request approval",avg(rq)],["Purchase processing",avg(T.map(x=>x.proc))],["PO approval",avg(T.map(x=>x.apprDays))],["Supplier delivery",avg(T.map(x=>x.supDays))]];
   ch.push(chartBox("Purchase cycle time","Average days per step, POs sent in the period · on-time delivery "+pct(closed.filter(x=>x.delay<=0).length,closed.length),hBars(cyc.map(([l,v])=>({label:l,val:v||0,txt:v==null?"-":daysTxt(v)})),{empty:"No POs in this period yet."})));
