@@ -35,7 +35,7 @@ assert.ok(app.includes('const budTot=j=>Object.values(j.bud||{})') && app.includ
 console.log("budget extra lines ok");
 assert.ok(app.includes('<th>Item / Service</th>') && app.includes('function budKind0(h)'), "every budget line is marked Item or Service");
 console.log("budget item/service ok");
-assert.ok(app.includes('<label class="f">Mould class *<select id="pn-cls">') && app.includes('budCanEdit(j,true)?budNewHTML(j):""'), "class and budget in the New project window");
+assert.ok(app.includes('data-pncls="${c}"') && app.includes('budCanEdit(j,true)?budNewHTML(j):""'), "class and budget in the New project window");
 assert.ok(app.includes('cell(o.job,budItemHead(o.k,o.desc)).st+=') && app.includes('n.reason!=="Rejected at GRN"'), "store issues counted, debit notes taken off");
 console.log("budget lock/store/dn ok");
 assert.ok(app.includes('if(l.pm)return l.pm.k==="m"?"Pre-machining (excluding grinding)":""') && app.includes('"Hardening":/pre.?mach|milling/'), "pre-machining and receive-back service POs get their heading");
@@ -43,3 +43,8 @@ assert.ok(app.includes('po.budA=(po.budA||[])') && app.includes('add(n,"Project 
 assert.ok(app.includes('function budCloseHTML(j)') && app.includes('j.close=Object.assign({at:j.pb.actual'), "closing summary at dispatch kept on the project");
 assert.ok(app.includes('id="btn-pj-bud"') && app.includes('Project-budget-vs-actual-'), "budget Excel report");
 console.log("budget additions ok");
+assert.ok(app.includes('id="sd-mkpj"') && app.includes('if(id==="sd-mkpj"){pjNew(false,x);return}') && app.includes('if(so&&!rep)pjFillSO(j,so);'), "+ Make project from the sales order");
+assert.ok(app.includes('<details class="mpw" id="pn-more"') && app.includes('if(!pa.mode){const o=jobs.filter'), "fewer fields: more details folded, delivery mode from the last project");
+console.log("simpler new project ok");
+assert.ok(app.includes('function budAuto(j)') && app.includes('if(T[h])return;') && app.includes('if(j._bt)j._bt[el.dataset.bud]=1;') && app.includes('data-bsp="${c}"'), "budget filled from the % split per class (Masters), every figure stays editable");
+console.log("budget split ok");
