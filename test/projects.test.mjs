@@ -16,7 +16,7 @@ assert.ok(app.includes("if(aRO){j.pa=was.pa;j.cust=was.cust;j.so=was.so}if(bRO){
 assert.ok(app.includes("function gsTabs(R){return (R||gsRecs())") && app.includes("function gsPick(T,all)"), "the Excel import reads tabs like the live sheet link");
 assert.ok(app.includes("try{pjSheetAuto()}catch(e)"), "during the overlap new sheet moulds come in");
 // Production users do not see prices in the list
-assert.ok(/const cols=\[\["Project No\.","no"\],\["Customer · project"\],\.\.\.\(A\?\[\["Sales order"\],\["Value ₹","num"\]\]:\[\]\)/.test(app), "value and SO columns only with Part A");
+assert.ok(/const cols=\[\["Project No\.","no"\],\[CU\?"Customer · project":"Project"\],\.\.\.\(A\?\[\["Sales order"\],\["Value ₹","num"\]\]:\[\]\)/.test(app), "value and SO columns only with Part A");
 console.log("projects ok");
 /* purchase budget (owner 2026-12-07): Part A budget by heading, Sales/Directors/Admin only, no extra approval, over-budget mark */
 {
@@ -73,3 +73,4 @@ assert.ok(!app.includes('const partP=') && !app.includes('"Planning and dispatch
 assert.ok(!app.includes('pjIn("pb-head"'), "no Project head box in the project window (owner 2026-12-07)");
 assert.ok(app.includes("function pjSoIdx()") && app.includes("const zt=key(r.no).replace(/\\s+/g,\"\"),SOj=pjSoIdx().get(zt)||[]"), "project links to its sales order by the ZT on the order or any line");
 assert.ok(app.includes('"Handed over to planning and project"') && app.includes('if(!v.done&&v.st==="Cancelled")return{k:"cx"'), "project status has Handed over / Cancelled; cancelled leaves the open list");
+assert.ok(app.includes("function pjCustOk()") && app.includes('[CU?"Customer · project":"Project"]') && app.includes('${CU?"<th>Customer</th>":""}') && app.includes('j.cust&&pjCustOk()') && app.includes("const sum=[pjCustOk()?j.cust:\"\","), "customer name on projects only for Sales, Accounts, Admin, Director (owner 2026-12-07)");
