@@ -22,16 +22,24 @@ console.log("projects ok");
 {
   assert.ok(/function budSee\(\)\{return pjCan\("a","view"\)&&isRole\("Admin","Director","Sales"\)\}/.test(app), "only Sales, Directors and Admin see budgets");
   for (const h of ["Round parts with grinding","Round parts without grinding","VMC child parts raw material","Pre-machining (excluding grinding)","Insulation sheet","Hardening","Wooden box"]) assert.ok(app.includes(`["${h}",`), "budget heading " + h);
-  assert.ok(/function budHeadOf\(p,l\)\{let c=String\(\(l&&\(l\.head\|\|l\.cat\)\)/.test(app), "line heading from the line, then the request, then the PO");
+  assert.ok(/function budHeadOf\(p,l\)\{let c=String\(\(l&&\(l\.head\|\|budSvcHead\(l\)\|\|l\.cat\)\)/.test(app), "line heading from the line, then the request, then the PO");
   assert.ok(app.includes('budPoChip(s0)'), "approval list marks over-budget POs");
   assert.ok(!/budCalc[^]*?recordPO\("Approved"/.test(app.slice(app.indexOf("function budCalc"), app.indexOf("function budCalc") + 3000)), "budget never blocks approval");
-  assert.ok(app.includes('if(aRO||!budSee()){if(was.bud)j.bud=was.bud;else delete j.bud;if(was.budX)j.budX=was.budX;else delete j.budX;if(was.budK)j.budK=was.budK;else delete j.budK}'), "budget saved only by Part A editors who may see it");
+  assert.ok(app.includes('if(!budCanEdit(j,false)){if(was.budLog)j.budLog=was.budLog;if(was.bud)j.bud=was.bud;else delete j.bud;') && app.includes('const budCanEdit=(j,isNew)=>budSee()&&(isNew?pjCan("a","create"):isRole("Admin","Director"));'), "budget made with the project, then locked: only Director/Admin change it");
   assert.ok(app.includes('[["ob","Over budget"]]'), "Over budget filter");
 }
 console.log("budget ok");
-assert.ok(app.includes('const BUD_CAP0={A:40,B:40,C:50,D:50};') && app.includes('ch&&budTot(j)>m') && app.includes('m=Math.floor(v*budCap(j))'), "budget limit by mould class (A/B 40%, C/D 50%), checked on save");
+assert.ok(app.includes('const BUD_CAP0={A:40,B:40,C:50,D:50};') && app.includes('if(t>m)return') && app.includes('m=Math.floor(v*budCap(j))'), "budget limit by mould class (A/B 40%, C/D 50%), checked on save");
 console.log("budget limit ok");
 assert.ok(app.includes('const budTot=j=>Object.values(j.bud||{})') && app.includes('id="bud-addx"'), "extra in-house lines can be added and stay outside the purchase limit");
 console.log("budget extra lines ok");
 assert.ok(app.includes('<th>Item / Service</th>') && app.includes('function budKind0(h)'), "every budget line is marked Item or Service");
 console.log("budget item/service ok");
+assert.ok(app.includes('<label class="f">Mould class *<select id="pn-cls">') && app.includes('budCanEdit(j,true)?budNewHTML(j):""'), "class and budget in the New project window");
+assert.ok(app.includes('cell(o.job,budItemHead(o.k,o.desc)).st+=') && app.includes('n.reason!=="Rejected at GRN"'), "store issues counted, debit notes taken off");
+console.log("budget lock/store/dn ok");
+assert.ok(app.includes('if(l.pm)return l.pm.k==="m"?"Pre-machining (excluding grinding)":""') && app.includes('"Hardening":/pre.?mach|milling/'), "pre-machining and receive-back service POs get their heading");
+assert.ok(app.includes('po.budA=(po.budA||[])') && app.includes('add(n,"Project budget alerts"'), "90% / over alerts kept on the PO and shown in the ERP");
+assert.ok(app.includes('function budCloseHTML(j)') && app.includes('j.close=Object.assign({at:j.pb.actual'), "closing summary at dispatch kept on the project");
+assert.ok(app.includes('id="btn-pj-bud"') && app.includes('Project-budget-vs-actual-'), "budget Excel report");
+console.log("budget additions ok");
