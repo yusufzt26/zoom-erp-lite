@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#1d3346">
-<meta name="zt-build" content="a6c175cf8810">
+<meta name="zt-build" content="2f52d84b8fb6">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/favicon.png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
@@ -9348,16 +9348,24 @@ function pjAll(){const by=new Map();jobs.forEach(j=>{if(isJobNo(j.no))by.set(key
   let G=[];try{G=gsData().moulds}catch(e){}G.forEach(m=>{const k=key(m.zt),r=by.get(k);if(r)r.gs=m;else by.set(k,{j:null,gs:m,no:m.zt})});
   return[...by.values()].map(r=>Object.assign(r,{v:pjView(r)}))}
 /* one flat view of a project, from its record, else the master entry or sheet row */
+/* ZT -> [{s: sales order, amt: its value for that ZT}], from the order's Job No. and each line's Job No. (a line naming two jobs is shared) */
+function pjSoIdx(){return idx("sorders:pjzt",sorders,A=>{const m=new Map();A.forEach(s=>{if(s.cancelled)return;soByJob(s).forEach(r=>{const J=gsJobs(r.job);J.forEach(z=>{const L=m.get(z)||[];let e=L.find(x=>x.s===s);if(!e)L.push(e={s,amt:0});e.amt+=r.amt/J.length;m.set(z,L)})});
+  gsJobs(s.job).forEach(z=>{const L=m.get(z)||[];if(!L.some(x=>x.s===s)){L.push({s,amt:0});m.set(z,L)}})});return m})}
 function pjView(r){const j=r.j,pa=Object.assign({},j&&j.pa||{}),pb=Object.assign({},j&&j.pb||{}),m=r.gs;if(!pb.mode&&pa.mode)pb.mode=pa.mode;
   if(m){PA_F.forEach(([k])=>{if(pa[k]==null||pa[k]===""){const v=k==="proj"?m.desc:m[k];if(v!=null&&v!=="")pa[k]=v}});PB_M.concat(PB_SCOPE,[["mode"]]).forEach(([k])=>{if((pb[k]==null||pb[k]==="")&&m[k])pb[k]=m[k]});if(!pb.note&&m.note)pb.note=m.note;
     if(!pb.plan&&m.plan)pb.plan=m.plan;if(!pb.actual&&m.actual)pb.actual=m.actual}
   const cust=(j&&j.cust)||(r.mp&&r.mp.cust)||(m&&(gsCust(m.cust)||{}).name)||(m&&m.cust)||"",proj=pa.proj||(j&&j.desc)||(r.mp&&r.mp.desc)||"";
-  let so=j&&j.so||"";if(!so){const s=sorders.find(s=>gsJobs(s.job).includes(key(r.no).replace(/\s+/g,"")));if(s)so=s.no}
+  /* link to the sales order by ZT number: the order's own Job No. or any of its lines (owner 2026-12-07 "why is the project not connected to sales orders automatically");
+     empty Part A boxes show the order's value / customer PO / date / due */
+  let so=j&&j.so||"";const zt=key(r.no).replace(/\s+/g,""),SOj=pjSoIdx().get(zt)||[];if(!so&&SOj.length)so=SOj[0].s.no;
+  {const L=SOj.filter(x=>String(x.s.no)===String(so));if(L.length){const s0=L[0].s;if(!(+pa.value)){const v=L.reduce((a,x)=>a+x.amt,0);if(v)pa.value=Math.round(v)}if(!pa.custPO&&s0.custPO)pa.custPO=s0.custPO;if(!pa.custPODate&&s0.custPODate)pa.custPODate=s0.custPODate;if(!pa.cdue&&s0.due)pa.cdue=s0.due}}
   const done=!!pb.actual||(j&&j.status==="Completed")||(!j&&m&&gsState(m).k==="disp")||(!j&&r.mp&&r.mp.status==="Closed");
   return{no:r.no,cust,proj,so,pa,pb,done,plant:(j&&j.plant)||(m?"P2":""),src:j?"":r.mp?"master":"sheet",pct:j?jobPct(j):done?100:0,now:j&&((j.ops||[]).find(o=>o.status==="Running")||{}).op||"",
-    nx:j&&((j.ops||[]).find(o=>o.status!=="Done")||{}).op||"",rep:j&&j.rep||""}}
+    nx:j&&((j.ops||[]).find(o=>o.status!=="Done")||{}).op||"",rep:j&&j.rep||"",st:j&&j.status||""}}
 /* status: dispatched (with days early / late against the customer date), late, due in n days, open */
 function pjState(v,A){const cd=A?v.pa.cdue:"",t=today(),dd=(a,b)=>Math.round((Date.parse(a)-Date.parse(b))/864e5);
+  /* Cancelled projects leave the open list; On hold is not counted late (owner 2026-12-07) */
+  if(!v.done&&v.st==="Cancelled")return{k:"cx",t:"Cancelled",c:"calc"};if(!v.done&&v.st==="On hold")return{k:"open",t:"On hold",c:"st-Draft"};
   if(v.done){const a=v.pb.actual,c=cd;if(a&&c){const x=dd(a,c);return{k:"disp",t:`Dispatched ${dmy(a).slice(0,5)}${x?` · ${Math.abs(x)} day${Math.abs(x)===1?"":"s"} ${x>0?"late":"early"}`:" · on time"}`,c:x>0?"st-Back":"st-Approved"}}
     return{k:"disp",t:a?"Dispatched "+dmy(a):"Completed",c:"st-Approved"}}
   const due=cd||v.pb.plan;if(!due)return{k:"open",t:"Open",c:"calc"};const d=dd(due,t);
@@ -9371,8 +9379,8 @@ function renderPj(){const P=$("#pjList");if(!P)return;const A=pjCan("a","view"),
   const BS=budSee(),BC=BS?budCalc():null,JB=BS?new Map(jobs.map(j=>[key(j.no),j])):null;
   const all=pjAll().filter(r=>!r.v.plant||inPlant(r.v)).map(r=>Object.assign(r,{s:pjState(r.v,A),c:JC.get(key(r.no)),b:BS?budSum(JB.get(key(r.no)),BC):null}));
   const nb=r=>r.s.k==="disp"&&r.c&&r.c.order>0&&r.c.billed<0.5;
-  const cnt={open:all.filter(r=>r.s.k!=="disp").length,late:all.filter(r=>r.s.k==="late").length,soon:all.filter(r=>r.s.soon).length,nb:all.filter(nb).length,ob:all.filter(r=>r.b&&r.b.ov.length).length,disp:all.filter(r=>r.s.k==="disp").length,all:all.length};
-  const q=key(pjQ),L=all.filter(r=>(pjF==="all"||(pjF==="open"?r.s.k!=="disp":pjF==="soon"?r.s.soon:pjF==="nb"?nb(r):pjF==="ob"?!!(r.b&&r.b.ov.length):r.s.k===pjF))&&(!q||key([r.no,r.v.cust,r.v.proj,A?soLbl(r.v.so):"",A?r.v.pa.custPO:"",r.v.pb.size,r.v.rep].join(" ")).includes(q)))
+  const cnt={open:all.filter(r=>r.s.k!=="disp"&&r.s.k!=="cx").length,late:all.filter(r=>r.s.k==="late").length,soon:all.filter(r=>r.s.soon).length,nb:all.filter(nb).length,ob:all.filter(r=>r.b&&r.b.ov.length).length,disp:all.filter(r=>r.s.k==="disp").length,all:all.length};
+  const q=key(pjQ),L=all.filter(r=>(pjF==="all"||(pjF==="open"?r.s.k!=="disp"&&r.s.k!=="cx":pjF==="soon"?r.s.soon:pjF==="nb"?nb(r):pjF==="ob"?!!(r.b&&r.b.ov.length):r.s.k===pjF))&&(!q||key([r.no,r.v.cust,r.v.proj,A?soLbl(r.v.so):"",A?r.v.pa.custPO:"",r.v.pb.size,r.v.rep].join(" ")).includes(q)))
     .sort((a,b)=>(key(b.no)===key(pjHi))-(key(a.no)===key(pjHi))||(pjF==="late"||pjF==="soon"?String((A&&a.v.pa.cdue)||a.v.pb.plan||"9").localeCompare(String((A&&b.v.pa.cdue)||b.v.pb.plan||"9")):0)||zNum(b.no)-zNum(a.no));/* newest project on top (owner 2026-12-07); Late and Due soon stay in date order */
   const sheet=all.filter(r=>r.v.src==="sheet").length;
   $("#pjFil").innerHTML=[["open","Open"],["late","Late"],["soon","Due in 7 days"],...(A?[["nb","Dispatched, not billed"]]:[]),...(BS?[["ob","Over budget"]]:[]),["disp","Dispatched"],["all","All"]].map(([k,l])=>`<button class="btn${pjF===k?" primary":""}" type="button" data-pjf="${k}">${l} (${cnt[k]})</button>`).join("")+
@@ -9415,7 +9423,7 @@ const pjSoOpts=(j)=>{const L=sorders.filter(s=>!j.cust||key(s.cust)===key(j.cust
   return`<option value="">None yet</option>`+L.map(s=>`<option value="${esc(s.no)}"${String(s.no)===String(j.so)?" selected":""}>${esc(soLbl(s.no))} · ${esc(s.cust)}${s.custPO?" · PO "+esc(s.custPO):""}${s.job?" · "+esc(s.job):""}</option>`).join("")};
 const pjIn=(id,k,val,t,ro,ph)=>`<label class="f">${esc(t[1])}<input id="${id}" data-k="${k}" ${t[2]==="date"?'type="date"':t[2]==="num"?'type="number" step="any"':""} value="${esc(val??"")}"${ro?" disabled":""}${ph?` placeholder="${esc(ph)}"`:""}${k==="cust"?' list="custnames"':""}></label>`;
 /* the project window: Part A and Part B, each shown and saved only with its rights */
-function pjOpen(no){const j=pjRec(no),isNew=!jobs.some(x=>key(x.no)===key(no));pjWin(j,isNew?"edit":"edit")}
+function pjOpen(no){const j=pjRec(no);if(!j.so){const L=pjSoIdx().get(key(j.no).replace(/\s+/g,""));if(L&&L.length)pjFillSO(j,L[0].s)}/* found by ZT on the order or a line: fill the empty boxes (Save keeps them) */const isNew=!jobs.some(x=>key(x.no)===key(no));pjWin(j,isNew?"edit":"edit")}
 function pjWin(j,mode){$("#pjWin")&&$("#pjWin").remove();const A=pjCan("a","view"),B=pjCan("b","view"),exists=jobs.some(x=>key(x.no)===key(j.no));
   const aRO=!pjCan("a",exists?"edit":"create"),bRO=!pjCan("b",exists?"edit":"create");const v=pjView({j,no:j.no}),s=pjState(v,A),c=A&&pjJC?pjJC.get(key(j.no)):null,ot=pjOtd(v);
   const d=document.createElement("div");d.className="modal";d.id="pjWin";d.setAttribute("role","dialog");d.setAttribute("aria-label","Project "+j.no);
@@ -9423,7 +9431,7 @@ function pjWin(j,mode){$("#pjWin")&&$("#pjWin").remove();const A=pjCan("a","view
   const partA=A?`<div class="panel stack" style="border-top:4px solid var(--s1,#2a78d6)"><div class="row"><span class="chip" style="background:var(--s1,#2a78d6);color:#fff">Part A</span><h3 class="rg" style="margin:0">Sales details</h3></div>
     <div class="mpgrid">${pjIn("pa-cust","cust",j.cust,[0,"Customer"],aRO)}${pjIn("pa-proj","proj",pa.proj??j.desc,PA_F[0],aRO)}
     <label class="f">Sales order<select id="pa-so" data-k="so"${aRO?" disabled":""}>${pjSoOpts(j)}</select>${!j.so&&has("so.create")&&exists?`<button class="btn mpnew" type="button" id="pj-mkso">Make SO</button>`:""}</label>
-    ${PA_F.slice(1).map(t=>pjIn("pa-"+t[0],t[0],pa[t[0]],t,aRO)).join("")}${/* Mould class shown in Part A (owner 2026-12-07), still kept in pb.cls; once a budget exists only Admin/Director change it */pjIn("pa-cls","cls",pb.cls,[0,"Mould class"],aRO||(!!budTot(j)&&!isRole("Admin","Director")))}</div>
+    ${PA_F.slice(1).map(t=>pjIn("pa-"+t[0],t[0],pa[t[0]],t,aRO)).join("")}</div>
     ${exists?`<div class="row" style="gap:6px;flex-wrap:wrap"><span class="chip calc">Billed ₹ ${fmt0(c?c.billed:0)}</span><span class="chip calc">Cost so far ₹ ${fmt0(c?c.cost:0)}${c&&c.cost?` (material ${fmt0(Math.max(c.po,c.iss))} + labour ${fmt0(c.lab)})`:""}</span>${c&&c.mg!=null?`<span class="chip calc">Margin ${c.mg}%</span>`:""}${ot?`<span class="chip calc">OTD internal ${ot.int??"-"} · external ${ot.ext??"-"} days</span>`:""}</div>`:""}</div>`:"";
   const sum=[j.cust,pa.proj||j.desc,pa.sector,(pb.mode||pa.mode)&&"delivery "+(pb.mode||pa.mode)].filter(Boolean).map(esc).join(" · ");
   const OPS=j.ops||(j.ops=[]);
@@ -9432,7 +9440,7 @@ function pjWin(j,mode){$("#pjWin")&&$("#pjWin").remove();const A=pjCan("a","view
     ${A?"":`<div class="note" style="border:1px dashed var(--line);border-radius:6px;padding:8px">${sum||"No sales details yet."}</div>`}
     <div class="mpgrid">${pjIn("pb-plan","plan",pb.plan,PB_F[1],bRO)}
     <label class="f">Status<select id="pb-st" data-k="status"${bRO?" disabled":""}>${JOB_ST.map(x=>`<option${x===j.status?" selected":""}>${x}</option>`).join("")}</select></label><label class="f">Done<input value="${jobPct(j)}%" disabled></label>
-    <div class="pjh">Mould</div>${PB_M.filter(t=>t[0]!=="cls").map(t=>pjIn("pb-"+t[0],t[0],pb[t[0]],t,bRO)).join("")}
+    <div class="pjh">Mould</div>${PB_M.map(t=>pjIn("pb-"+t[0],t[0],pb[t[0]],t,bRO)).join("")}
     <div class="pjh">Scope</div>${PB_SCOPE.map(t=>pjIn("pb-"+t[0],t[0],pb[t[0]],t,bRO,"Yes / No / …")).join("")}
     <label class="f mpw">Notes<textarea id="pb-note" data-k="note" rows="2"${bRO?" disabled":""}>${esc(pb.note||"")}</textarea></label></div></div>`:"";
   /* processes, remarks and dispatch are the planner's: own tab, Part B people only (owner 2026-12-07 "not required here for sales guy, it is for planner") */
@@ -9461,7 +9469,7 @@ function pjWin(j,mode){$("#pjWin")&&$("#pjWin").remove();const A=pjCan("a","view
     NAV.dirty=false;d.remove();renderPj();toast(`Project ${j.no} deleted`)};
   d.addEventListener("input",e=>{const el=e.target;NAV.dirty=true;if(budInput(j,el,q))return;
 if(el.dataset.o){const o=OPS[+el.closest("tr").dataset.i];o[el.dataset.o]=el.value;if(el.dataset.o==="start"&&el.value&&o.status==="Pending")o.status="Running";if(el.dataset.o==="end"&&el.value)o.status="Done";return}
-    const k=el.dataset.k;if(!k)return;const inA=!!el.closest("[style*='--s1']");if(k==="cls")pb.cls=el.value.trim().toUpperCase();else if(k==="cust")j.cust=el.value;else if(k==="so")j.so=el.value;else if(k==="status")j.status=el.value;else if(inA){pa[k]=el.type==="number"?(el.value===""?"":+el.value):el.value}else pb[k]=el.type==="number"?(el.value===""?"":+el.value):el.value});
+    const k=el.dataset.k;if(!k)return;const inA=!!el.closest("[style*='--s1']");if(k==="cust")j.cust=el.value;else if(k==="so")j.so=el.value;else if(k==="status")j.status=el.value;else if(inA){pa[k]=el.type==="number"?(el.value===""?"":+el.value):el.value}else pb[k]=el.type==="number"?(el.value===""?"":+el.value):el.value});
   d.addEventListener("change",e=>{const el=e.target;if(el.dataset.o==="status"){const o=OPS[+el.closest("tr").dataset.i];o.status=el.value;if(el.value==="Running"&&!o.start)o.start=today();if(el.value==="Done"&&!o.end)o.end=today();pjWin(j,mode)}
     else if(el.id==="pa-so"&&el.value){const s=sorders.find(x=>String(x.no)===el.value);if(s){pjFillSO(j,s);NAV.dirty=true;pjWin(j,mode);toast("Empty boxes filled from "+soLbl(s.no))}}
     else if(el.id==="pa-cust"){const L=jobs.filter(x=>key(x.cust)===key(el.value)&&x.pa&&x.pa.sector);if(!pa.sector&&L.length){pa.sector=L[0].pa.sector;const s=q("#pa-sector");if(s)s.value=pa.sector}}});
@@ -9801,7 +9809,7 @@ function renderPjd(){const P=$("#pjdBody");if(!P)return;const A=pjCan("a","view"
   const C0=[...new Set(all.map(r=>r.v.cust).filter(Boolean))].sort((a,b)=>a.localeCompare(b)),cs=$("#pjd-cust");
   if(cs.options.length!==C0.length+1){cs.innerHTML=`<option value="">All customers</option>`+C0.map(c=>`<option value="${esc(key(c))}">${esc(c)}</option>`).join("");cs.value=C0.some(c=>key(c)===pjdCust)?pjdCust:""}
   const q=key(pjdQ),F=all.filter(r=>(!pjdCls||(pjdCls==="-"?!/^[ABCD]$/.test(String(r.v.pb.cls||"").toUpperCase()):String(r.v.pb.cls||"").toUpperCase()===pjdCls))&&(!pjdCust||key(r.v.cust)===pjdCust)&&(!q||key([r.no,r.v.cust,r.v.proj,r.v.pb.size,A?r.v.pa.custPO:""].join(" ")).includes(q)));
-  const open=F.filter(r=>r.s.k!=="disp"),late=open.filter(r=>r.s.k==="late"),soon=open.filter(r=>r.s.soon),cls=r=>{const c=String(r.v.pb.cls||"").toUpperCase();return/^[ABCD]$/.test(c)?c:"-"};
+  const open=F.filter(r=>r.s.k!=="disp"&&r.s.k!=="cx"),late=open.filter(r=>r.s.k==="late"),soon=open.filter(r=>r.s.soon),cls=r=>{const c=String(r.v.pb.cls||"").toUpperCase();return/^[ABCD]$/.test(c)?c:"-"};
   const due=r=>(A&&r.v.pa.cdue)||r.v.pb.plan||"",val=r=>+r.v.pa.value||0,dd=(a,b)=>Math.round((Date.parse(a)-Date.parse(b))/864e5);
   const JC=new Map();if(A){try{jobCosting().forEach(c=>JC.set(key(c.no),c))}catch(e){}}
   const BC=BS?budCalc():null,JB=new Map(jobs.map(j=>[key(j.no),j])),bs=r=>BS?budSum(JB.get(key(r.no)),BC):null;
@@ -11334,7 +11342,8 @@ $("#salesCfgPanel").addEventListener("click",e=>{const b=e.target.closest("[data
   if(e.target.id==="fmt-pv"){let o;try{o=fmtSample(fmtSel)}catch(er){toast("Could not make the preview: "+(er&&er.message||er));return}docPv({title:o.title+" format preview",doc:o.doc,file:pdfName("Format-preview",fmtDoc(fmtSel).name)})}});
 
 /* ---------- production: job cards, operations, inspection ---------- */
-const JOB_ST=["Planned","In progress","Trial","On hold","Completed"];
+/* "Handed over to planning and project" and "Cancelled" added (owner 2026-12-07) */
+const JOB_ST=["Planned","Handed over to planning and project","In progress","Trial","On hold","Completed","Cancelled"];
 const OP_ST=["Pending","Running","Done"];
 const QC_TYPES=["Incoming inspection","In-process inspection","Final inspection","Trial T0","Trial T1","Trial T2","Customer approval"];
 const DEF_MACHINES=[{name:"Design / CAD",rate:600},{name:"CNC VMC",rate:900},{name:"CNC turning",rate:600},{name:"EDM",rate:700},{name:"Wire cut",rate:700},{name:"Gun drilling",rate:800},{name:"Surface grinding",rate:500},{name:"Conventional milling",rate:400},{name:"Lathe",rate:350},{name:"Polishing",rate:300},{name:"Fitting / assembly",rate:350},{name:"Trial press / moulding",rate:1000},{name:"Outside job work",rate:0}];
@@ -11354,7 +11363,7 @@ function renderProd(){if($("#view-prod").hidden)return;
   $("#prodTiles").innerHTML=prodTiles().map(w=>`<div class="card${w.warn?" warn":""}" style="cursor:default"><span class="n">${esc(w.n)}</span><span class="t">${esc(w.t)}</span><span class="d">${esc(w.d)}</span></div>`).join("");
   const q=key($("#pj-q").value),t=today(),d60=addDays(t,-60);
   const J=byNew(jobs.filter(j=>!q||key(j.no+" "+pcx(j.cust)+" "+j.desc).includes(q)));
-  $("#pj-board").innerHTML=JOB_ST.map(s=>{let L=J.filter(j=>j.status===s);if(s==="Completed")L=L.filter(j=>(j.doneAt||t)>=d60);L.sort((a,b)=>(a.due||"9").localeCompare(b.due||"9"));
+  $("#pj-board").innerHTML=JOB_ST.map(s=>{let L=J.filter(j=>j.status===s);if(s==="Completed"||s==="Cancelled")L=L.filter(j=>(j.doneAt||t)>=d60);L.sort((a,b)=>(a.due||"9").localeCompare(b.due||"9"));
     return`<div class="sb-col"><h3><span>${s} · ${L.length}</span></h3>${L.map(j=>{const pct=jobPct(j),run=(j.ops||[]).find(o=>o.status==="Running"),nx=(j.ops||[]).find(o=>o.status!=="Done");
       return`<button type="button" class="sb-card" data-job="${esc(j.no)}"><b>${esc(j.no)} · ${esc(j.cust||"")}</b><span class="m">${esc(j.desc||"")}</span><span style="display:block;height:6px;background:var(--bg);border-radius:3px;margin:4px 0"><span style="display:block;height:6px;width:${pct}%;background:var(--accent);border-radius:3px"></span></span><span class="m">${pct}% done${run?" · Now: "+esc(run.op):nx&&s!=="Completed"?" · Next: "+esc(nx.op):""}</span>${j.due?`<span><span class="chip ${s!=="Completed"&&j.due<t?"st-Back":s!=="Completed"&&j.due<=addDays(t,7)?"sugg":"calc"}">Due ${dmy(j.due).slice(0,5)}</span></span>`:""}</button>`}).join("")||`<div class="sb-empty">None</div>`}</div>`}).join("");
   const load={};jobs.filter(j=>j.status!=="Completed").forEach(j=>(j.ops||[]).filter(o=>o.status!=="Done"&&o.machine).forEach(o=>{const r=load[o.machine]||(load[o.machine]={h:0,n:0,run:0});r.h+=Math.max(0,(+o.plan||0)-(+o.act||0));r.n++;if(o.status==="Running")r.run++}));
@@ -12121,7 +12130,7 @@ function dashCompany(){const MS=dashMonths(),inP=inMS(MS),t=today();
   ch.push(chartBox("Top suppliers","Booked GRNs in the period, incl. GST",hBars(top(topS).map(r=>({...r,c:"var(--s2)"})),{money:true,empty:"No booked GRNs in this period yet."})));
   /* production */
   const JD=jobs.filter(j=>j.status==="Completed"&&inP(j.doneAt)),JDt=JD.filter(j=>j.due);
-  ch.push(chartBox("Jobs on the floor","By status now · completed in the period: "+JD.length+", on time "+pct(JDt.filter(j=>j.doneAt<=j.due).length,JDt.length),stackBar(JOB_ST.filter(s=>s!=="Completed").map((s,i)=>({label:s,val:J.filter(j=>j.status===s).length,c:SC[i]})),{empty:"No open jobs."})+(lateJ.length?`<div class="note" style="color:var(--danger)">${lateJ.length} past due date: ${lateJ.slice(0,6).map(j=>esc(j.no)).join(", ")}${lateJ.length>6?"…":""}</div>`:"")));
+  ch.push(chartBox("Jobs on the floor","By status now · completed in the period: "+JD.length+", on time "+pct(JDt.filter(j=>j.doneAt<=j.due).length,JDt.length),stackBar(JOB_ST.filter(s=>s!=="Cancelled"&&s!=="Completed").map((s,i)=>({label:s,val:J.filter(j=>j.status===s).length,c:SC[i]})),{empty:"No open jobs."})+(lateJ.length?`<div class="note" style="color:var(--danger)">${lateJ.length} past due date: ${lateJ.slice(0,6).map(j=>esc(j.no)).join(", ")}${lateJ.length>6?"…":""}</div>`:"")));
   /* team */
   const U=M.users.map(u=>{const E=userEvents(u.name),EP=E.filter(e=>inP(e.d));const k={};EP.forEach(e=>k[e.t]=(k[e.t]||0)+1);const topK=Object.entries(k).sort((a,b)=>b[1]-a[1]);
     return{u,n:EP.length,cm:E.filter(e=>m7(e.d)===t.slice(0,7)).length,top:topK.slice(0,2).map(([a,b])=>a+": "+b).join(" · "),vals:byMonth(MS,E,e=>e.d)}}).sort((a,b)=>b.n-a.n);
