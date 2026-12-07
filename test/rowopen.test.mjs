@@ -1,0 +1,13 @@
+// node test/rowopen.test.mjs : clicking anywhere on a list row opens the record (same as its View / Open / Edit button); buttons, menus, boxes and the actions cell keep their own job
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+const app = readFileSync(new URL("../app.html", import.meta.url), "utf8");
+assert.ok(app.includes("function rowOf(") && app.includes("function rowOpenBtn("), "row helpers");
+assert.ok(app.includes('return f("View")||f("Open")||f("Edit")||null'), "View first, then Open, then Edit");
+const skip = (app.match(/const ROW_SKIP="([^"]+)"/) || [])[1] || "";
+for (const s of ["a", "button", "input", "select", "textarea", "label", "summary", "[role=menu]", ".acts", "td.act", "td.sel", "[data-ri]", "tr.bgrp", "tr.gdrow", ".reqrow"]) assert.ok(skip.split(",").includes(s), "row click leaves " + s + " alone");
+assert.ok(app.includes('input:not([type=checkbox]):not([disabled]),select,textarea"))return null'), "form line rows with boxes to type in are not openable");
+assert.ok(app.includes("String(window.getSelection()||\"\");if(sel.trim())return"), "selecting text to copy does not open the record");
+assert.ok(app.includes('[data-rowck="1"]{cursor:pointer}'), "openable rows show a hand cursor");
+assert.equal((app.match(/function rowOpenBtn\(/g) || []).length, 1);
+console.log("rowopen ok");
