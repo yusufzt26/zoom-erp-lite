@@ -47,6 +47,8 @@ export function poutSetOK(u, c) {
 }
 const PLOG_MSG = "You do not have the right to enter this production log in this plant";
 const HR_NODEL = new Set(["cash", "emps", "att", "leaves", "lvbal", "hols", "hrset", "sal", "adv", "kz", "fb", "ntc", "pcr", "pout"]);
+// machine parameter sheets (Maintenance > Machines > ⚙ Parameters) may also be a PDF, up to about 3 MB, kept in mrimg like breakdown photos
+const pdfOk = (v) => typeof v === "string" && /^data:application\/pdf;base64,[A-Za-z0-9+/=]+$/.test(v) && v.length <= 4100000;
 const NOSYNC = ["kzimg", "mrimg", "steps", "essnews", "helpq", "helpadd"]; // helpq / helpadd: Help questions and Admin-added answers (/api/help); steps: an employee's own walking steps, read only by their MY ZT app; essnews: MY ZT alert snapshots
 const SESSION_DAYS = 30;
 let db;
@@ -679,7 +681,7 @@ export default async (req, context) => {
     if (path === "kzimg" && m === "GET") { const id = String(url.searchParams.get("id") || ""); if (!/^\d+\|(a|b)$/.test(id)) return json({ error: "Not found" }, 404); const r = await q("SELECT data FROM records WHERE coll='kzimg' AND id=$1 AND NOT deleted", [id]); return json({ img: r[0] ? r[0].data.img || "" : "" }); }
 
     // a photo of a machine problem (optional, when reporting a breakdown): saved first, then the request carries its key in "img"
-    if (path === "mrimg" && m === "POST") { const b = await body(req); if (!imgOk(b && b.img)) return json({ error: "That photo could not be sent. Try a smaller JPG or PNG." }, 400);
+    if (path === "mrimg" && m === "POST") { const b = await body(req); if (!imgOk(b && b.img) && !pdfOk(b && b.img)) return json({ error: "That file could not be sent. Try a smaller JPG, PNG or PDF (up to 3 MB)." }, 400);
       const id = mrImgId(); await q(HIST("INSERT INTO records(coll,id,data,deleted,rev,created_rev,updated_by) VALUES('mrimg',$1,$2,FALSE,nextval('rev_seq'),currval('rev_seq'),$3)"), [id, JSON.stringify({ img: b.img, plant: String(b.plant || "P1").slice(0, 10), at: new Date().toISOString(), by: me }), me]); return json({ id }); }
     if (path === "mrimg" && m === "GET") { const id = String(url.searchParams.get("id") || ""); if (!MRIMG_RE.test(id)) return json({ error: "Not found" }, 404); const r = await q("SELECT data FROM records WHERE coll='mrimg' AND id=$1 AND NOT deleted", [id]); return json({ img: r[0] ? r[0].data.img || "" : "" }); }
 

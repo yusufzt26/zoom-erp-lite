@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#1d3346">
-<meta name="zt-build" content="3e833d7aafd6">
+<meta name="zt-build" content="d62391fb606c">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/favicon.png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
@@ -1285,6 +1285,8 @@ document.getElementById("rep-tabs").onclick=e=>{const b=e.target.closest("[data-
     <div class="tablebox" id="mrList"></div>
     <div class="note" style="white-space:normal" id="mrNote"></div></div>
   <div class="panel stack" id="macForm" hidden></div>
+  <div class="panel stack" id="macSpares" hidden></div>
+  <div class="panel stack" id="macParams" hidden></div>
   <div class="panel stack" id="macPanel"><div class="row"><h2 class="sec">Machine master</h2><input id="mac-q" placeholder="Search code, name, type, make" style="max-width:260px"><span style="flex:1"></span><button class="btn" type="button" id="btn-mac-imp" title="Upload your machine / asset list (Excel) as it is: Asset ID, name, make, model, location, department, criticality ...">⬆ Upload machine list (Excel)</button><input type="file" id="mac-imp-file" accept=".xlsx,.xls,.xlsm,.csv" hidden><button class="btn" type="button" id="btn-mac-new">+ New machine</button></div>
     <div id="macImpPrev"></div>
     <div class="tablebox" id="macList"></div>
@@ -6320,12 +6322,12 @@ function renderMnt(){const B=$("#mrList");if(!B)return;const all=mrSeesAll(),hod
     <td style="white-space:nowrap">${mrAmHod(r)&&mrHodWait(r)?`<button class="btn" type="button" data-mrhod="${esc(r.no)}" title="Confirm this request as HOD">👍 Confirm</button> `:""}${mrToClose(r)&&mrMine(r)?`<button class="btn primary" type="button" data-mrclose="${esc(r.no)}">✅ Work OK: close</button> `:mrToClose(r)&&mrCanClose(r)?`<button class="btn" type="button" data-mrclose="${esc(r.no)}">🔒 Close</button> `:""}${mrHeld(r)&&(isRole("Admin")||mrAmHod(r))?`<button class="btn" type="button" data-mrresume="${esc(r.no)}">▶ Resume</button> `:""}${ed&&r.status==="Open"?`<button class="btn primary" type="button" data-mrtake="${esc(r.no)}">Take up</button> `:""}${ed&&r.status==="Working"?`<button class="btn primary" type="button" data-mrdone="${esc(r.no)}">✅ Done</button> `:""}<button class="btn" type="button" data-mrop="${esc(r.no)}">View</button>${del?` <button class="btn" type="button" data-mrdel="${esc(r.no)}">Delete</button>`:""}</td></tr>`}).join("")}</tbody></table>`
     :`<div class="note">${mreqs.some(mrCanSee)?"No requests match.":"No maintenance requests yet. Use <b>+ Report breakdown / problem</b> when a machine stops or something needs repair."}</div>`;
   $("#mrNote").innerHTML=false?`Your own requests and those of your department${mntMyDepts().length>1?"s":""} (${esc(mntMyDepts().join(", "))}): raised by its people or on its machines.`:all?"Requests from everyone. The maintenance team gets a pop-up, a count on the menu and a phone alert (🔔 Alerts) for each new request.":"Your own requests, and those of people you are HOD for. The maintenance team is told straight away and your HOD is asked to confirm at the same time (this does not hold up the repair). Status: <b>Open</b> (reported), <b>Working</b> (taken up), <b>Done: to close</b> (check the work and close it), <b>Closed</b>.";
-  $("#macPanel").hidden=!all||t!=="mac";if(t!=="mac")macF=null;$("#btn-mac-new").hidden=!has("mnt.create");$("#btn-mac-imp").hidden=!has("mnt.create")&&!has("mnt.edit");if(t!=="mac")maciPv=null;if(all){renderMacs();renderMaci()}
-  renderMrForm();renderMacForm()}
-function renderMacs(){const B=$("#macList");const q=key($("#mac-q").value||""),ed=has("mnt.edit"),del=has("mnt.delete");
+  $("#macPanel").hidden=!all||t!=="mac";if(t!=="mac"){macF=null;macSp=null;macPa=null}$("#btn-mac-new").hidden=!has("mnt.create");$("#btn-mac-imp").hidden=!has("mnt.create")&&!has("mnt.edit");if(t!=="mac")maciPv=null;if(all){renderMacs();renderMaci()}
+  renderMrForm();renderMacForm();renderMacSp();renderMacPar()}
+function renderMacs(){const B=$("#macList");const q=key($("#mac-q").value||""),ed=has("mnt.edit"),del=has("mnt.delete"),S=spStk();
   const L=macs.filter(mntIn).filter(m=>!q||key([m.code,m.name,m.type,m.make,m.model,m.serial,m.loc,m.dept,m.crit].join(" ")).includes(q)).sort((a,b)=>String(a.code||"").localeCompare(String(b.code||""),undefined,{numeric:true}));
   B.innerHTML=L.length?`<table class="mt" style="min-width:0"><thead><tr><th>No.</th><th>Machine</th><th>Type</th><th>Make / model</th><th>Plant</th><th>Department</th><th>Location</th><th>In-charge</th><th>Breakdowns</th><th>Status</th><th></th></tr></thead><tbody>${L.map(m=>{const R=mreqs.filter(r=>r.mac===m.id&&r.type==="Breakdown"),dn=macDown(m);
-    return`<tr><td style="white-space:nowrap"><b>${esc(m.code||"")}</b></td><td>${esc(m.name||"")}${m.crit?` <span class="chip" title="Criticality">${esc(m.crit)}</span>`:""}</td><td>${esc(m.type||"")}</td><td>${esc([m.make,m.model].filter(Boolean).join(" "))}</td><td>${esc(plantName(m.plant||"P1"))}</td><td>${esc(m.dept||"")}</td><td>${esc(m.loc||"")}</td><td>${esc(m.incharge||"")}</td><td class="num">${R.length||""}${(()=>{const t=R.reduce((a,r)=>a+(+r.downHrs||0),0);return t>0?`<div class="note">${fmt0(t)} hrs down</div>`:""})()}</td>
+    return`<tr><td style="white-space:nowrap"><b>${esc(m.code||"")}</b></td><td style="min-width:170px">${esc(m.name||"")}${m.crit?` <span class="chip" title="Criticality">${esc(m.crit)}</span>`:""}<div class="row" style="gap:6px;margin-top:4px;flex-wrap:wrap">${(()=>{const n=(m.spares||[]).length,lo=macSpLow(m,S).length;return`<button class="btn" type="button" data-macsp="${esc(m.id)}" title="Spare parts kept for this machine${spCan()?": add or change":""}"${lo?' style="border-color:var(--danger);color:var(--danger)"':""}>🔩 Spares${n?" ("+n+")":""}${lo?" ⚠ "+lo+" low":""}</button> `})()}<button class="btn" type="button" data-macpa="${esc(m.id)}" title="Basic parameter settings for reference during PM or breakdown">⚙ Parameters${(m.params||[]).length+(m.pfiles||[]).length?" ("+((m.params||[]).length+(m.pfiles||[]).length)+")":""}</button></div></td><td>${esc(m.type||"")}</td><td>${esc([m.make,m.model].filter(Boolean).join(" "))}</td><td>${esc(plantName(m.plant||"P1"))}</td><td>${esc(m.dept||"")}</td><td>${esc(m.loc||"")}</td><td>${esc(m.incharge||"")}</td><td class="num">${R.length||""}${(()=>{const t=R.reduce((a,r)=>a+(+r.downHrs||0),0);return t>0?`<div class="note">${fmt0(t)} hrs down</div>`:""})()}</td>
     <td>${dn?`<span class="chip st-Back">Down</span>`:m.status==="Scrapped"?`<span class="chip">Scrapped</span>`:`<span class="chip calc">Working</span>`}</td><td style="white-space:nowrap"><button class="btn" type="button" data-macop="${esc(m.id)}">${ed?"Edit":"View"}</button>${del?` <button class="btn" type="button" data-macdel="${esc(m.id)}">Delete</button>`:""}</td></tr>`}).join("")}</tbody></table>`
     :`<div class="note">${macs.length?"No machines match.":"No machines yet. Use <b>+ New machine</b> to add each machine once; requests can then pick it."}</div>`}
 /* maintenance people add a missing machine straight from the machine picker: name (and type) is enough; No. is given automatically */
@@ -6489,7 +6491,7 @@ function renderMrForm(){const F=$("#mrForm");if(!F)return;F.hidden=!mrF;if(!mrF)
     setTimeout(()=>{const s=$("#mr-mac");if(s)s.focus()},0);return}
   const x=mreqs.find(y=>String(y.no)===String(r.no));if(!x){mrF=null;F.hidden=true;return}
   if(mode==="done"){const brk=x.type==="Breakdown";
-    F.innerHTML=`<h2 class="sec" style="margin:0">${esc(mrNo(x))} · ${esc(mrWhat(x))}</h2><div class="note">${esc(x.prob||"")} · reported by ${esc(x.by||"")}</div>${mrStopRow(x)}${mrPhoto(x,180)}
+    F.innerHTML=`<h2 class="sec" style="margin:0">${esc(mrNo(x))} · ${esc(mrWhat(x))}</h2><div class="note">${esc(x.prob||"")} · reported by ${esc(x.by||"")}</div>${mrStopRow(x)}${mrPhoto(x,180)}${macRefHTML(macById(x.mac))}
     <label class="f">What was done?<input id="mr-action" value="${esc(x.action||"")}" placeholder="e.g. Bearing replaced, wire tightened, test run OK" style="min-height:44px;font-size:16px"></label>
     <details class="note"><summary>More details (optional)</summary><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:10px;margin-top:8px">
       <label style="grid-column:1/-1">Cause found<input id="mr-cause" value="${esc(x.cause||"")}" placeholder="e.g. Bearing worn, loose wire"></label>
@@ -6513,6 +6515,7 @@ function renderMrForm(){const F=$("#mrForm");if(!F)return;F.hidden=!mrF;if(!mrF)
   F.innerHTML=`<h2 class="sec" style="margin:0">${esc(mrNo(x))} · ${esc(mrWhat(x))} ${mrChip(x)}</h2>
     <div class="stack" style="gap:4px">${row("Problem",x.prob)}${row("Reported",`${x.by||""}${x.dept?" ("+x.dept+")":""} · ${dtShow(dtl(new Date(x.at)))}`)}${row("Type",`${x.type||""}${x.urg==="Urgent"?" · urgent":""}`)}${mrStopRow(x)}${multi?row("Plant",plantName(x.plant||"P1")):""}
       ${row("HOD",hodTxt)}${mrHeld(x)&&x.hold?row("On hold",`${x.hold.by} · ${dtShow(dtl(new Date(x.hold.at)))} · ${x.hold.note||""}. Maintenance waits until it is resumed.`):""}${row("Being done by",x.status!=="Open"&&!mrClosed(x)&&!mrHeld(x)?x.who:"")}${row("Done",x.action)}${row("Cause",x.cause)}${row("Spares used",x.spares)}${mrFix(x)!=null?row("Time to complete",hTxt(mrFix(x))+" hours (reported to done)"):mrFixNow(x)!=null?row("Open for",hTxt(mrFixNow(x))+" hours so far"):""}${x.type==="Breakdown"&&h!=null?row(x.status==="Done"?"Machine was down":"Down for",hTxt(h)+" hours (machine off)"):""}${x.cost!=null?row("Outside repair cost","₹ "+fmt(x.cost)):""}${mrToClose(x)?row("To close",`${mrRaiser(x)} checks the work and closes it${isRole("Admin")||mrAmHod(x)?" (Admin or the HOD may close it directly)":""}`):""}${x.closed?row(x.status==="Cancelled"?"Cancelled (not needed)":"Closed",`${x.closed.by} · ${dtShow(dtl(new Date(x.closed.at)))}${x.closed.note?" · "+x.closed.note:""}`):""}${x.nf&&!mrClosed(x)&&x.status!=="Done"?row("Not fixed (raiser)",`${x.nf.note||"sent back"} · ${dtShow(dtl(new Date(x.nf.at)))}`):""}</div>${mrPhoto(x)}
+    ${mrSeesAll()||has("mnt.edit")?macRefHTML(macById(x.mac)):""}
     ${(x.log||[]).length?`<details class="note"><summary>History (${x.log.length})</summary>${x.log.map(l=>`<div>${esc(dtShow(dtl(new Date(l.at))))} · ${esc(l.st)} · ${esc(l.by)}</div>`).join("")}</details>`:""}
     <div class="row" style="gap:10px;flex-wrap:wrap">${ed&&x.status==="Open"?`<button class="btn primary" type="button" data-mrtake="${esc(x.no)}"${big}>🛠️ Take up</button>`:""}${ed&&mrOpen(x)?`<button class="btn primary" type="button" id="mr-todone"${big}>✅ Mark done</button>`:""}${mrAmHod(x)&&mrHodWait(x)?`<button class="btn primary" type="button" id="mr-hod"${big}>👍 Confirm as HOD</button>`:""}${mrToClose(x)&&mrMine(x)?`<button class="btn primary" type="button" id="mr-close"${big}>✅ Work OK: close</button><button class="btn" type="button" id="mr-nf"${big}>❌ Not fixed</button>`:mrCanClose(x)?`<button class="btn" type="button" id="mr-close"${big}>🔒 Close</button>`:""}${mrHeld(x)&&(isRole("Admin")||mrAmHod(x))?`<button class="btn primary" type="button" id="mr-resume"${big}>▶ Resume</button>`:mrCanHold(x)?`<button class="btn" type="button" id="mr-hold"${big}>⏸ Hold</button>`:""}${mrCanHold(x)?`<button class="btn" type="button" id="mr-cancel"${big}>✖ Cancel (not needed)</button>`:""}${ed&&x.status==="Done"&&!mrClosed(x)?`<button class="btn" type="button" id="mr-todone"${big}>Change details</button><button class="btn" type="button" id="mr-reopen"${big}>Reopen</button>`:""}${own?`<button class="btn" type="button" id="mr-wd"${big}>Withdraw</button>`:""}<button class="btn" type="button" id="mr-x"${big}>Back</button></div>`;
   $("#mr-x").onclick=()=>{mrF=null;renderMrForm()};mrFillImgs(F);
@@ -6550,6 +6553,105 @@ function renderMacForm(){const F=$("#macForm");if(!F)return;F.hidden=!macF;if(!m
     else macs.push(Object.assign(o,{id:itId(),by:me.name,at:new Date().toISOString()}));
     saveMacs();macF=null;renderMnt();toast(`Machine ${o.code} ${o.name} saved`)};
   setTimeout(()=>{const n=$("#mf-name");if(n&&!m.id)n.focus()},0)}
+/* ---------- spare parts kept for each machine (owner 2026-12-07: "in the machine list add a button to add spare parts") ----------
+   Stored on the machine itself (m.spares), so nothing new to sync. Each line: part name (required), minimum qty to keep in store, critical yes/no;
+   under More details: store item name (when the store calls it differently), part No. / size, note.
+   "In store" is the store register balance of the item with that name (Store > Stock); below the minimum shows red, on the machine row too. */
+let macSp=null,spF=null;
+const spCan=()=>has("mnt.edit")||has("mnt.create");
+const spStk=()=>{const S={};stockItems().forEach(i=>S[i.k]=i);return S};
+/* store balance of one spare: by its store item name, else by its own name; null = not on the store register */
+const spBal=(s,S)=>{const st=S[key(s.item||s.name||"")];return st?st.bal:null};
+const spLow=(s,S)=>+s.min>0&&(spBal(s,S)||0)<+s.min;
+const macSpLow=(m,S)=>(m.spares||[]).filter(s=>spLow(s,S));
+function renderMacSp(){const F=$("#macSpares");if(!F)return;const m=macSp&&macById(macSp);F.hidden=!m;if(!m){spF=null;return}
+  const S=spStk(),L=(m.spares||[]).slice().sort((a,b)=>(spLow(b,S)-spLow(a,S))||((!!b.crit)-(!!a.crit))||String(a.name||"").localeCompare(String(b.name||""))),ed=spCan(),f=spF;
+  const row=s=>{const b=spBal(s,S),low=spLow(s,S),it=S[key(s.item||s.name||"")];
+    return`<tr${low?' style="background:#fdecea"':""}><td><b>${esc(s.name||"")}</b>${s.crit?` <span class="chip st-Back">Critical</span>`:""}${s.partno?`<div class="note">${esc(s.partno)}</div>`:""}${s.item&&key(s.item)!==key(s.name)?`<div class="note">Store item: ${esc(s.item)}</div>`:""}${s.note?`<div class="note">${esc(s.note)}</div>`:""}</td>
+      <td class="num">${+s.min>0?fmt0(+s.min):""}</td><td class="num">${b==null?`<span class="note">Not in store</span>`:`<b${low?' style="color:var(--danger)"':""}>${fmt0(b)}</b> ${esc(it&&it.unit||"")}`}</td>
+      <td>${low?`<span class="chip st-Back">Below minimum</span>`:+s.min>0&&b!=null?`<span class="chip calc">OK</span>`:""}</td>
+      ${ed?`<td style="white-space:nowrap"><button class="btn" type="button" data-spedit="${esc(s.id)}">Edit</button> <button class="btn" type="button" data-spdel="${esc(s.id)}">Remove</button></td>`:""}</tr>`};
+  const nLow=L.filter(s=>spLow(s,S)).length;
+  F.innerHTML=`<div class="row"><h2 class="sec" style="margin:0">🔩 Spare parts: ${esc(macLbl(m))}</h2><span style="flex:1"></span><button class="btn" type="button" id="sp-x" style="min-height:44px">Close</button></div>
+    ${nLow?`<div class="note" style="color:var(--danger);font-weight:600">⚠ ${nLow} spare${nLow===1?" is":"s are"} below the minimum in store. Ask the store to buy.</div>`:""}
+    ${L.length?`<div class="tablebox"><table class="mt" style="min-width:0"><thead><tr><th>Spare part</th><th class="num">Keep min.</th><th class="num">In store</th><th></th>${ed?"<th></th>":""}</tr></thead><tbody>${L.map(row).join("")}</tbody></table></div>`
+      :`<div class="note">No spare parts listed for this machine yet.${ed?" Add the parts you keep ready for it below (e.g. spindle belt, coolant pump, encoder cable).":""}</div>`}
+    ${ed?`<div class="stack" style="border-top:1px solid var(--line);padding-top:10px"><h3 style="margin:0">${f&&f.id?"Change spare part":"+ Add spare part"}</h3>
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:10px">
+      <label>Spare part name *<input id="sp-name" list="masteritems" value="${esc(f&&f.name||"")}" placeholder="e.g. Spindle belt" style="min-height:44px"></label>
+      <label>Minimum qty to keep in store<input id="sp-min" type="number" min="0" step="any" inputmode="decimal" value="${esc(f&&f.min!=null?f.min:"")}" placeholder="e.g. 2" style="min-height:44px"></label>
+      <label style="display:flex;gap:10px;align-items:center;min-height:44px;cursor:pointer"><input type="checkbox" id="sp-crit" style="width:24px;height:24px"${f&&f.crit?" checked":""}> <b>Critical</b> (machine stops without it)</label></div>
+      <details class="note"${f&&(f.item&&key(f.item)!==key(f.name)||f.partno||f.note)?" open":""}><summary>More details (optional)</summary><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:10px;margin-top:8px">
+        <label>Store item name (if the store calls it differently)<input id="sp-item" list="masteritems" value="${esc(f&&f.item&&key(f.item)!==key(f.name)?f.item:"")}"></label>
+        <label>Part No. / size<input id="sp-pno" value="${esc(f&&f.partno||"")}"></label>
+        <label style="grid-column:1/-1">Note<input id="sp-note" value="${esc(f&&f.note||"")}" placeholder="supplier, lead time ..."></label></div></details>
+      <div class="row"><button class="btn primary" type="button" id="sp-save" style="min-height:44px">${f&&f.id?"Save":"Add spare part"}</button>${f&&f.id?`<button class="btn" type="button" id="sp-cx" style="min-height:44px">Cancel</button>`:""}</div></div>`:""}`;
+  $("#sp-x").onclick=()=>{macSp=null;spF=null;renderMacSp()};
+  if(!ed)return;
+  if($("#sp-cx"))$("#sp-cx").onclick=()=>{spF=null;renderMacSp()};
+  $("#sp-save").onclick=()=>{const x=macById(m.id);if(!x){toast("This machine was deleted meanwhile");macSp=null;renderMacSp();return}
+    const name=$("#sp-name").value.trim(),min=$("#sp-min").value.trim(),item=$("#sp-item").value.trim();if(!name){toast("Type the spare part name");$("#sp-name").focus();return}
+    if(min&&!(+min>=0)){toast("Minimum qty must be a number");return}
+    const it=items.find(i=>key(i.name)===key(item||name));
+    const o={name,min:min===""?null:+min,crit:$("#sp-crit").checked?1:0,item:it?it.name:item,partno:$("#sp-pno").value.trim(),note:$("#sp-note").value.trim()};
+    const A=x.spares=x.spares||[],at=new Date().toISOString();
+    if(A.some(s=>key(s.name)===key(name)&&(!spF||s.id!==spF.id))){toast(`${name} is already listed for this machine`);return}
+    if(spF&&spF.id){const s=A.find(s=>s.id===spF.id);if(s)Object.assign(s,o,{edBy:me.name,edAt:at})}else A.push(Object.assign(o,{id:itId(),by:me.name,at}));
+    x.edBy=me.name;x.edAt=at;saveMacs();spF=null;renderMacSp();renderMacs();toast(`${name} saved for ${x.code||x.name}`);setTimeout(()=>{const n=$("#sp-name");if(n)n.focus()},0)};
+  F.querySelectorAll("[data-spedit]").forEach(b=>b.onclick=()=>{const s=(m.spares||[]).find(s=>s.id===b.dataset.spedit);if(s){spF=Object.assign({},s);renderMacSp();const n=$("#sp-name");if(n){n.scrollIntoView({block:"nearest"});n.focus()}}});
+  F.querySelectorAll("[data-spdel]").forEach(b=>b.onclick=()=>{const x=macById(m.id),s=x&&(x.spares||[]).find(s=>s.id===b.dataset.spdel);if(!s||!confirm(`Remove ${s.name} from the spare parts of ${x.code||x.name}?`))return;
+    x.spares.splice(x.spares.indexOf(s),1);x.edBy=me.name;x.edAt=new Date().toISOString();saveMacs();if(spF&&spF.id===s.id)spF=null;renderMacSp();renderMacs()})}
+/* ---------- machine parameters for reference (owner 2026-12-07: "upload machine parameter setting ... basic parameters for reference to use during PM or breakdown") ----------
+   Kept on the machine (m.params = name + value lines; m.pfiles = photos / PDFs of the parameter sheet, the file itself kept like breakdown photos in mrimg).
+   Shown on the machine's ⚙ Parameters button, and folded under the request when marking a breakdown done, viewing it, and marking a PM task done. */
+let macPa=null,paF=null;
+const paCan=()=>has("mnt.edit")||has("mnt.create");
+const PA_MAX=3e6;
+function paShrink(file){return new Promise((ok,no)=>{const fr=new FileReader();fr.onerror=no;fr.onload=()=>{const im=new Image();im.onerror=no;im.onload=()=>{const s=Math.min(1,1600/Math.max(im.width,im.height)),c=document.createElement("canvas");c.width=Math.round(im.width*s);c.height=Math.round(im.height*s);c.getContext("2d").drawImage(im,0,0,c.width,c.height);let q=0.8,u=c.toDataURL("image/jpeg",q);while(u.length>590000&&q>0.35){q-=0.1;u=c.toDataURL("image/jpeg",q)}ok(u)};im.src=fr.result};fr.readAsDataURL(file)})}
+const paRead=file=>new Promise((ok,no)=>{const fr=new FileReader();fr.onerror=no;fr.onload=()=>ok(fr.result);fr.readAsDataURL(file)});
+async function paOpen(f){const s=await mrImg(f.key);if(!s){toast("The file could not be loaded");return}
+  if(/^data:application\/pdf/.test(s)){const b=atob(s.split(",")[1]),a=new Uint8Array(b.length);for(let i=0;i<b.length;i++)a[i]=b.charCodeAt(i);const u=URL.createObjectURL(new Blob([a],{type:"application/pdf"}));const w=window.open(u,"_blank");if(!w){const l=document.createElement("a");l.href=u;l.download=(f.name||"parameters")+".pdf";l.click()}return}
+  const d=document.createElement("div");d.className="mr-big";d.setAttribute("role","dialog");d.setAttribute("aria-label",f.name||"Parameter sheet");d.innerHTML=`<img src="${s}" alt="${esc(f.name||"Parameter sheet")}">`;d.onclick=()=>d.remove();document.body.appendChild(d)}
+const paFileBtns=(m,del)=>(m.pfiles||[]).map(f=>`<span style="display:inline-flex;gap:4px;align-items:center;margin:0 8px 6px 0"><button class="btn" type="button" data-paopen="${esc(m.id)}|${esc(f.key)}" style="min-height:40px">${f.kind==="pdf"?"📄":"🖼️"} ${esc(f.name||"Parameter sheet")}</button>${del?`<button class="btn" type="button" data-pafdel="${esc(f.key)}" title="Remove this file" style="min-height:40px">✕</button>`:""}</span>`).join("");
+/* the fold-out shown during a breakdown or PM: parameters, sheets, and the spares kept for the machine with their store stock */
+function macRefHTML(m){if(!m)return"";const P=m.params||[],F=m.pfiles||[],Sp=m.spares||[];if(!P.length&&!F.length&&!Sp.length)return"";const S=Sp.length?spStk():{};
+  return`<details class="note mac-ref" style="border:1px solid var(--line);border-radius:8px;padding:6px 10px;background:var(--panel)"><summary><b>⚙ ${esc(m.code||m.name||"Machine")}: parameters${P.length?" ("+P.length+")":""}${Sp.length?" and spare parts ("+Sp.length+")":""}</b> for reference</summary>
+    ${P.length?`<table class="mt" style="min-width:0;margin-top:6px"><tbody>${P.map(p=>`<tr><td>${esc(p.name||"")}</td><td><b>${esc(p.val||"")}</b></td></tr>`).join("")}</tbody></table>`:""}
+    ${F.length?`<div style="margin-top:6px">${paFileBtns(m)}</div>`:""}
+    ${Sp.length?`<div style="margin-top:6px"><b>Spare parts</b>: ${Sp.map(s=>{const b=spBal(s,S);return`${esc(s.name)}${s.crit?" (critical)":""} · ${b==null?"not in store":"in store "+fmt0(b)}${spLow(s,S)?` <span style="color:var(--danger)">below min ${fmt0(+s.min)}</span>`:""}`}).join("; ")}</div>`:""}</details>`}
+document.addEventListener("click",e=>{const b=e.target.closest&&e.target.closest("[data-paopen]");if(!b)return;const [id,k]=b.dataset.paopen.split("|"),m=macById(id),f=m&&(m.pfiles||[]).find(x=>x.key===k);if(f)paOpen(f)});
+function renderMacPar(){const F=$("#macParams");if(!F)return;const m=macPa&&macById(macPa);F.hidden=!m;if(!m){paF=null;return}
+  const ed=paCan(),P=m.params||[],f=paF;
+  F.innerHTML=`<div class="row"><h2 class="sec" style="margin:0">⚙ Parameters: ${esc(macLbl(m))}</h2><span style="flex:1"></span><button class="btn" type="button" id="pa-x" style="min-height:44px">Close</button></div>
+    <div class="note">Basic settings to check or reset during PM or after a breakdown. They also show on this machine's breakdown requests and PM tasks.</div>
+    ${P.length?`<div class="tablebox"><table class="mt" style="min-width:0"><thead><tr><th>Parameter</th><th>Value / setting</th>${ed?"<th></th>":""}</tr></thead><tbody>${P.map(p=>`<tr><td>${esc(p.name||"")}</td><td><b>${esc(p.val||"")}</b>${p.note?`<div class="note">${esc(p.note)}</div>`:""}</td>${ed?`<td style="white-space:nowrap"><button class="btn" type="button" data-paedit="${esc(p.id)}">Edit</button> <button class="btn" type="button" data-padel="${esc(p.id)}">Remove</button></td>`:""}</tr>`).join("")}</tbody></table></div>`:`<div class="note">No parameters typed in yet.</div>`}
+    <div><b>Parameter sheets</b> <span class="note">(photo or PDF)</span><div style="margin-top:6px">${(m.pfiles||[]).length?paFileBtns(m,ed):`<span class="note">None uploaded.</span>`}</div>
+    ${ed?`<label class="btn" style="min-height:44px;font-size:15px;display:inline-flex;align-items:center;gap:6px;cursor:pointer;border:1px solid var(--line);border-radius:8px;padding:8px 14px;background:var(--panel);text-transform:none;letter-spacing:0;color:var(--ink);margin-top:6px">⬆ Upload photo / PDF of parameter sheet<input type="file" accept="image/*,application/pdf" id="pa-file" hidden></label>`:""}</div>
+    ${ed?`<div class="stack" style="border-top:1px solid var(--line);padding-top:10px"><h3 style="margin:0">${f&&f.id?"Change parameter":"+ Add parameter"}</h3>
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:10px">
+      <label>Parameter *<input id="pa-name" list="paNames" value="${esc(f&&f.name||"")}" placeholder="e.g. Spindle max RPM, Air pressure" style="min-height:44px"></label>
+      <label>Value / setting *<input id="pa-val" value="${esc(f&&f.val||"")}" placeholder="e.g. 8000 rpm, 6 bar" style="min-height:44px"></label></div>
+      <details class="note"${f&&f.note?" open":""}><summary>More details (optional)</summary><label style="margin-top:8px">Note<input id="pa-note" value="${esc(f&&f.note||"")}" placeholder="e.g. parameter No. 1020, check every PM"></label></details>
+      <datalist id="paNames">${[...new Set(macs.flatMap(x=>(x.params||[]).map(p=>p.name)).filter(Boolean))].map(n=>`<option value="${esc(n)}">`).join("")}</datalist>
+      <div class="row"><button class="btn primary" type="button" id="pa-save" style="min-height:44px">${f&&f.id?"Save":"Add parameter"}</button>${f&&f.id?`<button class="btn" type="button" id="pa-cx" style="min-height:44px">Cancel</button>`:""}</div></div>`:""}`;
+  $("#pa-x").onclick=()=>{macPa=null;paF=null;renderMacPar()};
+  if(!ed)return;
+  const touch=x=>{x.edBy=me.name;x.edAt=new Date().toISOString();saveMacs();renderMacPar();renderMacs()};
+  if($("#pa-cx"))$("#pa-cx").onclick=()=>{paF=null;renderMacPar()};
+  $("#pa-save").onclick=()=>{const x=macById(m.id);if(!x){toast("This machine was deleted meanwhile");macPa=null;renderMacPar();return}
+    const name=$("#pa-name").value.trim(),val=$("#pa-val").value.trim();if(!name){toast("Type the parameter");$("#pa-name").focus();return}if(!val){toast("Type its value");$("#pa-val").focus();return}
+    const o={name,val,note:$("#pa-note").value.trim()},A=x.params=x.params||[];
+    if(paF&&paF.id){const p=A.find(p=>p.id===paF.id);if(p)Object.assign(p,o)}else A.push(Object.assign(o,{id:itId(),by:me.name,at:new Date().toISOString()}));
+    paF=null;touch(x);toast(`${name} saved for ${x.code||x.name}`);setTimeout(()=>{const n=$("#pa-name");if(n)n.focus()},0)};
+  $("#pa-file").onchange=async e=>{const fl=e.target.files[0];if(!fl)return;const pdf=fl.type==="application/pdf"||/\.pdf$/i.test(fl.name);
+    if(pdf&&fl.size>PA_MAX){toast("That PDF is over 3 MB. Send a smaller one or a photo.");return}
+    let data="";try{data=pdf?await paRead(fl):await paShrink(fl)}catch(err){toast("Could not read that file. Use a photo (JPG, PNG) or a PDF.");return}
+    const nm=(prompt("Name for this sheet",fl.name.replace(/\.[^.]+$/,""))||"").trim()||"Parameter sheet";let k="";
+    try{k=await mrImgPut(data,m.plant||"P1")}catch(err){if(err.auth)return;toast("Upload failed ("+(err.message||"no internet")+")");return}
+    const x=macById(m.id);if(!x)return;x.pfiles=(x.pfiles||[]).concat([{key:k,name:nm,kind:pdf?"pdf":"img",by:me.name,at:new Date().toISOString()}]);mrImgs[k]=data;touch(x);toast(`${nm} uploaded`)};
+  F.querySelectorAll("[data-paedit]").forEach(b=>b.onclick=()=>{const p=(m.params||[]).find(p=>p.id===b.dataset.paedit);if(p){paF=Object.assign({},p);renderMacPar();const n=$("#pa-name");if(n){n.scrollIntoView({block:"nearest"});n.focus()}}});
+  F.querySelectorAll("[data-padel]").forEach(b=>b.onclick=()=>{const x=macById(m.id),p=x&&(x.params||[]).find(p=>p.id===b.dataset.padel);if(!p||!confirm(`Remove ${p.name}?`))return;x.params.splice(x.params.indexOf(p),1);if(paF&&paF.id===p.id)paF=null;touch(x)});
+  F.querySelectorAll("[data-pafdel]").forEach(b=>b.onclick=()=>{const x=macById(m.id),i=x?(x.pfiles||[]).findIndex(f=>f.key===b.dataset.pafdel):-1;if(i<0||!confirm(`Remove ${x.pfiles[i].name}?`))return;x.pfiles.splice(i,1);touch(x)})}
 document.addEventListener("click",e=>{const im=e.target.closest&&e.target.closest("img.mr-img");if(!im||!im.src)return;const d=document.createElement("div");d.className="mr-big";d.setAttribute("role","dialog");d.setAttribute("aria-label","Photo of the problem");d.innerHTML=`<img src="${im.src}" alt="Photo of the problem">`;d.onclick=()=>d.remove();document.body.appendChild(d)});
 $("#btn-mr-new").onclick=()=>{mrF={_m:"new",plant:defPlant()};renderMrForm();$("#mrForm").scrollIntoView({block:"nearest"})};
 $("#btn-mast-mmac").onclick=()=>{mntTab="mac";show("mnt");setTimeout(()=>{const p=$("#macPanel");if(p&&!p.hidden)p.scrollIntoView({block:"start"})},50)};
@@ -6564,6 +6666,8 @@ $("#mrList").addEventListener("click",e=>{const d=e.target.dataset;const f=n=>mr
   if(d.mrresume){if(mrResume(f(d.mrresume)))renderMnt()}
   if(d.mrdel){const r=f(d.mrdel);if(!r||!confirm(`Delete ${mrNo(r)}?`))return;mreqs.splice(mreqs.indexOf(r),1);saveMr();renderMnt();renderBadges()}});
 $("#macList").addEventListener("click",e=>{const d=e.target.dataset;
+  if(d.macpa){const m=macById(d.macpa);if(m){macF=null;renderMacForm();macSp=null;renderMacSp();macPa=m.id;paF=null;renderMacPar();$("#macParams").scrollIntoView({block:"nearest"})}}
+  if(d.macsp){const m=macById(d.macsp);if(m){macF=null;renderMacForm();macPa=null;renderMacPar();macSp=m.id;spF=null;renderMacSp();$("#macSpares").scrollIntoView({block:"nearest"});setTimeout(()=>{const n=$("#sp-name");if(n&&!(m.spares||[]).length)n.focus()},0)}}
   if(d.macop){const m=macById(d.macop);if(m){macF=Object.assign({},m);renderMacForm();$("#macForm").scrollIntoView({block:"nearest"})}}
   if(d.macdel){const m=macById(d.macdel);if(!m)return;if(mreqs.some(r=>r.mac===m.id)&&!confirm(`${m.code} has maintenance requests. They keep the machine name. Delete the machine anyway? To keep its history, set it to Scrapped instead.`))return;if(!mreqs.some(r=>r.mac===m.id)&&!confirm(`Delete machine ${m.code} ${m.name}?`))return;macs.splice(macs.indexOf(m),1);saveMacs();renderMnt()}});
 /* Preventive maintenance (collection "pms"): one row per task on a machine, repeating every N days / weeks / months / years.
@@ -6582,7 +6686,7 @@ const pmMacName=x=>macLbl(macById(x.mac))||x.macName||"";
 function pmDueList(){const t=today(),all=mrSeesAll(),D=all?null:mntMyDepts();return pms.filter(x=>!x.off&&mntIn(x)&&(all||D.includes(macDept(x.mac)))).map(x=>{const due=pmNext(x);return{x,due,left:pmDays(due,t)}}).sort((a,b)=>a.left-b.left||pmMacName(a.x).localeCompare(pmMacName(b.x)))}
 function renderPmt(){const D=$("#pmDue");if(!D)return;const ed=has("mnt.edit"),cr=pmAdmin(),del=pmAdmin();$("#btn-pm-new").hidden=!cr;$("#btn-pm-imp").hidden=!cr;
   const L=pmDueList(),now=L.filter(o=>o.left<=0),soon=L.filter(o=>o.left>0&&o.left<=7);
-  const row=o=>`<div class="listrow" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><span style="flex:1;min-width:200px"><b>${esc(pmMacName(o.x))}</b> · ${esc(o.x.task)}<div class="note">${esc(pmEvery(o.x))} · ${o.left<0?`<span style="color:var(--danger)">${-o.left} day${o.left===-1?"":"s"} overdue</span>`:o.left===0?"due today":"due "+dmy(o.due)}${o.x.last?" · last done "+dmy(o.x.last)+(o.x.lastBy?" by "+esc(o.x.lastBy):""):""}</div></span>${ed&&o.left<=0&&pmDoneId!==o.x.id?`<button class="btn primary" type="button" data-pmdone="${esc(o.x.id)}" style="min-height:44px;font-size:16px">✅ Done</button>`:""}${pmDoneId===o.x.id?`<span class="row" style="gap:8px;flex:1 1 100%;flex-wrap:wrap"><input id="pm-note" placeholder="What was done? e.g. Cleaned, oil topped up 2 L, filter changed" style="flex:1;min-width:220px;min-height:44px;font-size:16px"><button class="btn primary" type="button" data-pmsave="${esc(o.x.id)}" style="min-height:44px;font-size:16px">✅ Save</button><button class="btn" type="button" data-pmcancel="1" style="min-height:44px">Cancel</button></span>`:""}</div>`;
+  const row=o=>`<div class="listrow" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><span style="flex:1;min-width:200px"><b>${esc(pmMacName(o.x))}</b> · ${esc(o.x.task)}<div class="note">${esc(pmEvery(o.x))} · ${o.left<0?`<span style="color:var(--danger)">${-o.left} day${o.left===-1?"":"s"} overdue</span>`:o.left===0?"due today":"due "+dmy(o.due)}${o.x.last?" · last done "+dmy(o.x.last)+(o.x.lastBy?" by "+esc(o.x.lastBy):""):""}</div></span>${ed&&o.left<=0&&pmDoneId!==o.x.id?`<button class="btn primary" type="button" data-pmdone="${esc(o.x.id)}" style="min-height:44px;font-size:16px">✅ Done</button>`:""}${pmDoneId===o.x.id?`<span class="row" style="gap:8px;flex:1 1 100%;flex-wrap:wrap"><input id="pm-note" placeholder="What was done? e.g. Cleaned, oil topped up 2 L, filter changed" style="flex:1;min-width:220px;min-height:44px;font-size:16px"><button class="btn primary" type="button" data-pmsave="${esc(o.x.id)}" style="min-height:44px;font-size:16px">✅ Save</button><button class="btn" type="button" data-pmcancel="1" style="min-height:44px">Cancel</button>${macRefHTML(macById(o.x.mac))?`<div style="flex:1 1 100%">${macRefHTML(macById(o.x.mac))}</div>`:""}</span>`:""}</div>`;
   D.innerHTML=(now.length?`<h3 class="sec" style="margin:0">Due now (${now.length})</h3>${now.map(row).join("")}`:`<div class="note">${pms.length?"Nothing due today. ":""}${pms.length?"":"No PM tasks yet. Use <b>+ Add PM task</b>: pick the machine, the task and how often, or <b>⬆ Upload PM schedule</b> to bring in your PM sheet."}</div>`)
     +(soon.length?`<h3 class="sec" style="margin:8px 0 0">Next 7 days</h3>${soon.map(row).join("")}`:"");
   $("#pmAll").innerHTML=L.length?`<table class="mt" style="min-width:0"><thead><tr><th>Machine</th><th>Task</th><th>How often</th><th>Last done</th><th>Next due</th><th></th></tr></thead><tbody>${L.map(o=>`<tr><td><b>${esc(pmMacName(o.x))}</b></td><td>${esc(o.x.task)}</td><td>${esc(pmEvery(o.x))}</td><td style="white-space:nowrap">${o.x.last?dmy(o.x.last):"–"}</td><td style="white-space:nowrap">${o.left<0?`<span class="chip st-Back">${dmy(o.due)}</span>`:dmy(o.due)}</td><td style="white-space:nowrap">${(o.x.log||[]).length?`<button class="btn" type="button" data-pmlog="${esc(o.x.id)}">History (${o.x.log.length})</button> `:""}${cr?`<button class="btn" type="button" data-pmed="${esc(o.x.id)}">Edit</button> `:""}${del?`<button class="btn" type="button" data-pmdel="${esc(o.x.id)}">Delete</button>`:""}</td></tr>`).join("")}</tbody></table>`:"";
