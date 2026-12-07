@@ -6,7 +6,7 @@ assert.ok(app.includes('views.push("pj")') && app.includes('<section id="view-pj
 assert.ok(app.includes('["Sales","pja","Project list – Part A","vced"],["Sales","pjb","Project list – Part B","vce"]'), "Part A and Part B rights rows next to each other");
 assert.ok(/function pjState\(v,A\)\{const cd=A\?v\.pa\.cdue:""/.test(app), "customer dispatch date only counts for Part A viewers");
 assert.ok(!/sum=\[[^\]]*cdue/.test(app), "production summary leaves out customer dispatch date");
-assert.ok(app.includes('const can=v=>v==="home"||(v==="pj"?pjSee():false)'), "page opens for Part A or Part B viewers");
+assert.ok(app.includes('const can=v=>v==="home"||(v==="pj"||v==="pjd"?pjSee():false)'), "page opens for Part A or Part B viewers");
 assert.ok(app.includes('function pjSee(){'), "pjSee is hoisted (can() may run before the block)");
 assert.ok(/function zNext\(\)\{[^]*?M\.projects[^]*?jobs[^]*?sorders[^]*?gsData/.test(app), "next ZT counts Masters > Projects, job cards, sales orders and the sheet");
 assert.ok(app.includes('renum:j=>!!(j&&j.zNew)') && app.includes("jobs:()=>zNext()"), "two people making a project at once get different ZT numbers");
@@ -63,3 +63,5 @@ assert.ok(app.includes('id="btn-pj-jc"') && app.includes('J.onclick=()=>{show("r
 assert.ok(app.includes('id="rep-tabs"') && app.includes('data-rpp="jc"') && app.includes("function repTabSet(t)") && app.includes('repTabSet(repTab)}'), "Reports page is in tabs, one report at a time");
 assert.ok(app.includes(".sort((a,b)=>(jcNum(b.no)-jcNum(a.no))||") , "job costing: newest job on top");
 assert.ok(app.includes("function repFilt()") && app.includes('id="rep-q"') && app.includes('id="per-rep"') && app.includes('id="rep-st"') && app.includes('id="rep-show"') && app.includes('id="rep-cust"') && app.includes('trackRows().filter(t=>inPer(t.p.date,"rep"))') && app.includes("PER_RENDER.rep="), "Reports have search and filters (period, status, loss/no order/not billed, customer)");
+assert.ok(app.includes('views.push("pjd")') && app.includes('<section id="view-pjd"') && app.includes('<button id="tab-pjd" data-view="pjd">') && app.includes("function renderPjd()") && app.includes('["pjdP","📊","Projects dashboard"]'), "Projects dashboard page is registered (Sales, and Production for Part-B-only people)");
+assert.ok(app.includes("...(A?[card(pjdL(open.reduce((a,r)=>a+val(r),0)),\"Open order value\"") && app.includes("...(BS?[`<div class=\"panel stack\"><h2 class=\"sec\">Purchase budget vs spent") && app.includes("const due=r=>(A&&r.v.pa.cdue)||r.v.pb.plan"), "dashboard: values, budget and customer dates only for Part A / budget viewers");
