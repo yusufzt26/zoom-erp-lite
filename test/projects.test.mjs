@@ -38,7 +38,7 @@ console.log("budget item/service ok");
 assert.ok(app.includes('data-pncls="${c}"') && app.includes('budCanEdit(j,true)?budNewHTML(j):""'), "class and budget in the New project window");
 assert.ok(app.includes('cell(o.job,budItemHead(o.k,o.desc)).st+=') && app.includes('n.reason!=="Rejected at GRN"'), "store issues counted, debit notes taken off");
 console.log("budget lock/store/dn ok");
-assert.ok(app.includes('if(l.pm)return l.pm.k==="m"?"Pre-machining (excluding grinding)":""') && app.includes('"Hardening":/pre.?mach|milling/'), "pre-machining and receive-back service POs get their heading");
+assert.ok(app.includes('if(l.pm)return l.pm.k==="m"?"Pre-machining (excluding grinding)":"Surface grinding"') && app.includes('"Surface grinding":/pre.?mach|milling/'), "pre-machining and receive-back service POs get their heading");
 assert.ok(app.includes('po.budA=(po.budA||[])') && app.includes('add(n,"Project budget alerts"'), "90% / over alerts kept on the PO and shown in the ERP");
 assert.ok(app.includes('function budCloseHTML(j)') && app.includes('j.close=Object.assign({at:j.pb.actual'), "closing summary at dispatch kept on the project");
 assert.ok(app.includes('id="btn-pj-bud"') && app.includes('Project-budget-vs-actual-'), "budget Excel report");
@@ -50,3 +50,4 @@ assert.ok(app.includes('function budAuto(j)') && app.includes('if(T[h])return;')
 console.log("budget split ok");
 assert.ok(app.includes('["Transportation","Others"]') && app.includes('cell(docJobs(g)[0],BUD_TR).ap+=ocCalc(g).sub') && app.includes('cell(j.no,BUD_TR).ap+=+j.pb.tcost') && app.includes('h===BUD_TR?"Service"'), "Transportation heading: PO freight, GRN other charges and dispatch transit cost; a service");
 assert.ok(app.includes("V={A:[20,0,3.5,5,2,1,2,0.8,0.5,0.3,2,0.9]") && app.includes("||BUD_SPLIT0[c]||{}") && app.includes("H=budHeadsO(),C=budCaps()"), "owner's % split per class is the default, Other heading included; Masters can change it");
+assert.ok(app.includes('["Surface grinding","Job work"]') && app.includes('"Pre-machining (excluding grinding)":"Surface grinding";') && app.includes('/surface\\s*grind/.test(t)?"Surface grinding"'), "surface grinding lines from the Pre-machining button and job work get their own heading");
