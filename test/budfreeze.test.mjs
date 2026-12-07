@@ -20,3 +20,9 @@ assert.ok(app.includes('function movements(){const c=IDX["*mv"]') && app.include
 assert.ok(app.includes("setTimeout(()=>renderBadges(true),0)") && /function renderBadges\(soft\)\{\n  if\(!me\)return;const sig=DGEN\+/.test(app), "switching page reuses the badge counts while nothing changed");
 assert.ok(app.includes("mnavFitSoon()}") && app.includes("function mnavFitSoon(){if(mnavFitSoon.q)return;mnavFitSoon.q=1;requestAnimationFrame("), "left menu measured once before paint");
 console.log("speed quick fixes ok");
+// Projects page (owner 2026-12-07 "project tab speed checked??"): with 833 projects the first open took 25 s on a phone
+assert.ok(app.includes('function jobCosting(){const c=IDX["*jc"]') && app.includes("function jobCostOf(no)") && app.includes('delete IDX["*jc"];'), "project costing kept per update");
+assert.ok(app.includes("||jobCostOf(j.no);") && !/budVal[^\n]*jobCosting\(\)\.find/.test(app), "budget value looks up the kept costing, not a new one per project");
+const jc = app.slice(app.indexOf("function jobCosting0(){"), app.indexOf("function renderJobCost("));
+assert.ok(!/SB\.filter|IB\.find|IB\.reduce|jobs\.find/.test(jc), "costing is one pass with totals per project");
+console.log("projects speed ok");

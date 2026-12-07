@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#1d3346">
-<meta name="zt-build" content="1146fd1f6b4b">
+<meta name="zt-build" content="0dfe1da21c55">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/favicon.png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
@@ -1488,7 +1488,7 @@ function idx(name,arr,build){let c=IDX[name];if(c&&c.arr===arr&&c.n===arr.length
   if(!idx.q){idx.q=1;queueMicrotask(()=>{idx.q=0;for(const k in IDX)delete IDX[k]})}return c.v}
 /* grpBy: the items of a list grouped by one field (sales orders of a number, invoices of an order ...) */
 function grpBy(name,arr,f){return idx(name,arr,a=>{const m=new Map();a.forEach(x=>{const k=String(f(x));let L=m.get(k);if(!L)m.set(k,L=[]);L.push(x)});return m})}
-let DGEN=0;const dropIdx=coll=>{DGEN++;delete IDX["*bud"];delete IDX["*mv"];delete IDX["*stk"];for(const k in IDX)if(k.split(":")[0]===coll)delete IDX[k]};
+let DGEN=0;const dropIdx=coll=>{DGEN++;delete IDX["*bud"];delete IDX["*jc"];delete IDX["*mv"];delete IDX["*stk"];for(const k in IDX)if(k.split(":")[0]===coll)delete IDX[k]};
 /* period filter on document lists */
 const PERIODS=[["all","All"],["d1","Today"],["wk","This week"],["tm","This month"],["lm","Last month"],["fy","This year (Apr-Mar)"],["ly","Last year (Apr-Mar)"],["cus","From – To dates"]];
 function perRange(v){const t=today(),y=+t.slice(0,4),m=+t.slice(5,7),p=n=>String(n).padStart(2,"0"),fy=m>=4?y:y-1;
@@ -8945,14 +8945,23 @@ const soByJob=s=>byLineJob(s,l=>(+l.qty||0)*(+l.rate||0)*(1-(+l.dis||0)/100));
 /* a credit note follows its invoice's projects, shared in the invoice's proportion */
 const cnByJob=n=>{const v=invoices.find(x=>sdId("inv",x)===n.inv);if(!v)return[];const amt=(n.lines||[]).reduce((b,l)=>b+(+l.qty||0)*(+l.rate||0),0),P=invByJob(v),T=P.reduce((a,r)=>a+r.amt,0);
   return P.map(r=>({job:r.job,amt:T?amt*r.amt/T:amt/P.length}))};
-function jobCosting(){const PC={};projCost().forEach(r=>PC[key(r.job)]=r);
+/* project costing: one pass over sales orders, invoices and credit notes with totals kept per project (was a search of every document for every project:
+   25 s on a phone with 833 projects, owner 2026-12-07); kept for the current update like budCalc */
+function jobCosting(){const c=IDX["*jc"];if(c)return c.v;const v=jobCosting0();IDX["*jc"]={v,m:new Map(v.map(r=>[key(r.no),r]))};if(!idx.q){idx.q=1;queueMicrotask(()=>{idx.q=0;for(const k in IDX)delete IDX[k]})}return v}
+function jobCostOf(no){jobCosting();return IDX["*jc"].m.get(key(no))}
+function jobCosting0(){const PC={};projCost().forEach(r=>PC[key(r.job)]=r);
   const IB=invoices.filter(v=>!v.cancelled).map(v=>({v,P:invByJob(v)})),SB=sorders.map(s=>({s,P:soByJob(s)})),CB=cnotes.map(cnByJob).flat();
+  const J=new Map(),ord=new Map(),bil=new Map(),fs=new Map(),fi=new Map(),add=(m,k,a)=>m.set(k,(m.get(k)||0)+a);
+  jobs.forEach(j=>{const k=key(j.no);if(!J.has(k))J.set(k,j)});
+  SB.forEach(x=>x.P.forEach(r=>{const k=key(r.job);add(ord,k,r.amt);if(!fs.has(k))fs.set(k,{x,r})}));
+  IB.forEach(x=>x.P.forEach(r=>{const k=key(r.job);add(bil,k,r.amt);if(!fi.has(k))fi.set(k,{x,r})}));
+  CB.forEach(r=>add(bil,key(r.job),-r.amt));
   const nos=new Set([...jobs.map(j=>key(j.no)),...SB.flatMap(x=>x.P.map(r=>key(r.job))),...IB.flatMap(x=>x.P.map(r=>key(r.job)))]);
-  return[...nos].map(k=>{const j=jobs.find(x=>key(x.no)===k),S=SB.filter(x=>x.P.some(r=>key(r.job)===k)),pc=PC[k]||{po:0,iss:0,ret:0};const sum=(P)=>P.filter(r=>key(r.job)===k).reduce((a,r)=>a+r.amt,0);
-    const order=S.reduce((a,x)=>a+sum(x.P),0);
-    const billed=IB.reduce((a,x)=>a+sum(x.P),0)-sum(CB);const mat=Math.max(pc.po,pc.iss-pc.ret),lab=j?jobLabour(j):0,cost=mat+lab;
-    const ivx=IB.find(x=>x.P.some(r=>key(r.job)===k)),iv=ivx&&ivx.v,rev=Math.max(order,billed),nm=x=>x&&(x.P.find(r=>key(r.job)===k)||{}).job;
-    return{no:j?j.no:nm(S[0])||nm(ivx),cust:(j&&j.cust)||(S[0]||{s:{}}).s.cust||(iv&&iv.cust)||"",status:j?j.status:"No job card",order,billed,po:pc.po,iss:pc.iss-pc.ret,lab,cost,profit:rev-cost,mg:rev?Math.round((rev-cost)*100/rev):null}}).sort((a,b)=>String(a.no).localeCompare(String(b.no)))}
+  return[...nos].map(k=>{const j=J.get(k),S0=fs.get(k),I0=fi.get(k),pc=PC[k]||{po:0,iss:0,ret:0};
+    const order=ord.get(k)||0;
+    const billed=bil.get(k)||0;const mat=Math.max(pc.po,pc.iss-pc.ret),lab=j?jobLabour(j):0,cost=mat+lab;
+    const iv=I0&&I0.x.v,rev=Math.max(order,billed);
+    return{no:j?j.no:(S0&&S0.r.job)||(I0&&I0.r.job),cust:(j&&j.cust)||(S0?S0.x.s.cust:"")||(iv&&iv.cust)||"",status:j?j.status:"No job card",order,billed,po:pc.po,iss:pc.iss-pc.ret,lab,cost,profit:rev-cost,mg:rev?Math.round((rev-cost)*100/rev):null}}).sort((a,b)=>String(a.no).localeCompare(String(b.no)))}
 function renderJobCost(){const P=$("#jobCostPanel");if(!P)return;const L=jobCosting();
   P.innerHTML=`<h2 class="sec">Job costing</h2><div class="note">Order value from sales orders (before GST). Billed counts every invoice with this Job No. (from an order, a customer PO, job work or direct), less credit notes. Profit uses the larger of order and billed. Material is the larger of approved PO value and net store issues for the Job No. Labour is actual job-card hours × machine-hour rate.</div>${L.length?`<div class="tablebox"><table class="mt" style="min-width:900px"><thead><tr><th>Job</th><th>Customer</th><th>Status</th><th class="num">Order</th><th class="num">Billed</th><th class="num">Material POs</th><th class="num">Store issued</th><th class="num">Labour</th><th class="num">Total cost</th><th class="num">Profit</th><th class="num">Margin</th></tr></thead><tbody>${L.map(r=>`<tr><td><b>${esc(r.no)}</b></td><td>${esc(r.cust)}</td><td>${esc(r.status)}</td><td class="num">${fmt0(Math.round(r.order))}</td><td class="num">${fmt0(Math.round(r.billed))}</td><td class="num">${fmt0(Math.round(r.po))}</td><td class="num">${fmt0(Math.round(r.iss))}</td><td class="num">${fmt0(Math.round(r.lab))}</td><td class="num">${fmt0(Math.round(r.cost))}</td><td class="num"${r.profit<0?' style="color:var(--danger);font-weight:600"':""}>${fmt0(Math.round(r.profit))}</td><td class="num">${r.mg==null?"-":`<span class="chip ${r.mg>=30?"calc":r.mg>=10?"sugg":"st-Back"}">${r.mg}%</span>`}</td></tr>`).join("")}</tbody></table></div>`:`<div class="empty">No jobs yet. Costing appears once a sales order or job card has a Job No.</div>`}`}
 /* GST registers for the CA */
@@ -9492,7 +9501,7 @@ const budCaps=()=>Object.assign({},BUD_CAP0,M.budCap||{});
 function budCls(j){const c=String(((j&&j.pb)||{}).cls||"").trim().toUpperCase().charAt(0);return"ABCD".includes(c)&&c?c:""}
 function budCap(j){const C=budCaps(),c=budCls(j);return(c?+C[c]:Math.min(...Object.values(C).map(Number)))/100}
 const budPct=j=>Math.round(budCap(j)*100)+"%"+(budCls(j)?" for class "+budCls(j):" (class not set)");
-function budVal(j){let o=0;try{const c=(pjJC&&pjJC.get(key(j.no)))||jobCosting().find(r=>key(r.no)===key(j.no));o=c?+c.order||0:0}catch(e){}return o||+((j.pa||{}).value)||0}
+function budVal(j){let o=0;try{const c=(pjJC&&pjJC.get(key(j.no)))||jobCostOf(j.no);o=c?+c.order||0:0}catch(e){}return o||+((j.pa||{}).value)||0}
 const budTot=j=>Object.values(j.bud||{}).reduce((a,v)=>a+(+v||0),0);
 function budLimTxt(j){const v=budVal(j),t=budTot(j);if(!v)return`<span style="color:var(--danger,#d63b3b)">Link the sales order or fill the value of mould base first: the budget can be at most ${budPct(j)} of it.</span>`;const m=Math.floor(v*budCap(j));
   return t>m?`<span style="color:var(--danger,#d63b3b)"><b>Total ₹ ${fmt0(t)} is over the limit ₹ ${fmt0(m)}</b> (${budPct(j)} of ₹ ${fmt0(v)}). Reduce it by ₹ ${fmt0(t-m)} to save.</span>`:`Total ₹ ${fmt0(t)} of the limit ₹ ${fmt0(m)} (${budPct(j)} of the order ₹ ${fmt0(v)}) · ₹ ${fmt0(m-t)} left`}
