@@ -36,7 +36,7 @@ console.log("budget extra lines ok");
 assert.ok(app.includes('<th>Item / Service</th>') && app.includes('function budKind0(h)'), "every budget line is marked Item or Service");
 console.log("budget item/service ok");
 assert.ok(app.includes('data-pncls="${c}"') && app.includes('budCanEdit(j,true)?budNewHTML(j):""'), "class and budget in the New project window");
-assert.ok(app.includes('cell(o.job,budItemHead(o.k,o.desc)).st+=') && app.includes('n.reason!=="Rejected at GRN"'), "store issues counted, debit notes taken off");
+assert.ok(app.includes('hd.set(o.k,budItemHead(o.k,o.desc));cell(o.job,hd.get(o.k)).st+=') && app.includes('n.reason!=="Rejected at GRN"'), "store issues counted, debit notes taken off");
 console.log("budget lock/store/dn ok");
 assert.ok(app.includes('if(l.pm)return l.pm.k==="m"?"Pre-machining (excluding grinding)":"Surface grinding"') && app.includes('"Surface grinding":/pre.?mach|milling/'), "pre-machining and receive-back service POs get their heading");
 assert.ok(app.includes('po.budA=(po.budA||[])') && app.includes('add(n,"Project budget alerts"'), "90% / over alerts kept on the PO and shown in the ERP");

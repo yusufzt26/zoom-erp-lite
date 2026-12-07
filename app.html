@@ -1477,7 +1477,7 @@ function idx(name,arr,build){let c=IDX[name];if(c&&c.arr===arr&&c.n===arr.length
   if(!idx.q){idx.q=1;queueMicrotask(()=>{idx.q=0;for(const k in IDX)delete IDX[k]})}return c.v}
 /* grpBy: the items of a list grouped by one field (sales orders of a number, invoices of an order ...) */
 function grpBy(name,arr,f){return idx(name,arr,a=>{const m=new Map();a.forEach(x=>{const k=String(f(x));let L=m.get(k);if(!L)m.set(k,L=[]);L.push(x)});return m})}
-const dropIdx=coll=>{for(const k in IDX)if(k.split(":")[0]===coll)delete IDX[k]};
+const dropIdx=coll=>{delete IDX["*bud"];for(const k in IDX)if(k.split(":")[0]===coll)delete IDX[k]};
 /* period filter on document lists */
 const PERIODS=[["all","All"],["d1","Today"],["wk","This week"],["tm","This month"],["lm","Last month"],["fy","This year (Apr-Mar)"],["ly","Last year (Apr-Mar)"],["cus","From – To dates"]];
 function perRange(v){const t=today(),y=+t.slice(0,4),m=+t.slice(5,7),p=n=>String(n).padStart(2,"0"),fy=m>=4?y:y-1;
@@ -9487,27 +9487,31 @@ function budHeadOf(p,l){let c=String((l&&(l.head||budSvcHead(l)||l.cat))||"").tr
   if(!c){const n=l&&l.rqNo!=null&&l.rqNo!==""?l.rqNo:(poReqNos(p).length===1?poReqNos(p)[0]:"");const r=n?reqs.find(x=>String(x.no)===String(n)):null;c=String((r&&r.cat)||"").trim()}
   if(!c)c=String((p&&p.head)||"").trim();return!c||c==="Others"?BUD_OTHER:c}
 /* every (project, heading): approved and waiting PO value; POs taken in date order mark the one that went over */
-function budCalc(){const by=new Map(),over=new Map(),run=new Map();const bud=new Map(jobs.filter(j=>j.bud&&Object.keys(j.bud).length).map(j=>[key(j.no),j.bud]));
+/* budCalc walks every PO, GRN, store slip and debit note: worked out once per screen update (kept until the data changes or this click is done), not once per table row.
+   Before (2026-12-07) the PO approvals list called it for each of ~2,400 approved POs and Approve froze the page. */
+function budCalc(){const c=IDX["*bud"];if(c)return c.v;const v=budCalc0();IDX["*bud"]={v};if(!idx.q){idx.q=1;queueMicrotask(()=>{idx.q=0;for(const k in IDX)delete IDX[k]})}return v}
+function budCalc0(){const by=new Map(),over=new Map(),run=new Map(),poBy=new Map(saved.map(p=>[String(p.no),p])),hd=new Map();const bud=new Map(jobs.filter(j=>j.bud&&Object.keys(j.bud).length).map(j=>[key(j.no),j.bud]));
   const cell=(job,h)=>{const k=key(job);let m=by.get(k);if(!m)by.set(k,m={});return m[h]||(m[h]={ap:0,pend:0,st:0,dn:0})};
   const P=saved.filter(p=>p&&(p.status==="Approved"||p.status==="Pending approval")).slice().sort((a,b)=>String(a.date||"").localeCompare(String(b.date||""))||String(a.savedAt||"").localeCompare(String(b.savedAt||"")));
   P.forEach(p=>{const ap=p.status==="Approved",add=new Map();
     (p.lines||[]).forEach(l=>{const a=(+l.qty||0)*lineNet(l);if(!a)return;const h=budHeadOf(p,l);byLineJob({lines:[l],ref:hdrJob(p)},()=>a).forEach(r=>{const c=cell(r.job,h);if(ap)c.ap+=r.amt;else c.pend+=r.amt;const kk=key(r.job)+"|"+h;add.set(kk,{job:r.job,h,amt:(add.get(kk)||{amt:0}).amt+r.amt})})});
     add.forEach((x,kk)=>{const b=bud.get(key(x.job));if(!b)return;const lim=+b[x.h]||0,was=run.get(kk)||0,now=was+x.amt;run.set(kk,now);if(now>lim+0.5){const o=over.get(String(p.no))||[];o.push({job:x.job,h:x.h,by:now-lim,lim});over.set(String(p.no),o)}})});
-  grns.filter(g=>ocOn(g)&&docJobs(g).length).forEach(g=>{const p=saved.find(x=>String(x.no)===String(g.poNo)),l=p&&(p.lines||[])[0];cell(docJobs(g)[0],BUD_TR).ap+=ocCalc(g).sub});
+  grns.filter(g=>ocOn(g)&&docJobs(g).length).forEach(g=>{cell(docJobs(g)[0],BUD_TR).ap+=ocCalc(g).sub});
   /* transportation (owner 2026-12-07): fixed freight on project POs, other charges at GRN (above) and the dispatch transit cost */
   P.forEach(p=>{const f=poFrt(p),J=hdrJob(p)||((p.lines||[]).map(l=>l.job).find(Boolean));if(!f||!J)return;const c=cell(J,BUD_TR);if(p.status==="Approved")c.ap+=f.amt;else c.pend+=f.amt});
   jobs.forEach(j=>{if(j.pb&&+j.pb.tcost>0)cell(j.no,BUD_TR).ap+=+j.pb.tcost});
   /* material from our own store (owner 2026-12-07): issued to the project less returns, less what came in on the project's own POs (already counted) */
   try{const grnQ=new Map(),iss=new Map();movements().forEach(v=>{if(v.type==="GRN"&&v.job){const kk=key(v.job)+"|"+v.k;grnQ.set(kk,(grnQ.get(kk)||0)+(+v.qty||0))}});
     slips.filter(x=>x.job&&(x.type==="Issue"||x.type==="Return")).forEach(x=>(x.lines||[]).forEach(l=>{const kk=key(x.job)+"|"+l.k,o=iss.get(kk)||{job:x.job,k:l.k,desc:l.desc,q:0,v:0},sg=x.type==="Issue"?1:-1;o.q+=sg*(+l.qty||0);o.v+=sg*(+l.qty||0)*(+l.rate||0);iss.set(kk,o)}));
-    iss.forEach((o,kk)=>{if(o.q<=1e-6)return;const q=o.q-(grnQ.get(kk)||0);if(q<=1e-6)return;cell(o.job,budItemHead(o.k,o.desc)).st+=q*o.v/o.q})}catch(e){}
+    iss.forEach((o,kk)=>{if(o.q<=1e-6)return;const q=o.q-(grnQ.get(kk)||0);if(q<=1e-6)return;if(!hd.has(o.k))hd.set(o.k,budItemHead(o.k,o.desc));cell(o.job,hd.get(o.k)).st+=q*o.v/o.q})}catch(e){}
   /* debit notes on the project's purchases come off (not "Rejected at GRN": that material was never taken in) */
-  try{dnotes.filter(n=>n&&n.reason!=="Rejected at GRN").forEach(n=>{const job=ntJob("dn",n);if(!job)return;const g=n.grn?grns.find(r=>String(r.no)===String(n.grn)):null,p=g?saved.find(x=>String(x.no)===String(g.poNo)):null;
+  try{dnotes.filter(n=>n&&n.reason!=="Rejected at GRN").forEach(n=>{const job=ntJob("dn",n);if(!job)return;const g=n.grn?grns.find(r=>String(r.no)===String(n.grn)):null,p=g?poBy.get(String(g.poNo)):null;
     (n.lines||[]).forEach(l=>{const a=(+l.qty||0)*(+l.rate||0);if(!a)return;const pl=p&&(p.lines||[]).find(x=>key(x.desc)===key(l.desc));cell(job,pl?budHeadOf(p,pl):p&&p.lines&&p.lines[0]?budHeadOf(p,p.lines[0]):budItemHead(key(l.desc),l.desc)).dn+=a})})}catch(e){}
   return{by,over}}
 /* heading of a stock item: its category in the item master when that is a heading, else the heading it was bought under, else Other */
-function budItemHead(k,desc){const H=budHeads(),it=(typeof items!=="undefined"?items:[]).find(i=>key(i.name)===k),c=it&&String(it.cat||"").trim();const hit=c&&H.find(h=>key(h)===key(c));if(hit)return hit;
-  for(const p of saved){const l=(p.lines||[]).find(x=>key(x.desc)===k||key(x.item)===k);if(l)return budHeadOf(p,l)}return BUD_OTHER}
+function budItemHead(k,desc){const H=budHeads(),I=typeof items!=="undefined"?items:[],it=idx("items:bih",I,A=>{const m=new Map();A.forEach(i=>{const x=key(i.name);if(!m.has(x))m.set(x,i)});return m}).get(k),c=it&&String(it.cat||"").trim();const hit=c&&H.find(h=>key(h)===key(c));if(hit)return hit;
+  /* first PO (newest first) with a line for this item */
+  const f=idx("saved:bih",saved,A=>{const m=new Map();A.forEach(p=>(p.lines||[]).forEach(l=>[key(l.desc),key(l.item)].forEach(x=>{if(!m.has(x))m.set(x,[p,l])})));return m}).get(k);return f?budHeadOf(f[0],f[1]):BUD_OTHER}
 /* one project: rows with budget, approved, waiting, balance */
 function budRows(j,C){const m=(C||budCalc()).by.get(key(j.no))||{},b=j.bud||{};const H=budHeads();Object.keys(b).concat(Object.keys(m)).forEach(h=>{if(h!==BUD_OTHER&&!H.includes(h))H.push(h)});H.push(BUD_OTHER);
   return H.map(h=>{const c=m[h]||{ap:0,pend:0,st:0,dn:0},bu=+b[h]||0,act=c.ap-c.dn+c.st;return{h,bu,po:c.ap-c.dn,dn:c.dn,st:c.st,ap:act,pend:c.pend,bal:bu-act}}).filter(r=>r.bu||r.ap||r.pend||r.h===BUD_OTHER||BUD_SUG.some(x=>x[0]===r.h))}
