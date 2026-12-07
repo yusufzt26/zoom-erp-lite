@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#1d3346">
-<meta name="zt-build" content="83c0f54d5ce9">
+<meta name="zt-build" content="2e2ac9642ded">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/favicon.png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
@@ -213,7 +213,7 @@ table.lt td.dt{white-space:nowrap}table.lt td.upd{color:var(--muted);font-size:1
 table.lt .chip{text-transform:none;letter-spacing:0;font-size:12.5px;padding:4px 10px 4px 9px;margin:1px 0}table.lt .chip::before{content:"";display:inline-block;width:6px;height:6px;border-radius:50%;background:currentColor;margin-right:6px;vertical-align:2px}
 table.lt td.act{text-align:right}table.lt td.act .acts{display:inline-flex;flex-direction:column;gap:6px;align-items:stretch}table.lt td.act .btn{white-space:nowrap}
 table.lt th.sel,table.lt td.sel{text-align:left;width:36px}table.lt .btn.pdf{background:#2e6b45;border-color:#2e6b45;color:#fff}
-table.lt tr[data-ri]{cursor:pointer}table.lt tr[aria-selected="true"] td{background:var(--sugg-bg)}
+[data-rowck="1"]{cursor:pointer}table.lt tr[data-rowck="1"]:hover td,.listrow[data-rowck="1"]:hover{background:color-mix(in srgb,var(--accent) 6%,transparent)}table.lt tr[data-ri]{cursor:pointer}table.lt tr[aria-selected="true"] td{background:var(--sugg-bg)}
 @media (max-width:640px){table.lt thead{display:none}table.lt,table.lt tbody{display:block}table.lt tr{display:grid;grid-template-columns:1fr 1fr;gap:4px 12px;padding:12px 0;border-bottom:1px solid var(--line)}
 table.lt td{display:block;padding:0;border:0}table.lt td[data-l]::before{content:attr(data-l);display:block;font-family:"IBM Plex Sans",system-ui,sans-serif;font-weight:600;font-size:10.5px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}
 table.lt td.num{text-align:left}table.lt td.act{grid-column:1/-1;text-align:left}table.lt td.act .acts{flex-direction:row}table.lt td.act::before{display:none}}
@@ -1566,6 +1566,15 @@ const ltT0=(cols,rows,F={})=>{{const g=cols.findIndex(c=>!c[1]&&LT_GROW.test(c[0
 /* put the waiting rows of a long table on screen */
 function ltExpand(T){const tp=T&&T.querySelector("tbody > template.ltmore");if(!tp)return;tp.replaceWith(tp.content);const bar=T.parentElement.querySelector(".ltmorebar");if(bar)bar.remove()}
 document.addEventListener("click",e=>{const b=e.target.closest&&e.target.closest("[data-ltall]");if(!b)return;const T=b.closest(".tablebox").querySelector("table.lt");if(!T)return;LTALL.add(T.dataset.ltid||"");b.disabled=true;b.textContent="Showing all…";setTimeout(()=>ltExpand(T),0)});
+/* clicking anywhere on a list row opens that record, the same as the row's View (or Open / Edit) button. Buttons, links, boxes, menus and
+   the actions cell inside the row keep working as before; rows that already do something on a click, form line rows with boxes to type in,
+   and a click that ends a text selection (copying a number) are left alone. Works the same on phone cards. */
+const ROW_SKIP="a,button,input,select,textarea,label,summary,[contenteditable],[role=button],[role=menu],[role=menuitem],.acts,.jwacts,td.act,td.sel,[data-ri],tr[data-h],tr.bgrp,tr.gdrow,.reqrow";
+function rowOf(el){const r=el&&el.closest&&el.closest("tr,.listrow");if(!r||r.closest("thead,tfoot")||r.querySelector("input:not([type=checkbox]):not([disabled]),select,textarea"))return null;return r}
+function rowOpenBtn(r){const bs=[...r.querySelectorAll("button")].filter(b=>!b.disabled&&b.closest("tr,.listrow")===r&&b.getClientRects().length),f=t=>bs.find(b=>b.textContent.trim()===t);return f("View")||f("Open")||f("Edit")||null}
+document.addEventListener("click",e=>{if(e.defaultPrevented||e.button!==0||e.ctrlKey||e.metaKey||e.shiftKey||e.altKey)return;const t=e.target;if(!t||!t.closest||t.closest(ROW_SKIP))return;
+  const sel=window.getSelection&&String(window.getSelection()||"");if(sel.trim())return;const r=rowOf(t),b=r&&rowOpenBtn(r);if(b)b.click()});
+document.addEventListener("pointerover",e=>{const t=e.target;if(!t||!t.closest||t.closest(ROW_SKIP))return;const r=rowOf(t);if(r&&!r.dataset.rowck)r.dataset.rowck=rowOpenBtn(r)?"1":"0"});
 /* search boxes: wait until typing pauses before redrawing the list, so each letter does not redraw thousands of rows */
 (()=>{const T=new WeakMap();document.addEventListener("input",e=>{const el=e.target;if(!e.isTrusted||!el||el.tagName!=="INPUT"||!/-q$/.test(el.id||""))return;
   e.stopImmediatePropagation();clearTimeout(T.get(el));T.set(el,setTimeout(()=>{if(el.isConnected)el.dispatchEvent(new Event("input",{bubbles:true}))},200))},true)})();
