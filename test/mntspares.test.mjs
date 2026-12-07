@@ -21,4 +21,5 @@ assert.equal(spLow({ name: "Wiper" }, S), false, "no minimum, never low");
 assert.equal(macSpLow({ spares: [{ name: "Spindle belt", min: 2 }, { name: "Wiper" }] }, S).length, 1);
 // parameter sheets may be a PDF (up to ~3 MB) besides photos, stored like breakdown photos
 assert.ok(api.includes("!imgOk(b && b.img) && !pdfOk(b && b.img)") && /const pdfOk = .*application\\\/pdf/.test(api));
+assert.ok(api.includes("spreadsheetml") && app.includes('kind:pdf?"pdf":xls?"xls":"img"') && app.includes('id="pa-text"') && app.includes("XLSX.utils.sheet_to_html"));
 console.log("mntspares ok");
