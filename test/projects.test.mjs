@@ -25,7 +25,7 @@ console.log("projects ok");
   assert.ok(/function budHeadOf\(p,l\)\{let c=String\(\(l&&\(l\.head\|\|budSvcHead\(l\)\|\|l\.cat\)\)/.test(app), "line heading from the line, then the request, then the PO");
   assert.ok(app.includes('budPoChip(s0)'), "approval list marks over-budget POs");
   assert.ok(!/budCalc[^]*?recordPO\("Approved"/.test(app.slice(app.indexOf("function budCalc"), app.indexOf("function budCalc") + 3000)), "budget never blocks approval");
-  assert.ok(app.includes('if(!budCanEdit(j,false)){if(was.budLog)j.budLog=was.budLog;if(was.bud)j.bud=was.bud;else delete j.bud;') && app.includes('const budCanEdit=(j,isNew)=>budSee()&&(isNew?pjCan("a","create"):isRole("Admin","Director"));'), "budget made with the project, then locked: only Director/Admin change it");
+  assert.ok(app.includes('if(!budCanEdit(j,false)){if(was.budLog)j.budLog=was.budLog;if(was.bud)j.bud=was.bud;else delete j.bud;') && app.includes('const budCanEdit=(j,isNew)=>budSee()&&(isNew||!budTot('), "budget made with the project, then locked: only Director/Admin change it");
   assert.ok(app.includes('[["ob","Over budget"]]'), "Over budget filter");
 }
 console.log("budget ok");
@@ -51,3 +51,7 @@ console.log("budget split ok");
 assert.ok(app.includes('["Transportation","Others"]') && app.includes('cell(docJobs(g)[0],BUD_TR).ap+=ocCalc(g).sub') && app.includes('cell(j.no,BUD_TR).ap+=+j.pb.tcost') && app.includes('h===BUD_TR?"Service"'), "Transportation heading: PO freight, GRN other charges and dispatch transit cost; a service");
 assert.ok(app.includes("V={A:[20,0,3.5,5,2,1,2,0.8,0.5,0.3,2,0.9]") && app.includes("||BUD_SPLIT0[c]||{}") && app.includes("H=budHeadsO(),C=budCaps()"), "owner's % split per class is the default, Other heading included; Masters can change it");
 assert.ok(app.includes('["Surface grinding","Job work"]') && app.includes('"Pre-machining (excluding grinding)":"Surface grinding";') && app.includes('/surface\\s*grind/.test(t)?"Surface grinding"'), "surface grinding lines from the Pre-machining button and job work get their own heading");
+assert.ok(app.includes("function budFillAll()") && app.includes("!budTot(j)&&Object.keys(budSplit(budCls(j))).length") && app.includes('isRole("Admin","Director")') && app.includes('id="btn-pj-fill"') && app.includes('what:"Filled from the class % (existing project)"'), "existing open projects without a budget can be filled from the class % by Director/Admin, logged");
+assert.ok(app.includes("function budSheetOut()") && app.includes("async function budImportFile(f)") && app.includes('XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(R,{header:budSheetCols()}),"Budgets")') && app.includes("if(t>m){bad.push(") && app.includes('what:"Put in from the Excel budget sheet"'), "budgets for older projects can go out and come back as Excel, limit checked");
+assert.ok(app.includes("isNew||!budTot(jobs.find(x=>key(x.no)===key(j&&j.no))||j)?pjCan(\"a\",\"create\")"), "a project with no budget yet can be given one by Sales; changing one already made stays Director/Admin");
+assert.ok(app.includes("function pjUsedBy(no)") && app.includes('id="pj-del"') && app.includes("cannot be deleted: it is used by") && app.includes("jobs.splice(i,1);saveJobs()"), "Admin/Director can delete a project when nothing is linked to it");
