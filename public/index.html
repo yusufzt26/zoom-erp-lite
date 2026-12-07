@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#1d3346">
-<meta name="zt-build" content="a834f39bca1b">
+<meta name="zt-build" content="7bb9ed6a3236">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/favicon.png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
@@ -9413,8 +9413,23 @@ function pjCustOk(){if(!me)return false;return isRole("Admin","Director","Sales"
 const zNum=t=>{const m=String(t||"").toUpperCase().replace(/[\s_\-]+/g,"").match(/^ZT(\d{2,6})$/);return m?+m[1]:0};
 /* next free ZT No.: one series for Masters > Projects, job cards, sales orders and the sheet */
 function zNext(){let n=0;const f=t=>{const v=zNum(t);if(v>n)n=v};(M.projects||[]).forEach(p=>f(p.no));jobs.forEach(j=>f(j.no));
-  sorders.forEach(s=>gsJobs(s.job).forEach(f));try{gsData().moulds.forEach(m=>f(m.zt))}catch(e){}return"ZT"+(n+1)}
+  sorders.forEach(s=>{gsJobs(s.job).forEach(f);(s.lines||[]).forEach(l=>gsJobs(l.job).forEach(f))});try{gsData().moulds.forEach(m=>f(m.zt))}catch(e){}return"ZT"+(n+1)}
 const pjMaster=no=>(M.projects||[]).find(p=>key(p.no)===key(no))||null;
+/* project number choices (owner 2026-12-07): the ZTs named on the picked sales order, the next new number, free gaps, or type one */
+const zFmt=t=>{const n=zNum(t);return n?"ZT"+n:""};
+function pjUsedNos(){const S=new Set(),f=t=>{const n=zNum(t);if(n)S.add(n)};(M.projects||[]).forEach(p=>f(p.no));jobs.forEach(j=>f(j.no));
+  sorders.forEach(x=>{try{docJobs(x).forEach(t=>gsJobs(t).forEach(f))}catch(e){}gsJobs(x.job).forEach(f)});try{gsData().moulds.forEach(m=>f(m.zt))}catch(e){}return S}
+/* "" when no can be this project's number, else why not; cur = the project's own number now */
+function pjNoBad(no,j,cur){const z=zFmt(no);if(!z)return"Type the project number like ZT2420";
+  if(cur&&key(z)===key(cur))return"";if(jobs.some(x=>key(x.no)===key(z)))return z+" is already a project. Pick another number.";
+  const m=pjMaster(z);if(m&&m.cust&&j&&j.cust&&key(m.cust)!==key(j.cust))return z+" is in Masters > Projects for "+m.cust+". Pick another number.";return""}
+function pjNoChoices(j,cur){const o=[],seen=new Set(),add=(no,why,so)=>{const z=zFmt(no);if(!z||seen.has(z)||pjNoBad(z,j,cur))return;seen.add(z);o.push({no:z,why,so})};
+  const s=j.so&&sorders.find(x=>String(x.no)===String(j.so));if(s){let Z=[];try{Z=docJobs(s).flatMap(gsJobs)}catch(e){}Z=Z.concat(gsJobs(s.job));Z.sort((a,b)=>zNum(a)-zNum(b)).forEach(z=>add(z,"on "+soLbl(s.no),1))}
+  const nx=zNext();add(nx,"next new number");const U=pjUsedNos(),top=zNum(nx)-1,lo=Math.min(top,...[...U].filter(n=>n>top-300));let g=0;for(let n=top;n>lo&&g<5;n--)if(!U.has(n)){add("ZT"+n,"free, not used yet");g++}
+  return o}
+/* set the number; if the sales order filled the value / project for the old number, fill them again for the new one */
+function pjNoSet(j,no){j.no=zFmt(no)||String(no||"").trim().toUpperCase();const s=j.so&&sorders.find(x=>String(x.no)===String(j.so));if(!s)return;const pa=j.pa||(j.pa={});
+  if(j._autoV!=null&&+pa.value===+j._autoV)pa.value="";if(j._autoP!=null&&pa.proj===j._autoP)pa.proj="";pjFillSO(j,s);j._autoV=pa.value;j._autoP=pa.proj}
 /* every project: job records, Masters > Projects entries with no job record yet, and sheet moulds not in the ERP yet */
 function pjAll(){const by=new Map();jobs.forEach(j=>{if(isJobNo(j.no))by.set(key(j.no),{j,no:j.no})});
   (M.projects||[]).forEach(p=>{if(isJobNo(p.no)&&!by.has(key(p.no)))by.set(key(p.no),{j:null,mp:p,no:String(p.no).toUpperCase()})});
@@ -9496,6 +9511,37 @@ const pjSoOpts=(j)=>{const L=sorders.filter(s=>!j.cust||key(s.cust)===key(j.cust
   return`<option value="">None yet</option>`+L.map(s=>`<option value="${esc(s.no)}"${String(s.no)===String(j.so)?" selected":""}>${esc(soLbl(s.no))} · ${esc(s.cust)}${s.custPO?" · PO "+esc(s.custPO):""}${s.job?" · "+esc(s.job):""}</option>`).join("")};
 const pjIn=(id,k,val,t,ro,ph)=>`<label class="f">${esc(t[1])}<input id="${id}" data-k="${k}" ${t[2]==="date"?'type="date"':t[2]==="num"?'type="number" step="any"':""} value="${esc(val??"")}"${ro?" disabled":""}${ph?` placeholder="${esc(ph)}"`:""}${k==="cust"?' list="custnames"':""}></label>`;
 /* the project window: Part A and Part B, each shown and saved only with its rights */
+/* Change number (owner 2026-12-07): Admin / Director move a project to a free number. The project, its budget and Masters > Projects
+   move; the Job No. tag on sales orders, invoices, challans, POs, requests, GRNs, store slips, job work and deals follows (only the tag);
+   each changed document keeps doc.jobLog, the project keeps j.noLog. */
+const pjNoMoveOk=()=>isRole("Admin","Director");
+const ztSwap=(t,a,b)=>String(t??"").replace(/ZT\s*-?\s*\d+/gi,m=>zNum(m)===zNum(a)?b:m);
+function pjNoMove(from,to,why){const a=zFmt(from)||from,b=zFmt(to),at=new Date().toISOString(),n={};if(!b)return n;
+  const L={saved,reqs,grns,sorders,invoices,dchallans,slips,jwins,rgps,deals};
+  Object.entries(L).forEach(([c,arr])=>{let k=0;(arr||[]).forEach(x=>{if(!x)return;let ch=0;const sw=(o,f)=>{if(o&&typeof o[f]==="string"&&gsJobs(o[f]).some(z=>zNum(z)===zNum(a))){o[f]=ztSwap(o[f],a,b);ch=1}};
+    sw(x,"job");if(x.job===undefined)sw(x,"ref");(x.lines||[]).forEach(l=>{sw(l,"job");(Array.isArray(l.jobs)?l.jobs:[]).forEach(q=>sw(q,"job"))});
+    if(ch){x.jobLog=(x.jobLog||[]).concat([{at,by:me.name,from:a,to:b,why}]);x.updatedAt=at;k++}});if(k){store.set(c,arr);n[c]=k}});
+  return n}
+function pjRenum(j,done){if(!pjNoMoveOk())return;$("#pjNoWin")&&$("#pjNoWin").remove();const from=j.no,C=pjNoChoices(j,from).filter(c=>key(c.no)!==key(from)),u=pjUsedBy(from);
+  const d=document.createElement("div");d.className="modal";d.id="pjNoWin";d.setAttribute("role","dialog");d.setAttribute("aria-label","Change project number");
+  d.innerHTML=`<form class="panel stack" style="max-width:560px"><h2 class="sec" style="margin:0">Change number of ${esc(from)}</h2>
+    <label class="f">New number<select id="pnm-sel">${C.map(c=>`<option value="${esc(c.no)}">${esc(c.no)} · ${esc(c.why)}</option>`).join("")}<option value="*">Type another number…</option></select></label>
+    <label class="f" id="pnm-tw" hidden>Type the number<input id="pnm-t" placeholder="ZT2420" autocomplete="off"></label>
+    <label class="f">Reason *<input id="pnm-why" placeholder="e.g. ERP gave the next number, the sales order says ZT2419" autocomplete="off"></label>
+    <div class="note">Only free numbers can be picked. The project, its Part A / Part B, purchase budget and Masters &gt; Projects move to the new number.${u.length?` The Job No. on ${esc(u.join(", "))} is changed too (only the tag, nothing else).`:""} The Google Sheet keeps the old number until it is changed there.</div>
+    <div class="row"><span style="flex:1"></span><button class="btn" type="button" id="pnm-x">Cancel</button><button class="btn primary">Change number</button></div></form>`;
+  const sel=d.querySelector("#pnm-sel"),tw=d.querySelector("#pnm-tw");sel.onchange=()=>{tw.hidden=sel.value!=="*";if(!tw.hidden)d.querySelector("#pnm-t").focus()};tw.hidden=sel.value!=="*";
+  d.onclick=e=>{if(e.target===d||e.target.id==="pnm-x")d.remove()};
+  d.querySelector("form").onsubmit=e=>{e.preventDefault();const to=zFmt(sel.value==="*"?d.querySelector("#pnm-t").value:sel.value),why=d.querySelector("#pnm-why").value.trim();
+    const bad=to?pjNoBad(to,j,from):"Type the project number like ZT2420";if(bad){toast(bad);return}if(key(to)===key(from)){toast("That is the same number");return}if(!why){toast("Write the reason");d.querySelector("#pnm-why").focus();return}
+    if(!confirm(`Change ${from} to ${to}?`))return;
+    const o=jobs.find(x=>key(x.no)===key(from)),at=new Date().toISOString();if(!o){toast("Save the project first");return}
+    const nj=Object.assign(JSON.parse(JSON.stringify(o)),{no:to,updatedAt:at,noLog:(o.noLog||[]).concat([{at,by:me.name,from,to,why}])});delete nj.zNew;
+    jobs.splice(jobs.indexOf(o),1,nj);saveJobs();
+    const m=pjMaster(from),m2=pjMaster(to);if(m&&!m2)m.no=to;else if(m&&m2){Object.assign(m2,{desc:m2.desc||m.desc,cust:m2.cust||m.cust,status:m.status});M.projects.splice(M.projects.indexOf(m),1)}else if(!m2)(M.projects||(M.projects=[])).push({no:to,desc:nj.desc||"",cust:nj.cust||"",status:"Active"});saveM();
+    const n=pjNoMove(from,to,why),tot=Object.values(n).reduce((a,b)=>a+b,0);d.remove();
+    toast(`${from} is now ${to}${tot?`. Job No. changed on ${tot} document${tot>1?"s":""}`:""}`);if(done)done(nj)};
+  document.body.appendChild(d);sel.focus()}
 function pjOpen(no){const j=pjRec(no);if(!j.so){const L=pjSoIdx().get(key(j.no).replace(/\s+/g,""));if(L&&L.length)pjFillSO(j,L[0].s)}/* found by ZT on the order or a line: fill the empty boxes (Save keeps them) */const isNew=!jobs.some(x=>key(x.no)===key(no));pjWin(j,isNew?"edit":"edit")}
 function pjWin(j,mode){$("#pjWin")&&$("#pjWin").remove();/* simplified (owner 2026-12-07): only Part A and Part B, both filled by sales or Admin; Part A seen by sales and Admin only, Part B by everyone with the project page */const A=pjCan("a","view"),B=pjCan("b","view")||A,exists=jobs.some(x=>key(x.no)===key(j.no));
   const aRO=!pjCan("a",exists?"edit":"create"),bRO=aRO;const v=pjView({j,no:j.no}),s=pjState(v,A),c=A&&pjJC?pjJC.get(key(j.no)):null,ot=pjOtd(v);
@@ -9517,7 +9563,7 @@ function pjWin(j,mode){$("#pjWin")&&$("#pjWin").remove();/* simplified (owner 20
     <div class="pjh">Scope</div>${PB_SCOPE.map(t=>pjIn("pb-"+t[0],t[0],pb[t[0]],t,bRO,"Yes / No / …")).join("")}
     <label class="f mpw">Notes<textarea id="pb-note" data-k="note" rows="2"${bRO?" disabled":""}>${esc(pb.note||"")}</textarea></label></div></div>`:"";
   /* processes, remarks, LR / vehicle / transit cost are no longer in the project window (owner 2026-12-07 "only part A and B, simplify"); processes stay on the job card, old values are kept */
-  d.innerHTML=`<div class="panel stack mpbox" style="max-width:${A&&B?1180:760}px"><div class="row"><h2 class="sec" style="margin:0">${esc(j.no)}${j.cust&&pjCustOk()?" · "+esc(j.cust):""}${(pa.proj||j.desc)?" · "+esc(pa.proj||j.desc):""}</h2><span class="chip ${s.c}">${esc(s.t)}</span>${j.rep?`<span class="chip calc">Repeat of ${esc(j.rep)}</span>`:""}${j.src==="sheet"&&!exists?`<span class="chip sugg">From the Google Sheet</span>`:""}<span style="flex:1"></span>${A&&j.so?`<button class="btn" type="button" id="pj-so">Open sales order</button>`:""}${exists&&isRole("Admin","Director")?`<button class="btn" type="button" id="pj-del" title="Delete this project (only while nothing is linked to it)">Delete</button>`:""}<button class="btn" type="button" id="pj-x">Close</button>${aRO&&bRO?"":`<button class="btn primary" type="button" id="pj-save">Save</button>`}</div>
+  d.innerHTML=`<div class="panel stack mpbox" style="max-width:${A&&B?1180:760}px"><div class="row"><h2 class="sec" style="margin:0">${esc(j.no)}${j.cust&&pjCustOk()?" · "+esc(j.cust):""}${(pa.proj||j.desc)?" · "+esc(pa.proj||j.desc):""}</h2><span class="chip ${s.c}">${esc(s.t)}</span>${j.rep?`<span class="chip calc">Repeat of ${esc(j.rep)}</span>`:""}${j.src==="sheet"&&!exists?`<span class="chip sugg">From the Google Sheet</span>`:""}<span style="flex:1"></span>${A&&j.so?`<button class="btn" type="button" id="pj-so">Open sales order</button>`:""}${exists&&pjNoMoveOk()?`<button class="btn" type="button" id="pj-renum" title="Move this project to another free number">Change number</button>`:""}${exists&&isRole("Admin","Director")?`<button class="btn" type="button" id="pj-del" title="Delete this project (only while nothing is linked to it)">Delete</button>`:""}<button class="btn" type="button" id="pj-x">Close</button>${aRO&&bRO?"":`<button class="btn primary" type="button" id="pj-save">Save</button>`}</div>
     ${sum?`<div class="note" style="border-bottom:1px solid var(--line);padding-bottom:6px">${sum}</div>`:""}
     ${TB.length>1?`<div class="row" style="gap:6px;flex-wrap:wrap" id="pj-tabs">${TB.map(([k,l],i)=>`<button class="btn${i?"":" primary"}" type="button" data-pjt="${k}">${esc(l)}</button>`).join("")}</div>`:""}
     <div data-pjp="d"><div class="pjparts" style="display:grid;grid-template-columns:${A&&B?"minmax(0,1fr) minmax(0,1.45fr)":"minmax(0,1fr)"};gap:12px;align-items:start">${partA}${partB}</div></div>
@@ -9544,6 +9590,7 @@ if(el.dataset.o){const o=OPS[+el.closest("tr").dataset.i];o[el.dataset.o]=el.val
     if(id==="pj-addop"){OPS.push({op:"",machine:"",who:"",plan:"",act:"",status:"Pending",start:"",end:"",remark:""});pjWin(j,mode);return}
     if(id==="pj-route"){DEF_ROUTE.forEach(([op,m])=>{if(!OPS.some(o=>key(o.op)===key(op)))OPS.push({op,machine:machines().some(x=>x.name===m&&isAct(x))?m:"",who:"",plan:"",act:"",status:"Pending",start:"",end:"",remark:""})});pjWin(j,mode);toast("Standard route added. Remove what this project does not need.");return}
     if(t.dataset.odel!=null){OPS.splice(+t.dataset.odel,1);pjWin(j,mode);return}
+    if(id==="pj-renum"){if(NAV.dirty&&!confirm("Changes not saved yet will be lost. Go on?"))return;pjRenum(j,nj=>{NAV.dirty=false;d.remove();pjHi=nj.no;renderPj();pjOpen(nj.no)});return}
     if(id==="pj-job"){d.remove();openJob(j.no);return}
     if(id==="pj-so"){d.remove();const s=sorders.find(x=>String(x.no)===String(j.so));if(s)sdOpen("so",s,false);return}
     if(id==="pj-mkso"){d.remove();const c=custByName(j.cust);sdOpen("so",sdNew("so",{plant:j.plant||defPlant(),cust:c?c.name:j.cust,job:j.no,custPO:pa.custPO||"",custPODate:pa.custPODate||"",due:pa.cdue||"",lines:[{desc:(j.no+" "+(pa.proj||j.desc||"Mould base")).trim(),hsn:"84801000",qty:1,unit:"NOS",rate:pa.value||""}]}),true);toast(`After saving the sales order, open ${j.no} and pick it`);return}
@@ -9561,9 +9608,10 @@ if(el.dataset.o){const o=OPS[+el.closest("tr").dataset.i];o[el.dataset.o]=el.val
       {const w1=jobs.find(x=>key(x.no)===key(j.no))||{};if(j.bud&&budTot(j)&&(j.pb||{}).actual&&!((w1.pb||{}).actual)&&!j.close)j.close=Object.assign({at:j.pb.actual,by:me.name},budClose(j));if(!(j.pb||{}).actual&&j.close)delete j.close}
       if(budCanEdit(j,false)){budAddTypes(j.bud);if(j.budX){j.budX=j.budX.filter(x=>String(x.h||"").trim()||+x.amt||+x.hrs);if(!j.budX.length)delete j.budX}}pjSave(j);pjLinkSO(j);NAV.dirty=false;d.remove();renderPj();toast(`${j.no} saved`)}};}
 /* + New project: a window; New is the usual way, Repeat (rare) copies an old project */
-function pjNew(rep,so){if(!pjCan("a","create")){toast("You can view projects but not make new ones");return}$("#pjNewWin")&&$("#pjNewWin").remove();const no=zNext(),j=pjBlank(no);j._bt={};if(so&&!rep)pjFillSO(j,so);
+function pjNew(rep,so){if(!pjCan("a","create")){toast("You can view projects but not make new ones");return}$("#pjNewWin")&&$("#pjNewWin").remove();const j=pjBlank(zNext());j._bt={};const soPick=s=>{j.so=s.no;if(!j._noPick){const c=pjNoChoices(j).find(x=>x.so);j.no=c?c.no:zNext()}const pa=j.pa;if(j._autoV!=null&&+pa.value===+j._autoV)pa.value="";if(j._autoP!=null&&pa.proj===j._autoP)pa.proj="";pjFillSO(j,s);j._autoV=pa.value;j._autoP=pa.proj};if(so&&!rep)soPick(so);
+  const noSel=()=>{const C=pjNoChoices(j),inC=C.some(c=>c.no===j.no);return`<label class="row" style="gap:6px;align-items:center;margin:0"><span class="note">Project No.</span><select id="pn-no" style="width:auto;font-weight:700">${C.map(c=>`<option value="${esc(c.no)}"${c.no===j.no&&!j._noT?" selected":""}>${esc(c.no)} · ${esc(c.why)}</option>`).join("")}<option value="*"${j._noT||!inC?" selected":""}>Type another number…</option></select>${j._noT||!inC?`<input id="pn-noT" value="${esc(j.no)}" placeholder="ZT2420" style="width:110px;font-weight:700" autocomplete="off">`:""}</label>`};
   const d=document.createElement("div");d.className="modal";d.id="pjNewWin";d.setAttribute("role","dialog");d.setAttribute("aria-label","New project");
-  const draw=()=>{const pa=j.pa;d.innerHTML=`<form class="panel stack mpbox"><div class="row"><h2 class="sec" style="margin:0">New project</h2><span class="chip sugg">Gets ${esc(no)}</span>${j.rep?`<span class="chip calc">Repeat of ${esc(j.rep)}</span>`:""}<span style="flex:1"></span>${rep?`<button class="btn" type="button" id="pn-new">Make a new one instead</button>`:`<button class="linkbtn note" type="button" id="pn-rep" style="font-size:12.5px">Repeat an old project</button>`}</div>
+  const draw=()=>{const pa=j.pa;d.innerHTML=`<form class="panel stack mpbox"><div class="row"><h2 class="sec" style="margin:0">New project</h2>${noSel()}${j.rep?`<span class="chip calc">Repeat of ${esc(j.rep)}</span>`:""}<span style="flex:1"></span>${rep?`<button class="btn" type="button" id="pn-new">Make a new one instead</button>`:`<button class="linkbtn note" type="button" id="pn-rep" style="font-size:12.5px">Repeat an old project</button>`}</div>
     ${rep&&!j.rep?`<label class="f">Repeat which project? Type a ZT No., customer or customer project<input id="pn-q" autocomplete="off" placeholder="e.g. RPM-898"></label><div id="pn-res" class="stack" style="gap:4px"></div>`:""}
     ${rep&&!j.rep?"":`<div class="mpgrid"><label class="f mpw">Sales order (pick it first: customer, customer PO, value and dates come from it)<select id="pn-so" data-k="so">${pjSoOpts(j)}</select></label>
     ${pjIn("pn-cust","cust",j.cust,[0,"Customer *"],false)}${pjIn("pn-proj","proj",pa.proj,[0,"Customer project *"],false)}
@@ -9574,13 +9622,13 @@ function pjNew(rep,so){if(!pjCan("a","create")){toast("You can view projects but
     <div class="row mpw" style="gap:8px;align-items:center"><b>Mould class *</b>${["A","B","C","D"].map(c=>`<button class="btn${budCls(j)===c?" primary":""}" type="button" data-pncls="${c}" style="min-width:52px;font-size:16px;font-weight:700">${c}</button>`).join("")}<span class="note" id="pn-clsnote">${budCls(j)?`Class ${budCls(j)}: purchase budget up to ${Math.round(budCap(j)*100)}%${budVal(j)?" = ₹ "+fmt0(Math.floor(budVal(j)*budCap(j))):""}`:"Pick the class: the budget limit depends on it"}</span></div>
     ${budCanEdit(j,true)?budNewHTML(j):""}</div>
     <div class="note">* needed. The rest can be filled in later. Other mould details, dates and scope are filled in Part B by production.${j.rep?` Copied from ${esc(j.rep)}: change anything that is different. Sales order, customer PO and dates start empty; Part B gets the same mould details, scope and ${j.ops.length} process${j.ops.length===1?"":"es"}.`:""}</div>`}
-    <div class="row"><span style="flex:1"></span><button class="btn" type="button" id="pn-x">Cancel</button>${rep&&!j.rep?"":`<button class="btn primary">Create ${esc(no)}</button>`}</div></form>`;
+    <div class="row"><span style="flex:1"></span><button class="btn" type="button" id="pn-x">Cancel</button>${rep&&!j.rep?"":`<button class="btn primary" id="pn-go">Create ${esc(j.no)}</button>`}</div></form>`;
     const qi=d.querySelector("#pn-q");if(qi){qi.focus();qi.oninput=()=>{const k=key(qi.value);const R=k.length<2?[]:jobs.filter(x=>key([x.no,x.cust,x.desc,x.pa&&x.pa.proj].join(" ")).includes(k)).sort((a,b)=>zNum(b.no)-zNum(a.no)).slice(0,12);
       d.querySelector("#pn-res").innerHTML=R.map(x=>`<button class="btn" type="button" data-pnr="${esc(x.no)}" style="text-align:left"><b>${esc(x.no)}</b> · ${esc(x.cust||"")} · ${esc((x.pa&&x.pa.proj)||x.desc||"")}${x.pb&&x.pb.cls?" · class "+esc(x.pb.cls):""}${x.pb&&x.pb.size?" · "+esc(x.pb.size):""}${x.doneAt?" · done "+dmy(x.doneAt):""}</button>`).join("")||(k.length<2?"":`<div class="note">No project found.</div>`)}}
     else{const c=d.querySelector("#pn-cust");if(c&&!j.cust)c.focus()}};
   d.addEventListener("toggle",e=>{if(e.target.id==="pn-more")j._more=e.target.open?1:0},true);
-  d.addEventListener("input",e=>{const el=e.target,k=el.dataset.k;if(budInput(j,el,x=>d.querySelector(x)))return;if(!k)return;if(k==="cust")j.cust=el.value;else if(k==="so")j.so=el.value;else j.pa[k]=el.type==="number"?(el.value===""?"":+el.value):el.value});
-  d.addEventListener("change",e=>{if(e.target.id==="pn-so"){const s=sorders.find(x=>String(x.no)===e.target.value);if(s){pjFillSO(j,s);budAuto(j);draw();toast("Filled from "+soLbl(s.no)+". Fill in the rest.")}return}if(e.target.id==="pn-plant")j.plant=e.target.value;if(e.target.id==="pn-cust"){const L=jobs.filter(x=>key(x.cust)===key(j.cust)&&x.pa&&x.pa.sector).sort((a,b)=>zNum(b.no)-zNum(a.no));if(!j.pa.sector&&L.length){j.pa.sector=L[0].pa.sector;d.querySelector("#pn-sector").value=j.pa.sector}const c=custByName(j.cust);if(c){j.cust=c.name;e.target.value=c.name}d.querySelector("#pn-so").innerHTML=pjSoOpts(j)}});
+  d.addEventListener("input",e=>{const el=e.target,k=el.dataset.k;if(budInput(j,el,x=>d.querySelector(x)))return;if(el.id==="pn-noT"){j.no=String(el.value||"").trim().toUpperCase();j._noPick=1;const b=d.querySelector("#pn-go");if(b)b.textContent="Create "+(zFmt(j.no)||j.no);return}if(!k)return;if(k==="cust")j.cust=el.value;else if(k==="so")j.so=el.value;else j.pa[k]=el.type==="number"?(el.value===""?"":+el.value):el.value});
+  d.addEventListener("change",e=>{if(e.target.id==="pn-no"){const v=e.target.value;j._noPick=1;if(v==="*"){j._noT=1;draw();const t=d.querySelector("#pn-noT");if(t){t.focus();t.select()}}else{j._noT=0;pjNoSet(j,v);budAuto(j);draw()}return}if(e.target.id==="pn-noT"){pjNoSet(j,e.target.value);e.target.value=j.no;return}if(e.target.id==="pn-so"){const s=sorders.find(x=>String(x.no)===e.target.value);if(s){soPick(s);budAuto(j);draw();toast("Filled from "+soLbl(s.no)+". Fill in the rest.")}return}if(e.target.id==="pn-plant")j.plant=e.target.value;if(e.target.id==="pn-cust"){const L=jobs.filter(x=>key(x.cust)===key(j.cust)&&x.pa&&x.pa.sector).sort((a,b)=>zNum(b.no)-zNum(a.no));if(!j.pa.sector&&L.length){j.pa.sector=L[0].pa.sector;d.querySelector("#pn-sector").value=j.pa.sector}const c=custByName(j.cust);if(c){j.cust=c.name;e.target.value=c.name}d.querySelector("#pn-so").innerHTML=pjSoOpts(j)}});
   d.onclick=e=>{const t=e.target;if(t===d||t.id==="pn-x"){d.remove();return}if(t.dataset.pncls){j.pb=j.pb||{};j.pb.cls=t.dataset.pncls;budAuto(j);draw();return}if(t.id==="bud-allh"){j._allH=1;draw();return}if(t.id==="bud-addx"){(j.budX||(j.budX=[])).push({h:"",k:"Service",hrs:"",amt:""});draw();return}if(t.dataset.bxdel!=null){(j.budX||[]).splice(+t.dataset.bxdel,1);draw();return}if(t.id==="pn-rep"){d.remove();pjNew(true);return}if(t.id==="pn-new"){d.remove();pjNew(false);return}
     const r=t.closest("[data-pnr]");if(r){const o=jobs.find(x=>String(x.no)===r.dataset.pnr);if(!o)return;const pa=JSON.parse(JSON.stringify(o.pa||{})),pb={};["cdue","custPO","custPODate"].forEach(k=>delete pa[k]);if(!pa.proj)pa.proj=o.desc||"";
       PB_M.concat(PB_SCOPE).concat([["note"]]).forEach(([k])=>{if(!["cut","final","rev"].includes(k)&&o.pb&&o.pb[k]!=null&&o.pb[k]!=="")pb[k]=o.pb[k]});
@@ -9588,8 +9636,9 @@ function pjNew(rep,so){if(!pjCan("a","create")){toast("You can view projects but
   d.querySelector&&d.addEventListener("submit",e=>{e.preventDefault();j.cust=String(j.cust||"").trim();j.pa.proj=String(j.pa.proj||"").trim();if(!j.cust){toast("Fill in the customer");return}if(!j.pa.proj){toast("Fill in the customer project");return}if(!budCls(j)){toast("Pick the mould class");return}
     if(budCanEdit(j,true)){if(!budTot(j)){toast("Put the purchase budget against the headings: it is made only now");const b=d.querySelector("[data-bud]");if(b)b.focus();return}const bb=budBad(j);if(bb){toast(bb);const n=d.querySelector("#bud-lim");if(n)n.scrollIntoView({block:"center"});return}
       if(j.budX){j.budX=j.budX.filter(x=>String(x.h||"").trim()||+x.amt||+x.hrs);if(!j.budX.length)delete j.budX}j.budLog=[{at:new Date().toISOString(),by:me.name,what:"Made with the project",tot:budTot(j)}];budAddTypes(j.bud)}
-    if(jobs.some(x=>key(x.no)===key(j.no))||pjMaster(j.no)&&pjMaster(j.no).cust&&key(pjMaster(j.no).cust)!==key(j.cust)){j.no=zNext()}
-    delete j._more;delete j._allH;delete j._bt;j.desc=j.pa.proj;j.due="";j.by=me.name;j.zNew=1;if(!custByName(j.cust)&&has("sales.create")){customers.push({id:itId(),name:j.cust,contact:"",phone:"",email:"",city:"",gstin:"",addr:""});saveCusts()}
+    {const bad=pjNoBad(j.no,j);if(bad){toast(bad);const t=d.querySelector("#pn-noT")||d.querySelector("#pn-no");if(t)t.focus();return}j.no=zFmt(j.no)}
+    const zAuto=key(j.no)===key(zNext());/* only the plain next number may be renumbered by the server on a clash; a picked number stays */
+    delete j._more;delete j._allH;delete j._bt;delete j._noPick;delete j._noT;delete j._autoV;delete j._autoP;j.desc=j.pa.proj;j.due="";j.by=me.name;if(zAuto)j.zNew=1;else delete j.zNew;if(!custByName(j.cust)&&has("sales.create")){customers.push({id:itId(),name:j.cust,contact:"",phone:"",email:"",city:"",gstin:"",addr:""});saveCusts()}
     pjSave(j);pjLinkSO(j);d.remove();pjQ="";$("#pj-q").value="";pjF="open";pjHi=j.no;renderPj();window.scrollTo(0,0);toast(`Project ${j.no} made${j.rep?" (repeat of "+j.rep+")":""}. Click it to open Part A and Part B.`)});
   document.body.appendChild(d);draw()}
 /* sheet moulds into the ERP: new ZT numbers become projects; an ERP project already there only has its blanks filled (the ERP wins) */

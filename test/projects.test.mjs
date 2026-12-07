@@ -43,7 +43,7 @@ assert.ok(app.includes('po.budA=(po.budA||[])') && app.includes('add(n,"Project 
 assert.ok(app.includes('function budCloseHTML(j)') && app.includes('j.close=Object.assign({at:j.pb.actual'), "closing summary at dispatch kept on the project");
 assert.ok(app.includes('id="btn-pj-bud"') && app.includes('Project-budget-vs-actual-'), "budget Excel report");
 console.log("budget additions ok");
-assert.ok(app.includes('id="sd-mkpj"') && app.includes('if(id==="sd-mkpj"){pjNew(false,x);return}') && app.includes('if(so&&!rep)pjFillSO(j,so);'), "+ Make project from the sales order");
+assert.ok(app.includes('id="sd-mkpj"') && app.includes('if(id==="sd-mkpj"){pjNew(false,x);return}') && app.includes('if(so&&!rep)soPick(so);'), "+ Make project from the sales order");
 assert.ok(app.includes('<details class="mpw" id="pn-more"') && app.includes('if(!pb.mode&&!pa.mode){const o=jobs.filter'), "fewer fields: more details folded, delivery mode from the last project");
 console.log("simpler new project ok");
 assert.ok(app.includes('function budAuto(j)') && app.includes('if(T[h])return;') && app.includes('if(j._bt)j._bt[el.dataset.bud]=1;') && app.includes('data-bsp="${c}"'), "budget filled from the % split per class (Masters), every figure stays editable");
@@ -74,3 +74,6 @@ assert.ok(!app.includes('pjIn("pb-head"'), "no Project head box in the project w
 assert.ok(app.includes("function pjSoIdx()") && app.includes("const zt=key(r.no).replace(/\\s+/g,\"\"),SOj=pjSoIdx().get(zt)||[]"), "project links to its sales order by the ZT on the order or any line");
 assert.ok(app.includes('"Handed over to planning and project"') && app.includes('if(!v.done&&v.st==="Cancelled")return{k:"cx"'), "project status has Handed over / Cancelled; cancelled leaves the open list");
 assert.ok(app.includes("function pjCustOk()") && app.includes('[CU?"Customer · project":"Project"]') && app.includes('${CU?"<th>Customer</th>":""}') && app.includes('j.cust&&pjCustOk()') && app.includes("const sum=[pjCustOk()?j.cust:\"\","), "customer name on projects only for Sales, Accounts, Admin, Director (owner 2026-12-07)");
+assert.ok(app.includes("function pjNoChoices(j,cur)") && app.includes('<select id="pn-no"') && app.includes("const c=pjNoChoices(j).find(x=>x.so);j.no=c?c.no:zNext()") && !app.includes('<span class="chip sugg">Gets ${esc(no)}</span>'), "New project: pick the number, first free ZT on the sales order by default (owner 2026-12-07)");
+assert.ok(app.includes("const bad=pjNoBad(j.no,j);if(bad){toast(bad)") && app.includes("if(zAuto)j.zNew=1;else delete j.zNew;"), "a picked number is checked at save and never silently renumbered");
+assert.ok(app.includes("function pjRenum(j,done)") && app.includes('id="pj-renum"') && app.includes("const pjNoMoveOk=()=>isRole(\"Admin\",\"Director\");") && app.includes("x.jobLog=(x.jobLog||[]).concat([{at,by:me.name,from:a,to:b,why}])"), "Change number for Admin/Director moves the project and Job No. tags, logged");
