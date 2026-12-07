@@ -70,3 +70,4 @@ assert.ok(app.includes('const jcFixOk=()=>isRole("Admin","Director")') && app.in
 assert.ok(!/const PA_F=[^\n]*"mode"/.test(app) && app.includes('["actual","Actual dispatch","date"],["mode","Delivery mode"]') && app.includes("if(!pb.mode&&pa.mode)pb.mode=pa.mode;"), "Delivery mode is in Part B; old projects read it from Part A");
 assert.ok(app.includes('PB_M.filter(t=>t[0]!=="cls")') && app.includes('pjIn("pa-cls","cls",pb.cls,[0,"Mould class"]') && app.includes('if(k==="cls")pb.cls=el.value.trim().toUpperCase()'), "Mould class shown in Part A, stored in pb.cls");
 assert.ok(app.includes('const partP=B?') && app.includes('[["p","Planning and dispatch"]]') && app.includes('<div data-pjp="p" hidden>${partP}</div>'), "processes, remarks and dispatch in their own Part B tab (planner)");
+assert.ok(/Planning and dispatch<\/h3><\/div>\n    <div class="mpgrid">\$\{[^\n]*pjIn\("pb-head"/.test(app), "project head is in the Planning and dispatch tab");
