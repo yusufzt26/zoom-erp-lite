@@ -59,3 +59,13 @@ assert.ok(tokenOk("1234567890:AAHdqTcvCH1vGWJxfSeofSAs0K5PALDsaw8"));
 assert.ok(!tokenOk("hello")); assert.equal(maskToken("1234567890:AAHdqTcvCH1vGWJxfSeofSAs0K5PALDsaw8"), "1234567890:…saw8");
 assert.match(linkCode((n) => Math.floor(Math.random() * n)), /^[A-HJ-NP-Z2-9]{8}$/);
 console.log("telegram tests ok");
+// project purchase budget alert (owner 2026-12-07): Sales, Directors and Admin hear when an approved PO takes a heading to 90% or over
+{
+  const md = { users: [{ name: "Neha", role: "Sales" }, { name: "Dir", role: "Director" }, { name: "Pooja", role: "Purchase" }, { name: "Adm", role: "Admin" }] };
+  const before = { no: "P1/PO/1", status: "Pending approval", lines: [] };
+  const after = { ...before, status: "Approved", budA: [{ job: "ZT2417", h: "Raw material", lvl: 100, bu: 100000, now: 112000, pct: 112 }] };
+  const al = alertsFor("saved", before, after, md, "Dir").filter((a) => a.k === "bud_alert");
+  assert.equal(al.length, 1); assert.deepEqual(al[0].to.sort(), ["Adm", "Neha"]); assert.ok(/ZT2417 · Raw material: over budget, 112% used/.test(al[0].text));
+  assert.equal(alertsFor("saved", before, { ...after, budA: [] }, md, "Dir").filter((a) => a.k === "bud_alert").length, 0);
+  console.log("budget alert ok");
+}

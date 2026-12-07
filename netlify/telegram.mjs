@@ -21,6 +21,7 @@ export const ALERTS = [
   { k: "kz_new", label: "Kaizen to evaluate or approve (HOD, HR, Admin / Director)", who: "named", def: true, group: true },
   { k: "fb_new", label: "New anonymous feedback (HR, Director, Admin)", who: "named", def: true, group: false },
   { k: "store_issue", label: "Request items to hand over from store", who: "right:stock.issue", def: true, group: true },
+  { k: "bud_alert", label: "Project purchase budget 90% used or over (Sales, Directors, Admin)", who: "named", def: true, group: true },
 ];
 // Telegram sending is switched off until the owner asks for it (set TELEGRAM_ALERTS=on on Netlify and TG_ON in app.html).
 // Phone pop-ups use the same alert list and work either way.
@@ -59,7 +60,7 @@ export function wants(u, prefs, k) {
   if (!eligible(u).includes(k)) return false;
   const p = prefs && typeof prefs === "object" ? prefs[k] : undefined;
   if (typeof p === "boolean") return p;
-  if (u && u.role === "Admin" && !["po_approval", "pay_due", "my_req", "my_po", "mnt_new", "my_mnt", "mnt_hod", "lv_new", "adv_new", "kz_new", "fb_new"].includes(k)) return false;
+  if (u && u.role === "Admin" && !["po_approval", "pay_due", "my_req", "my_po", "mnt_new", "my_mnt", "mnt_hod", "lv_new", "adv_new", "kz_new", "fb_new", "bud_alert"].includes(k)) return false;
   return !!AL[k].def;
 }
 
@@ -102,6 +103,10 @@ export function alertsFor(coll, before, after, masters, me) {
     if (st === "Pending approval") out.push({ k: "po_approval", to: withRight("po.approve").filter((n) => n !== maker || users.length === 1), text: `🟡 ${head}\nSent for approval${maker ? " by " + esc(maker) : ""}.` });
     if (st === "Approved" && was && maker) out.push({ k: "my_po", to: [maker], text: `✅ ${head}\nApproved${me ? " by " + esc(me) : ""}.` });
     if (st === "Sent back" && maker) out.push({ k: "my_po", to: [maker], text: `↩️ ${head}\nSent back${me ? " by " + esc(me) : ""}${after.backNote ? ": " + esc(after.backNote) : "."}` });
+    // project purchase budget (owner 2026-12-07): the approving app marks the headings this PO took to 90% or over (budA); Sales, Directors and Admin are told
+    const bA = Array.isArray(after.budA) ? after.budA : [], bB = before && Array.isArray(before.budA) ? before.budA : [];
+    const fresh = st === "Approved" ? bA.filter((x) => x && !bB.some((y) => y && y.job === x.job && y.h === x.h && y.lvl === x.lvl)) : [];
+    if (fresh.length) out.push({ k: "bud_alert", to: users.filter((u) => ["Sales", "Director", "Admin"].includes(u.role)).map((u) => u.name), text: `${fresh.some((x) => x.lvl >= 100) ? "🔴" : "🟡"} <b>Project budget</b> · PO ${esc(after.no)} ${esc(after.sup || "")}\n` + fresh.slice(0, 6).map((x) => `${esc(x.job)} · ${esc(x.h)}: ${x.bu ? (x.lvl >= 100 ? "over budget, " : "") + x.pct + "% used (" + inr(x.now) + " of " + inr(x.bu) + ")" : inr(x.now) + " bought with no budget"}`).join("\n") });
   }
   return tidyAlerts([...stA, ...out], me);
 }
