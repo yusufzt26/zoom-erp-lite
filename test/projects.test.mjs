@@ -48,3 +48,4 @@ assert.ok(app.includes('<details class="mpw" id="pn-more"') && app.includes('if(
 console.log("simpler new project ok");
 assert.ok(app.includes('function budAuto(j)') && app.includes('if(T[h])return;') && app.includes('if(j._bt)j._bt[el.dataset.bud]=1;') && app.includes('data-bsp="${c}"'), "budget filled from the % split per class (Masters), every figure stays editable");
 console.log("budget split ok");
+assert.ok(app.includes('["Transportation","Others"]') && app.includes('cell(docJobs(g)[0],BUD_TR).ap+=ocCalc(g).sub') && app.includes('cell(j.no,BUD_TR).ap+=+j.pb.tcost') && app.includes('h===BUD_TR?"Service"'), "Transportation heading: PO freight, GRN other charges and dispatch transit cost; a service");

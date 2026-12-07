@@ -9462,7 +9462,8 @@ async function pjImportFile(f){let wb;try{wb=XLSX.read(await f.arrayBuffer(),{ty
    each PO line falls under a heading by itself: the line's own heading, else the purchase type of its request / Make PO tab, else the PO's
    "Budget heading", else Other. Actual = approved PO lines of the project + extra charges billed at GRN. Only Sales, Directors and the Admin
    see budgets and balances (owner: purchasers do not). No extra approval: a PO that takes a heading over budget is only marked "Over budget". */
-const BUD_SUG=[["Raw material","Raw material"],["Round parts with grinding","BOP"],["Round parts without grinding","BOP"],["Child parts","Child parts"],["VMC child parts raw material","Raw material"],["BOP","BOP"],["Pre-machining (excluding grinding)","Job work"],["Insulation sheet","BOP"],["Hardening","Job work"],["Wooden box","Others"]];
+const BUD_SUG=[["Raw material","Raw material"],["Round parts with grinding","BOP"],["Round parts without grinding","BOP"],["Child parts","Child parts"],["VMC child parts raw material","Raw material"],["BOP","BOP"],["Pre-machining (excluding grinding)","Job work"],["Insulation sheet","BOP"],["Hardening","Job work"],["Wooden box","Others"],["Transportation","Others"]];
+const BUD_TR="Transportation";
 const BUD_OTHER="Other";
 /* owner 2026-12-07: the total purchase budget can be at most a % of the sales order / project value, by mould class (Part B):
    class A and B 40%, class C and D 50%; class not set or other: the lowest %. Kept in Masters (M.budCap), editable in Masters > Purchase types.
@@ -9492,7 +9493,10 @@ function budCalc(){const by=new Map(),over=new Map(),run=new Map();const bud=new
   P.forEach(p=>{const ap=p.status==="Approved",add=new Map();
     (p.lines||[]).forEach(l=>{const a=(+l.qty||0)*lineNet(l);if(!a)return;const h=budHeadOf(p,l);byLineJob({lines:[l],ref:hdrJob(p)},()=>a).forEach(r=>{const c=cell(r.job,h);if(ap)c.ap+=r.amt;else c.pend+=r.amt;const kk=key(r.job)+"|"+h;add.set(kk,{job:r.job,h,amt:(add.get(kk)||{amt:0}).amt+r.amt})})});
     add.forEach((x,kk)=>{const b=bud.get(key(x.job));if(!b)return;const lim=+b[x.h]||0,was=run.get(kk)||0,now=was+x.amt;run.set(kk,now);if(now>lim+0.5){const o=over.get(String(p.no))||[];o.push({job:x.job,h:x.h,by:now-lim,lim});over.set(String(p.no),o)}})});
-  grns.filter(g=>ocOn(g)&&docJobs(g).length).forEach(g=>{const p=saved.find(x=>String(x.no)===String(g.poNo)),l=p&&(p.lines||[])[0];cell(docJobs(g)[0],l?budHeadOf(p,l):BUD_OTHER).ap+=ocCalc(g).sub});
+  grns.filter(g=>ocOn(g)&&docJobs(g).length).forEach(g=>{const p=saved.find(x=>String(x.no)===String(g.poNo)),l=p&&(p.lines||[])[0];cell(docJobs(g)[0],BUD_TR).ap+=ocCalc(g).sub});
+  /* transportation (owner 2026-12-07): fixed freight on project POs, other charges at GRN (above) and the dispatch transit cost */
+  P.forEach(p=>{const f=poFrt(p),J=hdrJob(p)||((p.lines||[]).map(l=>l.job).find(Boolean));if(!f||!J)return;const c=cell(J,BUD_TR);if(p.status==="Approved")c.ap+=f.amt;else c.pend+=f.amt});
+  jobs.forEach(j=>{if(j.pb&&+j.pb.tcost>0)cell(j.no,BUD_TR).ap+=+j.pb.tcost});
   /* material from our own store (owner 2026-12-07): issued to the project less returns, less what came in on the project's own POs (already counted) */
   try{const grnQ=new Map(),iss=new Map();movements().forEach(v=>{if(v.type==="GRN"&&v.job){const kk=key(v.job)+"|"+v.k;grnQ.set(kk,(grnQ.get(kk)||0)+(+v.qty||0))}});
     slips.filter(x=>x.job&&(x.type==="Issue"||x.type==="Return")).forEach(x=>(x.lines||[]).forEach(l=>{const kk=key(x.job)+"|"+l.k,o=iss.get(kk)||{job:x.job,k:l.k,desc:l.desc,q:0,v:0},sg=x.type==="Issue"?1:-1;o.q+=sg*(+l.qty||0);o.v+=sg*(+l.qty||0)*(+l.rate||0);iss.set(kk,o)}));
@@ -9522,7 +9526,7 @@ function budPanel(j,ro){const R=budRows(j),bu=R.reduce((a,r)=>a+r.bu,0),ap=R.red
   <div class="note" id="bud-lim">${budLimTxt(j)}</div>
   ${ro?`<div class="note">🔒 The budget is made with the project and is locked. Only a Director or the Admin can change it, with a reason.</div>`:`<div class="note">You can change this budget as a Director / Admin; saving asks for the reason.</div>`}
   ${(j.budLog||[]).length?`<div class="note">${j.budLog.map(x=>`${esc(dmy(String(x.at).slice(0,10)))} · ${esc(x.by||"")}: ${esc(x.what||"")}${x.was!=null?` (₹ ${fmt0(x.was)} → ₹ ${fmt0(x.tot)})`:` (₹ ${fmt0(x.tot)})`}`).join("<br>")}</div>`:""}
-  <div class="note">Headings are the purchase types (Masters &gt; Purchase types), so each PO line falls under its heading by itself. POs approved include transport and other charges billed at GRN, less debit notes. From our store = material issued to this project from stock (less returns); stock that came in on this project's own PO is not counted twice. A PO that goes over is marked "Over budget" for Sales and Directors; it needs no extra approval.</div></div>`}
+  <div class="note">Headings are the purchase types (Masters &gt; Purchase types), so each PO line falls under its heading by itself. POs approved, less debit notes. Transportation = fixed freight on the project's POs + transport and other charges billed at GRN + the dispatch transit cost. From our store = material issued to this project from stock (less returns); stock that came in on this project's own PO is not counted twice. A PO that goes over is marked "Over budget" for Sales and Directors; it needs no extra approval.</div></div>`}
 /* a heading budgeted here that is not a purchase type yet becomes one, so purchasers can pick it on requests */
 /* automatic budget split (owner 2026-12-07: "% per class, set once by you"): M.budSplit = {A:{heading:%},...} of the order value.
    In the New project window the headings Sales has not typed follow the split of the class picked; Sales changes only what differs. */
@@ -9544,7 +9548,7 @@ function renderBudCap(){try{renderBudSplit()}catch(e){}const R=$("#budCapRow");i
    Actual comes from the job card: processes whose process or machine name holds the line's first word (VMC hours -> VMC), hours x machine-hour rate.
    They stay outside the purchase limit by class (budTot counts j.bud only). */
 /* each budget line is an Item or a Service (owner 2026-12-07): purchase headings default from the purchase type (works like Job work = Service), extra lines to Service; Sales can change it */
-function budKind0(h){const s=BUD_SUG.find(x=>x[0]===h),t=ptList().find(x=>x.name===h),lk=s?s[1]:t?(PT_BASE.includes(t.name)?t.name:t.like):"";return lk==="Job work"?"Service":"Item"}
+function budKind0(h){const s=BUD_SUG.find(x=>x[0]===h),t=ptList().find(x=>x.name===h),lk=s?s[1]:t?(PT_BASE.includes(t.name)?t.name:t.like):"";return lk==="Job work"||h===BUD_TR?"Service":"Item"}
 const budKind=(j,h)=>((j.budK||{})[h])||budKind0(h);
 const budKSel=(v,attr,ro)=>`<select ${attr} style="width:auto"${ro?" disabled":""}>${["Item","Service"].map(x=>`<option${x===v?" selected":""}>${x}</option>`).join("")}</select>`;
 /* typing in a budget table (project window or New project window) */
