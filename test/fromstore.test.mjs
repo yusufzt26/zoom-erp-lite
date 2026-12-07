@@ -26,4 +26,27 @@ assert.equal(alertsFor("reqs", after, after, M, "Buyer").length, 0, "no alert ag
 a = alertsFor("reqs", before, { ...after, lines: [before.lines[0], before.lines[1], after.lines[2]] }, M, "Buyer");
 assert.deepEqual(a.map(x => x.k), ["my_req"]);
 assert.ok(eligible(M.users[1]).includes("store_issue") && !eligible(M.users[2]).includes("store_issue"));
+// a line not in ERP stock ("other") also goes to the store to hand over (owner 2026-12-07); handing over later sends nothing new
+const oth = { ...before, lines: [before.lines[0], { ...before.lines[1], store: { q: 20, how: "other", by: "Buyer", at } }, before.lines[2]] };
+a = alertsFor("reqs", before, oth, M, "Buyer");
+assert.deepEqual(a.map(x => x.k), ["my_req", "store_issue"]);
+assert.match(a[1].text, /From store for <b>Purchase request 148/); assert.match(a[1].text, /Handed over/);
+const gave = { ...oth, lines: oth.lines.map(l => l.store ? { ...l, store: { ...l.store, gv: { by: "Store", at, to: "Ravi" } } } : l) };
+assert.equal(alertsFor("reqs", oth, gave, M, "Store").length, 0, "Handed over sends no new alert");
+// waiting list: store lines stay until handed over; not-needed lines never wait
+const sw = new Function("me", "has", "slips", "inPlant", "saveReqs", "saveSlips", "reqs", cut("const stWait=", "function reqStoreChip(") + "\nreturn {stWait,storeWait,storeWaitSee,storeGive};");
+const rq = [{ no: "150", by: "Ravi", status: "Closed", lines: [{ item: "Ejector pin", qty: 20, store: { q: 20, how: "store", by: "Buyer", at, slip: 1012 } }, { item: "Spring", qty: 4, store: { q: 4, how: "other", by: "Buyer", at } }, { item: "Bolt", qty: 2, store: { q: 2, how: "none" } }] },
+  { no: "151", by: "Anil", status: "Cancelled", lines: [{ item: "X", qty: 1, store: { q: 1, how: "store" } }] }];
+const sl = [{ type: "Issue", no: 1012, to: "Ravi", lines: [] }];
+let rights = ["stock.issue"], me = { name: "Store" }, saves = 0;
+const W = sw(me, k => rights.includes(k), sl, () => true, () => saves++, () => saves++, rq);
+assert.deepEqual(W.storeWait().map(x => x.l.item), ["Ejector pin", "Spring"], "closed request still waits; not needed and cancelled do not");
+rights = []; assert.equal(W.storeWaitSee().length, 0, "others see only their own lines"); me.name = "Ravi";
+assert.equal(W.storeWaitSee().length, 2, "requester sees own lines"); me.name = "Store"; rights = ["po.create"]; assert.equal(W.storeWaitSee().length, 2, "purchaser sees all");
+assert.equal(W.storeGive([{ r: rq[0], i: 0 }], ""), 0, "only the store can hand over");
+rights = ["stock.issue"];
+assert.equal(W.storeGive([{ r: rq[0], i: 0 }], "Mahesh"), 1);
+assert.equal(rq[0].lines[0].store.gv.to, "Mahesh"); assert.equal(sl[0].to, "Mahesh", "issue slip follows the person it was given to");
+assert.equal(W.storeGive([{ r: rq[0], i: 1 }], ""), 1); assert.equal(rq[0].lines[1].store.gv.to, "Ravi", "blank = the requester");
+assert.equal(W.storeWait().length, 0); assert.ok(saves >= 2);
 console.log("fromstore: ok");
