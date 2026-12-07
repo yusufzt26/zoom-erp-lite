@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#1d3346">
-<meta name="zt-build" content="de109b6c67c6">
+<meta name="zt-build" content="24e2d97a9ffd">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/favicon.png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
@@ -953,6 +953,7 @@ setTimeout(function(){var b=document.body;if(b&&!b.classList.contains("ready")&&
   <div id="poRevBox" class="banner noprint" hidden></div>
   <div id="poFlow" class="flowbar noprint" aria-label="Where this PO is" hidden></div>
   <div id="poPm" class="panel stack noprint" hidden></div>
+  <div id="poBud" class="panel stack noprint" hidden></div>
   <div id="poReview" class="panel stack noprint" hidden>
     <label class="f">Review comment<textarea id="po-comment" rows="2" placeholder="Notes for the purchaser. Needed when sending back."></textarea></label>
     <div class="row"><span class="note" id="sigNote"></span><span style="flex:1"></span><button class="btn" id="btn-po-back">Send back for correction</button><button class="btn primary" id="btn-approve">Approve and sign</button></div>
@@ -1308,6 +1309,7 @@ setTimeout(function(){var b=document.body;if(b&&!b.classList.contains("ready")&&
       <div class="tablebox"><table class="mt"><thead><tr><th>Department</th><th>Department head</th><th>Status</th><th></th></tr></thead><tbody id="m-depts"></tbody></table></div></div>
     <div class="panel stack" data-mp="ptypes"><h2 class="sec">Purchase types</h2>
       <div class="note">The list for "What are you purchasing?" on purchase requests. "Works like" decides the extra columns (finished size, grade, length; Job work adds Process and Cost) and the Make PO tab the lines go to. An inactive type is hidden from new requests; old requests keep it.</div>
+      <div class="row" id="budCapRow" style="gap:8px;flex-wrap:wrap;align-items:center"></div>
       <form class="addrow" id="m-pt-form"><input id="mpt-name" placeholder="New type, e.g. Hardware"><select id="mpt-like" aria-label="Works like" title="Works like"></select><button class="btn primary" type="submit">Add</button></form>
       <div class="tablebox"><table class="mt"><thead><tr><th>Purchase type</th><th>Works like</th><th class="num">Requests</th><th>Status</th><th></th></tr></thead><tbody id="m-pts"></tbody></table></div></div>
     <div class="panel stack" data-mp="jwprocs"><h2 class="sec">Outside job work processes</h2>
@@ -2183,7 +2185,7 @@ function poCanEditSaved(p,st){if(has("po.edit"))return true;if(p&&p.rvOn&&poCanR
 /* who may revise an approved PO: Purchase (create POs) and approvers (owner 2026-12-06: "approved also can be revised").
    GUARD: the Revise PO button has gone missing twice; test/porev.test.mjs checks this rule and the button, keep them in step. */
 const poCanRev=()=>has("po.create")||has("po.approve");
-function poControls(){
+function poControls(){try{budPoPanel()}catch(e){}
   const st=po?po.status||"Draft":"";const editable=!!po&&["Draft","Sent back","Pending approval"].includes(st)&&(saved.some(x=>String(x.no)===String(po.no))?poCanEditSaved(po,st):has("po.create"));
   const review=!!po&&st==="Pending approval"&&has("po.approve");
   $("#btn-save").hidden=!editable;$("#btn-send").hidden=!editable||st==="Pending approval";$("#btn-save").textContent=st==="Pending approval"?"Save changes":"Save draft";
@@ -2484,7 +2486,7 @@ function renderSaved(){
   if(bd)delSelSync();
 }
 function poPdfClick(e){const b=e.target.closest("[data-pdf]");if(!b)return;const p=saved[+b.dataset.pdf];if(p)savePDF(docPO(p),poFile(p))}
-const apprTbl=(L,bulk)=>ltT(PO_COLS,L.map(s0=>{const i=saved.indexOf(s0),s=bulk!==undefined?poCur(s0):s0,rv=s.rvOn?` <span class="chip st-Submitted" title="${esc(s.rvWhy||"")}">Rev ${esc(s.rev)}</span>`:s.rev?` <small>Rev ${esc(s.rev)}</small>`:"";return{c:[bulk?`<label style="display:inline-flex;gap:8px;align-items:center;cursor:pointer"><input type="checkbox" data-bsel="${esc(s.no)}" style="width:18px;height:18px"${apprSel.has(String(s.no))?" checked":""}>${esc(s.no)}</label>${rv}`:esc(s.no)+rv,ltPrj(docJob(s)),esc(s.sup||"No supplier"),ltD(s.date),ltAmt(s.total)+(s.rvOn&&+s0.total!==+s.total?`<br><span class="note">was ${fmt(s0.total)}</span>`:""),esc(poBy(s)),stChip(s.status)+(s.status==="Pending approval"?" "+waitChip("saved",s0):""),ltDT(poUpd(s)),ltActs(`<button class="btn${s.status==="Pending approval"?" primary":""}" type="button" data-open="${i}">${s.status==="Pending approval"?"Review":"View"}</button>`,poPdfBtn(i))]}}));
+const apprTbl=(L,bulk)=>ltT(PO_COLS,L.map(s0=>{const i=saved.indexOf(s0),s=bulk!==undefined?poCur(s0):s0,rv=s.rvOn?` <span class="chip st-Submitted" title="${esc(s.rvWhy||"")}">Rev ${esc(s.rev)}</span>`:s.rev?` <small>Rev ${esc(s.rev)}</small>`:"";return{c:[bulk?`<label style="display:inline-flex;gap:8px;align-items:center;cursor:pointer"><input type="checkbox" data-bsel="${esc(s.no)}" style="width:18px;height:18px"${apprSel.has(String(s.no))?" checked":""}>${esc(s.no)}</label>${rv}`:esc(s.no)+rv,ltPrj(docJob(s)),esc(s.sup||"No supplier"),ltD(s.date),ltAmt(s.total)+(s.rvOn&&+s0.total!==+s.total?`<br><span class="note">was ${fmt(s0.total)}</span>`:""),esc(poBy(s)),stChip(s.status)+budPoChip(s0)+(s.status==="Pending approval"?" "+waitChip("saved",s0):""),ltDT(poUpd(s)),ltActs(`<button class="btn${s.status==="Pending approval"?" primary":""}" type="button" data-open="${i}">${s.status==="Pending approval"?"Review":"View"}</button>`,poPdfBtn(i))]}}));
 function apprRow(s){const i=saved.indexOf(s);const last=(s.history||[]).slice(-1)[0]||{};return`<div class="listrow"><b style="font-family:var(--mono)">PO ${esc(s.no)}</b><span class="wide">${[s.sup,docJob(s)].filter(Boolean).map(esc).join(" · ")||"No supplier"} · <span class="note">by ${esc((s.history||[]).find(h=>h.action==="Sent for approval")?.by||"purchaser")}</span></span><span>${stChip(s.status)}</span><span style="font-family:var(--mono);text-align:right">₹ ${fmt(s.total)}</span><button class="btn${s.status==="Pending approval"?" primary":""}" data-open="${i}">${s.status==="Pending approval"?"Review":"Open"}</button></div>`}
 function renderAppr(){poStrip("appr");
   fillPrj("appr",saved.map(docJob));
@@ -7508,7 +7510,7 @@ $("#m-user-form").onsubmit=e=>{e.preventDefault();const n=$("#mu-name").value.tr
 /* ---------- purchase types ---------- */
 const ptUse=n=>reqs.filter(r=>r&&r.cat===n).length;
 const ptEdit=()=>(M.ptypes=ptList());
-function renderPtypes(){const L=ptList(),last=L.length-1;
+function renderPtypes(){try{renderBudCap()}catch(e){}const L=ptList(),last=L.length-1;
   $("#mpt-like").innerHTML=PT_LIKE.map(c=>`<option value="${esc(c)}"${c==="Others"?" selected":""}>Works like: ${esc(c)}</option>`).join("");
   $("#m-pts").innerHTML=L.map((t,i)=>{const base=PT_BASE.includes(t.name),n=ptUse(t.name);return`<tr data-pi="${i}"${isAct(t)?"":' class="inact"'}>
     <td>${base?`<b>${esc(t.name)}</b><div class="note">Built in</div>`:`<input id="mpt${i}-n" data-pf="name" value="${esc(t.name)}" aria-label="Purchase type">`}</td>
@@ -9305,18 +9307,19 @@ let pjQ="",pjF="open",pjJC=null,pjHi="";
 function renderPj(){const P=$("#pjList");if(!P)return;const A=pjCan("a","view"),B=pjCan("b","view");
   $("#btn-pj-new").hidden=!(pjCan("a","create"));$("#btn-pj-imp").hidden=!(pjCan("a","create")||isRole("Admin"));
   const JC=new Map();if(A){try{jobCosting().forEach(r=>JC.set(key(r.no),r))}catch(e){}}pjJC=JC;
-  const all=pjAll().filter(r=>!r.v.plant||inPlant(r.v)).map(r=>Object.assign(r,{s:pjState(r.v,A),c:JC.get(key(r.no))}));
+  const BS=budSee(),BC=BS?budCalc():null,JB=BS?new Map(jobs.map(j=>[key(j.no),j])):null;
+  const all=pjAll().filter(r=>!r.v.plant||inPlant(r.v)).map(r=>Object.assign(r,{s:pjState(r.v,A),c:JC.get(key(r.no)),b:BS?budSum(JB.get(key(r.no)),BC):null}));
   const nb=r=>r.s.k==="disp"&&r.c&&r.c.order>0&&r.c.billed<0.5;
-  const cnt={open:all.filter(r=>r.s.k!=="disp").length,late:all.filter(r=>r.s.k==="late").length,soon:all.filter(r=>r.s.soon).length,nb:all.filter(nb).length,disp:all.filter(r=>r.s.k==="disp").length,all:all.length};
-  const q=key(pjQ),L=all.filter(r=>(pjF==="all"||(pjF==="open"?r.s.k!=="disp":pjF==="soon"?r.s.soon:pjF==="nb"?nb(r):r.s.k===pjF))&&(!q||key([r.no,r.v.cust,r.v.proj,A?soLbl(r.v.so):"",A?r.v.pa.custPO:"",r.v.pb.size,r.v.rep].join(" ")).includes(q)))
+  const cnt={open:all.filter(r=>r.s.k!=="disp").length,late:all.filter(r=>r.s.k==="late").length,soon:all.filter(r=>r.s.soon).length,nb:all.filter(nb).length,ob:all.filter(r=>r.b&&r.b.ov.length).length,disp:all.filter(r=>r.s.k==="disp").length,all:all.length};
+  const q=key(pjQ),L=all.filter(r=>(pjF==="all"||(pjF==="open"?r.s.k!=="disp":pjF==="soon"?r.s.soon:pjF==="nb"?nb(r):pjF==="ob"?!!(r.b&&r.b.ov.length):r.s.k===pjF))&&(!q||key([r.no,r.v.cust,r.v.proj,A?soLbl(r.v.so):"",A?r.v.pa.custPO:"",r.v.pb.size,r.v.rep].join(" ")).includes(q)))
     .sort((a,b)=>(key(b.no)===key(pjHi))-(key(a.no)===key(pjHi))||(pjF==="disp"||pjF==="all"?zNum(b.no)-zNum(a.no):String((A&&a.v.pa.cdue)||a.v.pb.plan||"9").localeCompare(String((A&&b.v.pa.cdue)||b.v.pb.plan||"9"))||zNum(b.no)-zNum(a.no)));
   const sheet=all.filter(r=>r.v.src==="sheet").length;
-  $("#pjFil").innerHTML=[["open","Open"],["late","Late"],["soon","Due in 7 days"],...(A?[["nb","Dispatched, not billed"]]:[]),["disp","Dispatched"],["all","All"]].map(([k,l])=>`<button class="btn${pjF===k?" primary":""}" type="button" data-pjf="${k}">${l} (${cnt[k]})</button>`).join("")+
+  $("#pjFil").innerHTML=[["open","Open"],["late","Late"],["soon","Due in 7 days"],...(A?[["nb","Dispatched, not billed"]]:[]),...(BS?[["ob","Over budget"]]:[]),["disp","Dispatched"],["all","All"]].map(([k,l])=>`<button class="btn${pjF===k?" primary":""}" type="button" data-pjf="${k}">${l} (${cnt[k]})</button>`).join("")+
     (sheet?`<span class="note">${sheet} only in the Google Sheet so far${isRole("Admin")?` <button class="btn" type="button" id="btn-pj-gs">Bring them in now</button>`:""}</span>`:"");
   const prog=v=>v.src==="sheet"&&!v.done?`<span class="note">Not started in the ERP</span>`:`<span style="display:inline-block;width:44px;height:6px;background:var(--bg);border-radius:3px;vertical-align:middle"><span style="display:block;height:6px;width:${v.pct}%;background:var(--accent);border-radius:3px"></span></span> ${v.pct}%${v.now?` <span class="note">· ${esc(v.now)}</span>`:""}`;
-  const cols=[["Project No.","no"],["Customer · project"],...(A?[["Sales order"],["Value ₹","num"]]:[]),["Class · size · kg"],[A?"Planned · customer date":"Planned dispatch"],...(B||A?[["Production"]]:[]),["Status"],["","act"]];
+  const cols=[["Project No.","no"],["Customer · project"],...(A?[["Sales order"],["Value ₹","num"]]:[]),...(BS?[["Budget used"]]:[]),["Class · size · kg"],[A?"Planned · customer date":"Planned dispatch"],...(B||A?[["Production"]]:[]),["Status"],["","act"]];
   P.innerHTML=L.length?ltT(cols,L.map(r=>{const v=r.v,pa=v.pa;return{a:` data-pjo="${esc(r.no)}" style="cursor:pointer${key(r.no)===key(pjHi)?";background:var(--sugg-bg)":""}"`,c:[`<b>${esc(r.no)}</b>${v.rep?`<br><span class="note">Repeat of ${esc(v.rep)}</span>`:""}${v.src==="sheet"?`<br><span class="chip sugg" title="Only in the Google Sheet so far">Sheet</span>`:""}`,`<b>${esc(v.cust||"-")}</b>${v.proj?` · ${esc(v.proj)}`:""}`,
-    ...(A?[v.so?esc(soLbl(v.so))+(pa.custPO?`<br><span class="note">PO ${esc(pa.custPO)}</span>`:""):`<span class="chip st-Back">No SO yet</span>`,pa.value?fmt0(pa.value):"-"]:[]),
+    ...(A?[v.so?esc(soLbl(v.so))+(pa.custPO?`<br><span class="note">PO ${esc(pa.custPO)}</span>`:""):`<span class="chip st-Back">No SO yet</span>`,pa.value?fmt0(pa.value):"-"]:[]),...(BS?[budChip(r.b)]:[]),
     esc([v.pb.cls,v.pb.size,v.pb.wt?fmt0(v.pb.wt):""].filter(Boolean).join(" · ")||"-"),A?`${ltD(v.pb.plan)} · <span class="note">${ltD(pa.cdue)}</span>`:ltD(v.pb.plan),...(B||A?[prog(v)]:[]),
     `<span class="chip ${r.s.c}">${esc(r.s.t)}</span>`,`<button class="btn" type="button" data-pjo="${esc(r.no)}">Open</button>`]}})):
     `<div class="empty">${all.length?"Nothing matches.":"No projects yet. Press + New project."}</div>`}
@@ -9370,14 +9373,16 @@ function pjWin(j,mode){$("#pjWin")&&$("#pjWin").remove();const A=pjCan("a","view
     <label class="f">Remarks by project head<textarea id="pb-rem" data-k="rem" rows="2"${bRO?" disabled":""}>${esc(pb.rem||"")}</textarea></label>
     <div class="mpgrid">${PB_F.slice(2).map(t=>pjIn("pb-"+t[0],t[0],pb[t[0]],t,bRO)).join("")}</div></div>`:"";
   d.innerHTML=`<div class="panel stack mpbox" style="max-width:${A&&B?1180:760}px"><div class="row"><h2 class="sec" style="margin:0">${esc(j.no)}${j.cust?" · "+esc(j.cust):""}${(pa.proj||j.desc)?" · "+esc(pa.proj||j.desc):""}</h2><span class="chip ${s.c}">${esc(s.t)}</span>${j.rep?`<span class="chip calc">Repeat of ${esc(j.rep)}</span>`:""}${j.src==="sheet"&&!exists?`<span class="chip sugg">From the Google Sheet</span>`:""}<span style="flex:1"></span>${A&&j.so?`<button class="btn" type="button" id="pj-so">Open sales order</button>`:""}<button class="btn" type="button" id="pj-x">Close</button>${aRO&&bRO?"":`<button class="btn primary" type="button" id="pj-save">Save</button>`}</div>
-    <div class="pjparts" style="display:grid;grid-template-columns:${A&&B?"minmax(0,1fr) minmax(0,1.45fr)":"minmax(0,1fr)"};gap:12px;align-items:start">${partA}${partB}</div></div>`;
+    <div class="pjparts" style="display:grid;grid-template-columns:${A&&B?"minmax(0,1fr) minmax(0,1.45fr)":"minmax(0,1fr)"};gap:12px;align-items:start">${partA}${partB}</div>${A&&budSee()?budPanel(j,aRO):""}</div>`;
   document.body.appendChild(d);const q=x=>d.querySelector(x);
-  d.addEventListener("input",e=>{const el=e.target;NAV.dirty=true;if(el.dataset.o){const o=OPS[+el.closest("tr").dataset.i];o[el.dataset.o]=el.value;if(el.dataset.o==="start"&&el.value&&o.status==="Pending")o.status="Running";if(el.dataset.o==="end"&&el.value)o.status="Done";return}
+  d.addEventListener("input",e=>{const el=e.target;NAV.dirty=true;if(el.dataset.bx!=null){const x=(j.budX||[])[+el.dataset.bx];if(x){const f=el.dataset.bxk;x[f]=f==="h"||f==="k"?el.value:(el.value===""?"":+el.value)}return}if(el.dataset.budk!=null){const K=j.budK||(j.budK={}),h=el.dataset.budk;if(el.value===budKind0(h))delete K[h];else K[h]=el.value;if(!Object.keys(K).length)delete j.budK;return}if(el.dataset.bud!=null){const b=j.bud||(j.bud={}),v=+el.value||0;if(v>0)b[el.dataset.bud]=v;else delete b[el.dataset.bud];const n=q("#bud-lim");if(n)n.innerHTML=budLimTxt(j);return}if(el.dataset.o){const o=OPS[+el.closest("tr").dataset.i];o[el.dataset.o]=el.value;if(el.dataset.o==="start"&&el.value&&o.status==="Pending")o.status="Running";if(el.dataset.o==="end"&&el.value)o.status="Done";return}
     const k=el.dataset.k;if(!k)return;const inA=!!el.closest("[style*='--s1']");if(k==="cust")j.cust=el.value;else if(k==="so")j.so=el.value;else if(k==="status")j.status=el.value;else if(inA){pa[k]=el.type==="number"?(el.value===""?"":+el.value):el.value}else pb[k]=el.type==="number"?(el.value===""?"":+el.value):el.value});
   d.addEventListener("change",e=>{const el=e.target;if(el.dataset.o==="status"){const o=OPS[+el.closest("tr").dataset.i];o.status=el.value;if(el.value==="Running"&&!o.start)o.start=today();if(el.value==="Done"&&!o.end)o.end=today();pjWin(j,mode)}
     else if(el.id==="pa-so"&&el.value){const s=sorders.find(x=>String(x.no)===el.value);if(s){pjFillSO(j,s);NAV.dirty=true;pjWin(j,mode);toast("Empty boxes filled from "+soLbl(s.no))}}
     else if(el.id==="pa-cust"){const L=jobs.filter(x=>key(x.cust)===key(el.value)&&x.pa&&x.pa.sector);if(!pa.sector&&L.length){pa.sector=L[0].pa.sector;const s=q("#pa-sector");if(s)s.value=pa.sector}}});
   d.onclick=e=>{const t=e.target,id=t.id;if(t===d||id==="pj-x"){if(NAV.dirty&&!(aRO&&bRO)&&!confirm("Close without saving?"))return;NAV.dirty=false;d.remove();return}
+    if(id==="bud-addx"){(j.budX||(j.budX=[])).push({h:"",k:"Service",hrs:"",amt:""});pjWin(j,mode);const L=d.ownerDocument.querySelectorAll("#pjWin [data-bxk=h]");if(L.length)L[L.length-1].focus();return}
+    if(t.dataset.bxdel!=null){(j.budX||[]).splice(+t.dataset.bxdel,1);NAV.dirty=true;pjWin(j,mode);return}
     if(id==="pj-addop"){OPS.push({op:"",machine:"",who:"",plan:"",act:"",status:"Pending",start:"",end:"",remark:""});pjWin(j,mode);return}
     if(id==="pj-route"){DEF_ROUTE.forEach(([op,m])=>{if(!OPS.some(o=>key(o.op)===key(op)))OPS.push({op,machine:machines().some(x=>x.name===m&&isAct(x))?m:"",who:"",plan:"",act:"",status:"Pending",start:"",end:"",remark:""})});pjWin(j,mode);toast("Standard route added. Remove what this project does not need.");return}
     if(t.dataset.odel!=null){OPS.splice(+t.dataset.odel,1);pjWin(j,mode);return}
@@ -9385,13 +9390,15 @@ function pjWin(j,mode){$("#pjWin")&&$("#pjWin").remove();const A=pjCan("a","view
     if(id==="pj-so"){d.remove();const s=sorders.find(x=>String(x.no)===String(j.so));if(s)sdOpen("so",s,false);return}
     if(id==="pj-mkso"){d.remove();const c=custByName(j.cust);sdOpen("so",sdNew("so",{plant:j.plant||defPlant(),cust:c?c.name:j.cust,job:j.no,custPO:pa.custPO||"",custPODate:pa.custPODate||"",due:pa.cdue||"",lines:[{desc:(j.no+" "+(pa.proj||j.desc||"Mould base")).trim(),hsn:"84801000",qty:1,unit:"NOS",rate:pa.value||""}]}),true);toast(`After saving the sales order, open ${j.no} and pick it`);return}
     if(id==="pj-save"){j.cust=String(j.cust||"").trim();if(!aRO&&!j.cust){toast("Fill in the customer");return}
+      if(!aRO&&budSee()&&budTot(j)>0){const wb=(jobs.find(x=>key(x.no)===key(j.no))||{}).bud,ch=JSON.stringify(wb||{})!==JSON.stringify(j.bud||{}),v=budVal(j),m=Math.floor(v*budCap(j));
+        if(ch&&!v){toast("Link the sales order or fill the value of mould base before the budget");return}if(ch&&budTot(j)>m){toast(`Purchase budget ₹ ${fmt0(budTot(j))} is over ${budPct(j)} of the order value (₹ ${fmt0(m)}). Reduce it to save.`);const n=q("#bud-lim");if(n)n.scrollIntoView({block:"center"});return}}
       const was=jobs.find(x=>key(x.no)===key(j.no));
       /* each part is saved only by someone allowed to change it; the other part is kept as stored */
-      if(was){if(aRO){j.pa=was.pa;j.cust=was.cust;j.so=was.so}if(bRO){j.pb=was.pb;j.ops=was.ops;j.status=was.status}}
+      if(was){if(aRO||!budSee()){if(was.bud)j.bud=was.bud;else delete j.bud;if(was.budX)j.budX=was.budX;else delete j.budX;if(was.budK)j.budK=was.budK;else delete j.budK}if(aRO){j.pa=was.pa;j.cust=was.cust;j.so=was.so}if(bRO){j.pb=was.pb;j.ops=was.ops;j.status=was.status}}
       j.desc=(j.pa&&j.pa.proj)||j.desc||"";j.due=(j.pb&&j.pb.plan)||"";j.ops=(j.ops||[]).filter(o=>String(o.op||"").trim());
       if(j.pb&&j.pb.actual&&j.status!=="Completed")j.status="Completed";if(j.status==="Completed"&&!j.doneAt)j.doneAt=(j.pb&&j.pb.actual)||today();if(j.status!=="Completed")delete j.doneAt;
       if(j.status==="Planned"&&j.ops.some(o=>o.status!=="Pending"))j.status="In progress";
-      pjSave(j);pjLinkSO(j);NAV.dirty=false;d.remove();renderPj();toast(`${j.no} saved`)}};}
+      if(!aRO&&budSee()){budAddTypes(j.bud);if(j.budX){j.budX=j.budX.filter(x=>String(x.h||"").trim()||+x.amt||+x.hrs);if(!j.budX.length)delete j.budX}}pjSave(j);pjLinkSO(j);NAV.dirty=false;d.remove();renderPj();toast(`${j.no} saved`)}};}
 /* + New project: a window; New is the usual way, Repeat (rare) copies an old project */
 function pjNew(rep){if(!pjCan("a","create")){toast("You can view projects but not make new ones");return}$("#pjNewWin")&&$("#pjNewWin").remove();const no=zNext(),j=pjBlank(no);
   const d=document.createElement("div");d.className="modal";d.id="pjNewWin";d.setAttribute("role","dialog");d.setAttribute("aria-label","New project");
@@ -9446,6 +9453,83 @@ async function pjImportFile(f){let wb;try{wb=XLSX.read(await f.arrayBuffer(),{ty
     <div class="note">What is already typed in the ERP is never changed. Dispatched moulds come in as completed. Sales orders are linked where the sheet's Proforma Number or the order's Job No. matches.</div>
     <div class="row"><span style="flex:1"></span><button class="btn" type="button" data-x>Cancel</button><button class="btn primary" type="button" data-ok${R.add.length||R.fill.length?"":" disabled"}>Import</button></div></div>`;
   document.body.appendChild(d);d.onclick=e=>{if(e.target===d||e.target.dataset.x!=null){d.remove();return}if(e.target.dataset.ok!=null){pjApplyMoulds(R);d.remove();pjF="all";renderPj();toast(`${R.add.length} projects added, ${R.fill.length} filled in from ${f.name}`)}}}
+/* ---------- Purchase budget per project (owner 2026-12-07): Sales puts a purchase budget per heading on the project (Part A);
+   each PO line falls under a heading by itself: the line's own heading, else the purchase type of its request / Make PO tab, else the PO's
+   "Budget heading", else Other. Actual = approved PO lines of the project + extra charges billed at GRN. Only Sales, Directors and the Admin
+   see budgets and balances (owner: purchasers do not). No extra approval: a PO that takes a heading over budget is only marked "Over budget". */
+const BUD_SUG=[["Raw material","Raw material"],["Round parts with grinding","BOP"],["Round parts without grinding","BOP"],["Child parts","Child parts"],["VMC child parts raw material","Raw material"],["BOP","BOP"],["Pre-machining (excluding grinding)","Job work"],["Insulation sheet","BOP"],["Hardening","Job work"],["Wooden box","Others"]];
+const BUD_OTHER="Other";
+/* owner 2026-12-07: the total purchase budget can be at most a % of the sales order / project value, by mould class (Part B):
+   class A and B 40%, class C and D 50%; class not set or other: the lowest %. Kept in Masters (M.budCap), editable in Masters > Purchase types.
+   The budget is in effect the COGS side of the payout. */
+const BUD_CAP0={A:40,B:40,C:50,D:50};
+const budCaps=()=>Object.assign({},BUD_CAP0,M.budCap||{});
+function budCls(j){const c=String(((j&&j.pb)||{}).cls||"").trim().toUpperCase().charAt(0);return"ABCD".includes(c)&&c?c:""}
+function budCap(j){const C=budCaps(),c=budCls(j);return(c?+C[c]:Math.min(...Object.values(C).map(Number)))/100}
+const budPct=j=>Math.round(budCap(j)*100)+"%"+(budCls(j)?" for class "+budCls(j):" (class not set)");
+function budVal(j){let o=0;try{const c=(pjJC&&pjJC.get(key(j.no)))||jobCosting().find(r=>key(r.no)===key(j.no));o=c?+c.order||0:0}catch(e){}return o||+((j.pa||{}).value)||0}
+const budTot=j=>Object.values(j.bud||{}).reduce((a,v)=>a+(+v||0),0);
+function budLimTxt(j){const v=budVal(j),t=budTot(j);if(!v)return`<span style="color:var(--danger,#d63b3b)">Link the sales order or fill the value of mould base first: the budget can be at most ${budPct(j)} of it.</span>`;const m=Math.floor(v*budCap(j));
+  return t>m?`<span style="color:var(--danger,#d63b3b)"><b>Total ₹ ${fmt0(t)} is over the limit ₹ ${fmt0(m)}</b> (${budPct(j)} of ₹ ${fmt0(v)}). Reduce it by ₹ ${fmt0(t-m)} to save.</span>`:`Total ₹ ${fmt0(t)} of the limit ₹ ${fmt0(m)} (${budPct(j)} of the order ₹ ${fmt0(v)}) · ₹ ${fmt0(m-t)} left`}
+function budSee(){return pjCan("a","view")&&isRole("Admin","Director","Sales")}
+function budHeads(){const L=BUD_SUG.map(x=>x[0]);ptList().filter(isAct).forEach(t=>{if(t.name!=="Others"&&!L.includes(t.name))L.push(t.name)});return L}
+function budHeadOf(p,l){let c=String((l&&(l.head||l.cat))||"").trim();
+  if(!c){const n=l&&l.rqNo!=null&&l.rqNo!==""?l.rqNo:(poReqNos(p).length===1?poReqNos(p)[0]:"");const r=n?reqs.find(x=>String(x.no)===String(n)):null;c=String((r&&r.cat)||"").trim()}
+  if(!c)c=String((p&&p.head)||"").trim();return!c||c==="Others"?BUD_OTHER:c}
+/* every (project, heading): approved and waiting PO value; POs taken in date order mark the one that went over */
+function budCalc(){const by=new Map(),over=new Map(),run=new Map();const bud=new Map(jobs.filter(j=>j.bud&&Object.keys(j.bud).length).map(j=>[key(j.no),j.bud]));
+  const cell=(job,h)=>{const k=key(job);let m=by.get(k);if(!m)by.set(k,m={});return m[h]||(m[h]={ap:0,pend:0})};
+  const P=saved.filter(p=>p&&(p.status==="Approved"||p.status==="Pending approval")).slice().sort((a,b)=>String(a.date||"").localeCompare(String(b.date||""))||String(a.savedAt||"").localeCompare(String(b.savedAt||"")));
+  P.forEach(p=>{const ap=p.status==="Approved",add=new Map();
+    (p.lines||[]).forEach(l=>{const a=(+l.qty||0)*lineNet(l);if(!a)return;const h=budHeadOf(p,l);byLineJob({lines:[l],ref:hdrJob(p)},()=>a).forEach(r=>{const c=cell(r.job,h);if(ap)c.ap+=r.amt;else c.pend+=r.amt;const kk=key(r.job)+"|"+h;add.set(kk,{job:r.job,h,amt:(add.get(kk)||{amt:0}).amt+r.amt})})});
+    add.forEach((x,kk)=>{const b=bud.get(key(x.job));if(!b)return;const lim=+b[x.h]||0,was=run.get(kk)||0,now=was+x.amt;run.set(kk,now);if(now>lim+0.5){const o=over.get(String(p.no))||[];o.push({job:x.job,h:x.h,by:now-lim,lim});over.set(String(p.no),o)}})});
+  grns.filter(g=>ocOn(g)&&docJobs(g).length).forEach(g=>{const p=saved.find(x=>String(x.no)===String(g.poNo)),l=p&&(p.lines||[])[0];cell(docJobs(g)[0],l?budHeadOf(p,l):BUD_OTHER).ap+=ocCalc(g).sub});
+  return{by,over}}
+/* one project: rows with budget, approved, waiting, balance */
+function budRows(j,C){const m=(C||budCalc()).by.get(key(j.no))||{},b=j.bud||{};const H=budHeads();Object.keys(b).concat(Object.keys(m)).forEach(h=>{if(h!==BUD_OTHER&&!H.includes(h))H.push(h)});H.push(BUD_OTHER);
+  return H.map(h=>{const c=m[h]||{ap:0,pend:0},bu=+b[h]||0;return{h,bu,ap:c.ap,pend:c.pend,bal:bu-c.ap}}).filter(r=>r.bu||r.ap||r.pend||r.h===BUD_OTHER||BUD_SUG.some(x=>x[0]===r.h))}
+function budSum(j,C){if(!j||!j.bud||!Object.values(j.bud).some(v=>+v>0))return null;const R=budRows(j,C),bu=R.reduce((a,r)=>a+r.bu,0),ap=R.reduce((a,r)=>a+r.ap,0),ov=R.filter(r=>r.ap>r.bu+0.5);
+  return{bu,ap,pct:bu?Math.round(ap*100/bu):0,ov,overBy:ov.reduce((a,r)=>a+r.ap-r.bu,0)}}
+const budChip=s=>!s?`<span class="chip calc">No budget</span>`:s.ov.length?`<span class="chip st-Back" title="${esc(s.ov.map(r=>r.h+" over by ₹ "+fmt0(r.ap-r.bu)).join(", "))}">${s.pct}% · ${s.ov.length} over</span>`:`<span class="chip ${s.pct>=90?"st-Draft":"st-Approved"}">${s.pct}%</span>`;
+function budUsed(r){if(!r.bu)return r.ap>0.5?`<span class="chip st-Back">Over · no budget</span>`:`<span class="note">-</span>`;if(r.ap<0.5)return`<span class="chip calc">Not bought yet</span>`;const p=Math.round(r.ap*100/r.bu),c=p>100?"var(--danger,#d63b3b)":p>=90?"#e0a100":"var(--s3,#1baf7a)";
+  return`<span style="display:inline-block;width:70px;height:6px;background:var(--bg);border-radius:3px;vertical-align:middle;margin-right:6px"><span style="display:block;height:6px;width:${Math.min(p,100)}%;background:${c};border-radius:3px"></span></span><span class="chip ${p>100?"st-Back":p>=90?"st-Draft":"st-Approved"}">${p>100?"Over "+(p-100)+"%":p+"%"}</span>`}
+/* the budget panel in the project window (Part A colour); edit = Part A edit right */
+function budPanel(j,ro){const R=budRows(j),bu=R.reduce((a,r)=>a+r.bu,0),ap=R.reduce((a,r)=>a+r.ap,0),pe=R.reduce((a,r)=>a+r.pend,0),val=+((j.pa||{}).value)||0,ov=R.filter(r=>r.ap>r.bu+0.5&&(r.bu||r.ap>0.5)).length;
+  return`<div class="panel stack" style="border-top:4px solid var(--s1,#2a78d6)"><div class="row"><span class="chip" style="background:var(--s1,#2a78d6);color:#fff">Part A</span><h3 class="rg" style="margin:0">Purchase budget</h3><span class="note">${bu?`₹ ${fmt0(bu)}${val?` (${Math.round(bu*100/val)}% of value)`:""} · on POs ₹ ${fmt0(ap)}${pe?` · waiting approval ₹ ${fmt0(pe)}`:""}`:"Put a budget against each heading the purchaser will buy for this project."}</span></div>
+  <div class="tablebox"><table class="mt" style="min-width:640px"><thead><tr><th>Budget heading</th><th>Item / Service</th><th class="num">Budget ₹</th><th class="num">PO approved ₹</th><th class="num">Waiting approval ₹</th><th class="num">Balance ₹</th><th>Used</th></tr></thead><tbody>
+  ${R.map(r=>`<tr><td>${esc(r.h)}${r.h===BUD_OTHER?` <span class="note">(no heading on the PO)</span>`:""}</td><td>${budKSel(budKind(j,r.h),`data-budk="${esc(r.h)}"`,ro)}</td><td class="num"><input type="number" min="0" data-bud="${esc(r.h)}" value="${r.bu||""}" style="width:110px;text-align:right"${ro?" disabled":""}></td><td class="num">${fmt0(r.ap)}</td><td class="num">${r.pend?fmt0(r.pend):"-"}</td><td class="num"${r.bal<-0.5?' style="color:var(--danger,#d63b3b)"':""}>${r.bu||r.ap?fmt0(r.bal):"-"}</td><td>${budUsed(r)}</td></tr>`).join("")}
+  ${budXRows(j,ro)}
+  </tbody><tfoot><tr><td><b>Total purchases</b></td><td></td><td class="num"><b>${fmt0(bu)}</b></td><td class="num"><b>${fmt0(ap)}</b></td><td class="num">${pe?fmt0(pe):"-"}</td><td class="num"><b>${fmt0(bu-ap)}</b></td><td>${bu?`<span class="chip ${ov?"st-Back":"st-Approved"}">${Math.round(ap*100/(bu||1))}%${ov?` · ${ov} heading${ov===1?"":"s"} over`:""}</span>`:""}</td></tr></tfoot></table></div>
+  <div class="note" id="bud-lim">${budLimTxt(j)}</div>
+  <div class="note">Headings are the purchase types (Masters &gt; Purchase types), so each PO line falls under its heading by itself. PO approved includes transport and other charges billed at GRN. A PO that goes over is marked "Over budget" for Sales and Directors; it needs no extra approval.</div></div>`}
+/* a heading budgeted here that is not a purchase type yet becomes one, so purchasers can pick it on requests */
+function renderBudCap(){const R=$("#budCapRow");if(!R)return;const C=budCaps(),ed=has("mast.edit")||isRole("Admin");
+  R.innerHTML=`<b>Project purchase budget limit</b><span class="note">most % of the sales order value, by mould class:</span>${"ABCD".split("").map(c=>`<label class="row" style="gap:4px">Class ${c}<input type="number" min="1" max="100" data-bcap="${c}" value="${C[c]}" style="width:64px"${ed?"":" disabled"}>%</label>`).join("")}`;
+  R.onchange=e=>{const c=e.target.dataset.bcap;if(!c)return;const v=+e.target.value;if(!(v>0&&v<=100)){toast("Type a % from 1 to 100");e.target.value=budCaps()[c];return}M.budCap=Object.assign(budCaps(),{[c]:v});saveM();toast(`Class ${c} budget limit: ${v}%`)}}
+/* extra budget lines (owner 2026-12-07): in-house work such as VMC hours or other operations, j.budX=[{h,hrs,amt}].
+   Actual comes from the job card: processes whose process or machine name holds the line's first word (VMC hours -> VMC), hours x machine-hour rate.
+   They stay outside the purchase limit by class (budTot counts j.bud only). */
+/* each budget line is an Item or a Service (owner 2026-12-07): purchase headings default from the purchase type (works like Job work = Service), extra lines to Service; Sales can change it */
+function budKind0(h){const s=BUD_SUG.find(x=>x[0]===h),t=ptList().find(x=>x.name===h),lk=s?s[1]:t?(PT_BASE.includes(t.name)?t.name:t.like):"";return lk==="Job work"?"Service":"Item"}
+const budKind=(j,h)=>((j.budK||{})[h])||budKind0(h);
+const budKSel=(v,attr,ro)=>`<select ${attr} style="width:auto"${ro?" disabled":""}>${["Item","Service"].map(x=>`<option${x===v?" selected":""}>${x}</option>`).join("")}</select>`;
+const budXKey=h=>key(String(h||"").trim().split(/\s+/)[0]||"");
+function budXAct(j,x){const k=budXKey(x.h);if(k.length<2)return{hrs:0,amt:0,n:0};const O=(j.ops||[]).filter(o=>key(o.op).includes(k)||key(o.machine).includes(k));
+  return{hrs:O.reduce((a,o)=>a+(+o.act||0),0),amt:O.reduce((a,o)=>a+(+o.act||0)*mRate(o.machine),0),n:O.length}}
+function budXRows(j,ro){const X=j.budX||[];return`<tr><td colspan="7" style="background:var(--bg)"><b>In-house work</b> <span class="note">VMC hours and other operations. Actual is taken from the job card (processes or machines holding the first word of the line, hours × machine-hour rate). Not part of the purchase limit.</span></td></tr>
+  ${X.map((x,i)=>{const a=budXAct(j,x),bu=+x.amt||0,r={bu,ap:a.amt};return`<tr><td><input data-bx="${i}" data-bxk="h" value="${esc(x.h||"")}" placeholder="e.g. VMC hours" style="min-width:170px"${ro?" disabled":""}></td><td>${budKSel(x.k||"Service",`data-bx="${i}" data-bxk="k"`,ro)}</td><td class="num"><input type="number" min="0" data-bx="${i}" data-bxk="amt" value="${x.amt||""}" style="width:110px;text-align:right"${ro?" disabled":""}></td><td class="num">${a.n?fmt0(a.amt):"-"}</td><td class="num"><input type="number" min="0" data-bx="${i}" data-bxk="hrs" value="${x.hrs||""}" placeholder="hours" title="Budget hours" style="width:70px;text-align:right"${ro?" disabled":""}><br><span class="note">${a.n?fmt0(a.hrs)+" h used":"no matching process yet"}</span></td><td class="num"${bu&&a.amt>bu?' style="color:var(--danger,#d63b3b)"':""}>${bu?fmt0(bu-a.amt):"-"}</td><td>${bu?budUsed(r):""}${ro?"":` <button class="x" type="button" data-bxdel="${i}" aria-label="Remove line">×</button>`}</td></tr>`}).join("")}
+  ${ro?"":`<tr><td colspan="7"><button class="btn" type="button" id="bud-addx">+ Add line</button></td></tr>`}`}
+function budAddTypes(b){let ch=0;const L=ptEdit();Object.keys(b||{}).forEach(h=>{if(!(+b[h]>0)||h===BUD_OTHER||L.some(t=>t.name===h))return;const s=BUD_SUG.find(x=>x[0]===h);L.push({name:h,like:s?s[1]:"Others",active:true});ch=1});if(ch)saveM()}
+/* the PO: which projects / headings it took over budget (Sales, Directors, Admin only) */
+function budPoChip(p){if(!p||!budSee())return"";const o=budCalc().over.get(String(p.no));return o&&o.length?` <span class="chip st-Back" title="${esc(o.map(x=>`${x.job} · ${x.h}: over by ₹ ${fmt0(x.by)} (budget ₹ ${fmt0(x.lim)})`).join("\n"))}">Over budget</span>`:""}
+/* on the PO screen: the heading for lines that have none (anyone making the PO), and the over-budget note (Sales, Directors, Admin) */
+function budPoPanel(){const P=$("#poBud");if(!P)return;if(!po||!docJob(po)){P.hidden=true;return}
+  const st=po.status||"Draft",ed=["Draft","Sent back","Pending approval"].includes(st)&&has("po.create"),miss=(po.lines||[]).some(l=>l.desc&&!String(l.head||l.cat||"").trim()&&budHeadOf(Object.assign({},po,{head:""}),l)===BUD_OTHER);
+  const o=budSee()?(budCalc().over.get(String(po.no))||[]):[];
+  if(!miss&&!po.head&&!o.length){P.hidden=true;return}P.hidden=false;
+  P.innerHTML=`${miss||po.head?`<label class="f" style="max-width:360px">Budget heading (for lines not from a request)<select id="po-head"${ed?"":" disabled"}><option value="">Other</option>${budHeads().map(h=>`<option${h===po.head?" selected":""}>${esc(h)}</option>`).join("")}</select></label>`:""}
+    ${o.length?`<div class="banner back" style="margin:0">Over budget: ${o.map(x=>`${esc(x.job)} · ${esc(x.h)} by ₹ ${fmt0(x.by)} (budget ₹ ${fmt0(x.lim)})`).join("; ")}</div>`:""}`;
+  const s=P.querySelector("#po-head");if(s)s.onchange=()=>{po.head=s.value;if(!po.head)delete po.head;store.set("po",po);renderPO()}}
 views.push("pj");GROUPS.sal.splice(Math.max(0,GROUPS.sal.indexOf("so")+1),0,"pj");
 {const S=(MNAV.find(s=>s[0]==="Sales")||[,[]])[1],i=S.findIndex(x=>x[0]==="so");S.splice(i<0?S.length:i+1,0,["pj","🗂️","Projects"]);
   /* production people (Part B only) find it in Production */
