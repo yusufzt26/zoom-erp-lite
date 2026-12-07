@@ -369,6 +369,8 @@ body.ready #boot,body.gated #boot{display:none}
 .mpbox{max-width:720px;width:100%;max-height:92vh;overflow:auto}
 .mpgrid{display:grid;grid-template-columns:1fr 1fr;gap:10px 14px}
 .mpgrid .mpw{grid-column:1/-1}
+.pjparts>.panel{min-width:0}.pjparts .mpgrid>*{min-width:0}.pjparts table input[type=date]{width:132px}.pjh{grid-column:1/-1;margin:6px 0 -4px;font-size:11.5px;color:var(--muted);text-transform:uppercase;letter-spacing:.05em;font-weight:700}
+@media (max-width:900px){.pjparts{grid-template-columns:minmax(0,1fr)!important}}
 .mpgrid textarea{width:100%;font:inherit}
 .mpact{display:flex;gap:8px;align-items:center;font-size:14px}
 .mpact input{width:auto;margin:0}
@@ -768,6 +770,7 @@ button.btn.remindb{padding:2px 8px;font-size:12px}
 <nav class="subnav" id="subnav-sal" aria-label="Sales department" hidden><span class="subnav-t">Sales department</span>
     <button id="tab-sales" data-view="sales">RFQ &amp; quotations</button>
     <button id="tab-so" data-view="so">Sales orders</button>
+    <button id="tab-pj" data-view="pj">Projects</button>
     <button id="tab-dc" data-view="dc">Sales challans</button>
     <button id="tab-inv" data-view="inv">Tax invoices</button>
     <button id="tab-cn" data-view="cn">Credit notes</button>
@@ -1132,6 +1135,9 @@ setTimeout(function(){var b=document.body;if(b&&!b.classList.contains("ready")&&
 
 <!-- SALES DOCUMENTS -->
 <section id="view-so" class="stack" hidden><div class="panel stack" id="so-form" hidden></div><div class="panel stack"><div class="row"><h2 class="sec">Sales orders</h2><input id="so-q" placeholder="Search (type a few letters)" style="max-width:220px"><select class="prj" id="prj-so" aria-label="Project" style="width:auto"></select><select class="per" id="per-so" aria-label="Period" style="width:auto"></select><span style="flex:1"></span><button class="btn primary" type="button" data-sdnew="so">+ New sales order</button></div><div class="note">Make a sales order from a won quotation (open it on the Sales page), or start one here. Challans and invoices are made from the order, so you can see what is still to dispatch and bill.</div><div id="so-list"></div></div><div class="panel stack" id="gsTrack" hidden></div></section>
+<section id="view-pj" class="stack" hidden><div class="panel stack"><div class="row"><h2 class="sec">Projects</h2><input id="pj-q" placeholder="Search ZT, customer, project, SO" style="max-width:240px"><span style="flex:1"></span><button class="btn" type="button" id="btn-pj-imp" title="Upload the Sales Order Google Sheet as Excel, once">Import project sheet</button><input type="file" id="pj-file" accept=".xlsx,.xls,.xlsm" hidden><button class="btn primary" type="button" id="btn-pj-new">+ New project</button></div>
+  <div class="row" id="pjFil" style="gap:6px;flex-wrap:wrap"></div><div id="pjList"></div>
+  <div class="note" style="white-space:normal">One row per ZT number (the same numbers as Masters &gt; Projects). Part A (sales details and value) and Part B (production: processes, project head, dispatch) each have their own rights in Users &amp; rights. Click a row to open it.</div></div></section>
 <section id="view-dc" class="stack" hidden><div class="panel stack" id="dc-form" hidden></div><div class="panel stack"><div class="row"><h2 class="sec">Sales challans</h2><input id="dc-q" placeholder="Search (type a few letters)" style="max-width:220px"><select class="prj" id="prj-dc" aria-label="Project" style="width:auto"></select><select class="per" id="per-dc" aria-label="Period" style="width:auto"></select><span style="flex:1"></span><button class="btn primary" type="button" data-sdnew="dc">+ New challan</button></div><div class="note">Open a sales order and press "Make challan" to send part or all of it. Pending quantity is tracked per line.</div><div id="dc-list"></div></div></section>
 <section id="view-inv" class="stack" hidden><div class="panel stack" id="inv-form" hidden></div><div class="panel stack"><div class="row"><h2 class="sec">Tax invoices</h2><input id="inv-q" placeholder="Search (type a few letters)" style="max-width:220px"><select class="prj" id="prj-inv" aria-label="Project" style="width:auto"></select><select class="per" id="per-inv" aria-label="Period" style="width:auto"></select><span style="flex:1"></span><button class="btn" type="button" id="btn-einv-bulk">Export e-invoice JSON</button><button class="btn" type="button" id="btn-irn-imp">Import IRN from portal</button><button class="btn" type="button" id="btn-ewb">Generate e-way bill</button><input type="file" id="irn-file" accept=".json,.xlsx,.xls,.csv" hidden><button class="btn primary" type="button" data-sdnew="inv">+ New invoice</button></div><div class="note">Start a new invoice from a sales order, a customer PO, job work on customer material, or direct. You can also make one from a challan. GST is CGST + SGST for Maharashtra customers (GSTIN starting 27) and IGST for others. Record payments received to track what is still to collect.</div><div class="cards" id="inv-tiles" style="grid-template-columns:repeat(auto-fill,minmax(min(100%,190px),1fr))"></div><div id="inv-list"></div></div><div class="panel stack" id="agePanel"></div></section>
 
@@ -1377,7 +1383,7 @@ const CLOUD=!!BOOT;const LP=CLOUD?"zpo:"+BOOT.me+":":"zpo:";
 const local={get(k,d){try{const v=localStorage.getItem(LP+k);return v?JSON.parse(v):d}catch(e){return d}},set(k,v){try{localStorage.setItem(LP+k,JSON.stringify(v))}catch(e){}}};
 /* ---------- cloud sync (shared data for all users) ---------- */
 const SYNC={reqs:{id:r=>String(r.no),newest:1,renum:1},saved:{id:p=>String(p.no),newest:1,renum:1},grns:{id:g=>String(g.no),newest:1,renum:1},pays:{id:p=>String(p.no),renum:1},rgps:{id:c=>String(c.no),newest:1,renum:1},jwins:{id:c=>String(c.no),newest:1,renum:1},slips:{id:s=>s.type+"-"+s.no,newest:1,renum:1},
-  deletedPOs:{id:d=>String(d.no)+"@"+(d.at||"")},suppliers:{id:s=>String(s.name||"").toUpperCase().replace(/[^A-Z0-9]+/g," ").trim()},rates:{map:1},bins:{map:1},masters:{doc:1},costing:{doc:1},items:{id:i=>String(i.id)},customers:{id:c=>String(c.id)},deals:{id:d=>d.ps&&d.plant&&d.plant!=="P1"?d.plant+"-"+d.no:String(d.no),newest:1,renum:1},fups:{id:f=>String(f.id)},sorders:{id:x=>String(x.no),newest:1,renum:1},dchallans:{id:x=>String(x.no),newest:1,renum:1},invoices:{id:x=>(x.plant&&x.plant!=="P1"?x.plant+"-":"")+x.fy+"-"+x.no,newest:1,renum:1},jobs:{id:j=>String(j.no)},dnotes:{id:x=>String(x.no),newest:1,renum:1},cnotes:{id:x=>x.fy+"-"+x.no,newest:1,renum:1},obills:{id:o=>String(o.id)},bank:{id:l=>String(l.id)},cash:{id:c=>String(c.id)},capa:{id:x=>String(x.no),newest:1,renum:1},emps:{id:e=>String(e.id)},att:{id:a=>String(a.id)},leaves:{id:x=>String(x.no),newest:1,renum:1},lvbal:{id:b=>String(b.id)},hols:{id:h=>h.date+"|"+(h.plant||"")},hrset:{doc:1},sal:{id:x=>String(x.id)},pout:{id:x=>String(x.id)},plog:{id:x=>String(x.id)},adv:{id:x=>String(x.no),newest:1,renum:1},pcr:{id:x=>String(x.no),newest:1,renum:1},kz:{id:x=>String(x.no),newest:1},fb:{id:x=>String(x.no),newest:1},ntc:{id:x=>String(x.id)},macs:{id:m=>String(m.id)},pms:{id:x=>String(x.id)},mreqs:{id:r=>String(r.no),newest:1,renum:1},tally:{id:x=>String(x.id),ro:1},tallymap:{doc:1},tallyout:{map:1},gsheet:{id:x=>String(x.id),ro:1},bio:{id:x=>String(x.id),ro:1}};
+  deletedPOs:{id:d=>String(d.no)+"@"+(d.at||"")},suppliers:{id:s=>String(s.name||"").toUpperCase().replace(/[^A-Z0-9]+/g," ").trim()},rates:{map:1},bins:{map:1},masters:{doc:1},costing:{doc:1},items:{id:i=>String(i.id)},customers:{id:c=>String(c.id)},deals:{id:d=>d.ps&&d.plant&&d.plant!=="P1"?d.plant+"-"+d.no:String(d.no),newest:1,renum:1},fups:{id:f=>String(f.id)},sorders:{id:x=>String(x.no),newest:1,renum:1},dchallans:{id:x=>String(x.no),newest:1,renum:1},invoices:{id:x=>(x.plant&&x.plant!=="P1"?x.plant+"-":"")+x.fy+"-"+x.no,newest:1,renum:1},jobs:{id:j=>String(j.no),renum:j=>!!(j&&j.zNew)},dnotes:{id:x=>String(x.no),newest:1,renum:1},cnotes:{id:x=>x.fy+"-"+x.no,newest:1,renum:1},obills:{id:o=>String(o.id)},bank:{id:l=>String(l.id)},cash:{id:c=>String(c.id)},capa:{id:x=>String(x.no),newest:1,renum:1},emps:{id:e=>String(e.id)},att:{id:a=>String(a.id)},leaves:{id:x=>String(x.no),newest:1,renum:1},lvbal:{id:b=>String(b.id)},hols:{id:h=>h.date+"|"+(h.plant||"")},hrset:{doc:1},sal:{id:x=>String(x.id)},pout:{id:x=>String(x.id)},plog:{id:x=>String(x.id)},adv:{id:x=>String(x.no),newest:1,renum:1},pcr:{id:x=>String(x.no),newest:1,renum:1},kz:{id:x=>String(x.no),newest:1},fb:{id:x=>String(x.no),newest:1},ntc:{id:x=>String(x.id)},macs:{id:m=>String(m.id)},pms:{id:x=>String(x.id)},mreqs:{id:r=>String(r.no),newest:1,renum:1},tally:{id:x=>String(x.id),ro:1},tallymap:{doc:1},tallyout:{map:1},gsheet:{id:x=>String(x.id),ro:1},bio:{id:x=>String(x.id),ro:1}};
 const cloud={cache:{},shadow:{},pending:new Map(),rev:0,logins:[],timer:null,busy:false,status:"ok"};
 function cloudFlat(k,v){const S=SYNC[k],o={};if(S.doc){o._=v}else if(S.map){Object.keys(v||{}).forEach(x=>o[x]=v[x])}else(v||[]).forEach(r=>{if(r)o[S.id(r)]=r});return o}
 function cloudLoad(d){cloud.rev=d.rev;cloud.logins=d.logins||[];const by={};(d.records||[]).forEach(r=>{if(r.deleted||!SYNC[r.coll])return;(by[r.coll]=by[r.coll]||[]).push(r)});
@@ -1386,7 +1392,7 @@ function cloudLoad(d){cloud.rev=d.rev;cloud.logins=d.logins||[];const by={};(d.r
     rs.forEach(r=>cloud.shadow[k][r.id]=JSON.stringify(r.data))})}
 cloud.get=(k,d)=>{const v=cloud.cache[k];if(v!=null)return v;const S=SYNC[k];const e=S.doc?d:S.map?{}:[];cloud.cache[k]=e;return e};
 cloud.set=(k,v)=>{cloud.cache[k]=v;const f=cloudFlat(k,v),sh=cloud.shadow[k]||(cloud.shadow[k]={});
-  Object.keys(f).forEach(id=>{const s=JSON.stringify(f[id]);if(sh[id]!==s){cloud.pending.set(k+"\u0001"+id,{coll:k,id,data:f[id],isNew:SYNC[k].renum&&!(id in sh)&&!(f[id]&&f[id].old)});sh[id]=s}});
+  Object.keys(f).forEach(id=>{const s=JSON.stringify(f[id]);if(sh[id]!==s){cloud.pending.set(k+"\u0001"+id,{coll:k,id,data:f[id],isNew:(typeof SYNC[k].renum==="function"?SYNC[k].renum(f[id]):SYNC[k].renum)&&!(id in sh)&&!(f[id]&&f[id].old)});sh[id]=s}});
   Object.keys(sh).forEach(id=>{if(!(id in f)){cloud.pending.set(k+"\u0001"+id,{coll:k,id,deleted:true});delete sh[id]}});
   if(cloud.pending.size)cloudSoon(400)};
 function cloudSoon(ms){clearTimeout(cloud.timer);cloud.timer=setTimeout(cloudFlush,ms)}
@@ -1406,13 +1412,14 @@ async function cloudFlush(){if(cloud.busy){cloudSoon(500);return}if(!cloud.pendi
     await cloudPull();cloudBadge(cloud.pending.size?"saving":errs.length?"error":"ok");if(cloud.pending.size)cloudSoon(200);
   }catch(e){cloud.busy=false;if(e.auth)return;batch.forEach(c=>{const kk=c.coll+"\u0001"+c.id;if(!cloud.pending.has(kk))cloud.pending.set(kk,c)});cloudBadge("offline");cloudSoon(15000)}}
 async function cloudRenumber(list){
-  const nexts={saved:()=>nextPONo(),reqs:()=>nextReqNo(),grns:()=>nextGRN(),rgps:()=>Math.max(300,...rgps.map(c=>+c.no||0))+1,jwins:()=>0,pays:()=>Math.max(500,...pays.map(p=>+p.no||0))+1,deals:()=>0,sorders:()=>nextSO(),dchallans:()=>nextDC(),dnotes:()=>nextDN(),mreqs:()=>mrNext(),capa:()=>capaNext(),leaves:()=>lvNext(),adv:()=>advNext(),pcr:()=>pcrNext()};
+  const nexts={saved:()=>nextPONo(),reqs:()=>nextReqNo(),grns:()=>nextGRN(),rgps:()=>Math.max(300,...rgps.map(c=>+c.no||0))+1,jwins:()=>0,pays:()=>Math.max(500,...pays.map(p=>+p.no||0))+1,deals:()=>0,sorders:()=>nextSO(),dchallans:()=>nextDC(),dnotes:()=>nextDN(),mreqs:()=>mrNext(),capa:()=>capaNext(),leaves:()=>lvNext(),adv:()=>advNext(),pcr:()=>pcrNext(),jobs:()=>zNext()};
   for(const c of list){const k=c.coll,arr=cloud.cache[k];const obj=arr.find(r=>SYNC[k].id(r)===c.id);if(!obj)continue;const old=obj.no;
     delete cloud.shadow[k][c.id];obj.no=k==="saved"?nextPONo(obj.plant,fyOf(obj.date||today())):k==="grns"?nextGRN(obj.plant,fyOf(obj.date||today())):k==="sorders"?nextSO(obj.plant,fyOf(obj.date||today())):k==="dchallans"?nextDC(obj.plant,fyOf(obj.date||today())):k==="slips"?nextSlip(obj.type):k==="invoices"?nextInvNo(obj.fy,obj.plant):k==="cnotes"?nextCN(obj.fy):k==="deals"?nextDealNo(obj.plant):k==="jwins"?(/\//.test(String(old))?nextJW(obj.plant,fyOf(obj.date||today())):Math.max(400,...jwins.map(c=>+c.no||0))+1):nexts[k]();
     if(k==="saved"&&po&&String(po.no)===String(old)){po.no=obj.no;store.set("po",po)}
     if(k==="reqs"&&est&&est.reqNo===old){est.reqNo=obj.no;saveEst()}
     if(k==="sorders"){[dchallans,invoices].forEach(A=>A.forEach(r=>{if(String(r.so)===String(old))r.so=obj.no}));deals.forEach(d=>{if(String(d.so)===String(old))d.so=obj.no});store.set("dchallans",dchallans);store.set("invoices",invoices);saveDeals()}
     if(k==="jwins"){invoices.forEach(v=>{if(String(v.jw)===String(old))v.jw=obj.no});store.set("invoices",invoices)}
+    if(k==="jobs"){const p=(M.projects||[]).find(x=>key(x.no)===key(old)&&key(x.cust)===key(obj.cust));if(p){p.no=obj.no;saveM()}const z=key(old).replace(/\s+/g,"");sorders.forEach(s=>{if(key(s.cust)===key(obj.cust)&&gsJobs(s.job).includes(z))s.job=String(s.job).replace(new RegExp(String(old).replace(/[^A-Z0-9]/gi,".?"),"i"),obj.no)});store.set("sorders",sorders)}
     if(k==="dchallans"){invoices.forEach(v=>{if(v.dc)v.dc=v.dc.map(n=>String(n)===String(old)?obj.no:n)});store.set("invoices",invoices)}
     if(k==="invoices"){cnotes.forEach(n=>{if(n.inv===c.id)n.inv=invKey(obj)});store.set("cnotes",cnotes);dchallans.forEach(d=>{if(d.inv===c.id)d.inv=invKey(obj)});store.set("dchallans",dchallans)}
     if(sdCur&&SD[sdCur.t].coll===k&&String(sdCur.rec.no)===String(old)){sdCur.rec.no=obj.no;renderSDForm()}
@@ -1713,8 +1720,8 @@ const RIGHTS=[
 const MODS=[["Purchase","req","Purchase requests","vced"],["Purchase","est","Make PO","vced"],["Purchase","po","Purchase orders and PO list","vced"],["Purchase","rates","Last price paid (in Rates & costing)","ve"],
   ["Store","grn","GRN (material receipt)","vce"],["Store","rgp","Returnable challans","vce"],["Store","stock","Stock issue and return","vce"],
   ["Accounts","acct","GRN booking and vendor payments","vce"],["Accounts","dn","Debit notes","vced"],["Accounts","fin","Final accounts (Trial Balance, P&L, Balance Sheet, closing stock)","ve"],["Accounts","gst","GST and tax reports (GSTR-1, GSTR-3B, TDS)","v"],
-  ["Sales","sales","RFQs, quotations and customers","vced"],["Sales","so","Sales orders","vced"],["Sales","dc","Sales challans","vced"],["Sales","inv","Tax invoices","vced"],["Sales","cn","Credit notes","vced"],["Sales","proj","Projects (Job Nos.)","vced"],
-  ["Production","prod","Production and job cards","vce"],["Production","plgd","Daily production log: gundrill","vce"],["Production","plvmc","Daily production log: VMC","vce"],["Production","plcam","Daily production log: CAM / programming","vce"],["HR","hr","Cash book","vce"],["HR","emp","Employee master","vce"],["HR","att","Attendance, holidays and attendance rules","vce"],["HR","lv","Leave and gate pass (HR approval, leave balances)","vce"],["HR","sal","Salary rates and pay (private)","vce"],["HR","adv","Salary advances: see all, pay and recover (private)","ve"],["HR","kz","Kaizen: evaluate as HR and keep up to date","ve"],["HR","fb","Anonymous feedback (read, reply) and notices","ve"],["HR","gate","Gate: let people out on a gate pass","ve"],["QC","qc","QC: CAPA (complaints and reworks)","vced"],["Maintenance","mnt","Maintenance (machines; see and work on all requests)","vced"],["Admin","rep","Reports","v"],["Admin","mast","Masters (items, suppliers, plants)","ve"],["Admin","users","Users and rights","ve"]];
+  ["Sales","sales","RFQs, quotations and customers","vced"],["Sales","so","Sales orders","vced"],["Sales","dc","Sales challans","vced"],["Sales","inv","Tax invoices","vced"],["Sales","cn","Credit notes","vced"],["Sales","proj","Projects (Job Nos.)","vced"],["Sales","pja","Project list Part A: sales details and value","vced"],
+  ["Production","prod","Production and job cards","vce"],["Production","pjb","Project list Part B: processes, project head, dispatch (no prices)","vce"],["Production","plgd","Daily production log: gundrill","vce"],["Production","plvmc","Daily production log: VMC","vce"],["Production","plcam","Daily production log: CAM / programming","vce"],["HR","hr","Cash book","vce"],["HR","emp","Employee master","vce"],["HR","att","Attendance, holidays and attendance rules","vce"],["HR","lv","Leave and gate pass (HR approval, leave balances)","vce"],["HR","sal","Salary rates and pay (private)","vce"],["HR","adv","Salary advances: see all, pay and recover (private)","ve"],["HR","kz","Kaizen: evaluate as HR and keep up to date","ve"],["HR","fb","Anonymous feedback (read, reply) and notices","ve"],["HR","gate","Gate: let people out on a gate pass","ve"],["QC","qc","QC: CAPA (complaints and reworks)","vced"],["Maintenance","mnt","Maintenance (machines; see and work on all requests)","vced"],["Admin","rep","Reports","v"],["Admin","mast","Masters (items, suppliers, plants)","ve"],["Admin","users","Users and rights","ve"]];
 const ACTS=[["v","view","View"],["c","create","Create"],["e","edit","Edit"],["d","delete","Delete"]];
 const APPROVALS=[["req.check","Approve or send back purchase requests (department head)","For their own department"],["req.approve","Approve requests left from the older two-step flow (director)","Any department"],["req.all","See all departments' requests","Check any department if also allowed to check"],["po.approve","Approve and sign POs","Their signature goes on the PO"],["sales.all","See all salespeople's enquiries","Otherwise only their own"]];
 const ALL_KEYS=[...MODS.flatMap(([,m,,a])=>ACTS.filter(([c])=>a.includes(c)).map(([,x])=>m+"."+x)),...APPROVALS.map(a=>a[0])];
@@ -1725,7 +1732,7 @@ const LEG2NEW={"page.req":["req.view"],"req.create":["req.create","req.edit"],"p
   "page.prod":["prod.view"],"prod.edit":["prod.create","prod.edit"],"page.rep":["rep.view"],"page.mast":["mast.view","mast.edit"],"page.users":["users.view","users.edit"],"page.hr":["hr.view"],"page.qc":["qc.view"],"page.mnt":["mnt.view"],"page.emp":["emp.view"],"page.appr":[]};
 const legToNew=arr=>[...new Set(arr.flatMap(k=>LEG2NEW[k]||[k]))].filter(k=>ALL_KEYS.includes(k));
 const ROLE_RIGHTS_OLD={Staff:["qc.create","page.req","req.create"],"Department head":["qc.create","page.req","req.create","req.check"],Purchase:["qc.create","page.req","req.create","page.est","page.po","page.saved","page.rates","po.create"],
- Director:["qc.create","page.req","req.create","req.approve","proj.view","page.po","page.saved","page.appr","page.rep","page.stock","page.sales","sales.all","page.prod","po.approve","po.delete","fin.view","gst.view","hr.view","qc.view","emp.view","mnt.view","att.view","lv.view","sal.view","gate.view","adv.view","kz.view","fb.view"],Store:["qc.create","page.req","req.create","page.grn","page.stock","grn.create","rgp.manage","stock.issue"],Accounts:["qc.create","page.req","req.create","page.acct","acct.book","fin.view","fin.edit","gst.view"],Sales:["qc.create","page.req","req.create","page.sales","sales.edit","proj.view","proj.create","proj.edit","proj.delete"],Production:["qc.create","page.req","req.create","page.prod","prod.edit","page.stock","proj.view"]};
+ Director:["qc.create","page.req","req.create","req.approve","proj.view","page.po","page.saved","page.appr","page.rep","page.stock","page.sales","sales.all","page.prod","po.approve","po.delete","fin.view","gst.view","hr.view","qc.view","emp.view","mnt.view","att.view","lv.view","sal.view","gate.view","adv.view","kz.view","fb.view","pja.view","pjb.view"],Store:["qc.create","page.req","req.create","page.grn","page.stock","grn.create","rgp.manage","stock.issue"],Accounts:["qc.create","page.req","req.create","page.acct","acct.book","fin.view","fin.edit","gst.view","pja.view"],Sales:["qc.create","page.req","req.create","page.sales","sales.edit","proj.view","proj.create","proj.edit","proj.delete","pja.view","pja.create","pja.edit","pja.delete","pjb.view"],Production:["qc.create","page.req","req.create","page.prod","prod.edit","page.stock","proj.view","pjb.view","pjb.create","pjb.edit"]};
 const ROLE_RIGHTS=Object.fromEntries(Object.entries(ROLE_RIGHTS_OLD).map(([r,a])=>[r,legToNew(a)]));ROLE_RIGHTS.Admin=ALL_KEYS.slice();ROLE_RIGHTS.Maker=ROLE_RIGHTS.Requester=ROLE_RIGHTS.Staff;ROLE_RIGHTS.Checker=ROLE_RIGHTS.HOD=ROLE_RIGHTS["Department head"];ROLE_RIGHTS.Approver=ROLE_RIGHTS.Director;ROLE_RIGHTS.Purchaser=ROLE_RIGHTS.Purchase;
 const baseRights=u=>{if(!u)return[];if(Array.isArray(u.rights))return u.rights.includes("v2")?u.rights.filter(k=>ALL_KEYS.includes(k)):legToNew(u.rights);const r=ROLE_RIGHTS[u.role]||[];const x=isHrDept(u)?["hr.view","hr.create","hr.edit","emp.view","emp.create","emp.edit","att.view","att.create","att.edit","lv.view","lv.create","lv.edit","sal.view","sal.create","sal.edit","gate.view","gate.edit","adv.view","adv.edit","kz.view","kz.edit","fb.view","fb.edit"]:isQcDept(u)?["qc.view","qc.create","qc.edit"]:isMntDept(u)?["mnt.view","mnt.create","mnt.edit"]:isSecDept(u)?["gate.view","gate.edit"]:[];return x.length?[...new Set([...r,...x])]:r};
 const isQcDept=u=>/^(qc|qa|quality( control| assurance)?)$/i.test(String(u&&u.dept||"").trim());
@@ -1746,7 +1753,7 @@ const ALIAS={"page.req":["req.view"],"page.est":["est.view"],"page.po":["po.view
   "sales.edit":["sales.create","sales.edit"],"prod.edit":["prod.create","prod.edit"]};
 const has=r=>{const s=rightsOf(me);if(s.includes(r))return true;const a=ALIAS[r];return!!a&&a.some(x=>s.includes(x))};
 const TABS={req:["Staff","Department head","Director","Purchase","Admin"],est:["Purchase","Admin"],po:["Purchase","Director","Admin"],saved:["Purchase","Director","Admin"],appr:["Director","Admin"],grn:["Store","Admin"],acct:["Accounts","Admin"],rates:["Purchase","Admin"],mast:["Admin"]};
-const can=v=>v==="home"||(v==="todo"?todoCan():false)||(v==="pout"?poutCan():false)||(v==="plog"?plogCan():false)||v==="dash"||(v==="qc"&&typeof capa!=="undefined"&&capa.some(c=>capaRcaMine(c)))||(v==="mnt"&&!!me)||(v==="lv"?lvCan():false)||(v==="adv"?advCan():false)||(v==="kz"&&!!me)||(v==="fb"?fbCan():false)||(v==="sreg"?regCan("sales"):false)||(v==="preg"||v==="pinv"?regCan("pur"):false)||(v==="dnv"?has("dn.view"):false)||(v==="fin"?finCan():false)||(v==="gstr"?gstCan():false)||(v==="jw"?(has("page.grn")||has("rgp.manage")||has("inv.view")):false)||(v==="undo"?canUndo():false)||(v==="tally"?tlCan():false)||(v==="imp"?(()=>{try{return impRows().length>0}catch(e){return isRole("Admin")}})():false)||(v==="buy"?has("po.create"):v==="rmast"?(has("po.create")||isRole("Admin")||has("page.rates")):false)||(["so","dc","inv","cn"].includes(v)?has(v+".view"):has("page."+v));
+const can=v=>v==="home"||(v==="pj"?pjSee():false)||(v==="todo"?todoCan():false)||(v==="pout"?poutCan():false)||(v==="plog"?plogCan():false)||v==="dash"||(v==="qc"&&typeof capa!=="undefined"&&capa.some(c=>capaRcaMine(c)))||(v==="mnt"&&!!me)||(v==="lv"?lvCan():false)||(v==="adv"?advCan():false)||(v==="kz"&&!!me)||(v==="fb"?fbCan():false)||(v==="sreg"?regCan("sales"):false)||(v==="preg"||v==="pinv"?regCan("pur"):false)||(v==="dnv"?has("dn.view"):false)||(v==="fin"?finCan():false)||(v==="gstr"?gstCan():false)||(v==="jw"?(has("page.grn")||has("rgp.manage")||has("inv.view")):false)||(v==="undo"?canUndo():false)||(v==="tally"?tlCan():false)||(v==="imp"?(()=>{try{return impRows().length>0}catch(e){return isRole("Admin")}})():false)||(v==="buy"?has("po.create"):v==="rmast"?(has("po.create")||isRole("Admin")||has("page.rates")):false)||(["so","dc","inv","cn"].includes(v)?has(v+".view"):has("page."+v));
 const isRole=(...r)=>!!me&&r.includes(me.role);
 const LAND={Director:"appr",Store:"grn",Accounts:"acct"};
 const landing=()=>"home";
@@ -1776,7 +1783,7 @@ const MNAV_ALT={saved:["appr","po"]};
 const mvList=v=>[v,...(MNAV_ALT[v]||[])],mvOk=v=>{const b=$("#tab-"+v);return!!b&&!b.hidden&&can(v)},mvGo=v=>mvList(v).find(mvOk)||v;
 function mnavOpen(g){if(g===undefined){try{return localStorage.getItem(MNAV_K)||""}catch(e){return""}}try{localStorage.setItem(MNAV_K,g)}catch(e){}}
 function renderMnav(){const cur=views.find(x=>!$("#view-"+x).hidden);const mn=$("#mnav");
-  const G=MNAV.map(([h,L])=>[h,L.filter(([v])=>{if(v==="rgp")return can("grn")&&!$("#tab-grn").hidden;return mvList(v).some(mvOk)})]).filter(([,L])=>L.length);
+  const G=MNAV.map(([h,L])=>[h,L.filter(([v])=>{if(v==="rgp")return can("grn")&&!$("#tab-grn").hidden;if(v==="pjP")return mvOk("pj")&&!pjCan("a","view");if(v==="pj")return mvOk("pj")&&pjCan("a","view");return mvList(v).some(mvOk)})]).filter(([,L])=>L.length);
   const curG=(G.find(([h,L])=>h&&L.some(([v])=>mvList(v).includes(cur)))||[])[0]||"";if(cur!==renderMnav.cur){renderMnav.cur=cur;if(curG)mnavOpen(curG)}const open=mnavOpen();
   mn.innerHTML=G.map(([h,L])=>{let sum=0;const items=L.map(([v,ic,t])=>{const n=v==="rgp"?0:mvList(v).filter(mvOk).reduce((a,x)=>{const bd=$("#tab-"+x).querySelector(".badge");return a+(bd?parseInt(bd.textContent,10)||0:0)},0);sum+=n;return `<button type="button" data-mv="${v}"${mvList(v).includes(cur)?' aria-current="true"':""}><span class="mi" aria-hidden="true">${ic}</span>${esc(t)}${n?`<span class="badge">${n}</span>`:""}</button>`}).join("");
     return h?`<div class="mg${h===open?" on":""}"><button type="button" class="mh" data-mg="${esc(h)}" aria-expanded="${h===open}"><span class="mht">${esc(h)}</span>${sum?`<span class="badge">${sum}</span>`:""}<span class="mch" aria-hidden="true"></span></button><div class="mgi">${items}</div></div>`:items}).join("");
@@ -7296,7 +7303,7 @@ function renderMasters(){
   $("#m-users").innerHTML=M.users.map((u,i)=>`<tr data-t="users" data-i="${i}"><td><b>${esc(u.name)}</b></td><td>${u.email?esc(u.email):`<span class="note">Not set</span>`}</td><td>${u.dept?esc(u.dept):`<span class="note">None</span>`}</td><td>${u.plant&&plantBy(u.plant)?esc(plantBy(u.plant).name):`<span class="note">Not set (${esc(plantName("P1"))})</span>`}</td><td><span class="note">${uSeeTxt(u)}</span></td><td>${esc(u.role)}${jobWarn(u)}</td><td>${uGoTxt(u)}</td><td>${(rightsOf(u).includes("po.approve")||u.role==="Department head")?`<span class="row" style="gap:6px;flex-wrap:nowrap">${u.sig?`<img src="${u.sig}" alt="Signature of ${esc(u.name)}" style="height:26px;background:#fff;border-radius:3px">`:""}<button class="btn" type="button" data-sig="${i}" style="font-size:12px;padding:3px 8px">${u.sig?"Change":"Upload"}</button></span>`:`<span class="note">Not needed</span>`}</td><td style="white-space:nowrap">${uEd?`<button class="btn" type="button" data-uedit="${i}" style="font-size:12px;padding:3px 10px" aria-label="Edit ${esc(u.name)}">Edit</button> <button class="x" data-mdel aria-label="Remove ${esc(u.name)}">×</button>`:""}</td></tr>`).join("")||`<tr><td colspan="9" class="empty">No users yet.</td></tr>`;
   renderPtypes();renderJprocs();
   $("#m-depts").innerHTML=M.depts.map((d,i)=>`<tr data-t="depts" data-i="${i}"${isAct(d)?"":' class="inact"'}><td><input id="md${i}-n" data-f="name" value="${esc(d.name)}"></td><td><select id="md${i}-h" data-f="hod">${opts(hods,d.hod,"None")}</select></td><td>${actBtn(d,true,"data-mact")}</td><td><button class="x" data-mdel aria-label="Remove ${esc(d.name)}">×</button></td></tr>`).join("")||`<tr><td colspan="4" class="empty">No departments yet.</td></tr>`;
-  const pjE=projCan("edit"),pjD=projCan("delete"),pjRO=pjE?"":" disabled";$("#m-proj-form").hidden=!projCan("create");
+  const pjE=projCan("edit"),pjD=projCan("delete"),pjRO=pjE?"":" disabled";$("#m-proj-form").hidden=!projCan("create");{const n=$("#mp-no");if(n)n.placeholder="Job No. (next free "+zNext()+")"}
   $("#m-projs").innerHTML=M.projects.map((p,i)=>`<tr data-t="projects" data-i="${i}"><td><input${pjRO} id="mp${i}-n" data-f="no" value="${esc(p.no)}" style="font-family:var(--mono)"></td><td><input${pjRO} id="mp${i}-d" data-f="desc" value="${esc(p.desc)}"></td><td><input${pjRO} id="mp${i}-c" data-f="cust" value="${esc(p.cust)}"></td><td><select${pjRO} id="mp${i}-s" data-f="status">${["Active","Closed"].map(x=>`<option${x===p.status?" selected":""}>${x}</option>`).join("")}</select></td><td>${pjD?`<button class="x" data-mdel aria-label="Remove ${esc(p.no)}">×</button>`:""}</td></tr>`).join("")||`<tr><td colspan="5" class="empty">No projects yet.</td></tr>`;
   renderHods();refreshWho();if(!$("#view-users").hidden)renderRights();
   $("#projects").innerHTML=M.projects.filter(p=>p.status==="Active"&&isJobNo(p.no)).map(p=>`<option value="${esc(p.no)}">${esc(p.desc)}</option>`).join("");
@@ -9238,6 +9245,206 @@ views.push("pinv");GROUPS.pur.splice(Math.max(0,GROUPS.pur.indexOf("preg")),0,"p
   MNAV.splice(i,1,["Store",L.filter(x=>!AC.includes(x[0])&&!PR.includes(x[0]))],["Production",L.filter(x=>PR.includes(x[0]))],["Accounts",L.filter(x=>AC.includes(x[0]))])}
   const A=(MNAV.find(s=>s[0]==="Accounts")||[,[]])[1],k=A.findIndex(x=>x[0]==="acct");A.splice(k+1,0,["dnv","↩️","Debit notes"]);
   const m=MNAV.find(s=>s[0]==="Masters");if(m)m[0]="Masters & admin"}
+/* ---------- Projects (owner 2026-12-07): one list of every ZT number (ZT No. = project No.), joined to its sales order.
+   A project is the job card record (collection "jobs", id = ZT No.) plus the ZT entry in Masters > Projects, so there is one number series.
+   Part A (j.pa) is the sales details from the Sales Order sheet (value, scope, dates); rights pja.*. Part B is production: the processes
+   (j.ops, the same as the job card's operations), project head, planned dispatch, remarks and dispatch details (j.pb); rights pjb.*.
+   Production sees Part A's mould details without the price. Users whose rights were hand-set before this have neither key: they get
+   Part A with sales order rights and Part B with production rights until the Admin ticks them.
+   For a few days the Google Sheet still comes in: its moulds show here, and the Admin's app copies new ones in (an ERP project wins,
+   the sheet only fills blanks). The sheet can also be uploaded once as Excel. */
+const PA_F=[["proj","Customer project"],["sector","Sector"],["value","Value of mould base ₹","num"],["mode","Delivery mode"],["custPO","Customer PO"],["custPODate","Customer PO date","date"],["metal","Metal type and scope"],["cls","Mould class"],["size","Mould size"],["wt","Mould weight (kg)","num"],
+  ["cut","Material cutting data","date"],["final","Final data date","date"],["rev","Revision data","date"],["cdue","Customer dispatch date","date"]];
+const PA_SCOPE=[["finish","Outer clean cut"],["round","Round parts"],["pb","PB child part"],["child","Child parts"],["hyllum","Hyllum sheet"],["cmm","CMM"],["box","Box"]];
+const PB_F=[["head","Project head"],["plan","Planned dispatch","date"],["actual","Actual dispatch","date"],["lr","LR number"],["veh","Vehicle number"],["tcost","Transit cost ₹","num"]];
+function pjCan(part,act){if(!me)return false;if(isRole("Admin"))return true;const s=rightsOf(me),p=part==="a"?"pja.":"pjb.";
+  if(s.some(k=>/^pj[ab]\./.test(k)))return s.includes(p+act)||(act==="view"&&(s.includes(p+"edit")||s.includes(p+"create")));
+  if(part==="a")return act==="view"?has("so.view"):has("so."+(act==="delete"?"delete":act==="create"?"create":"edit"));
+  return act==="view"?has("prod.view"):has(act==="create"?"prod.create":"prod.edit")}
+function pjSee(){return pjCan("a","view")||pjCan("b","view")}
+const zNum=t=>{const m=String(t||"").toUpperCase().replace(/[\s_\-]+/g,"").match(/^ZT(\d{2,6})$/);return m?+m[1]:0};
+/* next free ZT No.: one series for Masters > Projects, job cards, sales orders and the sheet */
+function zNext(){let n=0;const f=t=>{const v=zNum(t);if(v>n)n=v};(M.projects||[]).forEach(p=>f(p.no));jobs.forEach(j=>f(j.no));
+  sorders.forEach(s=>gsJobs(s.job).forEach(f));try{gsData().moulds.forEach(m=>f(m.zt))}catch(e){}return"ZT"+(n+1)}
+const pjMaster=no=>(M.projects||[]).find(p=>key(p.no)===key(no))||null;
+/* every project: job records, Masters > Projects entries with no job record yet, and sheet moulds not in the ERP yet */
+function pjAll(){const by=new Map();jobs.forEach(j=>{if(isJobNo(j.no))by.set(key(j.no),{j,no:j.no})});
+  (M.projects||[]).forEach(p=>{if(isJobNo(p.no)&&!by.has(key(p.no)))by.set(key(p.no),{j:null,mp:p,no:String(p.no).toUpperCase()})});
+  let G=[];try{G=gsData().moulds}catch(e){}G.forEach(m=>{const k=key(m.zt),r=by.get(k);if(r)r.gs=m;else by.set(k,{j:null,gs:m,no:m.zt})});
+  return[...by.values()].map(r=>Object.assign(r,{v:pjView(r)}))}
+/* one flat view of a project, from its record, else the master entry or sheet row */
+function pjView(r){const j=r.j,pa=Object.assign({},j&&j.pa||{}),pb=Object.assign({},j&&j.pb||{}),m=r.gs;
+  if(m){PA_F.forEach(([k])=>{if(pa[k]==null||pa[k]===""){const v=k==="proj"?m.desc:m[k];if(v!=null&&v!=="")pa[k]=v}});PA_SCOPE.forEach(([k])=>{if(!pa[k]&&m[k])pa[k]=m[k]});if(!pa.note&&m.note)pa.note=m.note;
+    if(!pb.plan&&m.plan)pb.plan=m.plan;if(!pb.actual&&m.actual)pb.actual=m.actual}
+  const cust=(j&&j.cust)||(r.mp&&r.mp.cust)||(m&&(gsCust(m.cust)||{}).name)||(m&&m.cust)||"",proj=pa.proj||(j&&j.desc)||(r.mp&&r.mp.desc)||"";
+  let so=j&&j.so||"";if(!so){const s=sorders.find(s=>gsJobs(s.job).includes(key(r.no).replace(/\s+/g,"")));if(s)so=s.no}
+  const done=!!pb.actual||(j&&j.status==="Completed")||(!j&&m&&gsState(m).k==="disp")||(!j&&r.mp&&r.mp.status==="Closed");
+  return{no:r.no,cust,proj,so,pa,pb,done,plant:(j&&j.plant)||(m?"P2":""),src:j?"":r.mp?"master":"sheet",pct:j?jobPct(j):done?100:0,now:j&&((j.ops||[]).find(o=>o.status==="Running")||{}).op||"",
+    nx:j&&((j.ops||[]).find(o=>o.status!=="Done")||{}).op||"",rep:j&&j.rep||""}}
+/* status: dispatched (with days early / late against the customer date), late, due in n days, open */
+function pjState(v){const t=today(),dd=(a,b)=>Math.round((Date.parse(a)-Date.parse(b))/864e5);
+  if(v.done){const a=v.pb.actual,c=v.pa.cdue;if(a&&c){const x=dd(a,c);return{k:"disp",t:`Dispatched ${dmy(a).slice(0,5)}${x?` · ${Math.abs(x)} day${Math.abs(x)===1?"":"s"} ${x>0?"late":"early"}`:" · on time"}`,c:x>0?"st-Back":"st-Approved"}}
+    return{k:"disp",t:a?"Dispatched "+dmy(a):"Completed",c:"st-Approved"}}
+  const due=v.pa.cdue||v.pb.plan;if(!due)return{k:"open",t:"Open",c:"calc"};const d=dd(due,t);
+  if(d<0)return{k:"late",t:`Late ${-d} day${d===-1?"":"s"}`,c:"st-Back"};return{k:"open",t:d===0?"Due today":`Due in ${d} day${d===1?"":"s"}`,c:d<=7?"st-Draft":"sugg",soon:d<=7}}
+/* OTD as in the sheet: internal = actual - planned, external = actual - customer date (days; minus = early) */
+const pjOtd=v=>{const a=v.pb.actual;if(!a)return null;const f=x=>x?Math.round((Date.parse(a)-Date.parse(x))/864e5):null;return{int:f(v.pb.plan),ext:f(v.pa.cdue)}};
+let pjQ="",pjF="open",pjJC=null,pjHi="";
+function renderPj(){const P=$("#pjList");if(!P)return;const A=pjCan("a","view"),B=pjCan("b","view");
+  $("#btn-pj-new").hidden=!(pjCan("a","create"));$("#btn-pj-imp").hidden=!(pjCan("a","create")||isRole("Admin"));
+  const JC=new Map();if(A){try{jobCosting().forEach(r=>JC.set(key(r.no),r))}catch(e){}}pjJC=JC;
+  const all=pjAll().filter(r=>!r.v.plant||inPlant(r.v)).map(r=>Object.assign(r,{s:pjState(r.v),c:JC.get(key(r.no))}));
+  const nb=r=>r.s.k==="disp"&&r.c&&r.c.order>0&&r.c.billed<0.5;
+  const cnt={open:all.filter(r=>r.s.k!=="disp").length,late:all.filter(r=>r.s.k==="late").length,soon:all.filter(r=>r.s.soon).length,nb:all.filter(nb).length,disp:all.filter(r=>r.s.k==="disp").length,all:all.length};
+  const q=key(pjQ),L=all.filter(r=>(pjF==="all"||(pjF==="open"?r.s.k!=="disp":pjF==="soon"?r.s.soon:pjF==="nb"?nb(r):r.s.k===pjF))&&(!q||key([r.no,r.v.cust,r.v.proj,A?soLbl(r.v.so):"",A?r.v.pa.custPO:"",r.v.pa.size,r.v.rep].join(" ")).includes(q)))
+    .sort((a,b)=>(key(b.no)===key(pjHi))-(key(a.no)===key(pjHi))||(pjF==="disp"||pjF==="all"?zNum(b.no)-zNum(a.no):String(a.v.pa.cdue||a.v.pb.plan||"9").localeCompare(String(b.v.pa.cdue||b.v.pb.plan||"9"))||zNum(b.no)-zNum(a.no)));
+  const sheet=all.filter(r=>r.v.src==="sheet").length;
+  $("#pjFil").innerHTML=[["open","Open"],["late","Late"],["soon","Due in 7 days"],...(A?[["nb","Dispatched, not billed"]]:[]),["disp","Dispatched"],["all","All"]].map(([k,l])=>`<button class="btn${pjF===k?" primary":""}" type="button" data-pjf="${k}">${l} (${cnt[k]})</button>`).join("")+
+    (sheet?`<span class="note">${sheet} only in the Google Sheet so far${isRole("Admin")?` <button class="btn" type="button" id="btn-pj-gs">Bring them in now</button>`:""}</span>`:"");
+  const prog=v=>v.src==="sheet"&&!v.done?`<span class="note">Not started in the ERP</span>`:`<span style="display:inline-block;width:44px;height:6px;background:var(--bg);border-radius:3px;vertical-align:middle"><span style="display:block;height:6px;width:${v.pct}%;background:var(--accent);border-radius:3px"></span></span> ${v.pct}%${v.now?` <span class="note">· ${esc(v.now)}</span>`:""}`;
+  const cols=[["ZT No.","no"],["Customer · project"],...(A?[["Sales order"],["Value ₹","num"]]:[]),["Class · size · kg"],["Planned · customer date"],...(B||A?[["Production"]]:[]),["Status"],["","act"]];
+  P.innerHTML=L.length?ltT(cols,L.map(r=>{const v=r.v,pa=v.pa;return{a:` data-pjo="${esc(r.no)}" style="cursor:pointer${key(r.no)===key(pjHi)?";background:var(--sugg-bg)":""}"`,c:[`<b>${esc(r.no)}</b>${v.rep?`<br><span class="note">Repeat of ${esc(v.rep)}</span>`:""}${v.src==="sheet"?`<br><span class="chip sugg" title="Only in the Google Sheet so far">Sheet</span>`:""}`,`<b>${esc(v.cust||"-")}</b>${v.proj?` · ${esc(v.proj)}`:""}`,
+    ...(A?[v.so?esc(soLbl(v.so))+(pa.custPO?`<br><span class="note">PO ${esc(pa.custPO)}</span>`:""):`<span class="chip st-Back">No SO yet</span>`,pa.value?fmt0(pa.value):"-"]:[]),
+    esc([pa.cls,pa.size,pa.wt?fmt0(pa.wt):""].filter(Boolean).join(" · ")||"-"),`${ltD(v.pb.plan)} · <span class="note">${ltD(pa.cdue)}</span>`,...(B||A?[prog(v)]:[]),
+    `<span class="chip ${r.s.c}">${esc(r.s.t)}</span>`,`<button class="btn" type="button" data-pjo="${esc(r.no)}">Open</button>`]}})):
+    `<div class="empty">${all.length?"Nothing matches.":"No projects yet. Press + New project."}</div>`}
+function pjSave(j){j.updatedAt=new Date().toISOString();const o=jobs.find(x=>key(x.no)===key(j.no));if(o)Object.assign(o,j);else{j.createdAt=j.createdAt||j.updatedAt;jobs.unshift(j)}saveJobs();
+  /* the ZT number stays in Masters > Projects (Job No. pickers on requests, POs and GRNs read it) */
+  const p=pjMaster(j.no),st=j.status==="Completed"?"Closed":"Active",desc=(j.pa&&j.pa.proj)||j.desc||"";
+  if(projCan("create")||projCan("edit")){if(!p){M.projects.push({no:j.no,desc,cust:j.cust||"",status:st});saveM()}else if((!p.desc&&desc)||(!p.cust&&j.cust)||p.status!==st){if(!p.desc)p.desc=desc;if(!p.cust)p.cust=j.cust||"";p.status=st;saveM()}}}
+/* link the sales order: the order's Job No. gets the ZT number too (job costing reads it) */
+function pjLinkSO(j){if(!j.so||!has("so.edit"))return;const s=sorders.find(x=>String(x.no)===String(j.so));if(!s)return;const z=gsJobs(s.job);if(z.includes(key(j.no).replace(/\s+/g,"")))return;
+  s.job=s.job?s.job+", "+j.no:j.no;s.updatedAt=new Date().toISOString();sdSave("so")}
+/* picking the sales order fills what it already has (owner 2026-12-07): customer, plant, customer PO and date, value of this ZT's
+   lines (or the order's total when it is for this one project), customer date from the order's due date, and the project from the
+   quotation's title or the order line. Only empty boxes are filled. */
+function pjFillSO(j,s){if(!s)return;const pa=j.pa||(j.pa={}),z=key(j.no).replace(/\s+/g,"");j.so=s.no;if(s.cust)j.cust=s.cust;if(s.plant)j.plant=s.plant;
+  if(!pa.custPO&&s.custPO)pa.custPO=s.custPO;if(!pa.custPODate&&s.custPODate)pa.custPODate=s.custPODate;if(!pa.cdue&&s.due)pa.cdue=s.due;
+  if(!pa.value){const P=soByJob(s),m=P.find(r=>key(r.job).replace(/\s+/g,"")===z),one=P.length<=1&&(!P.length||!isJobNo(P[0].job)||key(P[0].job).replace(/\s+/g,"")===z);
+    const v=m?m.amt:one?(s.lines||[]).reduce((a,l)=>a+(+l.qty||0)*(+l.rate||0)*(1-(+l.dis||0)/100),0):0;if(v)pa.value=Math.round(v*100)/100}
+  if(!pa.proj){const d=s.deal&&dealBy(s.deal),L=(s.lines||[]).filter(l=>!String(l.job||"").trim()||key(lnJob(l,s)).replace(/\s+/g,"")===z);
+    pa.proj=(d&&d.title)||String((L[0]||{}).desc||"").replace(/\bZT\s*-?\d+\b/ig,"").trim()}
+  if(!pa.sector){const o=jobs.filter(x=>key(x.cust)===key(j.cust)&&x.pa&&x.pa.sector).sort((a,b)=>zNum(b.no)-zNum(a.no))[0];if(o)pa.sector=o.pa.sector}}
+const pjBlank=no=>({no,cust:"",desc:"",so:"",start:today(),due:"",status:"Planned",ops:[],qc:[],log:[],pa:{},pb:{},plant:curPlant||(me&&me.plant&&plantBy(me.plant)?me.plant:"")||(jobs.find(x=>x.plant&&!x.src)||jobs.find(x=>x.plant)||{}).plant||defPlant()});
+/* the record for a project, made from the master entry or sheet row the first time it is opened for editing */
+function pjRec(no){const j=jobs.find(x=>key(x.no)===key(no));if(j)return JSON.parse(JSON.stringify(j));const r=pjAll().find(x=>key(x.no)===key(no));const v=r?r.v:null,b=pjBlank(String(no).toUpperCase());
+  if(v){b.cust=v.cust;b.desc=v.proj;b.so=v.so||"";b.pa=JSON.parse(JSON.stringify(v.pa));b.pb=JSON.parse(JSON.stringify(v.pb));if(v.plant)b.plant=v.plant;if(v.done){b.status="Completed";b.doneAt=v.pb.actual||today()}if(v.src==="sheet")b.src="sheet"}return b}
+const pjSoOpts=(j)=>{const L=sorders.filter(s=>!j.cust||key(s.cust)===key(j.cust)||String(s.no)===String(j.so)).sort((a,b)=>String(b.date||"").localeCompare(String(a.date||""))).slice(0,300);
+  return`<option value="">None yet</option>`+L.map(s=>`<option value="${esc(s.no)}"${String(s.no)===String(j.so)?" selected":""}>${esc(soLbl(s.no))} · ${esc(s.cust)}${s.custPO?" · PO "+esc(s.custPO):""}${s.job?" · "+esc(s.job):""}</option>`).join("")};
+const pjIn=(id,k,val,t,ro,ph)=>`<label class="f">${esc(t[1])}<input id="${id}" data-k="${k}" ${t[2]==="date"?'type="date"':t[2]==="num"?'type="number" step="any"':""} value="${esc(val??"")}"${ro?" disabled":""}${ph?` placeholder="${esc(ph)}"`:""}${k==="cust"?' list="custnames"':""}></label>`;
+/* the project window: Part A and Part B, each shown and saved only with its rights */
+function pjOpen(no){const j=pjRec(no),isNew=!jobs.some(x=>key(x.no)===key(no));pjWin(j,isNew?"edit":"edit")}
+function pjWin(j,mode){$("#pjWin")&&$("#pjWin").remove();const A=pjCan("a","view"),B=pjCan("b","view"),exists=jobs.some(x=>key(x.no)===key(j.no));
+  const aRO=!pjCan("a",exists?"edit":"create"),bRO=!pjCan("b",exists?"edit":"create");const v=pjView({j,no:j.no}),s=pjState(v),c=A&&pjJC?pjJC.get(key(j.no)):null,ot=pjOtd(v);
+  const d=document.createElement("div");d.className="modal";d.id="pjWin";d.setAttribute("role","dialog");d.setAttribute("aria-label","Project "+j.no);
+  const pa=j.pa||(j.pa={}),pb=j.pb||(j.pb={});
+  const partA=A?`<div class="panel stack" style="border-top:4px solid var(--s1,#2a78d6)"><div class="row"><span class="chip" style="background:var(--s1,#2a78d6);color:#fff">Part A</span><h3 class="rg" style="margin:0">Sales details</h3></div>
+    <div class="mpgrid">${pjIn("pa-cust","cust",j.cust,[0,"Customer"],aRO)}${pjIn("pa-proj","proj",pa.proj??j.desc,PA_F[0],aRO)}
+    <label class="f">Sales order<select id="pa-so" data-k="so"${aRO?" disabled":""}>${pjSoOpts(j)}</select>${!j.so&&has("so.create")&&exists?`<button class="btn mpnew" type="button" id="pj-mkso">Make SO</button>`:""}</label>
+    ${PA_F.slice(1).map(t=>(t[0]==="metal"?`<div class="pjh">Mould</div>`:"")+pjIn("pa-"+t[0],t[0],pa[t[0]],t,aRO)).join("")}
+    <div class="pjh">Scope</div>${PA_SCOPE.map(t=>pjIn("pa-"+t[0],t[0],pa[t[0]],t,aRO,"Yes / No / …")).join("")}
+    <label class="f mpw">Notes<textarea id="pa-note" data-k="note" rows="2"${aRO?" disabled":""}>${esc(pa.note||"")}</textarea></label></div>
+    ${exists?`<div class="row" style="gap:6px;flex-wrap:wrap"><span class="chip calc">Billed ₹ ${fmt0(c?c.billed:0)}</span><span class="chip calc">Cost so far ₹ ${fmt0(c?c.cost:0)}${c&&c.cost?` (material ${fmt0(Math.max(c.po,c.iss))} + labour ${fmt0(c.lab)})`:""}</span>${c&&c.mg!=null?`<span class="chip calc">Margin ${c.mg}%</span>`:""}${ot?`<span class="chip calc">OTD internal ${ot.int??"-"} · external ${ot.ext??"-"} days</span>`:""}</div>`:""}</div>`:"";
+  const sum=[j.cust,pa.proj||j.desc,pa.cls&&"class "+pa.cls,pa.size,pa.wt&&fmt0(pa.wt)+" kg",pa.metal,pa.final&&"final data "+dmy(pa.final),pa.cdue&&"customer date "+dmy(pa.cdue),
+    PA_SCOPE.filter(([k])=>pa[k]&&!/^(no|-|n\/a)$/i.test(pa[k])).map(([k,l])=>l+": "+pa[k]).join(", "),pa.mode&&"delivery "+pa.mode,pa.note].filter(Boolean).map(esc).join(" · ");
+  const OPS=j.ops||(j.ops=[]);
+  const partB=B?`<div class="panel stack" style="border-top:4px solid var(--s3,#1baf7a)"><div class="row"><span class="chip" style="background:var(--s3,#1baf7a);color:#fff">Part B</span><h3 class="rg" style="margin:0">Production</h3><span style="flex:1"></span>${exists?`<button class="btn" type="button" id="pj-job">Open job card</button>`:""}</div>
+    ${A?"":`<div class="note" style="border:1px dashed var(--line);border-radius:6px;padding:8px">${sum||"No sales details yet."}</div>`}
+    <div class="mpgrid">${pjIn("pb-head","head",pb.head,PB_F[0],bRO)}${pjIn("pb-plan","plan",pb.plan,PB_F[1],bRO)}
+    <label class="f">Status<select id="pb-st" data-k="status"${bRO?" disabled":""}>${JOB_ST.map(x=>`<option${x===j.status?" selected":""}>${x}</option>`).join("")}</select></label><label class="f">Done<input value="${jobPct(j)}%" disabled></label></div>
+    <div class="row"><b>Processes</b><span style="flex:1"></span>${bRO?"":`<button class="btn" type="button" id="pj-route">Standard mould route</button><button class="btn" type="button" id="pj-addop">+ Process</button>`}</div>
+    <div class="tablebox"><table class="mt" style="min-width:760px"><thead><tr><th>Process</th><th>Person</th><th>Planned start</th><th>Planned end</th><th>Actual start</th><th>Actual end</th><th>Status</th><th></th></tr></thead><tbody>
+    ${OPS.map((o,i)=>`<tr data-i="${i}"><td><input data-o="op" value="${esc(o.op)}" list="opnames"${bRO?" disabled":""} style="min-width:150px"></td><td><input data-o="who" value="${esc(o.who||"")}" list="allusers"${bRO?" disabled":""} style="min-width:90px"></td>${["ps","pe","start","end"].map(f=>`<td><input type="date" data-o="${f}" value="${esc(o[f]||"")}"${bRO?" disabled":""}></td>`).join("")}<td><select data-o="status"${bRO?" disabled":""}>${OP_ST.map(x=>`<option${x===o.status?" selected":""}>${x}</option>`).join("")}</select></td><td>${bRO?"":`<button class="x" type="button" data-odel="${i}" aria-label="Remove">×</button>`}</td></tr>`).join("")||`<tr><td colspan="8" class="empty">No processes yet.${bRO?"":" Add the standard mould route or + Process."}</td></tr>`}</tbody></table></div>
+    <label class="f">Remarks by project head<textarea id="pb-rem" data-k="rem" rows="2"${bRO?" disabled":""}>${esc(pb.rem||"")}</textarea></label>
+    <div class="mpgrid">${PB_F.slice(2).map(t=>pjIn("pb-"+t[0],t[0],pb[t[0]],t,bRO)).join("")}</div></div>`:"";
+  d.innerHTML=`<div class="panel stack mpbox" style="max-width:${A&&B?1180:760}px"><div class="row"><h2 class="sec" style="margin:0">${esc(j.no)}${j.cust?" · "+esc(j.cust):""}${(pa.proj||j.desc)?" · "+esc(pa.proj||j.desc):""}</h2><span class="chip ${s.c}">${esc(s.t)}</span>${j.rep?`<span class="chip calc">Repeat of ${esc(j.rep)}</span>`:""}${j.src==="sheet"&&!exists?`<span class="chip sugg">From the Google Sheet</span>`:""}<span style="flex:1"></span>${A&&j.so?`<button class="btn" type="button" id="pj-so">Open sales order</button>`:""}<button class="btn" type="button" id="pj-x">Close</button>${aRO&&bRO?"":`<button class="btn primary" type="button" id="pj-save">Save</button>`}</div>
+    <div class="pjparts" style="display:grid;grid-template-columns:${A&&B?"minmax(0,1fr) minmax(0,1.45fr)":"minmax(0,1fr)"};gap:12px;align-items:start">${partA}${partB}</div></div>`;
+  document.body.appendChild(d);const q=x=>d.querySelector(x);
+  d.addEventListener("input",e=>{const el=e.target;NAV.dirty=true;if(el.dataset.o){const o=OPS[+el.closest("tr").dataset.i];o[el.dataset.o]=el.value;if(el.dataset.o==="start"&&el.value&&o.status==="Pending")o.status="Running";if(el.dataset.o==="end"&&el.value)o.status="Done";return}
+    const k=el.dataset.k;if(!k)return;const inA=!!el.closest("[style*='--s1']");if(k==="cust")j.cust=el.value;else if(k==="so")j.so=el.value;else if(k==="status")j.status=el.value;else if(inA){pa[k]=el.type==="number"?(el.value===""?"":+el.value):el.value}else pb[k]=el.type==="number"?(el.value===""?"":+el.value):el.value});
+  d.addEventListener("change",e=>{const el=e.target;if(el.dataset.o==="status"){const o=OPS[+el.closest("tr").dataset.i];o.status=el.value;if(el.value==="Running"&&!o.start)o.start=today();if(el.value==="Done"&&!o.end)o.end=today();pjWin(j,mode)}
+    else if(el.id==="pa-so"&&el.value){const s=sorders.find(x=>String(x.no)===el.value);if(s){pjFillSO(j,s);NAV.dirty=true;pjWin(j,mode);toast("Empty boxes filled from "+soLbl(s.no))}}
+    else if(el.id==="pa-cust"){const L=jobs.filter(x=>key(x.cust)===key(el.value)&&x.pa&&x.pa.sector);if(!pa.sector&&L.length){pa.sector=L[0].pa.sector;const s=q("#pa-sector");if(s)s.value=pa.sector}}});
+  d.onclick=e=>{const t=e.target,id=t.id;if(t===d||id==="pj-x"){if(NAV.dirty&&!(aRO&&bRO)&&!confirm("Close without saving?"))return;NAV.dirty=false;d.remove();return}
+    if(id==="pj-addop"){OPS.push({op:"",machine:"",who:"",plan:"",act:"",status:"Pending",start:"",end:"",remark:""});pjWin(j,mode);return}
+    if(id==="pj-route"){DEF_ROUTE.forEach(([op,m])=>{if(!OPS.some(o=>key(o.op)===key(op)))OPS.push({op,machine:machines().some(x=>x.name===m&&isAct(x))?m:"",who:"",plan:"",act:"",status:"Pending",start:"",end:"",remark:""})});pjWin(j,mode);toast("Standard route added. Remove what this project does not need.");return}
+    if(t.dataset.odel!=null){OPS.splice(+t.dataset.odel,1);pjWin(j,mode);return}
+    if(id==="pj-job"){d.remove();openJob(j.no);return}
+    if(id==="pj-so"){d.remove();const s=sorders.find(x=>String(x.no)===String(j.so));if(s)sdOpen("so",s,false);return}
+    if(id==="pj-mkso"){d.remove();const c=custByName(j.cust);sdOpen("so",sdNew("so",{plant:j.plant||defPlant(),cust:c?c.name:j.cust,job:j.no,custPO:pa.custPO||"",custPODate:pa.custPODate||"",due:pa.cdue||"",lines:[{desc:(j.no+" "+(pa.proj||j.desc||"Mould base")).trim(),hsn:"84801000",qty:1,unit:"NOS",rate:pa.value||""}]}),true);toast(`After saving the sales order, open ${j.no} and pick it`);return}
+    if(id==="pj-save"){j.cust=String(j.cust||"").trim();if(!aRO&&!j.cust){toast("Fill in the customer");return}
+      const was=jobs.find(x=>key(x.no)===key(j.no));
+      /* each part is saved only by someone allowed to change it; the other part is kept as stored */
+      if(was){if(aRO){j.pa=was.pa;j.cust=was.cust;j.so=was.so}if(bRO){j.pb=was.pb;j.ops=was.ops;j.status=was.status}}
+      j.desc=(j.pa&&j.pa.proj)||j.desc||"";j.due=(j.pb&&j.pb.plan)||(j.pa&&j.pa.cdue)||j.due||"";j.ops=(j.ops||[]).filter(o=>String(o.op||"").trim());
+      if(j.pb&&j.pb.actual&&j.status!=="Completed")j.status="Completed";if(j.status==="Completed"&&!j.doneAt)j.doneAt=(j.pb&&j.pb.actual)||today();if(j.status!=="Completed")delete j.doneAt;
+      if(j.status==="Planned"&&j.ops.some(o=>o.status!=="Pending"))j.status="In progress";
+      pjSave(j);pjLinkSO(j);NAV.dirty=false;d.remove();renderPj();toast(`${j.no} saved`)}};}
+/* + New project: a window; New is the usual way, Repeat (rare) copies an old project */
+function pjNew(rep){if(!pjCan("a","create")){toast("You can view projects but not make new ones");return}$("#pjNewWin")&&$("#pjNewWin").remove();const no=zNext(),j=pjBlank(no);
+  const d=document.createElement("div");d.className="modal";d.id="pjNewWin";d.setAttribute("role","dialog");d.setAttribute("aria-label","New project");
+  const draw=()=>{const pa=j.pa;d.innerHTML=`<form class="panel stack mpbox"><div class="row"><h2 class="sec" style="margin:0">New project</h2><span class="chip sugg">Gets ${esc(no)}</span>${j.rep?`<span class="chip calc">Repeat of ${esc(j.rep)}</span>`:""}<span style="flex:1"></span>${rep?`<button class="btn" type="button" id="pn-new">Make a new one instead</button>`:`<button class="linkbtn note" type="button" id="pn-rep" style="font-size:12.5px">Repeat an old project</button>`}</div>
+    ${rep&&!j.rep?`<label class="f">Repeat which project? Type a ZT No., customer or customer project<input id="pn-q" autocomplete="off" placeholder="e.g. RPM-898"></label><div id="pn-res" class="stack" style="gap:4px"></div>`:""}
+    ${rep&&!j.rep?"":`<div class="mpgrid"><label class="f mpw">Sales order (pick it first: customer, customer PO, value and dates come from it)<select id="pn-so" data-k="so">${pjSoOpts(j)}</select></label>
+    ${pjIn("pn-cust","cust",j.cust,[0,"Customer *"],false)}${pjIn("pn-proj","proj",pa.proj,[0,"Customer project *"],false)}
+    ${plants().length>1?`<label class="f">Plant<select id="pn-plant">${plantOpts(j.plant)}</select></label>`:""}
+    ${PA_F.slice(1).filter(t=>!["rev"].includes(t[0])).map(t=>(t[0]==="metal"?`<div class="pjh">Mould</div>`:"")+pjIn("pn-"+t[0],t[0],pa[t[0]],t,false)).join("")}
+    <div class="pjh">Scope</div>${PA_SCOPE.map(t=>pjIn("pn-"+t[0],t[0],pa[t[0]],t,false,"Yes / No / …")).join("")}
+    <label class="f mpw">Notes<textarea id="pn-note" data-k="note" rows="2">${esc(pa.note||"")}</textarea></label></div>
+    <div class="note">* needed. The rest can be filled in later.${j.rep?` Copied from ${esc(j.rep)}: change anything that is different. Dates, sales order and customer PO start empty; production gets the same ${j.ops.length} process${j.ops.length===1?"":"es"}.`:""}</div>`}
+    <div class="row"><span style="flex:1"></span><button class="btn" type="button" id="pn-x">Cancel</button>${rep&&!j.rep?"":`<button class="btn primary">Create ${esc(no)}</button>`}</div></form>`;
+    const qi=d.querySelector("#pn-q");if(qi){qi.focus();qi.oninput=()=>{const k=key(qi.value);const R=k.length<2?[]:jobs.filter(x=>key([x.no,x.cust,x.desc,x.pa&&x.pa.proj].join(" ")).includes(k)).sort((a,b)=>zNum(b.no)-zNum(a.no)).slice(0,12);
+      d.querySelector("#pn-res").innerHTML=R.map(x=>`<button class="btn" type="button" data-pnr="${esc(x.no)}" style="text-align:left"><b>${esc(x.no)}</b> · ${esc(x.cust||"")} · ${esc((x.pa&&x.pa.proj)||x.desc||"")}${x.pa&&x.pa.cls?" · class "+esc(x.pa.cls):""}${x.pa&&x.pa.size?" · "+esc(x.pa.size):""}${x.doneAt?" · done "+dmy(x.doneAt):""}</button>`).join("")||(k.length<2?"":`<div class="note">No project found.</div>`)}}
+    else{const c=d.querySelector("#pn-cust");if(c&&!j.cust)c.focus()}};
+  d.addEventListener("input",e=>{const el=e.target,k=el.dataset.k;if(!k)return;if(k==="cust")j.cust=el.value;else if(k==="so")j.so=el.value;else j.pa[k]=el.type==="number"?(el.value===""?"":+el.value):el.value});
+  d.addEventListener("change",e=>{if(e.target.id==="pn-so"){const s=sorders.find(x=>String(x.no)===e.target.value);if(s){pjFillSO(j,s);draw();toast("Filled from "+soLbl(s.no)+". Fill in the rest.")}return}if(e.target.id==="pn-plant")j.plant=e.target.value;if(e.target.id==="pn-cust"){const L=jobs.filter(x=>key(x.cust)===key(j.cust)&&x.pa&&x.pa.sector).sort((a,b)=>zNum(b.no)-zNum(a.no));if(!j.pa.sector&&L.length){j.pa.sector=L[0].pa.sector;d.querySelector("#pn-sector").value=j.pa.sector}const c=custByName(j.cust);if(c){j.cust=c.name;e.target.value=c.name}d.querySelector("#pn-so").innerHTML=pjSoOpts(j)}});
+  d.onclick=e=>{const t=e.target;if(t===d||t.id==="pn-x"){d.remove();return}if(t.id==="pn-rep"){d.remove();pjNew(true);return}if(t.id==="pn-new"){d.remove();pjNew(false);return}
+    const r=t.closest("[data-pnr]");if(r){const o=jobs.find(x=>String(x.no)===r.dataset.pnr);if(!o)return;const pa=JSON.parse(JSON.stringify(o.pa||{}));["cut","final","rev","cdue","custPO","custPODate"].forEach(k=>delete pa[k]);if(!pa.proj)pa.proj=o.desc||"";
+      Object.assign(j,{rep:o.no,cust:o.cust||"",pa,plant:o.plant||j.plant,ops:(o.ops||[]).map(x=>({op:x.op,machine:x.machine||"",who:"",plan:x.plan||"",act:"",status:"Pending",start:"",end:"",remark:""}))});draw()}};
+  d.querySelector&&d.addEventListener("submit",e=>{e.preventDefault();j.cust=String(j.cust||"").trim();j.pa.proj=String(j.pa.proj||"").trim();if(!j.cust){toast("Fill in the customer");return}if(!j.pa.proj){toast("Fill in the customer project");return}
+    if(jobs.some(x=>key(x.no)===key(j.no))||pjMaster(j.no)&&pjMaster(j.no).cust&&key(pjMaster(j.no).cust)!==key(j.cust)){j.no=zNext()}
+    j.desc=j.pa.proj;j.due=j.pa.cdue||"";j.by=me.name;j.zNew=1;if(!custByName(j.cust)&&has("sales.create")){customers.push({id:itId(),name:j.cust,contact:"",phone:"",email:"",city:"",gstin:"",addr:""});saveCusts()}
+    pjSave(j);pjLinkSO(j);d.remove();pjQ="";$("#pj-q").value="";pjF="open";pjHi=j.no;renderPj();window.scrollTo(0,0);toast(`Project ${j.no} made${j.rep?" (repeat of "+j.rep+")":""}. Click it to open Part A and Part B.`)});
+  document.body.appendChild(d);draw()}
+/* sheet moulds into the ERP: new ZT numbers become projects; an ERP project already there only has its blanks filled (the ERP wins) */
+function pjFromMoulds(MS){const plan=(()=>{try{return gsPlan()}catch(e){return null}})(),soOf=new Map();if(plan){[...plan.linked,...plan.noJob].forEach(m=>soOf.set(m.zt,m.soNo));plan.make.forEach(G=>G.moulds.forEach(m=>{if(sorders.some(s=>key(s.no)===key(G.no)))soOf.set(m.zt,G.no)}))}
+  const R={add:[],fill:[],same:0};MS.forEach(m=>{const j0=jobs.find(x=>key(x.no)===key(m.zt)),pa={},pb={};
+    PA_F.forEach(([k])=>{const v=k==="proj"?m.desc:m[k];if(v!=null&&v!==""&&v!==0)pa[k]=v});PA_SCOPE.forEach(([k])=>{if(m[k])pa[k]=m[k]});if(m.note)pa.note=m.note;if(m.plan)pb.plan=m.plan;if(m.actual)pb.actual=m.actual;
+    const c=gsCust(m.cust),cust=c?c.name:m.cust||"",done=!!m.actual||m.doneTab||/complet|done|closed/i.test(m.done||"");
+    if(!j0){const j=Object.assign(pjBlank(m.zt),{cust,desc:pa.proj||"",so:soOf.get(m.zt)&&sorders.some(s=>String(s.no)===String(soOf.get(m.zt)))?soOf.get(m.zt):"",pa,pb,plant:"P2",src:"sheet",old:true,start:m.cut||m.final||today(),due:pb.plan||pa.cdue||"",status:done?"Completed":"Planned"});
+      if(done)j.doneAt=m.actual||m.cdue||m.plan||today();R.add.push(j);return}
+    const f={};Object.keys(pa).forEach(k=>{if(j0.pa==null||j0.pa[k]==null||j0.pa[k]==="")f["pa."+k]=pa[k]});Object.keys(pb).forEach(k=>{if(j0.pb==null||j0.pb[k]==null||j0.pb[k]==="")f["pb."+k]=pb[k]});if(!j0.cust&&cust)f.cust=cust;
+    if(Object.keys(f).length)R.fill.push({j:j0,f,done});else R.same++});return R}
+function pjApplyMoulds(R){R.add.forEach(j=>{const o=jobs.find(x=>key(x.no)===key(j.no));if(!o){j.createdAt=j.updatedAt=new Date().toISOString();jobs.push(j)}});
+  R.fill.forEach(({j,f,done})=>{Object.entries(f).forEach(([k,v])=>{const[a,b]=k.split(".");if(b){j[a]=j[a]||{};j[a][b]=v}else j[a]=v});if(j.pb&&j.pb.actual&&j.status!=="Completed"){j.status="Completed";j.doneAt=j.doneAt||j.pb.actual}j.updatedAt=new Date().toISOString()});
+  if(R.add.length||R.fill.length)saveJobs();
+  /* open ones go into Masters > Projects too, so Job No. pickers offer them; completed ones stay out of that list */
+  if(projCan("create")||projCan("edit")){let ch=0;R.add.filter(j=>j.status!=="Completed").forEach(j=>{if(!pjMaster(j.no)){M.projects.push({no:j.no,desc:j.desc,cust:j.cust,status:"Active"});ch++}});if(ch)saveM()}}
+/* during the overlap the Admin's app copies new sheet moulds in by itself */
+function pjSheetAuto(){if(!isRole("Admin"))return;let G=[];try{G=gsData().moulds}catch(e){return}if(!G.length)return;const R=pjFromMoulds(G);if(!R.add.length&&!R.fill.length)return;pjApplyMoulds(R);if(!$("#view-pj").hidden)renderPj()}
+/* upload the Sales Order sheet as Excel, once: the same tabs and columns as the live sheet link */
+async function pjImportFile(f){let wb;try{wb=XLSX.read(await f.arrayBuffer(),{type:"array",cellDates:true})}catch(e){toast("Could not read "+f.name);return}
+  const iso=v=>v instanceof Date?new Date(v.getTime()-v.getTimezoneOffset()*6e4).toISOString().slice(0,10):v;
+  const recs=wb.SheetNames.map((n,i)=>({t:"tab",name:n,n:i,rows:XLSX.utils.sheet_to_json(wb.Sheets[n],{header:1,defval:"",raw:true}).map(r=>r.map(iso))}));
+  const T=gsTabs(recs).filter(t=>t.ok&&t.moulds.length),use=gsPick(T,true),by=new Map();use.forEach(t=>t.moulds.forEach(m=>{if(!by.has(m.zt))by.set(m.zt,m)}));
+  if(!by.size){toast(`No tab in ${f.name} has ZT Mould Number and Customer Name columns`);return}const R=pjFromMoulds([...by.values()]);
+  const d=document.createElement("div");d.className="modal";d.innerHTML=`<div class="panel stack mpbox"><h2 class="sec">Import project sheet: ${esc(f.name)}</h2>
+    <div class="note">Tabs read: ${use.map(t=>`${esc(t.name)} (${t.moulds.length})`).join(", ")}. Report and filter tabs that only repeat these are skipped.</div>
+    <div class="row" style="gap:6px;flex-wrap:wrap"><span class="chip sugg">${R.add.length} new project${R.add.length===1?"":"s"}</span><span class="chip calc">${R.fill.length} already in the ERP: only empty boxes filled</span><span class="chip calc">${R.same} already the same</span></div>
+    ${R.add.length?`<details><summary>New projects (${R.add.length})</summary><div class="note">${R.add.slice().sort((a,b)=>zNum(b.no)-zNum(a.no)).slice(0,200).map(j=>`${esc(j.no)} ${esc(j.cust)} ${esc(j.desc)}${j.status==="Completed"?" (done)":""}`).join("<br>")}${R.add.length>200?"<br>…":""}</div></details>`:""}
+    <div class="note">What is already typed in the ERP is never changed. Dispatched moulds come in as completed. Sales orders are linked where the sheet's Proforma Number or the order's Job No. matches.</div>
+    <div class="row"><span style="flex:1"></span><button class="btn" type="button" data-x>Cancel</button><button class="btn primary" type="button" data-ok${R.add.length||R.fill.length?"":" disabled"}>Import</button></div></div>`;
+  document.body.appendChild(d);d.onclick=e=>{if(e.target===d||e.target.dataset.x!=null){d.remove();return}if(e.target.dataset.ok!=null){pjApplyMoulds(R);d.remove();pjF="all";renderPj();toast(`${R.add.length} projects added, ${R.fill.length} filled in from ${f.name}`)}}}
+views.push("pj");GROUPS.sal.splice(Math.max(0,GROUPS.sal.indexOf("so")+1),0,"pj");
+{const S=(MNAV.find(s=>s[0]==="Sales")||[,[]])[1],i=S.findIndex(x=>x[0]==="so");S.splice(i<0?S.length:i+1,0,["pj","🗂️","Projects"]);
+  /* production people (Part B only) find it in Production */
+  const P=(MNAV.find(s=>s[0]==="Production")||[,[]])[1];P.unshift(["pjP","🗂️","Projects"]);MNAV_ALT.pjP=["pj"]}
+{const s0=show;show=function(v){s0(v);if(navCur()==="pj")renderPj()}}
+$("#pj-q").addEventListener("input",e=>{pjQ=e.target.value;const p=e.target.selectionStart;renderPj();const i=$("#pj-q");i.focus();try{i.setSelectionRange(p,p)}catch(_){}});
+$("#view-pj").addEventListener("click",e=>{const f=e.target.closest("[data-pjf]");if(f){pjF=f.dataset.pjf;renderPj();return}if(e.target.id==="btn-pj-gs"){pjSheetAuto();renderPj();return}
+  const o=e.target.closest("[data-pjo]");if(o&&!e.target.closest("[data-ltx]"))pjOpen(o.dataset.pjo)});
+$("#btn-pj-new").onclick=()=>pjNew(false);
+$("#btn-pj-imp").onclick=()=>$("#pj-file").click();$("#pj-file").onchange=e=>{const f=e.target.files[0];e.target.value="";if(f)pjImportFile(f)};
 {const F=MNAV.flatMap(([,L])=>L),A=(MNAV.find(s=>s[0]==="Accounts")||[,[]])[1];
   [["sal","sreg"],["pur","preg"]].forEach(([g,v])=>{const i=GROUPS[g].indexOf(v);if(i>=0)GROUPS[g].splice(i,1)});
   MNAV.forEach(([,L])=>{for(let i=L.length-1;i>=0;i--)if(L[i][0]==="sreg"||L[i][0]==="preg")L.splice(i,1)});
@@ -10277,7 +10484,7 @@ const gsSoNums=s=>(String(s??"").match(/S\s*[O0]\s*[-\/ ]?\s*(\d{1,4})\b/gi)||[]
 const gsNum=v=>{const n=obNum(v);return n>0?Math.round(n*100)/100:0};
 const gsTxt=v=>String(v??"").replace(/\s+/g," ").trim();
 /* tabs that hold moulds: a heading row (in the first 10 rows) with ZT Mould Number and Customer Name */
-function gsTabs(){return gsRecs().filter(r=>r.t==="tab"&&Array.isArray(r.rows)).sort((a,b)=>(a.n||0)-(b.n||0)).map(r=>{let best=null;
+function gsTabs(R){return (R||gsRecs()).filter(r=>r.t==="tab"&&Array.isArray(r.rows)).sort((a,b)=>(a.n||0)-(b.n||0)).map(r=>{let best=null;
   for(let i=0;i<Math.min(10,r.rows.length);i++){const m=itGuess(r.rows[i],GS_FIELDS),sc=Object.keys(m).length;if(m.zt!=null&&m.cust!=null&&sc>=4&&(!best||sc>best.sc))best={sc,hr:i,map:m}}
   if(!best)return{name:r.name,rec:r,ok:false,moulds:[]};const g=(row,k)=>best.map[k]==null?"":row[best.map[k]];const moulds=[];
   r.rows.slice(best.hr+1).forEach((row,i)=>{const zt=gsZT(g(row,"zt"));if(!/^ZT\d+/.test(zt))return;const o={zt,tab:r.name,row:best.hr+i+2,doneTab:/complet|closed|dispatched/i.test(r.name)};
@@ -10285,7 +10492,7 @@ function gsTabs(){return gsRecs().filter(r=>r.t==="tab"&&Array.isArray(r.rows)).
     if(String(o.cust||"").startsWith("#"))o.cust="";moulds.push(o)});
   return{name:r.name,rec:r,ok:true,map:best.map,moulds}})}
 /* which tabs to use: the Admin's ticks, else open tabs first, then completed, each only if it adds moulds not already found (Filter or report tabs repeat them) */
-function gsPick(T){const ok=T.filter(t=>t.ok&&t.moulds.length),C=gsCfg();if(Array.isArray(C.tabs))return ok.filter(t=>C.tabs.includes(t.name));
+function gsPick(T,all){const ok=T.filter(t=>t.ok&&t.moulds.length),C=gsCfg();if(!all&&Array.isArray(C.tabs))return ok.filter(t=>C.tabs.includes(t.name));
   const pr=t=>/raw|open|running|live|current/i.test(t.name)?0:/complet|closed|dispatch/i.test(t.name)?1:2;const seen=new Set(),out=[];
   ok.slice().sort((a,b)=>pr(a)-pr(b)||b.moulds.length-a.moulds.length).forEach(t=>{if(t.moulds.some(m=>!seen.has(m.zt))){out.push(t);t.moulds.forEach(m=>seen.add(m.zt))}});return out}
 let gsMemo=null;
@@ -10335,7 +10542,7 @@ function gsApply(quiet){const C=gsCfg();if(!C.on||!me||!has("so.create")||!gsRec
     if(dchallans.some(d=>String(d.so)===String(s.no))||invoices.some(v=>String(v.so)===String(s.no)))continue;sorders.splice(i,1);rm++}
   if(n||u||rm){sdSave("so");if(!quiet||n||rm)toast(`Google Sheet: ${n} sales order${n===1?"":"s"} added${u?`, ${u} updated`:""}${rm?`, ${rm} removed because the mould is now on another sales order`:""}`);if(!$("#view-so").hidden)renderSD("so")}
   else if(!quiet)toast("Google Sheet: sales orders already match the sheet");return n+u+rm}
-let gsTimer=null;function gsAuto(){clearTimeout(gsTimer);gsTimer=setTimeout(()=>{try{gsApply(true)}catch(e){console.error("gsheet",e)}},1500)}
+let gsTimer=null;function gsAuto(){clearTimeout(gsTimer);gsTimer=setTimeout(()=>{try{gsApply(true)}catch(e){console.error("gsheet",e)}try{pjSheetAuto()}catch(e){console.error("projects",e)}},1500)}
 /* tracking block for a sales order (all its job numbers) or a job card */
 function gsBlock(jobs){const L=[...new Set(jobs)].map(gsMould).filter(Boolean);if(!L.length)return"";const st=gsStatus();
   return`<div class="stack" style="border-top:1px solid var(--line);padding-top:8px;margin-top:4px"><div class="row" style="gap:8px"><h3 class="rg" style="margin:0">Mould tracking</h3><span class="note">From the Google Sheet${st&&st.changedAt?", changed "+esc(new Date(st.changedAt).toLocaleString("en-IN",{dateStyle:"medium",timeStyle:"short"})):""}. Change it in the sheet.</span></div>
