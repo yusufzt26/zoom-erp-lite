@@ -44,7 +44,7 @@ assert.ok(app.includes('function budCloseHTML(j)') && app.includes('j.close=Obje
 assert.ok(app.includes('id="btn-pj-bud"') && app.includes('Project-budget-vs-actual-'), "budget Excel report");
 console.log("budget additions ok");
 assert.ok(app.includes('id="sd-mkpj"') && app.includes('if(id==="sd-mkpj"){pjNew(false,x);return}') && app.includes('if(so&&!rep)pjFillSO(j,so);'), "+ Make project from the sales order");
-assert.ok(app.includes('<details class="mpw" id="pn-more"') && app.includes('if(!pa.mode){const o=jobs.filter'), "fewer fields: more details folded, delivery mode from the last project");
+assert.ok(app.includes('<details class="mpw" id="pn-more"') && app.includes('if(!pb.mode&&!pa.mode){const o=jobs.filter'), "fewer fields: more details folded, delivery mode from the last project");
 console.log("simpler new project ok");
 assert.ok(app.includes('function budAuto(j)') && app.includes('if(T[h])return;') && app.includes('if(j._bt)j._bt[el.dataset.bud]=1;') && app.includes('data-bsp="${c}"'), "budget filled from the % split per class (Masters), every figure stays editable");
 console.log("budget split ok");
@@ -67,3 +67,6 @@ assert.ok(app.includes('views.push("pjd")') && app.includes('<section id="view-p
 assert.ok(app.includes("...(A?[card(pjdL(open.reduce((a,r)=>a+val(r),0)),\"Open order value\"") && app.includes("...(BS?[`<div class=\"panel stack\"><h2 class=\"sec\">Purchase budget vs spent") && app.includes("const due=r=>(A&&r.v.pa.cdue)||r.v.pb.plan"), "dashboard: values, budget and customer dates only for Part A / budget viewers");
 assert.ok(app.includes("const sp=P=>P.flatMap(r=>{const J=gsJobs(r.job);return J.length>1?J.map(j=>({job:j,amt:r.amt/J.length})):[r]})"), "job costing: a line naming two jobs is split equally");
 assert.ok(app.includes('const jcFixOk=()=>isRole("Admin","Director")') && app.includes("function jcFix(no)") && app.includes("(x.d.jobLog=x.d.jobLog||[]).push(") && app.includes('data-jcfix="${esc(r.no)}"'), "Job costing: Admin/Director can move a sales order / invoice line to the right ZT, logged");
+assert.ok(!/const PA_F=[^\n]*"mode"/.test(app) && app.includes('["actual","Actual dispatch","date"],["mode","Delivery mode"]') && app.includes("if(!pb.mode&&pa.mode)pb.mode=pa.mode;"), "Delivery mode is in Part B; old projects read it from Part A");
+assert.ok(app.includes('PB_M.filter(t=>t[0]!=="cls")') && app.includes('pjIn("pa-cls","cls",pb.cls,[0,"Mould class"]') && app.includes('if(k==="cls")pb.cls=el.value.trim().toUpperCase()'), "Mould class shown in Part A, stored in pb.cls");
+assert.ok(app.includes('const partP=B?') && app.includes('[["p","Planning and dispatch"]]') && app.includes('<div data-pjp="p" hidden>${partP}</div>'), "processes, remarks and dispatch in their own Part B tab (planner)");

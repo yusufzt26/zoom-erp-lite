@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#1d3346">
-<meta name="zt-build" content="92434d5381f1">
+<meta name="zt-build" content="7e0ba1c67457">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/favicon.png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
@@ -9327,10 +9327,11 @@ views.push("pinv");GROUPS.pur.splice(Math.max(0,GROUPS.pur.indexOf("preg")),0,"p
    For a few days the Google Sheet still comes in: its moulds show here, and the Admin's app copies new ones in (an ERP project wins,
    the sheet only fills blanks). The sheet can also be uploaded once as Excel. */
 /* Part A is only what sales knows from the order (owner 2026-12-07): the mould details, dates and scope are Part B */
-const PA_F=[["proj","Customer project"],["sector","Sector"],["value","Value of mould base ₹","num"],["mode","Delivery mode"],["custPO","Customer PO"],["custPODate","Customer PO date","date"],["cdue","Customer dispatch date","date"]];
+const PA_F=[["proj","Customer project"],["sector","Sector"],["value","Value of mould base ₹","num"],["custPO","Customer PO"],["custPODate","Customer PO date","date"],["cdue","Customer dispatch date","date"]];
 const PB_M=[["metal","Metal type and scope"],["cls","Mould class"],["size","Mould size"],["wt","Mould weight (kg)","num"],["cut","Material cutting data","date"],["final","Final data date","date"],["rev","Revision data","date"]];
 const PB_SCOPE=[["finish","Outer clean cut"],["round","Round parts"],["pb","PB child part"],["child","Child parts"],["hyllum","Hyllum sheet"],["cmm","CMM"],["box","Box"]];
-const PB_F=[["head","Project head"],["plan","Planned dispatch","date"],["actual","Actual dispatch","date"],["lr","LR number"],["veh","Vehicle number"],["tcost","Transit cost ₹","num"]];
+/* Delivery mode moved from Part A to Part B (owner 2026-12-07); old projects keep it in pa.mode and are read from there */
+const PB_F=[["head","Project head"],["plan","Planned dispatch","date"],["actual","Actual dispatch","date"],["mode","Delivery mode"],["lr","LR number"],["veh","Vehicle number"],["tcost","Transit cost ₹","num"]];
 function pjCan(part,act){if(!me)return false;if(isRole("Admin"))return true;const s=rightsOf(me),p=part==="a"?"pja.":"pjb.";
   if(s.some(k=>/^pj[ab]\./.test(k)))return s.includes(p+act)||(act==="view"&&(s.includes(p+"edit")||s.includes(p+"create")));
   if(part==="a")return act==="view"?has("so.view"):has("so."+(act==="delete"?"delete":act==="create"?"create":"edit"));
@@ -9347,8 +9348,8 @@ function pjAll(){const by=new Map();jobs.forEach(j=>{if(isJobNo(j.no))by.set(key
   let G=[];try{G=gsData().moulds}catch(e){}G.forEach(m=>{const k=key(m.zt),r=by.get(k);if(r)r.gs=m;else by.set(k,{j:null,gs:m,no:m.zt})});
   return[...by.values()].map(r=>Object.assign(r,{v:pjView(r)}))}
 /* one flat view of a project, from its record, else the master entry or sheet row */
-function pjView(r){const j=r.j,pa=Object.assign({},j&&j.pa||{}),pb=Object.assign({},j&&j.pb||{}),m=r.gs;
-  if(m){PA_F.forEach(([k])=>{if(pa[k]==null||pa[k]===""){const v=k==="proj"?m.desc:m[k];if(v!=null&&v!=="")pa[k]=v}});PB_M.concat(PB_SCOPE).forEach(([k])=>{if((pb[k]==null||pb[k]==="")&&m[k])pb[k]=m[k]});if(!pb.note&&m.note)pb.note=m.note;
+function pjView(r){const j=r.j,pa=Object.assign({},j&&j.pa||{}),pb=Object.assign({},j&&j.pb||{}),m=r.gs;if(!pb.mode&&pa.mode)pb.mode=pa.mode;
+  if(m){PA_F.forEach(([k])=>{if(pa[k]==null||pa[k]===""){const v=k==="proj"?m.desc:m[k];if(v!=null&&v!=="")pa[k]=v}});PB_M.concat(PB_SCOPE,[["mode"]]).forEach(([k])=>{if((pb[k]==null||pb[k]==="")&&m[k])pb[k]=m[k]});if(!pb.note&&m.note)pb.note=m.note;
     if(!pb.plan&&m.plan)pb.plan=m.plan;if(!pb.actual&&m.actual)pb.actual=m.actual}
   const cust=(j&&j.cust)||(r.mp&&r.mp.cust)||(m&&(gsCust(m.cust)||{}).name)||(m&&m.cust)||"",proj=pa.proj||(j&&j.desc)||(r.mp&&r.mp.desc)||"";
   let so=j&&j.so||"";if(!so){const s=sorders.find(s=>gsJobs(s.job).includes(key(r.no).replace(/\s+/g,"")));if(s)so=s.no}
@@ -9405,7 +9406,7 @@ function pjFillSO(j,s){if(!s)return;const pa=j.pa||(j.pa={}),z=key(j.no).replace
   if(!pa.proj){const d=s.deal&&dealBy(s.deal),L=(s.lines||[]).filter(l=>!String(l.job||"").trim()||key(lnJob(l,s)).replace(/\s+/g,"")===z);
     pa.proj=(d&&d.title)||String((L[0]||{}).desc||"").replace(/\bZT\s*-?\d+\b/ig,"").trim()}
   if(!pa.sector){const o=jobs.filter(x=>key(x.cust)===key(j.cust)&&x.pa&&x.pa.sector).sort((a,b)=>zNum(b.no)-zNum(a.no))[0];if(o)pa.sector=o.pa.sector}
-  if(!pa.mode){const o=jobs.filter(x=>key(x.cust)===key(j.cust)&&x.pa&&x.pa.mode).sort((a,b)=>zNum(b.no)-zNum(a.no))[0];if(o)pa.mode=o.pa.mode}}
+  {const pb=j.pb||(j.pb={}),md=x=>(x.pb&&x.pb.mode)||(x.pa&&x.pa.mode)||"";if(!pb.mode&&!pa.mode){const o=jobs.filter(x=>key(x.cust)===key(j.cust)&&md(x)).sort((a,b)=>zNum(b.no)-zNum(a.no))[0];if(o)pb.mode=md(o)}}}
 const pjBlank=no=>({no,cust:"",desc:"",so:"",start:today(),due:"",status:"Planned",ops:[],qc:[],log:[],pa:{},pb:{},plant:curPlant||(me&&me.plant&&plantBy(me.plant)?me.plant:"")||(jobs.find(x=>x.plant&&!x.src)||jobs.find(x=>x.plant)||{}).plant||defPlant()});
 /* the record for a project, made from the master entry or sheet row the first time it is opened for editing */
 function pjRec(no){const j=jobs.find(x=>key(x.no)===key(no));if(j)return JSON.parse(JSON.stringify(j));const r=pjAll().find(x=>key(x.no)===key(no));const v=r?r.v:null,b=pjBlank(String(no).toUpperCase());
@@ -9418,22 +9419,24 @@ function pjOpen(no){const j=pjRec(no),isNew=!jobs.some(x=>key(x.no)===key(no));p
 function pjWin(j,mode){$("#pjWin")&&$("#pjWin").remove();const A=pjCan("a","view"),B=pjCan("b","view"),exists=jobs.some(x=>key(x.no)===key(j.no));
   const aRO=!pjCan("a",exists?"edit":"create"),bRO=!pjCan("b",exists?"edit":"create");const v=pjView({j,no:j.no}),s=pjState(v,A),c=A&&pjJC?pjJC.get(key(j.no)):null,ot=pjOtd(v);
   const d=document.createElement("div");d.className="modal";d.id="pjWin";d.setAttribute("role","dialog");d.setAttribute("aria-label","Project "+j.no);
-  const pa=j.pa||(j.pa={}),pb=j.pb||(j.pb={});
+  const pa=j.pa||(j.pa={}),pb=j.pb||(j.pb={});if(pb.mode==null&&pa.mode)pb.mode=pa.mode;
   const partA=A?`<div class="panel stack" style="border-top:4px solid var(--s1,#2a78d6)"><div class="row"><span class="chip" style="background:var(--s1,#2a78d6);color:#fff">Part A</span><h3 class="rg" style="margin:0">Sales details</h3></div>
     <div class="mpgrid">${pjIn("pa-cust","cust",j.cust,[0,"Customer"],aRO)}${pjIn("pa-proj","proj",pa.proj??j.desc,PA_F[0],aRO)}
     <label class="f">Sales order<select id="pa-so" data-k="so"${aRO?" disabled":""}>${pjSoOpts(j)}</select>${!j.so&&has("so.create")&&exists?`<button class="btn mpnew" type="button" id="pj-mkso">Make SO</button>`:""}</label>
-    ${PA_F.slice(1).map(t=>pjIn("pa-"+t[0],t[0],pa[t[0]],t,aRO)).join("")}</div>
+    ${PA_F.slice(1).map(t=>pjIn("pa-"+t[0],t[0],pa[t[0]],t,aRO)).join("")}${/* Mould class shown in Part A (owner 2026-12-07), still kept in pb.cls; once a budget exists only Admin/Director change it */pjIn("pa-cls","cls",pb.cls,[0,"Mould class"],aRO||(!!budTot(j)&&!isRole("Admin","Director")))}</div>
     ${exists?`<div class="row" style="gap:6px;flex-wrap:wrap"><span class="chip calc">Billed ₹ ${fmt0(c?c.billed:0)}</span><span class="chip calc">Cost so far ₹ ${fmt0(c?c.cost:0)}${c&&c.cost?` (material ${fmt0(Math.max(c.po,c.iss))} + labour ${fmt0(c.lab)})`:""}</span>${c&&c.mg!=null?`<span class="chip calc">Margin ${c.mg}%</span>`:""}${ot?`<span class="chip calc">OTD internal ${ot.int??"-"} · external ${ot.ext??"-"} days</span>`:""}</div>`:""}</div>`:"";
-  const sum=[j.cust,pa.proj||j.desc,pa.sector,pa.mode&&"delivery "+pa.mode].filter(Boolean).map(esc).join(" · ");
+  const sum=[j.cust,pa.proj||j.desc,pa.sector,(pb.mode||pa.mode)&&"delivery "+(pb.mode||pa.mode)].filter(Boolean).map(esc).join(" · ");
   const OPS=j.ops||(j.ops=[]);
-  const TB=[["d",A&&B?"Sales + production":A?"Sales details":"Production"]].concat(A&&budSee()?[["b","Purchase budget"]]:[]);
+  const TB=[["d",A&&B?"Sales + production":A?"Sales details":"Production"]].concat(B?[["p","Planning and dispatch"]]:[],A&&budSee()?[["b","Purchase budget"]]:[]);
   const partB=B?`<div class="panel stack" style="border-top:4px solid var(--s3,#1baf7a)"><div class="row"><span class="chip" style="background:var(--s3,#1baf7a);color:#fff">Part B</span><h3 class="rg" style="margin:0">Production</h3><span style="flex:1"></span>${exists?`<button class="btn" type="button" id="pj-job">Open job card</button>`:""}</div>
     ${A?"":`<div class="note" style="border:1px dashed var(--line);border-radius:6px;padding:8px">${sum||"No sales details yet."}</div>`}
     <div class="mpgrid">${pjIn("pb-head","head",pb.head,PB_F[0],bRO)}${pjIn("pb-plan","plan",pb.plan,PB_F[1],bRO)}
     <label class="f">Status<select id="pb-st" data-k="status"${bRO?" disabled":""}>${JOB_ST.map(x=>`<option${x===j.status?" selected":""}>${x}</option>`).join("")}</select></label><label class="f">Done<input value="${jobPct(j)}%" disabled></label>
-    <div class="pjh">Mould</div>${PB_M.map(t=>pjIn("pb-"+t[0],t[0],pb[t[0]],t,bRO)).join("")}
+    <div class="pjh">Mould</div>${PB_M.filter(t=>t[0]!=="cls").map(t=>pjIn("pb-"+t[0],t[0],pb[t[0]],t,bRO)).join("")}
     <div class="pjh">Scope</div>${PB_SCOPE.map(t=>pjIn("pb-"+t[0],t[0],pb[t[0]],t,bRO,"Yes / No / …")).join("")}
-    <label class="f mpw">Notes<textarea id="pb-note" data-k="note" rows="2"${bRO?" disabled":""}>${esc(pb.note||"")}</textarea></label></div>
+    <label class="f mpw">Notes<textarea id="pb-note" data-k="note" rows="2"${bRO?" disabled":""}>${esc(pb.note||"")}</textarea></label></div></div>`:"";
+  /* processes, remarks and dispatch are the planner's: own tab, Part B people only (owner 2026-12-07 "not required here for sales guy, it is for planner") */
+  const partP=B?`<div class="panel stack" style="border-top:4px solid var(--s3,#1baf7a)"><div class="row"><span class="chip" style="background:var(--s3,#1baf7a);color:#fff">Part B</span><h3 class="rg" style="margin:0">Planning and dispatch</h3></div>
     <div class="row"><b>Processes</b><span style="flex:1"></span>${bRO?"":`<button class="btn" type="button" id="pj-route">Standard mould route</button><button class="btn" type="button" id="pj-addop">+ Process</button>`}</div>
     <div class="tablebox"><table class="mt" style="min-width:760px"><thead><tr><th>Process</th><th>Person</th><th>Planned start</th><th>Planned end</th><th>Actual start</th><th>Actual end</th><th>Status</th><th></th></tr></thead><tbody>
     ${OPS.map((o,i)=>`<tr data-i="${i}"><td><input data-o="op" value="${esc(o.op)}" list="opnames"${bRO?" disabled":""} style="min-width:150px"></td><td><input data-o="who" value="${esc(o.who||"")}" list="allusers"${bRO?" disabled":""} style="min-width:90px"></td>${["ps","pe","start","end"].map(f=>`<td><input type="date" data-o="${f}" value="${esc(o[f]||"")}"${bRO?" disabled":""}></td>`).join("")}<td><select data-o="status"${bRO?" disabled":""}>${OP_ST.map(x=>`<option${x===o.status?" selected":""}>${x}</option>`).join("")}</select></td><td>${bRO?"":`<button class="x" type="button" data-odel="${i}" aria-label="Remove">×</button>`}</td></tr>`).join("")||`<tr><td colspan="8" class="empty">No processes yet.${bRO?"":" Add the standard mould route or + Process."}</td></tr>`}</tbody></table></div>
@@ -9443,6 +9446,7 @@ function pjWin(j,mode){$("#pjWin")&&$("#pjWin").remove();const A=pjCan("a","view
     ${sum?`<div class="note" style="border-bottom:1px solid var(--line);padding-bottom:6px">${sum}</div>`:""}
     ${TB.length>1?`<div class="row" style="gap:6px;flex-wrap:wrap" id="pj-tabs">${TB.map(([k,l],i)=>`<button class="btn${i?"":" primary"}" type="button" data-pjt="${k}">${esc(l)}</button>`).join("")}</div>`:""}
     <div data-pjp="d"><div class="pjparts" style="display:grid;grid-template-columns:${A&&B?"minmax(0,1fr) minmax(0,1.45fr)":"minmax(0,1fr)"};gap:12px;align-items:start">${partA}${partB}</div></div>
+    ${B?`<div data-pjp="p" hidden>${partP}</div>`:""}
     ${A&&budSee()?`<div data-pjp="b"${TB.length>1?" hidden":""}>${budPanel(j,!budCanEdit(j,false))+budCloseHTML(j)}</div>`:""}</div>`;
   document.body.appendChild(d);const q=x=>d.querySelector(x);
   if(q("#pj-tabs"))q("#pj-tabs").onclick=e=>{const b=e.target.closest("[data-pjt]");if(!b)return;
@@ -9456,7 +9460,7 @@ function pjWin(j,mode){$("#pjWin")&&$("#pjWin").remove();const A=pjCan("a","view
     NAV.dirty=false;d.remove();renderPj();toast(`Project ${j.no} deleted`)};
   d.addEventListener("input",e=>{const el=e.target;NAV.dirty=true;if(budInput(j,el,q))return;
 if(el.dataset.o){const o=OPS[+el.closest("tr").dataset.i];o[el.dataset.o]=el.value;if(el.dataset.o==="start"&&el.value&&o.status==="Pending")o.status="Running";if(el.dataset.o==="end"&&el.value)o.status="Done";return}
-    const k=el.dataset.k;if(!k)return;const inA=!!el.closest("[style*='--s1']");if(k==="cust")j.cust=el.value;else if(k==="so")j.so=el.value;else if(k==="status")j.status=el.value;else if(inA){pa[k]=el.type==="number"?(el.value===""?"":+el.value):el.value}else pb[k]=el.type==="number"?(el.value===""?"":+el.value):el.value});
+    const k=el.dataset.k;if(!k)return;const inA=!!el.closest("[style*='--s1']");if(k==="cls")pb.cls=el.value.trim().toUpperCase();else if(k==="cust")j.cust=el.value;else if(k==="so")j.so=el.value;else if(k==="status")j.status=el.value;else if(inA){pa[k]=el.type==="number"?(el.value===""?"":+el.value):el.value}else pb[k]=el.type==="number"?(el.value===""?"":+el.value):el.value});
   d.addEventListener("change",e=>{const el=e.target;if(el.dataset.o==="status"){const o=OPS[+el.closest("tr").dataset.i];o.status=el.value;if(el.value==="Running"&&!o.start)o.start=today();if(el.value==="Done"&&!o.end)o.end=today();pjWin(j,mode)}
     else if(el.id==="pa-so"&&el.value){const s=sorders.find(x=>String(x.no)===el.value);if(s){pjFillSO(j,s);NAV.dirty=true;pjWin(j,mode);toast("Empty boxes filled from "+soLbl(s.no))}}
     else if(el.id==="pa-cust"){const L=jobs.filter(x=>key(x.cust)===key(el.value)&&x.pa&&x.pa.sector);if(!pa.sector&&L.length){pa.sector=L[0].pa.sector;const s=q("#pa-sector");if(s)s.value=pa.sector}}});
@@ -9489,7 +9493,7 @@ function pjNew(rep,so){if(!pjCan("a","create")){toast("You can view projects but
     ${rep&&!j.rep?`<label class="f">Repeat which project? Type a ZT No., customer or customer project<input id="pn-q" autocomplete="off" placeholder="e.g. RPM-898"></label><div id="pn-res" class="stack" style="gap:4px"></div>`:""}
     ${rep&&!j.rep?"":`<div class="mpgrid"><label class="f mpw">Sales order (pick it first: customer, customer PO, value and dates come from it)<select id="pn-so" data-k="so">${pjSoOpts(j)}</select></label>
     ${pjIn("pn-cust","cust",j.cust,[0,"Customer *"],false)}${pjIn("pn-proj","proj",pa.proj,[0,"Customer project *"],false)}
-    ${j.so?`<div class="note mpw">${[pa.value?"Value ₹ "+fmt0(pa.value):"",pa.custPO?"PO "+esc(pa.custPO):"",pa.cdue?"customer date "+dmy(pa.cdue):"",pa.sector?esc(pa.sector):"",pa.mode?"delivery "+esc(pa.mode):""].filter(Boolean).join(" · ")}</div>`:""}
+    ${j.so?`<div class="note mpw">${[pa.value?"Value ₹ "+fmt0(pa.value):"",pa.custPO?"PO "+esc(pa.custPO):"",pa.cdue?"customer date "+dmy(pa.cdue):"",pa.sector?esc(pa.sector):"",(j.pb&&j.pb.mode||pa.mode)?"delivery "+esc(j.pb&&j.pb.mode||pa.mode):""].filter(Boolean).join(" · ")}</div>`:""}
     <details class="mpw" id="pn-more"${j.so&&!j._more?"":" open"}><summary class="note" style="cursor:pointer">More details (plant, sector, value, customer PO, dates)</summary><div class="mpgrid" style="margin-top:8px">
     ${plants().length>1?`<label class="f">Plant<select id="pn-plant">${plantOpts(j.plant)}</select></label>`:""}
     ${PA_F.slice(1).map(t=>pjIn("pn-"+t[0],t[0],pa[t[0]],t,false)).join("")}</div></details>
@@ -9517,7 +9521,7 @@ function pjNew(rep,so){if(!pjCan("a","create")){toast("You can view projects but
 /* sheet moulds into the ERP: new ZT numbers become projects; an ERP project already there only has its blanks filled (the ERP wins) */
 function pjFromMoulds(MS){const plan=(()=>{try{return gsPlan()}catch(e){return null}})(),soOf=new Map();if(plan){[...plan.linked,...plan.noJob].forEach(m=>soOf.set(m.zt,m.soNo));plan.make.forEach(G=>G.moulds.forEach(m=>{if(sorders.some(s=>key(s.no)===key(G.no)))soOf.set(m.zt,G.no)}))}
   const R={add:[],fill:[],same:0};MS.forEach(m=>{const j0=jobs.find(x=>key(x.no)===key(m.zt)),pa={},pb={};
-    PA_F.forEach(([k])=>{const v=k==="proj"?m.desc:m[k];if(v!=null&&v!==""&&v!==0)pa[k]=v});PB_M.concat(PB_SCOPE).forEach(([k])=>{const v=m[k];if(v!=null&&v!==""&&v!==0)pb[k]=v});if(m.note)pb.note=m.note;if(m.plan)pb.plan=m.plan;if(m.actual)pb.actual=m.actual;
+    PA_F.forEach(([k])=>{const v=k==="proj"?m.desc:m[k];if(v!=null&&v!==""&&v!==0)pa[k]=v});PB_M.concat(PB_SCOPE,[["mode"]]).forEach(([k])=>{const v=m[k];if(v!=null&&v!==""&&v!==0)pb[k]=v});if(m.note)pb.note=m.note;if(m.plan)pb.plan=m.plan;if(m.actual)pb.actual=m.actual;
     const c=gsCust(m.cust),cust=c?c.name:m.cust||"",done=!!m.actual||m.doneTab||/complet|done|closed/i.test(m.done||"");
     if(!j0){const j=Object.assign(pjBlank(m.zt),{cust,desc:pa.proj||"",so:soOf.get(m.zt)&&sorders.some(s=>String(s.no)===String(soOf.get(m.zt)))?soOf.get(m.zt):"",pa,pb,plant:"P2",src:"sheet",old:true,start:m.cut||m.final||today(),due:pb.plan||"",status:done?"Completed":"Planned"});
       if(done)j.doneAt=m.actual||m.cdue||m.plan||today();R.add.push(j);return}
