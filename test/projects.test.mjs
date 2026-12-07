@@ -69,7 +69,7 @@ assert.ok(app.includes("const sp=P=>P.flatMap(r=>{const J=gsJobs(r.job);return J
 assert.ok(app.includes('const jcFixOk=()=>isRole("Admin","Director")') && app.includes("function jcFix(no)") && app.includes("(x.d.jobLog=x.d.jobLog||[]).push(") && app.includes('data-jcfix="${esc(r.no)}"'), "Job costing: Admin/Director can move a sales order / invoice line to the right ZT, logged");
 assert.ok(!/const PA_F=[^\n]*"mode"/.test(app) && app.includes('["actual","Actual dispatch","date"],["mode","Delivery mode"]') && app.includes("if(!pb.mode&&pa.mode)pb.mode=pa.mode;"), "Delivery mode is in Part B; old projects read it from Part A");
 assert.ok(!app.includes('pjIn("pa-cls"') && app.includes('["cls","Mould class"]'), "Mould class stays in Part B (owner 2026-12-07)");
-assert.ok(app.includes('const partP=B?') && app.includes('[["p","Planning and dispatch"]]') && app.includes('<div data-pjp="p" hidden>${partP}</div>'), "processes, remarks and dispatch in their own Part B tab (planner)");
-assert.ok(/Planning and dispatch<\/h3><\/div>\n    <div class="mpgrid">\$\{[^\n]*pjIn\("pb-head"/.test(app), "project head is in the Planning and dispatch tab");
+assert.ok(!app.includes('const partP=') && !app.includes('"Planning and dispatch"') && app.includes('bRO=aRO;') && app.includes('B=pjCan("b","view")||A,'), "project window is only Part A and Part B, both filled by sales / Admin");
+assert.ok(!app.includes('pjIn("pb-head"'), "no Project head box in the project window (owner 2026-12-07)");
 assert.ok(app.includes("function pjSoIdx()") && app.includes("const zt=key(r.no).replace(/\\s+/g,\"\"),SOj=pjSoIdx().get(zt)||[]"), "project links to its sales order by the ZT on the order or any line");
 assert.ok(app.includes('"Handed over to planning and project"') && app.includes('if(!v.done&&v.st==="Cancelled")return{k:"cx"'), "project status has Handed over / Cancelled; cancelled leaves the open list");
