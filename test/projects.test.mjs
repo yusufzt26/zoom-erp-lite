@@ -94,3 +94,12 @@ assert.ok(app.includes("function pjNewFull(so)") && app.includes("function pjNew
   assert.ok(app.includes('<th>Project No.</th>${CU?"<th>Project</th>":""}<th>Class</th>'), "planning board drops the project column for others");
   console.log("project description hidden like customer name ok");
 }
+/* job cards follow the customer-name setting too (owner 2026-12-08 "Yes should be hidden") */
+{
+  assert.ok(app.includes('<b>${esc(j.no)}${CU?" · "+esc(j.cust||""):""}</b>${CU?`<span class="m">${esc(j.desc||"")}</span>`:""}'), "job card board hides customer and part");
+  assert.ok(app.includes('${pjCustOk()?`<label class="f">Customer<input id="jb-cust"'), "job card form hides customer and part");
+  assert.equal(app.split('${pjCustOk()?`<br><b>Customer:</b>').length - 1, 1, "printed job card");
+  assert.ok(app.includes('REPORT")+`<div class="two"><div>${pjCustOk()?`<b>Customer:</b>'), "printed QC report");
+  assert.ok(app.includes('const st=gsStatus(),CU=pjCustOk();'), "sheet block on the job card");
+  console.log("job card customer + part hidden ok");
+}
