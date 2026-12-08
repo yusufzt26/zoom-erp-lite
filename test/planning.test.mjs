@@ -44,3 +44,6 @@ console.log("planning hod ok");
 // Planner score (owner 2026-12-08 chose the 5-part planner score)
 assert.ok(app.includes('const PPL_PW=[["d","Dispatch on time",40],["m","Plans made on time",20],["s","Low slip",20],["c","Complete plans",10],["b","Machines balanced",10]]') && app.includes("function pplPlanners(from,t)") && app.includes('id="pplm-s1d"'), "planner score");
 console.log("planning planner ok");
+// Urgent job (owner 2026-12-08: "select only machine, and only that machine plan should get rescheduled")
+assert.ok(app.includes("function pplUrgCalc(mac,hrs,from)") && app.includes('id="ppl-urg"') && app.includes("store.set(\"plset\",{urg:pplUrg(),pre,"), "urgent job reschedules one machine, kept through masters save");
+console.log("planning urgent ok");

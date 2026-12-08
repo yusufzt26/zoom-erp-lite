@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#1d3346">
-<meta name="zt-build" content="e91497218a0a">
+<meta name="zt-build" content="0c6a6fa43f93">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/favicon.png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
@@ -10516,17 +10516,58 @@ function pplMyHTML(){const t=today(),ED=pplEd(),L=pplMyList(),wk=pplAdd(t,7);
     ${sel.length?sel.slice(0,80).map(card).join(""):`<div class="empty">${L.length?"Nothing here.":"No planned steps in your name yet. The planner puts your name on steps in Project planning."}</div>`}
     <div class="note">Done saves today's date and your name, so the project board turns green or red by itself. Steps show here by your name${isRole("Department head","HOD","Checker")?", and every step of your department":""}.</div></div>`}
 /* machine load: hours booked per machine per day in the week (step hours spread over its working days) */
+/* Urgent job (owner 2026-12-08: "wants to put some urgent or emergency work ... he should select only machine, and only that machine
+   plan should get rescheduled"): the planner picks the machine, hours, from date and reason; the steps booked on that machine from
+   that date (not done, not started) move back by the working days the urgent job takes (hours ÷ hours a day). Other machines and steps
+   are not touched. Kept in plset.urg; moved steps carry s.urg and the change is logged on each plan. */
+const pplUrg=()=>(store.get("plset",null)||{}).urg||[];
+const pplUrgSave=L=>{const x=Object.assign({},store.get("plset",null)||{});x.urg=L;store.set("plset",x)};
+function pplUrgCalc(mac,hrs,from){const T=pplSet(),N=Math.max(1,Math.ceil((+hrs||0)/T.hpd)),pl=curPlant,L=[],to=pplWdAdd(from,N-1);
+  plans.forEach(p=>{if(pl&&p.plant&&p.plant!==pl)return;(p.steps||[]).forEach(s=>{if(s.done||s.st||!s.mac||key(s.mac)!==key(mac)||!s.pe||s.pe<from)return;
+    /* a step that began before the urgent job (planned, not started) restarts the day after it; later ones move back N days */
+    let ps2,pe2;if(s.ps&&s.ps>=from){ps2=pplWdAdd(s.ps,N);pe2=pplWdAdd(s.pe,N)}else{const dur=Math.max(1,pplDays(s.ps||s.pe,s.pe).length);ps2=pplWd(pplAdd(to,1));pe2=pplWdAdd(ps2,dur-1)}
+    L.push({p,s,ps:s.ps,pe:s.pe,ps2,pe2})})});
+  L.sort((a,b)=>String(a.ps).localeCompare(String(b.ps)));return{N,to,L}}
+function pplUrgWin(){if(!pplEd())return;$("#pplUrg")&&$("#pplUrg").remove();const pl=curPlant,t=today(),T=pplSet();
+  const M=[...new Set(pplMacs(pl,"").concat(...plans.map(p=>(p.steps||[]).map(s=>s.mac).filter(Boolean))))].sort((a,b)=>a.localeCompare(b));
+  const d=document.createElement("div");d.className="modal";d.id="pplUrg";d.setAttribute("role","dialog");
+  d.innerHTML=`<div class="panel stack mpbox" style="max-width:760px"><div class="row" style="gap:8px"><h2 class="sec" style="margin:0">⚡ Urgent job on a machine</h2><span style="flex:1"></span><button class="btn" type="button" data-ux="1">✕</button></div>
+    <div class="note" style="margin:0">Pick the machine. Only the steps booked on that machine from the start date move back, by the days the urgent job needs (${T.hpd}h a day). Started and done steps stay.</div>
+    <div class="row" style="gap:10px;flex-wrap:wrap"><label class="f" style="min-width:220px">Machine<span data-nocb><select id="pu-mac"><option value="">Pick machine</option>${M.map(m=>`<option>${esc(m)}</option>`).join("")}</select></span></label>
+      <label class="f" style="max-width:120px">Hours<input id="pu-hrs" type="number" min="1" value="${T.hpd}"></label><label class="f" style="max-width:180px">From<input id="pu-from" type="date" value="${t}"></label>
+      <label class="f" style="flex:1;min-width:200px">For (project or job)<input id="pu-for" placeholder="e.g. ZT2420 rework, customer emergency" autocomplete="off"></label></div>
+    <label class="f">Reason (required)<input id="pu-why" placeholder="Why it is urgent" autocomplete="off"></label>
+    <div id="pu-prev"></div>
+    <div class="row" style="gap:8px"><span style="flex:1"></span><button class="btn" type="button" data-ux="1">Cancel</button><button class="btn primary" type="button" id="pu-ok" disabled>Reschedule</button></div></div>`;
+  document.body.appendChild(d);const q=x=>d.querySelector(x);
+  const prev=()=>{const m=q("#pu-mac").value,h=+q("#pu-hrs").value,f=q("#pu-from").value;if(!m||!h||!f){q("#pu-prev").innerHTML=`<div class="note">Pick a machine, hours and date to see what moves.</div>`;q("#pu-ok").disabled=true;return}
+    const R=pplUrgCalc(m,h,f),Rf=pjAll(),disp=p=>{const r=Rf.find(x=>key(x.no)===key(p.id));return r&&r.v.pb.plan};
+    const proj=[...new Set(R.L.map(x=>x.p.id))].map(id=>{const p=R.L.find(x=>x.p.id===id).p,c=JSON.parse(JSON.stringify(p));R.L.filter(x=>x.p.id===id).forEach(x=>{const y=c.steps.find(z=>z.id===x.s.id);y.ps=x.ps2;y.pe=x.pe2});const a=pplFore(p,t).disp,b=pplFore(c,t).disp,pl0=disp(p);return{id,a,b,pl0}});
+    q("#pu-prev").innerHTML=`<div class="panel stack" style="margin:0;background:var(--bg,#f5f7f9)"><b>${esc(m)} busy with the urgent job ${esc(pplD(f))}${R.to!==f?" – "+esc(pplD(R.to)):""} (${R.N} working day${R.N===1?"":"s"})</b>
+      ${R.L.length?`<div class="tablebox"><table class="mt"><thead><tr><th>Project</th><th>Step</th><th>Planned</th><th>New</th></tr></thead><tbody>${R.L.map(x=>`<tr><td><b>${esc(x.p.id)}</b></td><td>${esc(pplStepName(x.s))}</td><td>${esc(pplD(x.ps))}–${esc(pplD(x.pe))}</td><td style="color:var(--danger);font-weight:600">${esc(pplD(x.ps2))}–${esc(pplD(x.pe2))}</td></tr>`).join("")}</tbody></table></div>
+      <div class="note" style="margin:0">Expected dispatch: ${proj.map(o=>`${esc(o.id)} ${esc(pplD(o.a))} → <b>${esc(pplD(o.b))}</b>${o.pl0&&o.b>o.pl0?` <span style="color:var(--danger)">(${pplDiff(o.b,o.pl0)} day${pplDiff(o.b,o.pl0)===1?"":"s"} after planned dispatch)</span>`:""}`).join(" · ")}</div>`:`<div class="note">Nothing booked on ${esc(m)} from that date: no step moves.</div>`}</div>`;
+    q("#pu-ok").disabled=false;q("#pu-ok").textContent=R.L.length?`Reschedule ${R.L.length} step${R.L.length===1?"":"s"}`:"Add urgent job"};
+  d.addEventListener("input",prev);d.addEventListener("change",prev);prev();
+  d.onclick=e=>{const tg=e.target;if(tg===d||tg.closest("[data-ux]")){d.remove();return}
+    if(tg.id==="pu-ok"){const m=q("#pu-mac").value,h=+q("#pu-hrs").value,f=q("#pu-from").value,why=q("#pu-why").value.trim(),fr=q("#pu-for").value.trim();if(!why){toast("Write the reason");q("#pu-why").focus();return}
+      const R=pplUrgCalc(m,h,f),id="U"+Date.now().toString(36),moved=[];const by=new Map();R.L.forEach(x=>{(by.get(x.p.id)||by.set(x.p.id,[]).get(x.p.id)).push(x)});
+      by.forEach((L,pid)=>{const c=JSON.parse(JSON.stringify(pplRec(pid)));L.forEach(x=>{const y=c.steps.find(z=>z.id===x.s.id);if(!y)return;y.ps=x.ps2;y.pe=x.pe2;y.urg=id;moved.push({p:pid,s:y.id,n:pplStepName(y),ps:x.ps,pe:x.pe,ps2:x.ps2,pe2:x.pe2})});
+        pplLog(c,`Urgent job on ${m} (${h}h from ${pplD(f)}${fr?", "+fr:""}): ${L.length} step${L.length===1?"":"s"} moved back ${R.N} working day${R.N===1?"":"s"}. Reason: ${why}`);pplPut(c)});
+      pplUrgSave([{id,mac:m,hrs:h,from:f,to:R.to,for:fr,why,by:me.name,at:new Date().toISOString(),plant:curPlant||"",moved}].concat(pplUrg()).slice(0,300));
+      d.remove();toast(moved.length?`${moved.length} steps on ${m} moved back ${R.N} day${R.N===1?"":"s"}`:"Urgent job added");renderPpl()}}}
 function pplLoad(wk0){const days=[...Array(7)].map((_,i)=>pplAdd(wk0,i)),by=new Map(),pl=curPlant;
   plans.forEach(p=>{if(pl&&p.plant&&p.plant!==pl)return;(p.steps||[]).forEach(s=>{if(!s.mac||!(+s.hrs)||!s.ps)return;const D=pplDays(s.ps,s.pe||s.ps);if(!D.length)return;const h=+s.hrs/D.length;
     D.forEach(d=>{const i=days.indexOf(d);if(i<0)return;const m=by.get(s.mac)||by.set(s.mac,{h:Array(7).fill(0),w:Array(7).fill(null).map(()=>[])}).get(s.mac);m.h[i]+=h;m.w[i].push(`${p.id} ${pplStepName(s)} ${Math.round(h*10)/10}h`)})})});
+  pplUrg().forEach(u=>{if(pl&&u.plant&&u.plant!==pl)return;const D=pplDays(u.from,u.to||u.from);if(!D.length)return;const h=+u.hrs/D.length;D.forEach(d=>{const i=days.indexOf(d);if(i<0)return;const m=by.get(u.mac)||by.set(u.mac,{h:Array(7).fill(0),w:Array(7).fill(null).map(()=>[])}).get(u.mac);m.h[i]+=h;m.w[i].push(`⚡ Urgent: ${u.for||u.why} ${Math.round(h*10)/10}h`)})});
   pplMacs(pl,"VMC").forEach(n=>{if(!by.has(n))by.set(n,{h:Array(7).fill(0),w:Array(7).fill(null).map(()=>[])})});return{days,by}}
 function pplLoadHTML(){const t=today(),mon=d=>{const x=new Date(d+"T00:00:00Z").getUTCDay();return pplAdd(d,x===0?-6:1-x)};if(!pplWk)pplWk=mon(t);const{days,by}=pplLoad(pplWk),cap=pplSet().hpd;
   const cell=(h,w)=>{const v=Math.round(h*10)/10;return`<td title="${esc(w.join("\n"))}"><span class="chip ${!v?"pl-n":v>24?"pl-r":v>cap?"pl-a":"pl-g"}">${v}h</span></td>`};
   const rows=[...by.entries()].sort((a,b)=>a[0].localeCompare(b[0])).map(([m,o])=>`<tr><td><b>${esc(m)}</b></td>${o.h.map((h,i)=>cell(h,o.w[i])).join("")}<td>${Math.round(o.h.reduce((a,b)=>a+b,0))} / ${cap*6}h</td></tr>`).join("");
-  return`<div class="panel stack"><div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn" type="button" data-pplwk="-7">◀</button><b>Week ${esc(pplD(days[0]))} – ${esc(pplD(days[6]))}</b><button class="btn" type="button" data-pplwk="7">▶</button><button class="btn" type="button" data-pplwk="0">This week</button>
+  return`<div class="panel stack"><div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn" type="button" data-pplwk="-7">◀</button><b>Week ${esc(pplD(days[0]))} – ${esc(pplD(days[6]))}</b><button class="btn" type="button" data-pplwk="7">▶</button><button class="btn" type="button" data-pplwk="0">This week</button>${pplEd()?`<button class="btn primary" type="button" id="ppl-urg">⚡ Urgent job</button>`:""}
     <span class="note">Hours booked per machine per day, from the Stage 2 steps that have a machine and hours. Machines come from Maintenance.</span></div>
     ${rows?`<div class="tablebox"><table class="mt" style="min-width:760px"><thead><tr><th>Machine</th>${days.map(d=>`<th>${["Sun","Mon","Tue","Wed","Thu","Fri","Sat"][new Date(d+"T00:00:00Z").getUTCDay()]} ${new Date(d+"T00:00:00Z").getUTCDate()}</th>`).join("")}<th>Week</th></tr></thead><tbody>${rows}</tbody></table></div>`:`<div class="empty">No machines yet. Add VMCs in Maintenance, then give steps a machine and hours in Stage 2.</div>`}
-    <div class="note">Green up to ${cap}h a day, amber up to 24h, red over a full day. Point at a cell to see the projects and plates booked there. Hours a day can be changed in Masters.</div></div>`}
+    <div class="note">Green up to ${cap}h a day, amber up to 24h, red over a full day. Point at a cell to see the projects and plates booked there. Hours a day can be changed in Masters.</div>
+    ${(()=>{const U=pplUrg().filter(u=>!curPlant||!u.plant||u.plant===curPlant).slice(0,10);return U.length?`<div class="stack"><b>Urgent jobs</b>${U.map(u=>`<div style="padding:4px 0;border-bottom:1px solid var(--line)">⚡ <b>${esc(u.mac)}</b> · ${esc(u.hrs)}h · ${esc(pplD(u.from))}${u.to&&u.to!==u.from?"–"+esc(pplD(u.to)):""}${u.for?" · "+esc(u.for):""} · <span class="note">${esc(u.why)} · ${u.moved.length} step${u.moved.length===1?"":"s"} moved · ${esc(u.by)}</span></div>`).join("")}</div>`:""})()}</div>`}
 const PPL_ROLE=k=>(PPL_S1.find(x=>x[0]===k)||[,""])[1];
 const pplRoleK=l=>{const x=PPL_S1.find(a=>key(a[1])===key(l)||a[0]===String(l||"").trim());return x?x[0]:""};
 /* Suggest a Stage 1 person: of the role's team, the one with the fewest open projects in that role (project not dispatched /
@@ -10547,12 +10588,12 @@ function pplMastHTML(){const T=pplSet(),ln=(L,f)=>esc(L.map(f).join("\n"));
     <label class="f">Stage 1 teams (for the suggested name)<span class="note">Stage 1 person | names, split by commas. A new plan suggests the one with the fewest open projects in that job; the planner can change it.</span><textarea id="pplm-team" rows="9">${esc(PPL_S1.filter(([k])=>k!=="oth"||(T.team[k]||[]).length).map(([k,l])=>l+" | "+(T.team[k]||[]).join(", ")).join("\n"))}</textarea></label></div>
     <div class="row" style="gap:8px;flex-wrap:wrap"><label class="f" style="max-width:240px">Hours a machine can run a day<input id="pplm-hpd" type="number" min="1" max="24" value="${T.hpd}"></label><label class="f" style="max-width:200px">Planner: Stage 1 within (working days)<input id="pplm-s1d" type="number" min="0" max="30" value="${T.s1d}"></label><label class="f" style="max-width:200px">Planner: Stage 2 within (working days)<input id="pplm-s2d" type="number" min="0" max="60" value="${T.s2d}"></label><span class="note">Stage 1 persons: ${PPL_S1.map(x=>esc(x[1])).join(", ")}.</span><span style="flex:1"></span>
     <button class="btn" type="button" id="pplm-def">Back to the sheet's lists</button><button class="btn primary" type="button" id="pplm-save">Save masters</button></div></div>`}
-function pplMastSave(def){if(!pplEd())return;if(def){if(!confirm("Put back the lists from the owner's Project Plan sheet?"))return;store.set("plset",{});toast("Lists from the sheet put back");renderPpl();return}
+function pplMastSave(def){if(!pplEd())return;if(def){if(!confirm("Put back the lists from the owner's Project Plan sheet?"))return;store.set("plset",{urg:pplUrg()});toast("Lists from the sheet put back");renderPpl();return}
   const rd=id=>String($(id).value||"").split(/\r?\n/).map(l=>l.split("|").map(x=>x.trim())).filter(a=>a[0]);
   const pre=rd("#pplm-pre").map(a=>[a[0],a[1]||"",pplRoleK(a[2]),/child/i.test(a[3]||"")?1:0].filter((x,i)=>i<3||x)),ops=rd("#pplm-ops").map(a=>[a[0],a[1]||"",pplRoleK(a[2]),a[3]||""]),post=rd("#pplm-post").map(a=>[a[0],a[1]||"",pplRoleK(a[2])]);
   const team={};rd("#pplm-team").forEach(a=>{const k=pplRoleK(a[0]);if(k)team[k]=[...new Set(String(a[1]||"").split(",").map(x=>x.trim()).filter(Boolean))]});
   const plates=[...new Set(String($("#pplm-pl").value||"").split(/\r?\n/).map(x=>x.trim()).filter(Boolean))];if(!ops.length){toast("Keep at least one plate operation");return}
-  store.set("plset",{pre,ops,post,plates,team,hpd:Math.min(24,Math.max(1,+$("#pplm-hpd").value||20)),s1d:Math.max(0,+$("#pplm-s1d").value||0),s2d:Math.max(0,+$("#pplm-s2d").value||0),by:me.name,at:new Date().toISOString()});const D=pplErpDepts(),bad=[...new Set(pre.concat(ops,post).map(a=>a[1]).filter(d=>d&&!pplDeptOk(d,D)))];toast(bad.length?`Saved. Not ERP departments: ${bad.join(", ")} (see Data check)`:"Planning masters saved");renderPpl()}
+  store.set("plset",{urg:pplUrg(),pre,ops,post,plates,team,hpd:Math.min(24,Math.max(1,+$("#pplm-hpd").value||20)),s1d:Math.max(0,+$("#pplm-s1d").value||0),s2d:Math.max(0,+$("#pplm-s2d").value||0),by:me.name,at:new Date().toISOString()});const D=pplErpDepts(),bad=[...new Set(pre.concat(ops,post).map(a=>a[1]).filter(d=>d&&!pplDeptOk(d,D)))];toast(bad.length?`Saved. Not ERP departments: ${bad.join(", ")} (see Data check)`:"Planning masters saved");renderPpl()}
 
 /* the plan window (pop-up): Stage 1 / Stage 2 / History. Works on a copy; Save writes it. */
 let pplW=null;
@@ -10657,6 +10698,7 @@ document.addEventListener("click",e=>{const V=e.target.closest("#view-ppl");if(!
   const st=t.closest("[data-pplstep]");if(st){pplStepWin(st.dataset.pplstep,st.dataset.ps,false);return}
   const pd=t.closest("[data-ppldep]");if(pd){pplEffD=pd.dataset.ppldep;renderPpl();return}
   const pr=t.closest("[data-pplper]");if(pr){pplEffP=pr.dataset.pplper;renderPpl();return}
+  if(t.id==="ppl-urg"){pplUrgWin();return}
   const wk=t.closest("[data-pplwk]");if(wk){const n=+wk.dataset.pplwk;if(!n)pplWk="";else pplWk=pplAdd(pplWk,n);renderPpl();return}
   if(t.id==="pplm-save"){pplMastSave(false);return}if(t.id==="pplm-def"){pplMastSave(true);return}
   const o=t.closest("[data-pplo]");if(o){pplOpen(o.dataset.pplo,o.dataset.pplt2?"s2":"");return}
