@@ -24,3 +24,8 @@ assert.ok(app.includes('k==="pchk"&&pplSame(o.n,s1&&s1.prog)'), "program checker
 assert.ok(app.includes('if(pplEd()&&!String(p.s1[k]||"").trim()){p.s1[k]=g.n;g.put=1}'), "suggestion fills only empty boxes, never overwrites");
 assert.ok(app.includes('id="pplm-team"') && app.includes("data-pplsug"), "teams editable in Masters; suggested name clickable");
 console.log("planning suggestion ok");
+// Linked steps (owner 2026-12-08 chose "Link, show expected dates")
+assert.ok(app.includes("function pplFore(p,t,hpd)"), "expected dates from linked steps");
+assert.ok(app.includes('id="ppl-move"') && app.includes("Plan moved to expected dates"), "planner can move the plan to expected dates, logged");
+assert.ok(app.includes('<th title="From the linked steps">Expected dispatch</th>'), "board shows expected dispatch");
+console.log("planning linked ok");
