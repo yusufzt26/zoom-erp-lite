@@ -47,3 +47,6 @@ console.log("planning planner ok");
 // Urgent job (owner 2026-12-08: "select only machine, and only that machine plan should get rescheduled")
 assert.ok(app.includes("function pplUrgCalc(mac,hrs,from)") && app.includes('id="ppl-urg"') && app.includes("store.set(\"plset\",{urg:pplUrg(),pre,"), "urgent job reschedules one machine, kept through masters save");
 console.log("planning urgent ok");
+// Machine auto-allot by plate size + operation (owner 2026-12-08)
+assert.ok(app.includes("function pplMacPick(p,s,v,busy)") && app.includes('id="ppl-amac"') && app.includes("data-plsz"), "machine auto-allot");
+console.log("planning machines ok");
