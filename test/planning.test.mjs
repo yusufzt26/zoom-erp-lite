@@ -41,3 +41,6 @@ console.log("planning my score ok");
 // HOD view (owner 2026-12-08 "whether user and HOD dashboard is same?"): HOD sees People + My score for own team only
 assert.ok(app.includes("const pplIsHod=()") && app.includes("const pplMyTeam=o=>") && app.includes('.concat(pplIsHod()?[["eff","People"]]:[])'), "HOD team view");
 console.log("planning hod ok");
+// Planner score (owner 2026-12-08 chose the 5-part planner score)
+assert.ok(app.includes('const PPL_PW=[["d","Dispatch on time",40],["m","Plans made on time",20],["s","Low slip",20],["c","Complete plans",10],["b","Machines balanced",10]]') && app.includes("function pplPlanners(from,t)") && app.includes('id="pplm-s1d"'), "planner score");
+console.log("planning planner ok");
