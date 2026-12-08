@@ -31,4 +31,8 @@ const a = alertsFor("reqs", { ...b, fixLog: [e] }, { ...b, fixLog: [{ ...e, done
 assert.deepEqual(a.map(x => [x.k, x.to]), [["my_req", ["Niksal"]]]);
 assert.match(a[0].text, /Line 1 description: Ejecter pin → Ejector pin 6 x 200/); assert.match(a[0].text, /Line 2 qty: 4 → 6/);
 assert.equal(alertsFor("reqs", { ...b, fixLog: [{ ...e, done: true }] }, { ...b, fixLog: [{ ...e, done: true }] }, M, "Buyer").length, 0);
+// Make PO (where Purchase works): a Correct button on each line opens the request at that line, Done goes back to Make PO
+assert.match(src, /canFixReq\(b\.x\.r\)\?` <button class="linkbtn" type="button" data-bfix/);
+assert.match(src, /if\(btn\.dataset\.bfix!=null\)\{rqFixFrom\(b\.x\.r,b\.x\.i\);return\}/);
+assert.match(src, /if\(back==="buy"\)show\("buy"\)/);
 console.log("reqfix: ok");
