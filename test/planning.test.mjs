@@ -55,3 +55,5 @@ assert.ok(app.includes("function pplTT(op,who,T)") && app.includes('id="pplm-tt"
 console.log("planning time to close ok");
 assert.ok(app.includes('A(on,"Plan steps to close","ppl",M,s=>s.ps)') && app.includes('if(g.dataset.dgo==="ppl")pplTab="my"'), "plan steps on every user's My dashboard");
 console.log("planning dashboard tasks ok");
+assert.ok(app.includes("function pplCopyApply(p,src,v)") && app.includes('id="ppl-copy"') && app.includes("data-pcopy"), "copy plan from a previous project");
+console.log("planning copy ok");
