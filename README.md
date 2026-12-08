@@ -79,9 +79,9 @@ The Admin presses *Make sheet key* and pastes the script it shows into the sheet
 The server keeps each tab as a read-only `gsheet` record (`netlify/gsheet.mjs`, written only when the tab changed). The app reads moulds from tabs with ZT Mould Number and Customer columns (open tabs first, report tabs that only repeat them are skipped) and shows each mould's tracking on its sales order, its job card and the Mould tracker (Sales orders page).
 With the link turned on, a mould whose job is not on any ERP sales order and whose sheet SO number (SO-245 = J/SO/0245/26-27, FY from Final Data Date) is not in the ERP becomes a sales order marked "from the Google Sheet", and follows later changes in the sheet. Moulds with no SO number get a *Make SO* button instead.
 
-## Telegram alerts (free) — built, switched off
+## Telegram alerts (free) — switched ON (9 Dec 2026)
 
-Telegram is switched off until the owner asks for it: nothing about it shows in the app and nothing is sent. To switch it on, set `TG_ON=true` in `app.html` and the Netlify env var `TELEGRAM_ALERTS=on`. Phone pop-ups below work either way.
+Switched on at the owner's request: `TG_ON=true` in `app.html` and the Netlify env var `TELEGRAM_ALERTS=on`. To switch off again, set both back. Phone pop-ups below work either way.
 
 A Telegram bot sends alerts to each person's phone and to team groups: purchase request waiting for the department head or director, approved request ready for a PO, PO waiting for approval, your request or PO approved / sent back, and a daily 9:30 AM list of supplier payments overdue or due in 3 days.
 
