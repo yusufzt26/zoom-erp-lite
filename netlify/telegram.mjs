@@ -135,7 +135,8 @@ function reqStoreAlerts(before, after, withRight) {
   const slips = [...new Set(inS.map((x) => "IS-" + x.l.store.slip))].join(", "), by = esc(fresh[0].l.store.by || "");
   const head = `purchase request ${esc(after.no)}</b>${after.job ? " · Job " + esc(after.job) : ""}`, out = [];
   if (after.by) out.push({ k: "my_req", to: [after.by], text: `📦 Your <b>${head}` + (given.length ? `\nFrom store${slips ? " (issue slip " + slips + ")" : ""}: ${list(given)}. Collect it from the store.` : "") + (dropped.length ? `\nNot needed, no PO: ${list(dropped)}.` : "") + (by ? `\nBy ${by}.` : "") });
-  if (inS.length) out.push({ k: "store_issue", to: withRight("stock.issue"), text: `📦 Issue slip ${slips} for <b>${head.replace(/^p/, "P")}\nHand over to ${esc(after.by || "the requester")}${after.dept ? " (" + esc(after.dept) + ")" : ""}: ${list(inS)}.` + (by ? `\nMarked by ${by}.` : "") });
+  // every line given from store (in ERP stock or not) waits for the store to hand it over (owner 2026-12-07)
+  if (given.length) out.push({ k: "store_issue", to: withRight("stock.issue"), text: `📦 ${slips ? "Issue slip " + slips + " for " : "From store for "}<b>${head.replace(/^p/, "P")}\nHand over to ${esc(after.by || "the requester")}${after.dept ? " (" + esc(after.dept) + ")" : ""}: ${list(given)}.` + (by ? `\nMarked by ${by}.` : "") + `\nThen click Handed over in Store > Stock & issue.` });
   return out;
 }
 
