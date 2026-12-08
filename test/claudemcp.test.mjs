@@ -63,4 +63,5 @@ assert.ok(!calls.some((s) => /coll='sal'|'sal'/.test(s)), "never queried salarie
 assert.equal(clean({ a: "data:application/pdf;base64,QUJD" }).a, "[file]"); assert.ok(clean("x".repeat(5000)).length < 1600); assert.equal(clean({ pass_hash: "h", design: "ok" }).design, "ok"); assert.ok(!("pass_hash" in clean({ pass_hash: "h" })));
 // unknown method and bad JSON
 assert.equal((await rpc({ jsonrpc: "2.0", id: 5, method: "nope" })).j.error.code, -32601);
+assert.ok(MCP_COLLS.tally, "Tally copy is readable");
 console.log("claudemcp: all ok");
