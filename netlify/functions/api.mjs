@@ -727,7 +727,7 @@ export default async (req, context) => {
       const reqDelBlocked = (c) => (hrDelBlocked(c) || !admin && c.coll === "reqs" && c.deleted && !reqDelOK.has(String(c.id))) || (!admin && (!!PRIVATE[c.coll] || c.coll === "plog") && !privOK.has(c.coll + "\u0001" + c.id));
       const plain = list.filter((c) => COLLS.has(String(c.coll || "")) && c.id && String(c.id).length <= 200 && !c.isNew && c.coll !== "masters" && !reqDelBlocked(c));
       // Telegram alerts: note the status of requests and POs before this save, to see what changed
-      const watch = list.filter((c) => c && ["reqs", "saved", "mreqs", "leaves", "adv", "kz"].includes(c.coll) && c.id && !c.deleted && c.data && typeof c.data === "object");
+      const watch = list.filter((c) => c && ["reqs", "saved", "mreqs", "leaves", "adv", "kz", "jobs"].includes(c.coll) && c.id && !c.deleted && c.data && typeof c.data === "object");
       const before = new Map();
       if (watch.length && watch.length <= 100) (await q("SELECT coll,id,data FROM records WHERE coll IN ('reqs','saved','mreqs','leaves','adv','kz') AND id=ANY($1) AND NOT deleted", [watch.map((c) => String(c.id))])).forEach((x) => before.set(x.coll + "\u0001" + x.id, x.data));
       const done = new Map();
