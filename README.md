@@ -47,6 +47,13 @@ Every PDF button (PO, PO list, tax invoice, delivery challan, sales order, quota
 - **WhatsApp** saves the PDF and opens WhatsApp (app or web) on the mapped number with the message filled in; the person attaches the PDF and presses send (WhatsApp does not accept a file from a link). On phones, **Share PDF** shares the file itself.
 - Sending a signed PO marks it "Sent to vendor".
 
+## Claude connector (read only)
+
+Claude (the owner's AI assistant) can read the ERP through an MCP server at `/mcp/<key>` (`netlify/functions/mcp.mjs`, logic in `netlify/claude-mcp.mjs`).
+The Admin makes the key on **Users & rights > Claude connector** (only a hash is kept, `sync_keys` with kind `claude`, at most 3 working keys) and pastes the address in Claude > Settings > Connectors > Add custom connector. Stopping the key cuts Claude off at once.
+Tools: `erp_overview`, `list_users`, `list_employees`, `search_records`, `get_record`, `describe_collection`. Nothing is written. Salaries, advances, feedback, payout and photos are never read; employee bank, ID, PIN, address and pay fields are removed before sending.
+Test: `node test/claudemcp.test.mjs` (fake database, no setup needed).
+
 ## Tally sync (accounts PC, read-only)
 
 `tools/tally-sync/` is a small Windows program for the PC where Tally runs. Every 5 minutes it reads party ledgers, unpaid bills, receipts and payments from Tally's XML port (9000) and sends them to `/api/tally/push`. It never writes to Tally.
