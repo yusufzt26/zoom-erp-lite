@@ -35,7 +35,7 @@ assert.ok(app.includes('const budTot=j=>Object.values(j.bud||{})') && app.includ
 console.log("budget extra lines ok");
 assert.ok(app.includes('<th>Item / Service</th>') && app.includes('function budKind0(h)'), "every budget line is marked Item or Service");
 console.log("budget item/service ok");
-assert.ok(app.includes('data-pncls="${c}"') && app.includes('budCanEdit(j,true)?budNewHTML(j):""'), "class and budget in the New project window");
+assert.ok(app.includes('data-pncls="${c}"') && !app.includes('budCanEdit(j,true)?budNewHTML(j):""') && app.includes("delete j.bud;delete j.budX;delete j.budK;"), "class in the New project window, no budget there (owner 2026-12-08)");
 assert.ok(app.includes('hd.set(o.k,budItemHead(o.k,o.desc));cell(o.job,hd.get(o.k)).st+=') && app.includes('n.reason!=="Rejected at GRN"'), "store issues counted, debit notes taken off");
 console.log("budget lock/store/dn ok");
 assert.ok(app.includes('if(l.pm)return l.pm.k==="m"?"Pre-machining (excluding grinding)":"Surface grinding"') && app.includes('"Surface grinding":/pre.?mach|milling/'), "pre-machining and receive-back service POs get their heading");
@@ -77,3 +77,4 @@ assert.ok(app.includes("function pjCustOk()") && app.includes('[CU?"Customer · 
 assert.ok(app.includes("function pjNoChoices(j,cur)") && app.includes('<select id="pn-no"') && app.includes("const c=pjNoChoices(j).find(x=>x.so);j.no=c?c.no:zNext()") && !app.includes('<span class="chip sugg">Gets ${esc(no)}</span>'), "New project: pick the number, first free ZT on the sales order by default (owner 2026-12-07)");
 assert.ok(app.includes("const bad=pjNoBad(j.no,j);if(bad){toast(bad)") && app.includes("if(zAuto)j.zNew=1;else delete j.zNew;"), "a picked number is checked at save and never silently renumbered");
 assert.ok(app.includes("function pjRenum(j,done)") && app.includes('id="pj-renum"') && app.includes("const pjNoMoveOk=()=>isRole(\"Admin\",\"Director\");") && app.includes("x.jobLog=(x.jobLog||[]).concat([{at,by:me.name,from:a,to:b,why}])"), "Change number for Admin/Director moves the project and Job No. tags, logged");
+assert.ok(app.includes('id="bud-fill1"') && app.includes('const first=!budTot(w0),why=first?"First budget set"'), "budget set later in the project window: Fill from class %, no reason asked for the first budget");
