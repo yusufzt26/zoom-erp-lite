@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#1d3346">
-<meta name="zt-build" content="445ddc7bbf36">
+<meta name="zt-build" content="56f348dbc796">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/favicon.png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
@@ -9545,6 +9545,7 @@ function pjRenum(j,done){if(!pjNoMoveOk())return;$("#pjNoWin")&&$("#pjNoWin").re
 function pjOpen(no){const j=pjRec(no);if(!j.so){const L=pjSoIdx().get(key(j.no).replace(/\s+/g,""));if(L&&L.length)pjFillSO(j,L[0].s)}/* found by ZT on the order or a line: fill the empty boxes (Save keeps them) */const isNew=!jobs.some(x=>key(x.no)===key(no));pjWin(j,isNew?"edit":"edit")}
 /* after a redraw, stay on the Purchase budget tab */const pjTabB=()=>{const T=document.querySelector('#pjWin [data-pjt="b"]');if(T)T.click()};
 function pjWin(j,mode){$("#pjWin")&&$("#pjWin").remove();/* simplified (owner 2026-12-07): only Part A and Part B, both filled by sales or Admin; Part A seen by sales and Admin only, Part B by everyone with the project page */const A=pjCan("a","view"),B=pjCan("b","view")||A,exists=jobs.some(x=>key(x.no)===key(j.no));
+  /* no budget yet: come prefilled from the class % and the in-house operations sheet (owner 2026-12-08); kept only on Save */if(exists&&A&&budSee()&&!budTot(j)&&!(j.budX||[]).some(x=>+x.amt)&&budCls(j)&&budVal(j)>0&&budCanEdit(j,false)){budAuto(j);j._pre=1}
   const aRO=!pjCan("a",exists?"edit":"create"),bRO=aRO;const v=pjView({j,no:j.no}),s=pjState(v,A),c=A&&pjJC?pjJC.get(key(j.no)):null,ot=pjOtd(v);
   const d=document.createElement("div");d.className="modal";d.id="pjWin";d.setAttribute("role","dialog");d.setAttribute("aria-label","Project "+j.no);
   const pa=j.pa||(j.pa={}),pb=j.pb||(j.pb={});if(pb.mode==null&&pa.mode)pb.mode=pa.mode;
@@ -9596,7 +9597,7 @@ if(el.dataset.o){const o=OPS[+el.closest("tr").dataset.i];o[el.dataset.o]=el.val
     if(id==="pj-job"){d.remove();openJob(j.no);return}
     if(id==="pj-so"){d.remove();const s=sorders.find(x=>String(x.no)===String(j.so));if(s)sdOpen("so",s,false);return}
     if(id==="pj-mkso"){d.remove();const c=custByName(j.cust);sdOpen("so",sdNew("so",{plant:j.plant||defPlant(),cust:c?c.name:j.cust,job:j.no,custPO:pa.custPO||"",custPODate:pa.custPODate||"",due:pa.cdue||"",lines:[{desc:(j.no+" "+(pa.proj||j.desc||"Mould base")).trim(),hsn:"84801000",qty:1,unit:"NOS",rate:pa.value||""}]}),true);toast(`After saving the sales order, open ${j.no} and pick it`);return}
-    if(id==="pj-save"){j.cust=String(j.cust||"").trim();if(!aRO&&!j.cust){toast("Fill in the customer");return}
+    if(id==="pj-save"){delete j._pre;j.cust=String(j.cust||"").trim();if(!aRO&&!j.cust){toast("Fill in the customer");return}
       {const w0=jobs.find(x=>key(x.no)===key(j.no))||{},sig=x=>JSON.stringify([x.bud||{},x.budX||[],x.budK||{}]),ch=budCanEdit(j,false)&&sig(w0)!==sig(j);
         if(ch){const bb=budBad(j);if(bb){toast(bb);const n=q("#bud-lim");if(n)n.scrollIntoView({block:"center"});return}
           const first=!budTot(w0),why=first?"First budget set":(prompt("Reason for changing the purchase budget (kept with the project)")||"").trim();if(!why){toast("Write the reason to change the budget");return}if(first)budAddTypes(j.bud||{});
@@ -9745,7 +9746,7 @@ function budUsed(r){if(!r.bu)return r.ap>0.5?`<span class="chip st-Back">Over ·
   return`<span style="display:inline-block;width:70px;height:6px;background:var(--bg);border-radius:3px;vertical-align:middle;margin-right:6px"><span style="display:block;height:6px;width:${Math.min(p,100)}%;background:${c};border-radius:3px"></span></span><span class="chip ${p>100?"st-Back":p>=90?"st-Draft":"st-Approved"}">${p>100?"Over "+(p-100)+"%":p+"%"}</span>`}
 /* the budget panel in the project window (Part A colour); edit = Part A edit right */
 function budPanel(j,ro){const R=budRows(j),bu=R.reduce((a,r)=>a+r.bu,0),ap=R.reduce((a,r)=>a+r.ap,0),po=R.reduce((a,r)=>a+r.po,0),st=R.reduce((a,r)=>a+r.st,0),pe=R.reduce((a,r)=>a+r.pend,0),val=+((j.pa||{}).value)||0,ov=R.filter(r=>r.ap>r.bu+0.5&&(r.bu||r.ap>0.5)).length;
-  return`<div class="panel stack" style="border-top:4px solid var(--s1,#2a78d6)"><div class="row"><span class="chip" style="background:var(--s1,#2a78d6);color:#fff">Part A</span><h3 class="rg" style="margin:0">Purchase budget</h3><span class="note">${bu?`₹ ${fmt0(bu)}${val?` (${Math.round(bu*100/val)}% of value)`:""} · spent ₹ ${fmt0(ap)}${pe?` · waiting approval ₹ ${fmt0(pe)}`:""}`:"Put a budget against each heading the purchaser will buy for this project."}</span>${!bu&&!ro&&budCls(j)&&budVal(j)>0?`<button class="btn" type="button" id="bud-fill1" title="Fills each heading from the class % in Masters; change any figure before Save">Fill from class ${esc(budCls(j))} %</button>`:""}</div>
+  return`<div class="panel stack" style="border-top:4px solid var(--s1,#2a78d6)"><div class="row"><span class="chip" style="background:var(--s1,#2a78d6);color:#fff">Part A</span><h3 class="rg" style="margin:0">Purchase budget</h3><span class="note">${bu?`₹ ${fmt0(bu)}${val?` (${Math.round(bu*100/val)}% of value)`:""} · spent ₹ ${fmt0(ap)}${pe?` · waiting approval ₹ ${fmt0(pe)}`:""}`:"Put a budget against each heading the purchaser will buy for this project."}${j._pre&&!ro?` <b style="color:#8a5a00">Filled from the class ${esc(budCls(j))} % and in-house operations: check and Save to keep it.</b>`:""}</span>${!bu&&!ro&&budCls(j)&&budVal(j)>0?`<button class="btn" type="button" id="bud-fill1" title="Fills each heading from the class % in Masters; change any figure before Save">Fill from class ${esc(budCls(j))} %</button>`:""}</div>
   <div class="tablebox"><table class="mt" style="min-width:640px"><thead><tr><th>Budget heading</th><th>Item / Service</th><th class="num">Budget ₹</th><th class="num">POs approved ₹</th><th class="num">From our store ₹</th><th class="num">Waiting approval ₹</th><th class="num">Balance ₹</th><th>Used</th></tr></thead><tbody>
   ${R.map(r=>`<tr><td>${esc(r.h)}${r.h===BUD_OTHER?` <span class="note">(no heading on the PO)</span>`:""}</td><td>${budKSel(budKind(j,r.h),`data-budk="${esc(r.h)}"`,ro)}</td><td class="num"><input type="number" min="0" data-bud="${esc(r.h)}" value="${r.bu||""}" style="width:110px;text-align:right"${ro?" disabled":""}></td><td class="num">${fmt0(r.po)}${r.dn>0.5?`<br><span class="note">less debit notes ${fmt0(r.dn)}</span>`:""}</td><td class="num">${r.st>0.5?fmt0(r.st):"-"}</td><td class="num">${r.pend?fmt0(r.pend):"-"}</td><td class="num"${r.bal<-0.5?' style="color:var(--danger,#d63b3b)"':""}>${r.bu||r.ap?fmt0(r.bal):"-"}</td><td>${budUsed(r)}</td></tr>`).join("")}
   ${budXRows(j,ro)}
