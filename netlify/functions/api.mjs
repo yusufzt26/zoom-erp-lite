@@ -294,6 +294,23 @@ async function tallyKeyApi(me, m, req) {
   return json({ error: "Unknown action" }, 400);
 }
 
+// Claude connector keys (Users & rights > Claude connector): Claude reads the ERP through /mcp/<key> (netlify/claude-mcp.mjs, read only)
+async function claudeKeyApi(me, m, req) {
+  if (!(await isAdmin(me))) return json({ error: "Only the Admin can make or stop Claude connector keys" }, 403);
+  const list = async () => (await q("SELECT id,label,created_by,created_at,last_used_at,revoked FROM sync_keys WHERE kind='claude' ORDER BY id DESC LIMIT 20")).map((r) => ({ ...r, id: Number(r.id) }));
+  if (m === "GET") return json({ keys: await list() });
+  const b = await body(req); const action = String(b.action || "");
+  if (action === "new") {
+    const n = await q("SELECT COUNT(*)::int AS n FROM sync_keys WHERE NOT revoked AND kind='claude'"); if (n[0].n >= 3) return json({ error: "There are already 3 working Claude keys. Stop one you do not use first." }, 400);
+    const label = String(b.label || "").trim().slice(0, 80) || "Claude (owner's assistant)";
+    const secret = randomBytes(24).toString("base64url");
+    await q("INSERT INTO sync_keys(key_hash,label,created_by,kind) VALUES($1,$2,$3,'claude')", [sha(secret), label, me]);
+    return json({ ok: true, secret, keys: await list() });
+  }
+  if (action === "revoke") { await q("UPDATE sync_keys SET revoked=TRUE WHERE id=$1 AND kind='claude'", [Number(b.id) || 0]); return json({ ok: true, keys: await list() }); }
+  return json({ error: "Unknown action" }, 400);
+}
+
 // ---------- Google Sheet link (read-only copy of a Google Sheet, sent by an Apps Script inside the sheet with a link key) ----------
 async function gsheetPush(b, label) {
   const { recs, status } = gsRecords(b, label);
@@ -846,6 +863,7 @@ export default async (req, context) => {
     if (path === "bio" && (m === "GET" || m === "POST")) return await bioApi(pool(), me, await profile(me), m, req, url, await isAdmin(me));
     if (path === "bio/key" && (m === "GET" || m === "POST")) { if (!(await isAdmin(me))) return json({ error: "Only the Admin can make or stop relay keys" }, 403); return await bioKeyApi(pool(), me, m, m === "POST" ? await body(req) : {}); }
     if (path === "tally/key" && (m === "GET" || m === "POST")) return await tallyKeyApi(me, m, req);
+    if (path === "claude/key" && (m === "GET" || m === "POST")) return await claudeKeyApi(me, m, req);
     if (path === "gsheet/key" && (m === "GET" || m === "POST")) return await gsheetKeyApi(me, m, req, url);
     if (path === "telegram" && (m === "GET" || m === "POST")) return await telegramApi(me, m, req, url);
     if (path === "push" && (m === "GET" || m === "POST")) return await pushApi(me, m, req, url);
