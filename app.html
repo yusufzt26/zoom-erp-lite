@@ -10305,8 +10305,8 @@ const PPL_PRE0=[["Colour coding data","Design","pre"],["Colour coding data relea
   ["2D child part finalisation","Purchase","mpur",1],["2D child part receival","Purchase","mpur",1],["2D child part checking","QC","",1],["VMC child part order","Purchase","mord",1],["VMC child part material receival","Purchase","mrec",1],["BOP receival","Purchase","mrec"],["Programming","Programmer","prog"],["Program cross checking","Programmer","pchk"]];
 /* plate operations: [operation, department, Stage 1 person, machine type from Maintenance > machines] */
 /* defaults from the owner's filled planning masters (Planning-masters-to-fill.xlsx, 2026-12-08): preferred machines best first, as "name (asset ID)" */
-const PPL_OPS0=[["VMC roughing","Programmer","plan","VMC","BFW BMV 65+ (VMC/01), BFW DMC-1520 VIRAT (VMC/02), KAFO BMC 2015 (VMC/11), BFW CHACKRA (VMC/09), BFW BMV PRO 1 (VMC/04), COSMOS CVM 800 (VMC/03)"],
-  ["VMC finishing","Programmer","plan","VMC","MAKINO PS105 (VMC/10), TAKUMI H12E (VMC/06), HWACHEON VESTA1300 (VMC/08), MACPOWER V-645 (VMC/07), BFW BMV PRO 2 (VMC/05), COSMOS CVM 800 (VMC/03), BFW CHACKRA (VMC/09), BFW BMV PRO 1 (VMC/04), KAFO BMC 2015 (VMC/11)"],
+const PPL_OPS0=[["VMC roughing","Programmer","plan","VMC","BFW Sooraj BMV 65+ (VMC/01), BFW Virat Double Column (VMC/02), KAFO BMC 2015 (VMC/11), BFW CHACKRA (VMC/09), BFW BMV PRO 1 (VMC/04), CVM 800 (VMC/03)"],
+  ["VMC finishing","Programmer","plan","VMC","MAKINO PS105 (VMC/10), Takumi (VMC/06), Hwacheon (VMC/08), Macpower (VMC/07), BFW BMV PRO 2 (VMC/05), CVM 800 (VMC/03), BFW CHACKRA (VMC/09), BFW BMV PRO 1 (VMC/04), KAFO BMC 2015 (VMC/11)"],
   ["Gun drilling","Projects","plan","Gun drilling"],["Bench work","Tool Room","tre","","CORMAX Z3040X13 (RD/01), KITCHEN WALKER KWM32/1000 (RD/02), TAPPING MACHINE (TM/01), TAPPING MACHINE (TM/02)"],
   ["Final grinding","Grinding","","Surface grinder","OKAMOTO ACC64DX (SG/04), OKAMOTO 155DX (SG/02), FREE PORT SGS1512 AHD (SG/03), KURODA GS-BMH (SG/05), DOWEL M7 125A (SG/06), OKAMOTO (SG/07)"],
   ["Feature inspection","QC","",""],["CMM","QC","","CMM","ACCURATE CNC (CMM/01)"],["Side setting / Angular","Tool Room","tre","","M1TR 4KS (VTM/01)"]];
@@ -10407,9 +10407,9 @@ function pplPeople(pl){const t=today(),N=new Set();emps.filter(e=>(!pl||!e.plant
 /* the name a machine has in planning: make + model and the asset ID, e.g. "BFW BMV 65+ (VMC/01)". Maintenance names are often only "VMC"
    for every VMC, so the plain name cannot tell machines apart. Old plans with a plain name or asset ID still match. */
 const pplNk=x=>key(x).replace(/[^A-Z0-9+]/g,"");
-const pplMacD=m=>[m.make,m.model].filter(Boolean).join(" ")||m.name||"",pplMacN=m=>m.code?`${pplMacD(m)} (${m.code})`:pplMacD(m);
+const pplMM=m=>[m.make,m.model].filter(Boolean).join(" "),pplMacD=m=>{const n=String(m.name||"").trim();return n&&!macs.some(q=>q!==m&&q.status!=="Scrapped"&&(q.plant||"P1")===(m.plant||"P1")&&pplNk(q.name)===pplNk(n))?n:pplMM(m)||n},pplMacN=m=>m.code?`${pplMacD(m)} (${m.code})`:pplMacD(m);
 function pplMacFind(n,pl){const x=String(n||"").trim();if(!x)return[];const M=macs.filter(q=>q.status!=="Scrapped"&&(!pl||(q.plant||"P1")===pl)),pm=x.match(/\(([^)]+)\)\s*$/);
-  if(pm){const c=M.filter(q=>pplNk(q.code)===pplNk(pm[1]));if(c.length)return c}const k=pplNk(x);return M.filter(q=>[q.code,q.name,pplMacD(q),pplMacN(q),macLbl(q)].some(v=>v&&pplNk(v)===k))}
+  if(pm){const c=M.filter(q=>pplNk(q.code)===pplNk(pm[1]));if(c.length)return c}const k=pplNk(x);return M.filter(q=>[q.code,q.name,pplMacD(q),pplMacN(q),pplMM(q),macLbl(q)].some(v=>v&&pplNk(v)===k))}
 function pplMacs(pl,type){const L=macs.filter(m=>m.status!=="Scrapped"&&(!pl||(m.plant||"P1")===pl)&&(!type||key(m.type)===key(type))).map(pplMacN).filter(Boolean);return[...new Set(L)]}
 /* the steps a new plan starts with: from the Masters lists and the project's scope (no child parts / no CMM = those steps left out) */
 /* operation columns in the Masters order (a plate that skips an operation must not push its column to the end) */
@@ -10800,7 +10800,7 @@ function pplSugFill(p){const s={},C={T:pplSet(),EB:pplEmpBy(),open:pplOpenSet()}
    every machine named in the planning masters (preferred machines, finishing/roughing only, sizes) is matched with Maintenance > machines.
    "NAME (ASSET ID)" matches by the asset ID; the name must then be the master's name too, else it is shown as "name differs". */
 function pplMacRef(raw){const x=String(raw||"").trim(),m=x.match(/^(.*?)\s*\(([^)]+)\)\s*$/),M=macs.filter(q=>q.status!=="Scrapped");
-  if(m){const c=M.find(q=>pplNk(q.code)===pplNk(m[2]));if(c)return{k:[pplMacD(c),c.name].some(v=>pplNk(v)===pplNk(m[1]))?"ok":"name",m:c};const n=pplMacFind(m[1]);return n.length===1?{k:"code",m:n[0]}:{k:"miss"}}
+  if(m){const c=M.find(q=>pplNk(q.code)===pplNk(m[2]));if(c)return{k:[pplMacD(c),c.name,pplMM(c)].some(v=>pplNk(v)===pplNk(m[1]))?"ok":"name",m:c};const n=pplMacFind(m[1]);return n.length===1?{k:"code",m:n[0]}:{k:"miss"}}
   const c=pplMacFind(x);return c.length===1?{k:"ok",m:c[0]}:c.length>1?{k:"many",n:c.length}:{k:"miss"}}
 function pplMacRefs(src){const T=src||{},L=[],ln=t=>String(t||"").split(/\r?\n/);
   ln(T.ops).forEach((l,i)=>{const a=l.split("|").map(x=>x.trim());if(!a[0]||!a[4])return;a[4].split(",").map(x=>x.trim()).filter(Boolean).forEach(r=>L.push({id:"pplm-ops",li:i,raw:r,full:1,w:"Preferred for "+a[0]}))});
