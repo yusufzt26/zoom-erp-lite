@@ -10,7 +10,7 @@ assert.ok(app.includes('plans:{id:x=>String(x.id)},plset:{doc:1}') && api.includ
 assert.ok(app.includes('["grns","rgps","slips","bins","jwins","jobs","capa","plans","plset"]'), "plans can be restored like jobs");
 assert.ok(app.includes('const PPL_S1=[["pre","Pre BOM"],["mord","Material order"],["mpur","Material purchase"],["mrec","Material receival"],["plan","Planning"],["tre","Tool room engineer"],["prog","Programming"],["pchk","Program checking"]'), "Stage 1 dark-green columns from the sheet");
 assert.ok(app.includes('["VMC roughing","Programmer","plan","VMC"],["VMC finishing","Programmer","plan","VMC"],["Gun drilling"') && app.includes('["CMM","QC","",""]'), "plate operations from the sheet");
-assert.ok(app.includes("function pplFit(p,v)") && app.includes("0.3+0.6*k/cols.length"), "dates fitted back from planned dispatch");
+assert.ok(app.includes("function pplFit(p,v)") && app.includes("0.6*N/cols.length"), "dates forward from final data");
 assert.ok(app.includes("function pplDoneOk(s){return pplEd()||pplMine(s)||pplHod(s)}"), "Done by the person named, their HOD or the planner");
 assert.ok(app.includes("noCmm&&/^cmm$/i") && app.includes("a[3]&&noChild"), "scope leaves out CMM / child-part steps");
 assert.ok(app.includes("function pplIssues(p,o)") && app.includes("not in the Employee master") && app.includes("not in Maintenance > machines") && app.includes("no such department in the ERP") && app.includes("function pplProcOk(op,P)"), "data check: people, machines, departments, processes");
@@ -45,8 +45,13 @@ console.log("planning hod ok");
 assert.ok(app.includes('const PPL_PW=[["d","Dispatch on time",40],["m","Plans made on time",20],["s","Low slip",20],["c","Complete plans",10],["b","Machines balanced",10]]') && app.includes("function pplPlanners(from,t)") && app.includes('id="pplm-s1d"'), "planner score");
 console.log("planning planner ok");
 // Urgent job (owner 2026-12-08: "select only machine, and only that machine plan should get rescheduled")
-assert.ok(app.includes("function pplUrgCalc(mac,hrs,from)") && app.includes('id="ppl-urg"') && app.includes("store.set(\"plset\",{urg:pplUrg(),pre,"), "urgent job reschedules one machine, kept through masters save");
+assert.ok(app.includes("function pplUrgCalc(mac,hrs,from)") && app.includes('id="ppl-urg"') && app.includes("store.set(\"plset\",{urg:pplUrg(),tt:pplTTRead("), "urgent job reschedules one machine, kept through masters save");
 console.log("planning urgent ok");
 // Machine auto-allot by plate size + operation (owner 2026-12-08)
 assert.ok(app.includes("function pplMacPick(p,s,v,busy)") && app.includes('id="ppl-amac"') && app.includes("data-plsz"), "machine auto-allot");
 console.log("planning machines ok");
+// Stage 2 from final data + Time to close per person (owner 2026-12-08)
+assert.ok(app.includes("function pplTT(op,who,T)") && app.includes('id="pplm-tt"') && app.includes("Waiting for final data") && app.includes("const pb=(v&&v.pb)||{},a=pb.final;if(!a)return -1"), "time to close + stage 2 waits for final data");
+console.log("planning time to close ok");
+assert.ok(app.includes('A(on,"Plan steps to close","ppl",M,s=>s.ps)') && app.includes('if(g.dataset.dgo==="ppl")pplTab="my"'), "plan steps on every user's My dashboard");
+console.log("planning dashboard tasks ok");
