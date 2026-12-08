@@ -23,3 +23,9 @@ assert.equal(macSpLow({ spares: [{ name: "Spindle belt", min: 2 }, { name: "Wipe
 assert.ok(api.includes("!imgOk(b && b.img) && !pdfOk(b && b.img)") && /const pdfOk = .*application\\\/pdf/.test(api));
 assert.ok(api.includes("spreadsheetml") && app.includes('kind:pdf?"pdf":xls?"xls":"img"') && app.includes('id="pa-text"') && app.includes("XLSX.utils.sheet_to_html"));
 console.log("mntspares ok");
+// machine list (owner 2026-12-08): Spares + Parameters sit after Delete on the row's one action line; order VMC, CMM, gun drilling, grinding, radial drilling, others
+assert.ok(/data-macdel="\$\{esc\(m\.id\)\}">Delete<\/button>`:""\} \$\{\(\(\)=>\{const n=\(m\.spares/.test(app), "Spares follows Delete");
+{ const g = app.slice(app.indexOf("const macGrp="), app.indexOf("function renderMacs"));
+  const { macOrd } = new Function(`${g};return{macOrd}`)();
+  const L = [{ code: "EDM/01", type: "EDM" }, { code: "RD/01", type: "Radial drill" }, { code: "SG/01", type: "Surface grinding" }, { code: "GD/01", type: "Gun drilling" }, { code: "CMM/01", type: "CMM" }, { code: "VMC/10", type: "VMC" }, { code: "VMC/2", type: "VMC" }].sort(macOrd).map((m) => m.code);
+  assert.deepEqual(L, ["VMC/2", "VMC/10", "CMM/01", "GD/01", "SG/01", "RD/01", "EDM/01"]); }
