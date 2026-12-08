@@ -839,6 +839,7 @@ setTimeout(function(){var b=document.body;if(b&&!b.classList.contains("ready")&&
       <label class="f span2" id="q-sugsup-f" hidden>Suggested vendor (optional)<input id="q-sugsup" list="suppliers" autocomplete="off" placeholder="Pick a supplier or type a name"></label>
     </div>
     <div class="note" id="q-cat-note" hidden></div>
+    <div id="q-fixbar" class="banner noprint" hidden><span>✏️ <b>Correcting as Purchase.</b> Fix the item name, part No., size or qty so the PO is right (type to pick from the item master). What the requester wrote stays shown under each line you change, and the request stays approved.</span> <button class="btn primary" type="button" id="btn-q-fixdone">Done correcting</button></div>
     <div class="attach" id="q-attach"></div>
     <div class="tablebox">
       <table class="est" style="min-width:760px">
@@ -857,6 +858,7 @@ setTimeout(function(){var b=document.body;if(b&&!b.classList.contains("ready")&&
       <button class="btn" id="btn-q-pdf">Download PDF</button>
       <button class="btn primary" id="btn-q-ponow" hidden title="Uses the last supplier and rate for each item and opens the PO preview straight away. Lines with no supplier or rate yet open on Make PO instead.">Make PO now</button>
       <button class="btn" id="btn-q-estimate" hidden>Open in Make PO</button>
+      <button class="btn" id="btn-q-fix" type="button" hidden title="The requester may not know the right part name or number. Correct the lines here before making the PO; their original words are kept.">✏️ Correct lines</button>
       <button class="btn" id="btn-q-del" style="color:var(--danger);border-color:var(--danger)" hidden>Delete request</button></div>
     <div id="reqDelete" class="panel stack" style="border-color:var(--danger)" hidden></div>
   </div>
@@ -2728,6 +2730,9 @@ function renderReq(){
   const r=cur;const mine=r.status==="Draft"||r.by===me.name||has("req.all");
   const locked=!(["Draft","Sent back"].includes(r.status)&&mine&&(reqs.includes(r)?has("req.edit"):has("req.create")));
   const canApprove=canCheckReq(r)||canApproveReq(r);
+  if(rqFix&&rqFix.r!==r)rqFixEnd();
+  const fixing=!!rqFix&&rqFix.r===r&&locked&&canFixReq(r),onPO=fixing?new Map(reqBal(r).map(x=>[x.i,x.onPO])):null,lk=i=>locked&&!(fixing&&!(onPO.get(i)>0.0001));
+  $("#q-fixbar").hidden=!fixing;$("#btn-q-fix").hidden=!(locked&&canFixReq(r))||fixing;
   $("#reqBanner").hidden=!(r.status==="Sent back"&&r.comment);$("#reqBanner").className="banner back";$("#reqBanner").textContent=`Sent back by ${r.backBy||"department head"}: ${r.comment||""}`;
   {const[fs,fw]=reqStage(r);$("#reqFlow").innerHTML=flowHTML(fs,fw,0)}
   $("#reqTitle").textContent=r.status==="Draft"?"New purchase request":`Purchase request ${r.no}`;
@@ -2741,7 +2746,7 @@ function renderReq(){
   {const on=pc,F=$("#q-sugsup-f"),I=$("#q-sugsup");F.hidden=!on;if(on){const d=$("#suppliers");if(d&&!d.options.length)d.innerHTML=partyOpts(suppliers);if(document.activeElement!==I)I.value=r.sugSup||"";I.disabled=locked}}
   $("#reqHead").innerHTML=`<tr><th style="width:34px">Sr</th><th>Description</th>${xc.map((c,k)=>`<th style="min-width:90px;white-space:nowrap">${esc(rqColLabel(r,c))}${locked||cc.includes(c)?"":` <button class="x" data-xdel="${k}" title="Remove the ${esc(c)} column" aria-label="Remove column ${esc(c)}" style="font-size:11px;padding:0 3px">×</button>`}</th>`).join("")}<th>${rqSpecHead(r)}</th><th class="num" style="width:80px">Qty</th><th style="width:70px">Unit</th>${pc?(jc?`<th class="num" style="width:100px" title="Expected cost per unit. Fills in from the process rate in Masters; it becomes the rate on Make PO.">Cost ₹ / unit</th>`:`<th class="num" style="width:110px" title="Optional: the price you expect per unit, if you know it. Purchase sees it and it becomes the starting rate on Make PO.">Suggested price ₹ / unit</th>`)+`<th class="num" style="width:100px">Amount ₹</th>`:""}<th>Remark</th><th style="width:32px"></th></tr>`;
   $("#reqBody").innerHTML=r.lines.map((l,i)=>`<tr data-i="${i}"><td>${i+1}</td>
-    <td><textarea id="q${i}-desc" data-k="desc" data-ac="desc" autocomplete="off" placeholder="${esc(CATPH[ptLike(r.cat)]||"Description, any text")}"${xc.length?' style="min-width:200px"':""} rows="1" class="lndesc">${esc(rqText(l))}</textarea></td>
+    <td><textarea id="q${i}-desc" data-k="desc" data-ac="desc" autocomplete="off" placeholder="${esc(CATPH[ptLike(r.cat)]||"Description, any text")}"${xc.length?' style="min-width:200px"':""} rows="1" class="lndesc">${esc(rqText(l))}</textarea>${rqOrgNote(r,l,i,fixing&&onPO.get(i)>0.0001)}</td>
     ${xc.map((c,k)=>`<td><input id="q${i}-x${k}" data-x="${esc(c)}" value="${esc((l.x||{})[c]||"")}" aria-label="${esc(rqColLabel(r,c))}" placeholder="${c==="Size"&&["Raw material","Child parts"].includes(ptLike(r.cat))?"L x W x T or Ø D x L":c==="Grade"?"P20, EN8...":jc&&c==="Process"?"Pick process":""}"${c==="Grade"?' list="gradeList"':jc&&c==="Process"?' list="jwProcList" autocomplete="off"':""} style="min-width:${jc&&c==="Process"?140:c==="Size"?130:80}px"></td>`).join("")}
     <td><input id="q${i}-spec" data-k="spec" value="${esc(l.spec)}"${jc?' style="min-width:100px"':""}></td>
     <td class="num"><input id="q${i}-qty" class="qty" data-k="qty" type="number" step="any" value="${l.qty??""}"></td>
@@ -2749,14 +2754,14 @@ function renderReq(){
     ${pc?`<td class="num"><input id="q${i}-cost" class="rate" style="min-width:80px" data-k="cost" type="number" step="any" min="0" value="${l.cost??""}" aria-label="${jc?"Cost per unit":"Suggested price per unit"}"${jc?"":' placeholder="Optional"'}></td><td class="num" data-qamt>${rqCost(l)?fmt(rqCost(l)*(+l.qty||0)):"-"}</td>`:""}
     <td><input id="q${i}-remark" data-k="remark" value="${esc(l.remark)}"></td>
     <td><button class="x" data-qdel="${i}" aria-label="Remove line ${i+1}">×</button></td></tr>`).join("")||`<tr><td colspan="${7+xc.length+(pc?2:0)}" class="empty">No lines yet. Add a line or upload a BOM sheet.</td></tr>`;rqJwTot(r);
-  $("#reqBody").querySelectorAll("input").forEach(el=>el.disabled=locked);$("#reqBody").querySelectorAll("button").forEach(el=>el.hidden=locked);
+  $("#reqBody").querySelectorAll("tr[data-i]").forEach(tr=>{const L=lk(+tr.dataset.i);tr.querySelectorAll("input,textarea").forEach(el=>{if(el.tagName==="TEXTAREA")el.readOnly=L;else el.disabled=L;if(fixing&&L)el.title="Already on a PO: correct it on the PO"})});$("#reqBody").querySelectorAll("button").forEach(el=>el.hidden=locked);
   renderAttach($("#q-attach"),r.attach,!locked);if(!attList(r.attach).length)$("#q-attach").innerHTML="";
   $("#btn-q-submit").hidden=locked;$("#btn-q-submit").textContent=r.status==="Sent back"?"Resubmit request":"Submit request";
   $("#btn-q-approve").hidden=!canApprove;$("#btn-q-back").hidden=!canApprove;$("#q-comment").hidden=!canApprove;$("#q-comment").value="";
   $("#btn-q-estimate").hidden=!(REQ_OPEN.includes(r.status)&&!r.balClosed&&reqs.includes(r)&&has("po.create")&&reqBal(r).some(x=>x.toOrder>0.0001));$("#btn-q-ponow").hidden=$("#btn-q-estimate").hidden;
   $("#btn-q-del").hidden=!reqDelShow(r);if(r!==reqDelFor)$("#reqDelete").hidden=true;
   renderReqBal(r);
-  $("#btn-q-line").hidden=locked;$("#btn-q-col").hidden=locked;if(locked)$("#q-colbox").hidden=true;$("#btn-q-clear").hidden=locked;$("#btn-q-file").hidden=locked;
+  $("#btn-q-line").hidden=locked;$("#btn-q-col").hidden=locked&&!fixing;if(locked)$("#q-colbox").hidden=true;$("#btn-q-clear").hidden=locked;$("#btn-q-file").hidden=locked;
   renderReqList();
 }
 function opts(list,val,ph){const vals=[...list];if(val&&!vals.includes(val))vals.push(val);return`<option value="">${ph}</option>`+vals.map(v=>`<option${v===val?" selected":""}>${esc(v)}</option>`).join("")}
@@ -2792,7 +2797,7 @@ $("#reqList").addEventListener("keydown",e=>{if(e.key==="Enter"){const row=e.tar
 $("#q-sugsup").addEventListener("input",e=>{if(!cur)return;const v=e.target.value;if(v.trim())cur.sugSup=v;else delete cur.sugSup;cur.example=false;if(cur.status!=="Draft")saveReqs()});
 $("#q-by").addEventListener("change",()=>{const u=M.users.find(x=>x.name===cur.by);if(u&&u.dept){cur.dept=u.dept;fillReqSelects()}});
 $("#q-dept").addEventListener("change",()=>fillReqSelects());
-$("#reqBody").addEventListener("input",e=>{const tr=e.target.closest("tr");if(!tr)return;const l=rqFlat(cur.lines[+tr.dataset.i]),xk=e.target.dataset.x;
+$("#reqBody").addEventListener("input",e=>{const tr=e.target.closest("tr");if(!tr)return;if(rqFix&&rqFix.r===cur){const l0=cur.lines[+tr.dataset.i];if(l0&&!l0.org)l0.org=rqSnap(l0)}const l=rqFlat(cur.lines[+tr.dataset.i]),xk=e.target.dataset.x;
   if(xk!=null){l.x=l.x||{};l.x[xk]=e.target.value}else{const k=e.target.dataset.k;l[k]=k==="qty"?+e.target.value:k==="cost"?(e.target.value===""?"":+e.target.value):e.target.value}
   if(rqSugOn(cur)&&(e.target.dataset.k==="qty"||e.target.dataset.k==="cost")){const a=tr.querySelector("[data-qamt]");if(a)a.textContent=rqCost(l)?fmt(rqCost(l)*(+l.qty||0)):"-";rqJwTot(cur)}
   if(cur.status!=="Draft")saveReqs()});
@@ -2804,6 +2809,31 @@ function rqJwTot(r){const n=$("#q-jwtot");if(!n)return;const on=rqSugOn(r);n.hid
   if(!isJwReq(r)){n.innerHTML=`${t?`Estimated cost <b>₹ ${fmt(t)}</b> before GST, from your suggested prices. `:""}Suggested price and vendor are optional: Purchase sees them and can change them.`;return}
   n.innerHTML=`Estimated job work cost <b>₹ ${fmt(t)}</b> before GST${miss?` · ${miss} line${miss>1?"s have":" has"} no cost yet`:""}. Processes, units and rates are in Masters &gt; Outside job work processes.`}
 $("#btn-q-col").onclick=()=>{const b=$("#q-colbox");b.hidden=!b.hidden;if(!b.hidden)$("#q-colname").focus()};
+/* Purchase corrects request lines before the PO (owner 2026-12-07: "requester may not know the correct name of the part or part number").
+   l.org = what the requester wrote (kept once, never changed again); r.fixLog = [{id,by,at,done,ch:[{i,f,from,to}]}], one entry per correcting session.
+   Approval stays: the department head approved the need, Purchase fixes the words. Lines already on a PO stay locked (correct them on the PO). */
+let rqFix=null;
+const canFixReq=r=>!!me&&!!r&&has("po.create")&&reqs.includes(r)&&REQ_OPEN.includes(r.status)&&!r.balClosed;
+const rqSnap=l=>({desc:rqText(l),spec:l.spec||"",qty:+l.qty||0,unit:l.unit||"",remark:l.remark||"",x:{...(l.x||{})},cost:l.cost??""});
+function rqDiff(a,b){/* a, b = snapshots; returns [{f,from,to}] */const o=[],add=(f,x,y)=>{if(String(x??"").trim()!==String(y??"").trim())o.push({f,from:x??"",to:y??""})};
+  add("Description",a.desc,b.desc);[...new Set([...Object.keys(a.x||{}),...Object.keys(b.x||{})])].forEach(c=>add(c,(a.x||{})[c]||"",(b.x||{})[c]||""));
+  add("Specification",a.spec,b.spec);if(+a.qty!==+b.qty)o.push({f:"Qty",from:+a.qty,to:+b.qty});add("Unit",a.unit,b.unit);add("Remark",a.remark,b.remark);add("Price",a.cost,b.cost);return o}
+function rqOrgNote(r,l,i,onPo){const d=l.org?rqDiff(l.org,rqSnap(l)):[];const fx=[...(r.fixLog||[])].reverse().find(e=>(e.ch||[]).some(c=>c.i===i));
+  const it=rqFix&&rqFix.r===r&&itemByName(rqText(l));
+  return (d.length?`<div class="note rqorg" style="font-size:12px;margin-top:2px">Requester wrote: ${d.map(c=>c.f==="Description"?`<s>${esc(c.from)||"(blank)"}</s>`:`${esc(c.f)} <s>${esc(String(c.from))||"(blank)"}</s>`).join(" · ")}${fx?` <span style="white-space:nowrap">· corrected by ${esc(fx.by)}, ${dmy(String(fx.at).slice(0,10))}</span>`:""}</div>`:"")
+    +(it?`<div class="note" style="font-size:12px;color:var(--ok,#067647)">✓ Item master${it.code?" · "+esc(it.code):""}</div>`:"")+(onPo?`<div class="note" style="font-size:12px">On a PO already</div>`:"")}
+function rqFixStart(r){if(!canFixReq(r))return;rqFix={r,sid:Date.now().toString(36),base:r.lines.map(rqSnap)};renderReq();const f=$("#reqBody textarea:not([disabled])");if(f)f.focus()}
+function rqFixLog(i){const F=rqFix;if(!F||F.r!==cur)return;const r=cur,l=r.lines[i];if(!l||!F.base[i])return;
+  const ch=rqDiff(F.base[i],rqSnap(l)).map(c=>({i,...c}));r.fixLog=Array.isArray(r.fixLog)?r.fixLog:[];let e=r.fixLog.find(x=>x.id===F.sid);
+  if(!e){if(!ch.length)return;e={id:F.sid,by:me.name,at:new Date().toISOString(),ch:[]};r.fixLog.push(e)}
+  e.ch=e.ch.filter(c=>c.i!==i).concat(ch);e.at=new Date().toISOString();if(!e.ch.length)r.fixLog=r.fixLog.filter(x=>x!==e);if(l.org&&!rqDiff(l.org,rqSnap(l)).length)delete l.org;saveReqs()}
+function rqFixEnd(){const F=rqFix;rqFix=null;if(!F)return;const e=(F.r.fixLog||[]).find(x=>x.id===F.sid);if(e&&!e.done){e.done=true;saveReqs();toast(`Request ${F.r.no} corrected: ${e.ch.length} change${e.ch.length>1?"s":""}. ${F.r.by||"The requester"} is told.`)}}
+$("#btn-q-fix").onclick=()=>rqFixStart(cur);$("#btn-q-fixdone").onclick=()=>{rqFixEnd();renderReq()};
+/* while correcting: qty not below what the store already gave, a name picked from the item master brings its unit */
+$("#reqBody").addEventListener("change",e=>{if(!rqFix||rqFix.r!==cur)return;const tr=e.target.closest("tr[data-i]");if(!tr)return;const i=+tr.dataset.i,l=cur.lines[i],k=e.target.dataset.k;if(!l)return;
+  if(k==="qty"){const min=+(l.store&&l.store.q)||0,q=+l.qty||0;if(!(q>0)||q<min){l.qty=Math.max(min,rqFix.base[i].qty);e.target.value=l.qty;toast(q<min&&q>0?`Qty can't go below ${min} already given from store`:"Qty must be more than 0")}}
+  if(k==="desc"){const it=itemByName(l.desc);if(it){if(it.name!==l.desc)l.desc=it.name;if(it.unit&&key(it.unit)!==key(l.unit||""))l.unit=it.unit}}
+  rqFixLog(i);const id=document.activeElement&&document.activeElement.id;renderReq();const f=id&&document.getElementById(id);if(f)f.focus()});
 function rqAddCol(){if(!cur)return;const n=$("#q-colname").value.trim().replace(/\s+/g," ");if(!n){toast("Type the column name first");return}
   if(rqShow(cur).some(c=>key(c)===key(n))||["description","specification","qty","unit","remark","cost","amount"].includes(n.toLowerCase())){toast(`${n} is already a column`);return}
   const hid=rqCols(cur).find(c=>key(c)===key(n));cur.ucols=[...(cur.ucols||[]),hid||n];if(!hid)cur.xcols=[...rqCols(cur),n];
@@ -2825,7 +2855,7 @@ $("#btn-q-line").onclick=()=>{cur.lines.push({desc:"",spec:"",qty:1,unit:"NOS",v
 let reqDraft=null;
 const reqTyped=r=>!!r&&r.status==="Draft"&&!reqs.includes(r)&&(r.lines.some(l=>String(l.desc||"").trim())||attList(r.attach).length>0||!!r.need||!!r.job);
 $("#btn-req-new").onclick=()=>{if(reqTyped(cur))reqDraft=cur;if(reqDraft&&reqTyped(reqDraft)){cur=reqDraft;toast("Your request that was not submitted yet is back. Clear all starts afresh.")}else{cur=blankReq();if(!has("req.all")){cur.by=me.name;cur.dept=me.dept||""}}reqDraft=null;renderReq();$("#reqForm").scrollIntoView({block:"start"});$("#q-job").focus()};
-$("#btn-req-close").onclick=()=>{if(reqTyped(cur)){reqDraft=cur;toast("Request not submitted yet. Click New request to carry on with it.")}cur=null;renderReq();window.scrollTo(0,0)};
+$("#btn-req-close").onclick=()=>{rqFixEnd();if(reqTyped(cur)){reqDraft=cur;toast("Request not submitted yet. Click New request to carry on with it.")}cur=null;renderReq();window.scrollTo(0,0)};
 $("#btn-q-submit").onclick=()=>{
   if(!needCat())return;
   cur.lines=cur.lines.map(rqFlat).filter(l=>String(l.desc||"").trim());
@@ -2853,7 +2883,7 @@ function startEst(r,onlyPending){
   est={job:r.job,plant:r.plant||defPlant(),sup:rqSugSup(r),date:today(),unit:"NOS",reqNo:r.no,need:r.need||"",xcols:rqCols(r).slice(),lines:L.map(({l,i,q})=>{const nm=rqText(l),sp=rqSpec(l,r);const g=rqCost(l)||suggest(nm,sp);return{item:nm,spec:sp,x:Object.assign({},l.x||{}),xo:l.spec||"",expr:"",qty:q,unit:l.unit||"NOS",rate:g,src:g!=null?"sugg":"",rq:i,remark:l.remark||""}})};
   isExample=false;saveEst();bindHeader();renderEst();show("est");
 }
-$("#btn-q-estimate").onclick=()=>openBuy(cur);$("#btn-q-ponow").onclick=()=>poNow(cur);
+$("#btn-q-estimate").onclick=()=>{rqFixEnd();openBuy(cur)};$("#btn-q-ponow").onclick=()=>{rqFixEnd();poNow(cur)};
 $("#q-cat").addEventListener("change",e=>{const c=e.target.value;if(!cur||!c||cur.cat===c)return;
   const locked=!["Draft","Sent back"].includes(cur.status);if(locked)return;reqSetCat(cur,c);cur.example=false;if(cur.status!=="Draft")saveReqs();renderReq()});
 const needCat=()=>{if(cur&&cur.cat)return true;toast("First choose what you are purchasing: one type per request");$("#q-cat").focus();return false};
@@ -2938,7 +2968,7 @@ const clubNote=(l,withReq)=>Array.isArray(l.src)&&l.src.length>1?l.src.map(e=>`$
 function rqUsed(pl,rl){/* PO line qty in the request line's unit: a KG raw-material line counts its pieces */
   if(key(pl.unit||"NOS")!==key(rl.unit||"NOS")&&poKgUnit(pl))return +pl.pcs||1;return +pl.qty||0}
 function reqBal(r){
-  const rows=(r.lines||[]).map((l,i)=>({l,i,name:rqText(l),unit:l.unit||"NOS",qty:+l.qty||0,onPO:0,recv:0,pos:[],store:+(l.store&&l.store.q)||0})).filter(x=>x.name);
+  const rows=(r.lines||[]).map((l,i)=>({l,i,name:rqText(l),unit:l.unit||"NOS",qty:+l.qty||0,onPO:0,recv:0,pos:[],store:+(l.store&&l.store.q)||0,org:l.org&&l.org.desc?key(l.org.desc):""})).filter(x=>x.name);
   reqPOs(r).forEach(p=>{const linked=p.lines.some(pl=>pl.rq!=null||Array.isArray(pl.src));
     p.lines.forEach((pl,j)=>{let x=null;
       if(Array.isArray(pl.src)&&pl.src.length){/* clubbed line: each request line counts its own share (scaled if the qty was changed on the PO) */
@@ -2946,7 +2976,7 @@ function reqBal(r){
         pl.src.forEach(e=>{if(e.rq==null||(e.rqNo!=null&&e.rqNo!==""&&e.rqNo!==r.no))return;const y=rows.find(z=>z.i===+e.rq);if(!y)return;
           const part={unit:pl.unit,qty:pq*(+e.q||0)/tq,pcs:tp?(+pl.pcs||0)*(+e.pcs||0)/tp:0},q=rqUsed(part,y.l);y.onPO+=q;y.recv+=Math.min(q,acc*q);if(!y.pos.includes(p.no))y.pos.push(p.no)});return}
       if(linked){if(pl.rq!=null&&(pl.rqNo==null||pl.rqNo===r.no))x=rows.find(y=>y.i===+pl.rq)}
-      else{const k=key(pl.item||pl.pn||pl.desc);if(k)x=rows.find(y=>key(y.name)===k)||rows.find(y=>{const n=key(y.name);return n&&k.startsWith(n+" ")})}
+      else{const k=key(pl.item||pl.pn||pl.desc);if(k)x=rows.find(y=>key(y.name)===k)||rows.find(y=>y.org&&y.org===k)||rows.find(y=>{const n=key(y.name);return n&&k.startsWith(n+" ")})}
       if(!x)return;const q=rqUsed(pl,x.l),pq=+pl.qty||0;x.onPO+=q;
       if(pq>0)x.recv+=Math.min(q,acceptedSoFar(p.no,j)/pq*q);
       if(!x.pos.includes(p.no))x.pos.push(p.no)})});
@@ -3688,7 +3718,7 @@ const docHead=(title,right="")=>`<div class="co"><img class="cologo" src="${wind
 const kvT=rows=>`<table style="margin-top:4px"><tbody>${rows.map(r=>`<tr>${r.map(([k,v])=>`<td style="width:16%;background:#f5f5f5"><b>${k}</b></td><td>${v||""}</td>`).join("")}</tr>`).join("")}</tbody></table>`;
 function docRequest(r){
   return docHead("PURCHASE REQUISITION")+kvT([[["Request No.",esc(r.no)],["Date",dmy(r.date)],["Status",esc(r.status)+(r.poNo?" · PO "+esc(r.poNo):"")]],[["Requested by",esc(r.by)],["Department",esc(r.dept)],["Project / Job",esc(r.job)]],[["Required by",dmy(r.need)],["Checked by",r.chkBy?esc(r.chkBy)+" · "+dmy(r.chkAt):(r.apprBy&&!r.chkBy?esc(r.apprBy)+" · "+dmy(r.apprAt):"-")],["Approved by",r.apprBy?esc(r.apprBy)+" · "+dmy(r.apprAt):"-"]]])+
-  `<table><thead><tr><th>Sr</th><th>Description</th>${rqShow(r).map(c=>`<th>${esc(c)}</th>`).join("")}<th>${rqSpecHead(r)}</th><th>Qty</th><th>Unit</th>${rqSugOn(r)?`<th>${isJwReq(r)?"Cost":"Suggested price"} / unit</th><th>Amount</th>`:""}<th>Remark</th></tr></thead><tbody>${r.lines.map((l,i)=>`<tr><td>${i+1}</td><td>${escBr(rqText(l))}</td>${rqShow(r).map(c=>`<td>${esc((l.x||{})[c]||"")}</td>`).join("")}<td>${esc(l.spec)}</td><td class="r">${fmt0(l.qty)}</td><td>${esc(l.unit)}</td>${rqSugOn(r)?`<td class="r">${rqCost(l)?fmt(rqCost(l)):""}</td><td class="r">${rqCost(l)?fmt(rqCost(l)*(+l.qty||0)):""}</td>`:""}<td>${esc(l.remark)}</td></tr>`).join("")}${rqSugOn(r)?`<tr><td colspan="${6+rqShow(r).length}" class="r"><b>Estimated cost (before GST)</b></td><td class="r"><b>${fmt(r.lines.reduce((a,l)=>a+rqCost(l)*(+l.qty||0),0))}</b></td><td></td></tr>`:""}</tbody></table>
+  `<table><thead><tr><th>Sr</th><th>Description</th>${rqShow(r).map(c=>`<th>${esc(c)}</th>`).join("")}<th>${rqSpecHead(r)}</th><th>Qty</th><th>Unit</th>${rqSugOn(r)?`<th>${isJwReq(r)?"Cost":"Suggested price"} / unit</th><th>Amount</th>`:""}<th>Remark</th></tr></thead><tbody>${r.lines.map((l,i)=>`<tr><td>${i+1}</td><td>${escBr(rqText(l))}${(()=>{const d=l.org?rqDiff(l.org,rqSnap(l)):[];return d.length?`<div class="small" style="color:#555">Requester wrote: ${d.map(c=>(c.f==="Description"?"":esc(c.f)+" ")+esc(String(c.from))).join(" · ")}</div>`:""})()}</td>${rqShow(r).map(c=>`<td>${esc((l.x||{})[c]||"")}</td>`).join("")}<td>${esc(l.spec)}</td><td class="r">${fmt0(l.qty)}</td><td>${esc(l.unit)}</td>${rqSugOn(r)?`<td class="r">${rqCost(l)?fmt(rqCost(l)):""}</td><td class="r">${rqCost(l)?fmt(rqCost(l)*(+l.qty||0)):""}</td>`:""}<td>${esc(l.remark)}</td></tr>`).join("")}${rqSugOn(r)?`<tr><td colspan="${6+rqShow(r).length}" class="r"><b>Estimated cost (before GST)</b></td><td class="r"><b>${fmt(r.lines.reduce((a,l)=>a+rqCost(l)*(+l.qty||0),0))}</b></td><td></td></tr>`:""}</tbody></table>
   ${rqSugSup(r)?`<p class="small"><b>Suggested vendor:</b> ${esc(rqSugSup(r))}</p>`:""}
   ${r.comment?`<p class="small"><b>Comment:</b> ${esc(r.comment)}</p>`:""}
   <div class="foot small" style="margin-top:40px"><div>Requested by: <b>${esc(r.by)}</b></div><div style="text-align:center">Checked by: <b>${r.chkBy?esc(r.chkBy)+" ("+dmy(r.chkAt)+")":"________________"}</b></div><div style="text-align:right">Approved by: <b>${r.apprBy?esc(r.apprBy)+" ("+dmy(r.apprAt)+")":"________________"}</b></div></div>`;
@@ -11623,7 +11653,7 @@ function renderLogins(){const P=$("#loginPanel");if(!P)return;if(!CLOUD){P.hidde
   ${M.users.map((u,i)=>`<div class="listrow"><b>${esc(u.name)}</b><span class="wide">${esc(u.role)}${u.dept?" · "+esc(u.dept):""}</span><span>${L[u.name]===true?`<span class="chip st-PO">Can log in</span>`:L[u.name]===false?`<span class="chip st-Back">Disabled</span>`:`<span class="chip st-Draft">No password</span>`}</span><span></span><span class="row" style="gap:6px;flex-wrap:nowrap"><button class="btn" data-lpw="${i}">${L[u.name]==null?"Set password":"Reset password"}</button>${L[u.name]===true&&u.name!==me.name?`<button class="btn" data-loff="${i}">Disable</button>`:""}</span></div>`).join("")}`}
 async function loginAction(body,ok){try{await api("logins",{method:"POST",body});await cloudPull();renderLogins();if(ok)toast(ok)}catch(e){if(!e.auth)toast(e.message)}}
 /* ---------- Telegram alerts (free bot): each user links their own Telegram, the Admin adds the bot token and picks alerts for groups ---------- */
-const TG_ALERTS=[["req_check","Purchase request waiting for my approval",1],["req_approve","Purchase request waiting for director approval",1],["req_ready","Approved purchase request ready for PO",1],["po_approval","PO waiting for approval",1],["my_req","My purchase request approved or sent back",0],["my_po","My PO approved or sent back",0],["pay_due","Supplier payments due (daily, 9:30 AM)",1],["mnt_new","New breakdown or maintenance request",1],["my_mnt","My maintenance request taken up or done",0],["mnt_hod","Maintenance request from my team to confirm (HOD)",0],["lv_new","Leave, short leave or gate pass applied (employee's HOD, HR and Admin)",1],["gp_gate","Gate pass approved: let the employee out",1],["adv_new","Salary advance asked, approved or to pay (HOD, Admin, HR)",1],["kz_new","Kaizen to evaluate or approve (HOD, HR, Admin / Director)",1],["fb_new","New anonymous feedback (HR, Director, Admin)",1],["store_issue","Request items to hand over from store",1],["bud_alert","Project purchase budget 90% used or over (Sales, Directors, Admin)",1]];
+const TG_ALERTS=[["req_check","Purchase request waiting for my approval",1],["req_approve","Purchase request waiting for director approval",1],["req_ready","Approved purchase request ready for PO",1],["po_approval","PO waiting for approval",1],["my_req","My purchase request approved, sent back or corrected",0],["my_po","My PO approved or sent back",0],["pay_due","Supplier payments due (daily, 9:30 AM)",1],["mnt_new","New breakdown or maintenance request",1],["my_mnt","My maintenance request taken up or done",0],["mnt_hod","Maintenance request from my team to confirm (HOD)",0],["lv_new","Leave, short leave or gate pass applied (employee's HOD, HR and Admin)",1],["gp_gate","Gate pass approved: let the employee out",1],["adv_new","Salary advance asked, approved or to pay (HOD, Admin, HR)",1],["kz_new","Kaizen to evaluate or approve (HOD, HR, Admin / Director)",1],["fb_new","New anonymous feedback (HR, Director, Admin)",1],["store_issue","Request items to hand over from store",1],["bud_alert","Project purchase budget 90% used or over (Sales, Directors, Admin)",1]];
 /* Telegram is built but switched off until the owner asks for it (server: TELEGRAM_ALERTS=on). While off, nothing about Telegram shows. */
 const TG_ON=false;
 let tgS=null,tgErr="",tgBusy=false;
