@@ -9,7 +9,7 @@ assert.ok(app.includes('["Production","ppl","Project planning (planner)","vce"]'
 assert.ok(app.includes('plans:{id:x=>String(x.id)},plset:{doc:1}') && api.includes('"plans", "plset"]'), "plans and masters sync through the server");
 assert.ok(app.includes('["grns","rgps","slips","bins","jwins","jobs","capa","plans","plset"]'), "plans can be restored like jobs");
 assert.ok(app.includes('const PPL_S1=[["pre","Pre BOM"],["mord","Material order"],["mpur","Material purchase"],["mrec","Material receival"],["plan","Planning"],["tre","Tool room engineer"],["prog","Programming"],["pchk","Program checking"]'), "Stage 1 dark-green columns from the sheet");
-assert.ok(app.includes('["VMC roughing","Programmer","plan","VMC"],["VMC finishing","Programmer","plan","VMC"],["Gun drilling"') && app.includes('["CMM","QC","",""]'), "plate operations from the sheet");
+assert.ok(app.includes('const PPL_OPS0=[["VMC roughing","Programmer","plan","VMC","BFW BMV 65+ (VMC/01)') && app.includes('["Side setting / Angular","Tool Room","tre","","M1TR 4KS (VTM/01)"]'), "plate operations from the filled masters");
 assert.ok(app.includes("function pplFit(p,v)") && app.includes("0.6*N/cols.length"), "dates forward from final data");
 assert.ok(app.includes("function pplDoneOk(s){return pplEd()||pplMine(s)||pplHod(s)}"), "Done by the person named, their HOD or the planner");
 assert.ok(app.includes("noCmm&&/^cmm$/i") && app.includes("a[3]&&noChild"), "scope leaves out CMM / child-part steps");
@@ -51,7 +51,7 @@ console.log("planning urgent ok");
 assert.ok(app.includes("function pplMacPick(p,s,v,busy)") && app.includes('id="ppl-amac"') && app.includes("data-plsz"), "machine auto-allot");
 console.log("planning machines ok");
 // Stage 2 from final data + Time to close per person (owner 2026-12-08)
-assert.ok(app.includes("function pplTT(op,who,T)") && app.includes('id="pplm-tt"') && app.includes("Waiting for final data") && app.includes("const pb=(v&&v.pb)||{},a=pb.final;if(!a)return -1"), "time to close + stage 2 waits for final data");
+assert.ok(app.includes("function pplTT(op,who,T,cls)") && app.includes('id="pplm-tt"') && app.includes("Waiting for final data") && app.includes("const pb=(v&&v.pb)||{},a=pb.final;if(!a)return -1"), "time to close + stage 2 waits for final data");
 console.log("planning time to close ok");
 assert.ok(app.includes('A(on,"Plan steps to close","ppl",M,s=>s.ps)') && app.includes('if(g.dataset.dgo==="ppl")pplTab="my"'), "plan steps on every user's My dashboard");
 console.log("planning dashboard tasks ok");
@@ -60,3 +60,9 @@ console.log("planning copy ok");
 assert.ok(app.includes("function pplShLoad(C,doneOld)") && app.includes('fetch("/ppl-sheet.json"') && app.includes('id="ppl-shl"'), "Project Plan sheet load for open projects");
 assert.ok(JSON.parse(readFileSync(new URL("../public/ppl-sheet.json", import.meta.url), "utf8")).s2.ZT2398.steps.length > 50, "sheet data shipped");
 console.log("planning sheet load ok");
+// Owner's filled planning masters (2026-12-08)
+assert.ok(app.includes("const PPL_TT0=") && app.includes("const PPL_AFTER0=") && app.includes("const PPL_OPTEAM0=") && app.includes("const PPL_PLNO0=") && app.includes("const PPL_ONLY0=") && app.includes("const PPL_MSZ0="), "masters defaults from the filled Excel");
+assert.ok(app.includes("off:s.off!=null&&s.off!==\"\"?+s.off:4") && app.includes("hpd:+s.hpd||22"), "Thursday off, 22 h a day");
+assert.ok(app.includes("function pplUrgApply(u)") && app.includes("data-urgok") && app.includes("const pplUrgOk="), "urgent job approval");
+assert.ok(app.includes("function pplReWin(kind)") && app.includes('data-pplre="p"'), "reassign person / machine across projects");
+console.log("planning filled masters ok");
