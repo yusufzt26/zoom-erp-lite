@@ -9,7 +9,7 @@ export const ALERTS = [
   { k: "req_approve", label: "Purchase request waiting for director approval", who: "right:req.approve", def: true, group: true },
   { k: "req_ready", label: "Approved purchase request ready for PO", who: "right:po.create", def: true, group: true },
   { k: "po_approval", label: "PO waiting for approval", who: "right:po.approve", def: true, group: true },
-  { k: "my_req", label: "My purchase request approved or sent back", who: "named", def: true, group: false },
+  { k: "my_req", label: "My purchase request approved, sent back or corrected", who: "named", def: true, group: false },
   { k: "my_po", label: "My PO approved or sent back", who: "named", def: true, group: false },
   { k: "pay_due", label: "Supplier payments due (daily, 9:30 AM)", who: "right:acct.view", def: true, group: true },
   { k: "mnt_new", label: "New breakdown or maintenance request", who: "right:mnt.edit", def: true, group: true },
@@ -81,7 +81,7 @@ export function alertsFor(coll, before, after, masters, me) {
   const users = (masters && Array.isArray(masters.users) ? masters.users : []).filter(Boolean);
   const withRight = (k) => { const a = users.filter((u) => u.role !== "Admin" && userHas(u, k)).map((u) => u.name); return a.length ? a : users.filter((u) => u.role === "Admin").map((u) => u.name); };
   // request lines closed as "From store" / "Not needed": the requester and the store team are told, whatever the status
-  const stA = coll === "reqs" ? reqStoreAlerts(before, after, withRight) : [];
+  const stA = coll === "reqs" ? [...reqStoreAlerts(before, after, withRight), ...reqFixAlerts(before, after)] : [];
   if (was === st) return tidyAlerts(stA, me);
   const out = [], plant = after.plant ? ` · ${esc(after.plant)}` : "", what = lineTxt(after.lines);
   if (coll === "reqs") {
@@ -113,6 +113,16 @@ export function alertsFor(coll, before, after, masters, me) {
 // nobody is told about what they did themselves
 const tidyAlerts = (out, me) => out.map((a) => ({ ...a, to: [...new Set(a.to.filter((n) => n && n !== me))] })).filter((a) => a.to.length || !["my_req", "my_po", "my_mnt"].includes(a.k));
 
+// Purchase corrected the request lines before the PO (r.fixLog entry newly marked done): the requester is told what changed
+function reqFixAlerts(before, after) {
+  const was = new Set((Array.isArray(before && before.fixLog) ? before.fixLog : []).filter((e) => e && e.done).map((e) => e.id));
+  const fresh = (Array.isArray(after.fixLog) ? after.fixLog : []).filter((e) => e && e.done && !was.has(e.id) && Array.isArray(e.ch) && e.ch.length);
+  if (!fresh.length || !after.by) return [];
+  const ch = fresh.flatMap((e) => e.ch), by = esc(fresh[fresh.length - 1].by || "Purchase");
+  const one = (c) => `Line ${(+c.i || 0) + 1} ${esc(String(c.f).toLowerCase())}: ${esc(String(c.from ?? "").slice(0, 50)) || "(blank)"} → ${esc(String(c.to ?? "").slice(0, 50)) || "(blank)"}`;
+  return [{ k: "my_req", to: [after.by], text: `✏️ Your <b>purchase request ${esc(after.no)}</b>${after.job ? " · Job " + esc(after.job) : ""}\nCorrected by ${by} before the PO:\n` + ch.slice(0, 6).map(one).join("\n") + (ch.length > 6 ? `\nand ${ch.length - 6} more` : "") }];
+}
+
 // Request lines newly marked l.store = { q, how: "store" | "other" | "none", by, at, slip? } (Purchase or Store, ticked in bulk)
 function reqStoreAlerts(before, after, withRight) {
   const L = (d) => (Array.isArray(d && d.lines) ? d.lines : []), bl = L(before);
@@ -125,7 +135,8 @@ function reqStoreAlerts(before, after, withRight) {
   const slips = [...new Set(inS.map((x) => "IS-" + x.l.store.slip))].join(", "), by = esc(fresh[0].l.store.by || "");
   const head = `purchase request ${esc(after.no)}</b>${after.job ? " · Job " + esc(after.job) : ""}`, out = [];
   if (after.by) out.push({ k: "my_req", to: [after.by], text: `📦 Your <b>${head}` + (given.length ? `\nFrom store${slips ? " (issue slip " + slips + ")" : ""}: ${list(given)}. Collect it from the store.` : "") + (dropped.length ? `\nNot needed, no PO: ${list(dropped)}.` : "") + (by ? `\nBy ${by}.` : "") });
-  if (inS.length) out.push({ k: "store_issue", to: withRight("stock.issue"), text: `📦 Issue slip ${slips} for <b>${head.replace(/^p/, "P")}\nHand over to ${esc(after.by || "the requester")}${after.dept ? " (" + esc(after.dept) + ")" : ""}: ${list(inS)}.` + (by ? `\nMarked by ${by}.` : "") });
+  // every line given from store (in ERP stock or not) waits for the store to hand it over (owner 2026-12-07)
+  if (given.length) out.push({ k: "store_issue", to: withRight("stock.issue"), text: `📦 ${slips ? "Issue slip " + slips + " for " : "From store for "}<b>${head.replace(/^p/, "P")}\nHand over to ${esc(after.by || "the requester")}${after.dept ? " (" + esc(after.dept) + ")" : ""}: ${list(given)}.` + (by ? `\nMarked by ${by}.` : "") + `\nThen click Handed over in Store > Stock & issue.` });
   return out;
 }
 

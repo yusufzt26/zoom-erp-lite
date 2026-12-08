@@ -16,7 +16,7 @@ assert.ok(app.includes("if(aRO){j.pa=was.pa;j.cust=was.cust;j.so=was.so}if(bRO){
 assert.ok(app.includes("function gsTabs(R){return (R||gsRecs())") && app.includes("function gsPick(T,all)"), "the Excel import reads tabs like the live sheet link");
 assert.ok(app.includes("try{pjSheetAuto()}catch(e)"), "during the overlap new sheet moulds come in");
 // Production users do not see prices in the list
-assert.ok(/const cols=\[\["Project No\.","no"\],\["Customer · project"\],\.\.\.\(A\?\[\["Sales order"\],\["Value ₹","num"\]\]:\[\]\)/.test(app), "value and SO columns only with Part A");
+assert.ok(/const cols=\[\["Project No\.","no"\],\[CU\?"Customer · project":"Project"\],\.\.\.\(A\?\[\["Sales order"\],\["Value ₹","num"\]\]:\[\]\)/.test(app), "value and SO columns only with Part A");
 console.log("projects ok");
 /* purchase budget (owner 2026-12-07): Part A budget by heading, Sales/Directors/Admin only, no extra approval, over-budget mark */
 {
@@ -35,7 +35,7 @@ assert.ok(app.includes('const budTot=j=>Object.values(j.bud||{})') && app.includ
 console.log("budget extra lines ok");
 assert.ok(app.includes('<th>Item / Service</th>') && app.includes('function budKind0(h)'), "every budget line is marked Item or Service");
 console.log("budget item/service ok");
-assert.ok(app.includes('data-pncls="${c}"') && app.includes('budCanEdit(j,true)?budNewHTML(j):""'), "class and budget in the New project window");
+assert.ok(app.includes('data-pncls="${c}"') && !app.includes('budCanEdit(j,true)?budNewHTML(j):""') && app.includes("delete j.bud;delete j.budX;delete j.budK;"), "class in the New project window, no budget there (owner 2026-12-08)");
 assert.ok(app.includes('hd.set(o.k,budItemHead(o.k,o.desc));cell(o.job,hd.get(o.k)).st+=') && app.includes('n.reason!=="Rejected at GRN"'), "store issues counted, debit notes taken off");
 console.log("budget lock/store/dn ok");
 assert.ok(app.includes('if(l.pm)return l.pm.k==="m"?"Pre-machining (excluding grinding)":"Surface grinding"') && app.includes('"Surface grinding":/pre.?mach|milling/'), "pre-machining and receive-back service POs get their heading");
@@ -43,7 +43,7 @@ assert.ok(app.includes('po.budA=(po.budA||[])') && app.includes('add(n,"Project 
 assert.ok(app.includes('function budCloseHTML(j)') && app.includes('j.close=Object.assign({at:j.pb.actual'), "closing summary at dispatch kept on the project");
 assert.ok(app.includes('id="btn-pj-bud"') && app.includes('Project-budget-vs-actual-'), "budget Excel report");
 console.log("budget additions ok");
-assert.ok(app.includes('id="sd-mkpj"') && app.includes('if(id==="sd-mkpj"){pjNew(false,x);return}') && app.includes('if(so&&!rep)pjFillSO(j,so);'), "+ Make project from the sales order");
+assert.ok(app.includes('id="sd-mkpj"') && app.includes('if(id==="sd-mkpj"){pjNew(false,x);return}') && app.includes('if(so&&!rep)soPick(so);'), "+ Make project from the sales order");
 assert.ok(app.includes('<details class="mpw" id="pn-more"') && app.includes('if(!pb.mode&&!pa.mode){const o=jobs.filter'), "fewer fields: more details folded, delivery mode from the last project");
 console.log("simpler new project ok");
 assert.ok(app.includes('function budAuto(j)') && app.includes('if(T[h])return;') && app.includes('if(j._bt)j._bt[el.dataset.bud]=1;') && app.includes('data-bsp="${c}"'), "budget filled from the % split per class (Masters), every figure stays editable");
@@ -73,3 +73,11 @@ assert.ok(!app.includes('const partP=') && !app.includes('"Planning and dispatch
 assert.ok(!app.includes('pjIn("pb-head"'), "no Project head box in the project window (owner 2026-12-07)");
 assert.ok(app.includes("function pjSoIdx()") && app.includes("const zt=key(r.no).replace(/\\s+/g,\"\"),SOj=pjSoIdx().get(zt)||[]"), "project links to its sales order by the ZT on the order or any line");
 assert.ok(app.includes('"Handed over to planning and project"') && app.includes('if(!v.done&&v.st==="Cancelled")return{k:"cx"'), "project status has Handed over / Cancelled; cancelled leaves the open list");
+assert.ok(app.includes("function pjCustOk()") && app.includes('[CU?"Customer · project":"Project"]') && app.includes('${CU?"<th>Customer</th>":""}') && app.includes('j.cust&&pjCustOk()') && app.includes("const sum=[pjCustOk()?j.cust:\"\","), "customer name on projects only for Sales, Accounts, Admin, Director (owner 2026-12-07)");
+assert.ok(app.includes("function pjNoChoices(j,cur)") && app.includes('<select id="pn-no"') && app.includes("const c=pjNoChoices(j).find(x=>x.so);j.no=c?c.no:zNext()") && !app.includes('<span class="chip sugg">Gets ${esc(no)}</span>'), "New project: pick the number, first free ZT on the sales order by default (owner 2026-12-07)");
+assert.ok(app.includes("const bad=pjNoBad(j.no,j);if(bad){toast(bad)") && app.includes("if(zAuto)j.zNew=1;else delete j.zNew;"), "a picked number is checked at save and never silently renumbered");
+assert.ok(app.includes("function pjRenum(j,done)") && app.includes('id="pj-renum"') && app.includes("const pjNoMoveOk=()=>isRole(\"Admin\",\"Director\");") && app.includes("x.jobLog=(x.jobLog||[]).concat([{at,by:me.name,from:a,to:b,why}])"), "Change number for Admin/Director moves the project and Job No. tags, logged");
+assert.ok(app.includes('id="bud-fill1"') && app.includes('const first=!budTot(w0),why=first?"First budget set"'), "budget set later in the project window: Fill from class %, no reason asked for the first budget");
+assert.ok(app.includes("budCanEdit(j,false)){budAuto(j);j._pre=1}") && app.includes('if(id==="pj-save"){delete j._pre;'), "project with no budget opens prefilled from class % + in-house operations (owner 2026-12-08)");
+assert.ok(app.includes('<div class="mpgrid"><label class="f mpw">Sales order<select id="pa-so"') && app.includes('<h3 class="rg" style="margin:0">Sales details</h3><span style="flex:1"></span>${!j.so&&has("so.create")&&exists?`<button class="btn" type="button" id="pj-mkso">'), "Part A sales order picker full width at the top (owner 2026-12-08)");
+assert.ok(app.includes("function pjNewFull(so)") && app.includes("function pjNew(rep,so){if(!rep)return pjNewFull(so);") && app.includes('if(NW){pa.proj=String(pa.proj||"").trim();') && app.includes('${NW?`<h2 class="sec" style="margin:0">New project</h2>${pjNoSel(j)}'), "New project opens the full window: Part A and Part B filled in one go (owner 2026-12-08)");

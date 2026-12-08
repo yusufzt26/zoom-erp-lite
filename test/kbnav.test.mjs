@@ -16,10 +16,9 @@ assert.equal(kbNav("ArrowDown", 0, 4, 3, i => i !== 1), 2, "skips disabled");
 assert.equal(kbNav("End", 0, 4, 3), 3);
 assert.equal(kbNav("Tab", 0, 4, 3), null);
 assert.equal(kbNav("ArrowDown", 0, 0, 3), null);
-// wired into each list: pick boxes, suggestion lists, action menus, home Enter box, top search
+// wired into each list: pick boxes, suggestion lists, action menus, top search (Home Enter box removed 2026-12-07)
 assert.ok(app.includes("if(KB_KEYS.includes(k)){e.preventDefault();e.stopPropagation();if(cbL.hidden"), "pick boxes");
 assert.ok(app.includes("if(KB_KEYS.includes(e.key)){const t=kbNav(e.key,AC.i,n,"), "suggestion lists");
 assert.ok(app.includes("kbNav(e.key,i,B.length,kbPer(amOpen"), "action menus");
-assert.ok(app.includes("kbNav(e.key,entSel,"), "home enter box");
 assert.ok(app.includes("kbNav(e.key,gfI,"), "top search");
 console.log("keyboard dropdowns ok");

@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 const app = readFileSync(new URL("../app.html", import.meta.url), "utf8");
 const cut = (a, b) => { const i = app.indexOf(a), j = app.indexOf(b, i); assert.ok(i > 0 && j > i, "missing " + a); return app.slice(i, j) };
 const one = a => { const i = app.indexOf(a); assert.ok(i > 0, "missing " + a); return app.slice(i, app.indexOf("\n", i)) };
-const code = one("function poCur(") + "\n" + one("function poPendAppr(") + "\n" + cut("const AGES=", "function ageBars(");
+const code = one("function poCur(") + "\n" + one("function poPendAppr(") + "\n" + cut("const stWait=", "/* X=[{r,i}]") + "\n" + cut("const AGES=", "function ageBars(");
 const P = ["d10", "today", "inPlant", "reqs", "saved", "grns", "rgps", "fups", "deals", "sorders", "jobs", "jwins", "mreqs", "capa", "invoices", "has", "can", "canCheckReq", "canApproveReq", "REQ_DIRECT",
   "pendToOrder", "hAt", "pendingLines", "soStatus", "jwOutPend", "jwSentUnbilled", "mrInMy", "mrOpen", "mrAmHod", "mrHodWait", "mrToClose", "pmDueList", "reqPOs", "invDue", "me", "capaInPl"];
 const mk = o => new Function(...P, code + "return{clearItems,ageOf,ageIx,getMe:()=>me}")(...P.map(k => o[k]));
@@ -55,6 +55,13 @@ const kinds = G => Object.fromEntries(G.map(g => [g.k, g.ds.length]));
   const C = mk(o).clearItems({ name: "Me" });
   assert.deepEqual(kinds(C.on), { "Requests to approve": 1, "POs to approve": 1, "POs: material to receive": 1, "Challans not back yet": 1, "GRNs to book": 1, "Breakdowns to repair": 1, "Other repairs to finish": 1, "PM due": 1, "CAPAs to act on": 1 });
   assert.deepEqual(kinds(C.wait), {}, "maintenance and QC people do not see their own reports as waiting on others") }
+
+// lines given from store wait on the store (owner 2026-12-07) and show to the requester and to the purchaser who marked them
+{ const o = base([]), st = { q: 2, how: "store", by: "Buyer", at: day(3) + "T10:00:00Z" };
+  o.reqs = [{ no: "1", by: "Ravi", status: "Closed", lines: [{ item: "Pin", store: st }, { item: "Bush", store: { ...st, gv: { by: "Store", at: day(1), to: "Ravi" } } }, { item: "Bolt", store: { ...st, how: "none" } }] }];
+  o.has = k => k === "stock.issue"; let C = mk(o).clearItems({ name: "Store" }); assert.deepEqual(kinds(C.on), { "Store: items to hand over": 1 });
+  o.has = () => false; C = mk(o).clearItems({ name: "Ravi" }); assert.deepEqual(kinds(C.wait), { "Requests: collect from store": 1 });
+  o.has = k => k === "po.create"; C = mk(o).clearItems({ name: "Buyer" }); assert.equal(kinds(C.wait)["Given from store, not handed over"], 1) }
 
 // the dashboard puts the section first, keeps going if it fails, and counts HR, QC and maintenance work
 assert.ok(app.includes("cs=clearSec(u,self)}catch(e)"));
