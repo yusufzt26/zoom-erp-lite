@@ -44,7 +44,7 @@ assert.equal((app.match(/function gsPick\(/g) || []).length, 1, "Google Sheet gs
 // help answers follow the new names
 for (const id of ['id: "to-approve"', 'id: "search-all"', 'id: "copy-doc"', 'id: "salary-month-end"']) assert.ok(help.includes(id), id);
 assert.ok(!/Open Pre-estimate|Open PO approvals|Open PO list/.test(help), "help buttons use the new names");
-// Home "What do you want to enter today?" (option C)
-assert.ok(app.includes('id="homeEnt"') && app.includes("function entOpen(") && app.includes("renderEnt();"), "Home enter box");
-assert.ok(help.includes('id: "enter-today"'), "help enter-today");
+// Home "What do you want to enter today?" box removed (owner 2026-12-07: not required)
+assert.ok(!app.includes('id="homeEnt"') && !app.includes("function entOpen(") && !app.includes("renderEnt") && !app.includes("What do you want to enter"), "Home enter box removed");
+assert.ok(help.includes('id: "enter-today"') && !help.includes("What do you want to enter today") && !help.includes("Pin more"), "help enter-today points to Home tiles");
 console.log("simplify ok");
