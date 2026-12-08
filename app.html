@@ -2863,13 +2863,16 @@ function rqOrgNote(r,l,i,onPo){const d=l.org?rqDiff(l.org,rqSnap(l)):[];const fx
   const it=rqFix&&rqFix.r===r&&itemByName(rqText(l));
   return (d.length?`<div class="note rqorg" style="font-size:12px;margin-top:2px">Requester wrote: ${d.map(c=>c.f==="Description"?`<s>${esc(c.from)||"(blank)"}</s>`:`${esc(c.f)} <s>${esc(String(c.from))||"(blank)"}</s>`).join(" · ")}${fx?` <span style="white-space:nowrap">· corrected by ${esc(fx.by)}, ${dmy(String(fx.at).slice(0,10))}</span>`:""}</div>`:"")
     +(it?`<div class="note" style="font-size:12px;color:var(--ok,#067647)">✓ Item master${it.code?" · "+esc(it.code):""}</div>`:"")+(onPo?`<div class="note" style="font-size:12px">On a PO already</div>`:"")}
-function rqFixStart(r){if(!canFixReq(r))return;rqFix={r,sid:Date.now().toString(36),base:r.lines.map(rqSnap)};renderReq();const f=$("#reqBody textarea:not([disabled])");if(f)f.focus()}
+function rqFixStart(r,back,i){if(!canFixReq(r))return;rqFix={r,sid:Date.now().toString(36),base:r.lines.map(rqSnap),back};renderReq();$("#btn-q-fixdone").textContent=back?"Done, back to Make PO":"Done correcting";
+  const f=(i!=null&&$("#q"+i+"-desc"))||$("#reqBody textarea:not([readonly])");if(f){f.focus();if(i!=null)f.closest("tr").scrollIntoView({block:"center"})}}
+/* from Make PO: open the request with correcting already on, at that line; Done goes back to Make PO */
+function rqFixFrom(r,i){if(!canFixReq(r))return;show("req");cur=r;rqFixStart(r,"buy",i)}
 function rqFixLog(i){const F=rqFix;if(!F||F.r!==cur)return;const r=cur,l=r.lines[i];if(!l||!F.base[i])return;
   const ch=rqDiff(F.base[i],rqSnap(l)).map(c=>({i,...c}));r.fixLog=Array.isArray(r.fixLog)?r.fixLog:[];let e=r.fixLog.find(x=>x.id===F.sid);
   if(!e){if(!ch.length)return;e={id:F.sid,by:me.name,at:new Date().toISOString(),ch:[]};r.fixLog.push(e)}
   e.ch=e.ch.filter(c=>c.i!==i).concat(ch);e.at=new Date().toISOString();if(!e.ch.length)r.fixLog=r.fixLog.filter(x=>x!==e);if(l.org&&!rqDiff(l.org,rqSnap(l)).length)delete l.org;saveReqs()}
 function rqFixEnd(){const F=rqFix;rqFix=null;if(!F)return;const e=(F.r.fixLog||[]).find(x=>x.id===F.sid);if(e&&!e.done){e.done=true;saveReqs();toast(`Request ${F.r.no} corrected: ${e.ch.length} change${e.ch.length>1?"s":""}. ${F.r.by||"The requester"} is told.`)}}
-$("#btn-q-fix").onclick=()=>rqFixStart(cur);$("#btn-q-fixdone").onclick=()=>{rqFixEnd();renderReq()};
+$("#btn-q-fix").onclick=()=>rqFixStart(cur);$("#btn-q-fixdone").onclick=()=>{const back=rqFix&&rqFix.back;rqFixEnd();if(back==="buy")show("buy");else renderReq()};
 /* while correcting: qty not below what the store already gave, a name picked from the item master brings its unit */
 $("#reqBody").addEventListener("change",e=>{if(!rqFix||rqFix.r!==cur)return;const tr=e.target.closest("tr[data-i]");if(!tr)return;const i=+tr.dataset.i,l=cur.lines[i],k=e.target.dataset.k;if(!l)return;
   if(k==="qty"){const min=+(l.store&&l.store.q)||0,q=+l.qty||0;if(!(q>0)||q<min){l.qty=Math.max(min,rqFix.base[i].qty);e.target.value=l.qty;toast(q<min&&q>0?`Qty can't go below ${min} already given from store`:"Qty must be more than 0")}}
@@ -3319,7 +3322,8 @@ let buyProj="";
 const bMatch=(b,q)=>(!buyProj||String(b.x.r.job||"")===buyProj)&&(!q||key([b.x.r.no,b.x.r.job,b.x.name,b.spec,b.c.sup,b.x.r.by,b.x.r.dept].join(" ")).includes(q));
 /* the request line's remark, shown on Make PO and carried to the PO line */
 const bRem=b=>{const r=String(b.x.l.remark||"").trim(),sv=rqSugSup(b.x.r),sr=rqSugOn(b.x.r)?rqCost(b.x.l):0,sk=stkChip(b.x.name,b.x.toOrder);
-  return(sk?"<br>"+sk:"")+(r?`<br><span class="note" data-brem>Remark: ${esc(r)}</span>`:"")+(sv||sr?`<br><span class="chip sugg" data-bsug title="Given by ${esc(b.x.r.by||"the requester")} on request ${esc(b.x.r.no)}">Requester suggests: ${esc([sr?"₹ "+fmt(sr)+" / "+(b.x.unit||"unit"):"",sv].filter(Boolean).join(" · "))}</span>`:"")};
+  const og=b.x.l.org&&rqDiff(b.x.l.org,rqSnap(b.x.l));
+  return(canFixReq(b.x.r)?` <button class="linkbtn" type="button" data-bfix title="Wrong name, part No., size or qty? Correct this line of request ${esc(b.x.r.no)}; what ${esc(b.x.r.by||"the requester")} wrote is kept">✏️ Correct</button>`:"")+(og&&og.length?`<br><span class="note" style="font-size:12px">Requester wrote: ${og.map(c=>(c.f==="Description"?"":esc(c.f)+" ")+`<s>${esc(String(c.from))||"(blank)"}</s>`).join(" · ")}</span>`:"")+(sk?"<br>"+sk:"")+(r?`<br><span class="note" data-brem>Remark: ${esc(r)}</span>`:"")+(sv||sr?`<br><span class="chip sugg" data-bsug title="Given by ${esc(b.x.r.by||"the requester")} on request ${esc(b.x.r.no)}">Requester suggests: ${esc([sr?"₹ "+fmt(sr)+" / "+(b.x.unit||"unit"):"",sv].filter(Boolean).join(" · "))}</span>`:"")};
 const autoSt=on=>on?"background:color-mix(in srgb,#ffe600 28%,transparent)":"";
 function renderBuy(){
   if(!$("#view-buy"))return;const A=document.activeElement,fk=A&&A.closest&&A.closest("#buyBody [data-bk]")?[A.closest("[data-bk]").dataset.bk,A.dataset.bf]:null,gk=A&&A.closest&&A.closest("#buyBody tr.bgrp")?[A.closest("tr.bgrp").dataset.bg,A.dataset.bgon!=null]:null;$("#buy-q").value=buyQ;fillGradeList();
@@ -3416,6 +3420,7 @@ $("#buyBody").addEventListener("click",e=>{const g=e.target.closest("tr.bgrp");i
   if(btn.dataset.bvend!=null&&k){const d=bDraft(k);if(d.on==null)d.on=true;d.sup=btn.dataset.bvend;saveBuy();renderBuy();return}
   if(btn.dataset.bops){buyOpen.has(btn.dataset.bops)?buyOpen.delete(btn.dataset.bops):buyOpen.add(btn.dataset.bops);renderBuy();return}
   const b=k&&buyRows().find(x=>x.k===k);if(!b)return;
+  if(btn.dataset.bfix!=null){rqFixFrom(b.x.r,b.x.i);return}
   if(btn.dataset.oadd!=null){bOps(k,b).push({op:costing.ops[0]?costing.ops[0].op:"",q:null,rate:null,sup:null});saveBuy();renderBuy();return}
   if(btn.dataset.odel!=null){bOps(k,b).splice(+btn.dataset.odel,1);saveBuy();renderBuy();return}
   if(btn.dataset.osave!=null){let n=b.x.name;if(costing.tpl[n])n=n+" ("+today()+")";costing.tpl[n]=b.c.ops.map(p=>[p.op,p.autoQ?0:p.q]);bDraft(k).tpl=n;delete bDraft(k).ops;saveCosting();saveBuy();renderBuy();toast(`Saved template "${n}"`);return}
