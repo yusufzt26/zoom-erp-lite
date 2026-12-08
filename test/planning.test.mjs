@@ -57,3 +57,6 @@ assert.ok(app.includes('A(on,"Plan steps to close","ppl",M,s=>s.ps)') && app.inc
 console.log("planning dashboard tasks ok");
 assert.ok(app.includes("function pplCopyApply(p,src,v)") && app.includes('id="ppl-copy"') && app.includes("data-pcopy"), "copy plan from a previous project");
 console.log("planning copy ok");
+assert.ok(app.includes("function pplShLoad(C,doneOld)") && app.includes('fetch("/ppl-sheet.json"') && app.includes('id="ppl-shl"'), "Project Plan sheet load for open projects");
+assert.ok(JSON.parse(readFileSync(new URL("../public/ppl-sheet.json", import.meta.url), "utf8")).s2.ZT2398.steps.length > 50, "sheet data shipped");
+console.log("planning sheet load ok");
