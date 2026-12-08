@@ -1,0 +1,42 @@
+// node test/efficiency.test.mjs : Dashboard > Efficiency (owner 2026-12-08): role scores from the owner's weightage sheet, periods, working hours
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+const app = readFileSync(new URL("../app.html", import.meta.url), "utf8");
+const cut = (a, b) => { const i = app.indexOf(a), j = app.indexOf(b, i); assert.ok(i > 0 && j > i, "missing " + a); return app.slice(i, j) };
+const code = cut("const EFF_R=[", "const effPoJw=");
+const pplAdd = (d, n) => new Date(Date.parse(d + "T00:00:00Z") + n * 864e5).toISOString().slice(0, 10);
+const pplDays = (a, b) => { const L = []; let d = a; for (let i = 0; i < 400 && d <= b; i++) { if (new Date(d + "T00:00:00Z").getUTCDay() !== 0) L.push(d); d = pplAdd(d, 1) } return L };
+const dayOf = v => String(v).slice(0, 10);
+const mk = M => new Function("M", "pplDays", "pplAdd", "dayOf", code + "return{EFF_R,effW,effL,effLbl,effBand,effPeriod,effWd,effHrs,effWh,effCfg}")(M, pplDays, pplAdd, dayOf);
+const F = mk({});
+// owner's sheet: every role adds to 100
+F.EFF_R.forEach(R => assert.equal(R[3].reduce((a, m) => a + m[2], 0), 100, R[2] + " weights add to 100"));
+assert.deepEqual(F.EFF_R.map(r => r[2]), ["Purchaser", "Store", "HR", "Project person", "Planner", "Sales", "HOD", "QC"]);
+const lbl = (r, k, M) => { const f = M ? mk(M) : F, R = f.EFF_R.find(x => x[0] === r); return f.effLbl(r, R[3].find(m => m[0] === k)) };
+assert.equal(lbl("pur", "rq"), "Request to PO sent the same day");
+assert.equal(lbl("pur", "rqw"), "No request waiting over 3 working days for a PO");
+assert.equal(lbl("hr", "lv"), "Leave and gate pass in 4 hours, advance the same day, kaizen in 24 hours");
+assert.equal(lbl("hod", "req"), "Purchase requests approved within 2 working hours");
+assert.equal(lbl("qc", "rca"), "RCA approved within 3 working days");
+assert.equal(lbl("pur", "rq", { eff: { l: { "pur.rq.d": 2 } } }), "Request to PO sent within 2 working days", "limits from settings change the wording");
+{ const G = mk({ eff: { w: { "sal.win": 35, "sal.lost": 0 } } }), R = G.EFF_R.find(x => x[0] === "sal"); assert.equal(G.effW("sal", R[3][1]), 35); assert.equal(G.effW("sal", R[3][4]), 0) }
+// periods
+assert.deepEqual([F.effPeriod("w", 0, "2026-12-08").a, F.effPeriod("w", 0, "2026-12-08").b], ["2026-12-07", "2026-12-13"], "week Monday to Sunday");
+assert.deepEqual([F.effPeriod("m", -1, "2026-12-08").a, F.effPeriod("m", -1, "2026-12-08").b], ["2026-11-01", "2026-11-30"]);
+assert.deepEqual([F.effPeriod("q", 0, "2026-12-08").a, F.effPeriod("q", 0, "2026-12-08").b], ["2026-10-01", "2026-12-31"]);
+assert.deepEqual([F.effPeriod("q", 1, "2026-12-08").a, F.effPeriod("q", -3, "2026-12-08").a], ["2027-01-01", "2026-01-01"]);
+assert.deepEqual([F.effPeriod("y", 0, "2026-12-08").a, F.effPeriod("y", 0, "2026-03-08").a], ["2026-04-01", "2025-04-01"], "year April to March");
+// working days: Sunday off, same day = 0
+assert.equal(F.effWd("2026-12-05", "2026-12-07"), 1, "Saturday to Monday is 1 working day");
+assert.equal(F.effWd("2026-12-07", "2026-12-07"), 0);
+// working hours 9-18 India time, Sunday off
+assert.equal(F.effWh("2026-12-07T04:30:00Z", "2026-12-07T06:30:00Z"), 2, "10:00 to 12:00 IST");
+assert.equal(F.effWh("2026-12-05T11:30:00Z", "2026-12-07T04:30:00Z"), 2, "Sat 17:00 to Mon 10:00 = 1 h + 0 (Sunday) + 1 h");
+assert.equal(F.effBand(85)[0], "Excellent"); assert.equal(F.effBand(69)[0], "Needs a push");
+// wiring
+assert.ok(app.includes('<button type="button" data-dtab="eff" aria-pressed="false">Efficiency</button>'), "Efficiency tab on the Dashboard");
+assert.ok(app.includes('if(dashTab==="eff"){') && app.includes("P.innerHTML=effHTML();effWire(P);return}"), "tab renders for every user");
+assert.ok(app.includes("const effSeeAll=()=>!!me&&isRole(\"Admin\",\"Director\")"), "Admin and Director see everyone");
+assert.ok(app.includes("j.pb.finAt=new Date().toISOString()"), "Final data date entry time kept");
+assert.ok(app.includes("const pplPW=()=>") && !app.includes("PPL_PW."), "planner weights come from Efficiency settings");
+console.log("efficiency ok");

@@ -42,7 +42,7 @@ console.log("planning my score ok");
 assert.ok(app.includes("const pplIsHod=()") && app.includes("const pplMyTeam=o=>") && app.includes('.concat(pplIsHod()?[["eff","People"]]:[])'), "HOD team view");
 console.log("planning hod ok");
 // Planner score (owner 2026-12-08 chose the 5-part planner score)
-assert.ok(app.includes('const PPL_PW=[["d","Dispatch on time",40],["m","Plans made on time",20],["s","Low slip",20],["c","Complete plans",10],["b","Machines balanced",10]]') && app.includes("function pplPlanners(from,t)") && app.includes('id="pplm-s1d"'), "planner score");
+assert.ok(app.includes('const PPL_PW0=[["d","Dispatch on time"],["m","Plans made on time"],["s","Low slip"],["c","Complete plans"],["b","Machines balanced"],["i","Machines not idle"],["a","Plan accuracy"]]') && app.includes('["pln","📅","Planner",[["d","Dispatch on time",25],["m","Plans made on time after final data",10],["s","Low slip (few date moves)",20],["c","Complete plans (no Data-check gaps)",10],["b","Machines not over-loaded",10],["i","Machines not idle",10],["a","Accuracy of plan (done within {d} of planned end)",15,{d:["dn",1]}]]]') && app.includes("function pplPlanners(from,t)") && app.includes('id="pplm-s1d"'), "planner score");
 console.log("planning planner ok");
 // Urgent job (owner 2026-12-08: "select only machine, and only that machine plan should get rescheduled")
 assert.ok(app.includes("function pplUrgCalc(mac,hrs,from)") && app.includes('id="ppl-urg"') && app.includes("store.set(\"plset\",{urg:pplUrg(),tt:pplTTRead("), "urgent job reschedules one machine, kept through masters save");
