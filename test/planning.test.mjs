@@ -29,3 +29,6 @@ assert.ok(app.includes("function pplFore(p,t,hpd)"), "expected dates from linked
 assert.ok(app.includes('id="ppl-move"') && app.includes("Plan moved to expected dates"), "planner can move the plan to expected dates, logged");
 assert.ok(app.includes('<th title="From the linked steps">Expected dispatch</th>'), "board shows expected dispatch");
 console.log("planning linked ok");
+// Projects dashboard planning panels (owner 2026-12-08 "make a dash board for projects")
+assert.ok(app.includes("function pjdPlan(open,t)") && app.includes("Planned vs expected dispatch") && app.includes("Late steps by department") && app.includes("Machine hours this week"), "planning figures on the Projects dashboard");
+console.log("planning dashboard ok");
