@@ -18,6 +18,7 @@ export const MCP_COLLS = {
   obills: "Old bills", bank: "Bank entries", jwins: "Job work inward", cash: "Cash book", emps: "Employees", macs: "Machines",
   mreqs: "Maintenance requests", pms: "Preventive maintenance", capa: "QC / CAPA", att: "Attendance", leaves: "Leave applications",
   hols: "Holidays", kz: "Kaizens", ntc: "Notices", pcr: "Petty cash requests", plog: "Production log", plans: "Production plans",
+  tally: "Tally copy (read only, from the accounts PC): t=l party ledger with due = outstanding balance (kind cust/sup); t=b unpaid bill (bill, date, dueOn, due); t=v receipt/payment voucher (type rcpt/pay, amt); t=a ledger balances; co = Tally company",
 };
 // never leaves the server, whatever the collection
 const DROP_KEY = /pass|hash|token|secret|otp|(^|_)(pin|sig|sign|signature|photo|img|image|logo)$/i;
@@ -66,7 +67,7 @@ export const TOOLS = [
     inputSchema: { type: "object", required: ["coll"], properties: { coll: { type: "string", enum: COLL_ENUM } }, additionalProperties: false } },
 ];
 
-const SUMMARY_KEYS = ["no", "num", "date", "plant", "status", "sup", "supplier", "party", "cust", "customer", "name", "code", "by", "dept", "job", "ref", "poNo", "reqNo", "total", "grand", "amount", "amt", "due", "dueDate", "remark", "title", "what", "kind", "role", "mobile", "phone", "email"];
+const SUMMARY_KEYS = ["t", "co", "ledger", "bill", "dueOn", "type", "vtype", "group", "op", "cl", "no", "num", "date", "plant", "status", "sup", "supplier", "party", "cust", "customer", "name", "code", "by", "dept", "job", "ref", "poNo", "reqNo", "total", "grand", "amount", "amt", "due", "dueDate", "remark", "title", "what", "kind", "role", "mobile", "phone", "email"];
 function summary(coll, id, d) {
   const o = { id };
   for (const k of SUMMARY_KEYS) if (d && d[k] != null && d[k] !== "") o[k] = d[k];
