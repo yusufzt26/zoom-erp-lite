@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#1d3346">
-<meta name="zt-build" content="7a9f6bc3b2b7">
+<meta name="zt-build" content="7be0745da5b4">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/favicon.png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
@@ -10372,9 +10372,37 @@ views.push("ppl");
 {const s0=show;show=function(v){s0(v);if(navCur()==="ppl")renderPpl()}}
 let pplTab="board",pplQ="",pplF="open",pplWk="",pplDep="";
 function renderPpl(){const B=$("#pplBody");if(!B)return;const SEE=pplSee(),ED=pplEd();
-  const T=(SEE?[["board","Board"],["my","My tasks"],["load","Machine load"],["chk","Data check"]]:[["my","My tasks"]]).concat(ED?[["mast","Masters"]]:[]);if(!T.some(x=>x[0]===pplTab))pplTab=T[0][0];
+  const T=(SEE?[["board","Board"],["my","My tasks"],["load","Machine load"]].concat(pplEffSee()?[["eff","People"]]:[],[["chk","Data check"]]):[["my","My tasks"]]).concat(ED?[["mast","Masters"]]:[]);if(!T.some(x=>x[0]===pplTab))pplTab=T[0][0];
   $("#pplTabs").innerHTML=T.map(([k,l])=>`<button type="button" data-pplt="${k}" aria-pressed="${k===pplTab}">${esc(l)}</button>`).join("");
-  B.innerHTML=pplTab==="board"?pplBoard():pplTab==="my"?pplMyHTML():pplTab==="load"?pplLoadHTML():pplTab==="chk"?pplCheckHTML():pplMastHTML()}
+  B.innerHTML=pplTab==="board"?pplBoard():pplTab==="my"?pplMyHTML():pplTab==="load"?pplLoadHTML():pplTab==="eff"?pplEffHTML():pplTab==="chk"?pplCheckHTML():pplMastHTML()}
+/* People (owner 2026-12-08 "with our plan, how can we measure people's efficiency, make a dashboard of people efficiency by overall
+   performance"): from the plan steps each person is named on (Responsibility). Only dates are kept (no actual hours), so:
+   On time = done on or before the planned end; Speed = planned working days / working days taken (start to done, capped 100%);
+   Late now = open steps past their planned end. Score = 60% On time + 40% Speed − 5 per step late now (0–100).
+   Seen by the planner, Admin and Director only. */
+let pplEffP="3m",pplEffD="";
+const pplEffSee=()=>!!me&&(pplEd()||isRole("Director"));
+function pplEff(from,t){const EB=pplEmpBy(),pl=curPlant,P=new Map();
+  plans.forEach(p=>{if(pl&&p.plant&&p.plant!==pl)return;(p.steps||[]).forEach(s=>{if(!String(s.who||"").trim())return;const w=pplWho(s.who,p.plant,EB),nm=w.e&&(w.k==="ok"||w.k==="plant"||w.k==="left")?String(w.e.name).trim():String(s.who).trim(),k=key(nm);
+    const o=P.get(k)||P.set(k,{nm,dept:(w.e&&w.e.dept)||s.dept||"",done:0,hrs:0,onT:0,withPe:0,lateD:0,lateN:0,sp:0,spN:0,now:0,old:0,proj:new Set()}).get(k);
+    if(s.done&&s.done>=from&&s.done<=t){o.done++;o.hrs+=+s.hrs||0;o.proj.add(p.id);if(s.pe){o.withPe++;if(s.done<=s.pe)o.onT++;else{o.lateN++;o.lateD+=pplDiff(s.done,s.pe)}}
+      if(s.ps&&s.pe){const pd=pplDays(s.ps,s.pe).length||1,ad=pplDays(s.st&&s.st<=s.done?s.st:s.ps,s.done).length||1;o.sp+=Math.min(1,pd/ad);o.spN++}}
+    else if(!s.done&&pplSt(s,t)==="late"){o.now++;o.old=Math.max(o.old,pplDiff(t,s.pe))}})});
+  return[...P.values()].map(o=>{const on=o.withPe?Math.round(o.onT*100/o.withPe):null,sp=o.spN?Math.round(o.sp*100/o.spN):null;
+    const sc=on==null&&sp==null?null:Math.max(0,Math.min(100,Math.round(0.6*(on??sp)+0.4*(sp??on)-5*o.now)));return Object.assign(o,{on,sp,sc,avgL:o.lateN?Math.round(o.lateD*10/o.lateN)/10:0})})}
+function pplEffHTML(){if(!pplEffSee())return`<div class="empty">Only the planner, Admin or a Director sees this.</div>`;const t=today(),fyS=(t.slice(5)>="04-01"?t.slice(0,4):String(+t.slice(0,4)-1))+"-04-01";
+  const PR=[["1m","Last 30 days",pplAdd(t,-30)],["3m","Last 3 months",pplAdd(t,-91)],["fy","This year (Apr–Mar)",fyS]],per=PR.find(x=>x[0]===pplEffP)||PR[1];
+  const all=pplEff(per[2],t),D=[...new Set(all.map(o=>o.dept).filter(Boolean))].sort(),L=all.filter(o=>(!pplEffD||o.dept===pplEffD)&&(o.done||o.now)).sort((a,b)=>(b.sc??-1)-(a.sc??-1)||b.done-a.done);
+  const col=v=>v==null?"pl-n":v>=80?"pl-g":v>=60?"pl-a":"pl-r",pc=v=>v==null?"–":v+"%";
+  const tot=L.reduce((a,o)=>({d:a.d+o.done,on:a.on+o.onT,pe:a.pe+o.withPe,now:a.now+o.now}),{d:0,on:0,pe:0,now:0});
+  const dep=D.map(d=>{const X=all.filter(o=>o.dept===d),pe=X.reduce((a,o)=>a+o.withPe,0),on=X.reduce((a,o)=>a+o.onT,0);return[d,pe?Math.round(on*100/pe):0,pe]}).filter(x=>x[2]).sort((a,b)=>b[1]-a[1]);
+  const card=(n,tt,d,c)=>`<div class="card" style="cursor:default"><span class="n"${c?` style="color:${c}"`:""}>${n}</span><span class="t">${tt}</span><span class="d">${d}</span></div>`;
+  const bar=v=>v==null?"–":`<span class="pplbar" style="width:70px"><i style="width:${v}%"></i></span> ${v}`;
+  return`<div class="panel stack"><div class="row" style="gap:8px;flex-wrap:wrap">${PR.map(([k,l])=>`<button type="button" class="chip ${k===per[0]?"pl-b":"calc"}" data-pplper="${k}" style="cursor:pointer">${esc(l)}</button>`).join("")}<select id="ppl-pdep" style="width:auto"><option value="">All departments</option>${D.map(d=>`<option${d===pplEffD?" selected":""}>${esc(d)}</option>`).join("")}</select></div>
+    <div class="cards">${card(tot.d,"Steps done",`${L.filter(o=>o.done).length} people · ${esc(per[1].toLowerCase())}`)}${card(pc(tot.pe?Math.round(tot.on*100/tot.pe):null),"Done on time","Done on or before the planned end")}${card(tot.now,"Late now",tot.now?"Open steps past their planned end":"Nothing late",tot.now?"var(--danger)":"")}</div>
+    ${L.length?`<div class="tablebox"><table class="mt" style="min-width:900px"><thead><tr><th>#</th><th>Person</th><th>Department</th><th class="num">Steps done</th><th class="num">Projects</th><th class="num">Planned hours</th><th>On time</th><th class="num">Avg days late</th><th>Speed vs plan</th><th class="num">Late now</th><th>Score</th></tr></thead><tbody>${L.map((o,i)=>`<tr><td>${o.sc==null?"":i+1}</td><td><b>${esc(o.nm)}</b></td><td>${esc(o.dept||"-")}</td><td class="num">${o.done}</td><td class="num">${o.proj.size}</td><td class="num">${o.hrs?Math.round(o.hrs):"–"}</td><td>${bar(o.on)}${o.on==null?"":"%"}</td><td class="num">${o.lateN?o.avgL:"–"}</td><td>${bar(o.sp)}${o.sp==null?"":"%"}</td><td class="num"${o.now?` style="color:var(--danger);font-weight:600" title="Oldest ${o.old} days"`:""}>${o.now||"–"}</td><td><span class="chip ${col(o.sc)}">${o.sc==null?"–":o.sc}</span></td></tr>`).join("")}</tbody></table></div>`:`<div class="empty">No steps done in this period yet. Steps count once the person, their HOD or the planner marks them Done.</div>`}
+    ${dep.length?`<div class="panel stack" style="margin:0"><h2 class="sec">On time by department</h2>${pjdBars(dep.map(([d,v,n])=>[d,v,v>=80?PJD_BAR:v>=60?"#e3a008":PJD_CRIT,`${d}: ${v}% of ${n} steps on time`]),{lw:130,w:520,fmt:v=>v+"%"})}</div>`:""}
+    <div class="note">From the plan steps each person is named on. On time = marked Done on or before the planned end. Speed = planned working days ÷ working days taken (started → done), 100% at most. Late now = open steps past their planned end. <b>Score = 60% On time + 40% Speed − 5 for each step late now.</b> Green 80+, amber 60–79, red below 60. The plan keeps dates only, not the actual hours worked.</div></div>`}
 function pplOpenRows(){const pl=curPlant,t=today();return pjAll().filter(r=>!r.v.done&&r.v.st!=="Cancelled"&&(!pl||!r.v.plant||r.v.plant===pl)).map(r=>{const p=pplRec(r.no);return{r,p,s:pplProj(p,t)}}).sort((a,b)=>zNum(b.r.no)-zNum(a.r.no))}
 function pplBoard(){const R=pplOpenRows(),ED=pplEd(),CU=pjCustOk(),t=today(),q=key(pplQ);
   const cnt={late:0,risk:0,ok:0,np:0};R.forEach(x=>{const k=x.s.k==="s2"?"np":x.s.k;cnt[k]=(cnt[k]||0)+1});
@@ -10545,12 +10573,13 @@ document.addEventListener("click",e=>{const V=e.target.closest("#view-ppl");if(!
   const my=t.closest("[data-pplmy]");if(my){pplMyT=my.dataset.pplmy;renderPpl();return}
   const m=t.closest("[data-pplm]");if(m){pplMark(m.dataset.pp,m.dataset.ps,m.dataset.pplm);return}
   const st=t.closest("[data-pplstep]");if(st){pplStepWin(st.dataset.pplstep,st.dataset.ps,false);return}
+  const pr=t.closest("[data-pplper]");if(pr){pplEffP=pr.dataset.pplper;renderPpl();return}
   const wk=t.closest("[data-pplwk]");if(wk){const n=+wk.dataset.pplwk;if(!n)pplWk="";else pplWk=pplAdd(pplWk,n);renderPpl();return}
   if(t.id==="pplm-save"){pplMastSave(false);return}if(t.id==="pplm-def"){pplMastSave(true);return}
   const o=t.closest("[data-pplo]");if(o){pplOpen(o.dataset.pplo,o.dataset.pplt2?"s2":"");return}
   const r=t.closest("tr[data-ppl]");if(r&&!t.closest("button,a,input,select")){pplOpen(r.dataset.ppl);return}});
 document.addEventListener("input",e=>{if(e.target.id==="ppl-q"){pplQ=e.target.value;const c=e.target.selectionStart;renderPpl();const x=$("#ppl-q");if(x){x.focus();try{x.setSelectionRange(c,c)}catch(er){}}}});
-document.addEventListener("change",e=>{if(e.target.id==="ppl-dep"){pplDep=e.target.value;renderPpl()}});
+document.addEventListener("change",e=>{if(e.target.id==="ppl-dep"){pplDep=e.target.value;renderPpl()}if(e.target.id==="ppl-pdep"){pplEffD=e.target.value;renderPpl()}});
 /* Data check (owner 2026-12-08 "people, machines, processes, departments mostly match with existing data in ERP, put a check point for mismatch or any gap"):
    every name used in planning is checked against the ERP's own lists: Employee master (people), Maintenance machines, departments
    (Masters > Departments + employees' departments) and processes (job card route, in-house budget lines, Masters > Machines, outside job work).

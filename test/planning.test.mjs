@@ -32,3 +32,6 @@ console.log("planning linked ok");
 // Projects dashboard planning panels (owner 2026-12-08 "make a dash board for projects")
 assert.ok(app.includes("function pjdPlan(open,t)") && app.includes("Planned vs expected dispatch") && app.includes("Late steps by department") && app.includes("Machine hours this week"), "planning figures on the Projects dashboard");
 console.log("planning dashboard ok");
+// People efficiency (owner 2026-12-08): planner/Admin/Director only, score formula shown on screen
+assert.ok(app.includes("const pplEffSee=()=>!!me&&(pplEd()||isRole(\"Director\"))") && app.includes("function pplEff(from,t)") && app.includes("0.6*(on??sp)+0.4*(sp??on)-5*o.now"), "people efficiency tab and score");
+console.log("planning people ok");
