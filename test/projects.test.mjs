@@ -87,9 +87,10 @@ assert.ok(app.includes("function pjNewFull(so)") && app.includes("function pjNew
   assert.ok(app.includes('key([r.no,CU?r.v.cust:"",CU?r.v.proj:"",A?soLbl'), "project list search skips the description for others");
   assert.ok(app.includes('${(pjCustOk()&&(pa.proj||j.desc))?" · "+esc(pa.proj||j.desc):""}'), "project window heading hides the description");
   assert.ok(app.includes('key([r.no,CU?r.v.cust:"",CU?r.v.proj:"",r.v.pb.size'), "dashboard search");
-  assert.equal(app.split('[CU?v.cust:"",CU?v.proj:""].filter(Boolean)').length - 1, 3, "planning board, copy and sheet-load lists");
+  assert.equal(app.split('[CU?v.cust:"",CU?v.proj:""].filter(Boolean)').length - 1, 2, "planning board, copy and sheet-load lists");
   assert.ok(!/\[CU\?v\.cust:"",v\.proj\]/.test(app) && app.includes('${(CU&&v.proj)?" · "+esc(v.proj):""}</h2>'), "plan window heading");
   assert.ok(app.includes('key([x.r.no,CU?x.r.v.proj:"",CU?x.r.v.cust:""]') && app.includes('key([o.x.id,CU?v.proj:"",CU?v.cust:""'), "planning searches");
   assert.ok(app.includes('<option value="${esc(p.no)}">${pjCustOk()?esc(p.desc):""}</option>') && app.includes('esc(pr&&pjCustOk()?pr.desc:"")'), "Job No. pick list and project cost table");
+  assert.ok(app.includes('<th>Project No.</th>${CU?"<th>Project</th>":""}<th>Class</th>'), "planning board drops the project column for others");
   console.log("project description hidden like customer name ok");
 }
