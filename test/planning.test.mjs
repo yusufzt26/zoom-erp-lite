@@ -1,0 +1,59 @@
+// node test/planning.test.mjs : Project planning (owner 2026-12-08): Stage 1 who does what, Stage 2 steps x plates, My tasks, Machine load, Data check, Masters
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+const app = readFileSync(new URL("../app.html", import.meta.url), "utf8");
+const api = readFileSync(new URL("../netlify/functions/api.mjs", import.meta.url), "utf8");
+assert.ok(app.includes('views.push("ppl")') && app.includes('<section id="view-ppl"') && app.includes('<button id="tab-ppl" data-view="ppl">'), "page registered");
+assert.ok(app.includes('(v==="pj"||v==="pjd"?pjSee():false)||(v==="ppl"?!!me:false)'), "everyone signed in can open it (My tasks)");
+assert.ok(app.includes('["Production","ppl","Project planning (planner)","vce"]'), "planner right in Users & rights");
+assert.ok(app.includes('plans:{id:x=>String(x.id)},plset:{doc:1}') && api.includes('"plans", "plset"]'), "plans and masters sync through the server");
+assert.ok(app.includes('["grns","rgps","slips","bins","jwins","jobs","capa","plans","plset"]'), "plans can be restored like jobs");
+assert.ok(app.includes('const PPL_S1=[["pre","Pre BOM"],["mord","Material order"],["mpur","Material purchase"],["mrec","Material receival"],["plan","Planning"],["tre","Tool room engineer"],["prog","Programming"],["pchk","Program checking"]'), "Stage 1 dark-green columns from the sheet");
+assert.ok(app.includes('["VMC roughing","Programmer","plan","VMC"],["VMC finishing","Programmer","plan","VMC"],["Gun drilling"') && app.includes('["CMM","QC","",""]'), "plate operations from the sheet");
+assert.ok(app.includes("function pplFit(p,v)") && app.includes("0.6*N/cols.length"), "dates forward from final data");
+assert.ok(app.includes("function pplDoneOk(s){return pplEd()||pplMine(s)||pplHod(s)}"), "Done by the person named, their HOD or the planner");
+assert.ok(app.includes("noCmm&&/^cmm$/i") && app.includes("a[3]&&noChild"), "scope leaves out CMM / child-part steps");
+assert.ok(app.includes("function pplIssues(p,o)") && app.includes("not in the Employee master") && app.includes("not in Maintenance > machines") && app.includes("no such department in the ERP") && app.includes("function pplProcOk(op,P)"), "data check: people, machines, departments, processes");
+assert.ok(app.includes('${W.tab!=="h"?pplIssueBox(pplIssues(p,{v})):""}') && app.includes("do not match the ERP:") && app.includes("Save anyway?"), "check point in the plan window and on Save");
+assert.ok(app.includes('["chk","Data check"]'), "Data check tab");
+console.log("planning ok");
+// Stage 1 suggestion (owner 2026-12-08 chose "least busy in the role team"; names stay editable for the planner)
+assert.ok(app.includes("const PPL_TEAM0={pre:"), "default Stage 1 teams from the sheet");
+assert.ok(app.includes("function pplSug(k,s1,no,pl,C)") && app.includes("L.sort((a,b)=>a.c-b.c||a.i-b.i)"), "least busy first, team order breaks ties");
+assert.ok(app.includes('k==="pchk"&&pplSame(o.n,s1&&s1.prog)'), "program checker is never the programmer");
+assert.ok(app.includes('if(pplEd()&&!String(p.s1[k]||"").trim()){p.s1[k]=g.n;g.put=1}'), "suggestion fills only empty boxes, never overwrites");
+assert.ok(app.includes('id="pplm-team"') && app.includes("data-pplsug"), "teams editable in Masters; suggested name clickable");
+console.log("planning suggestion ok");
+// Linked steps (owner 2026-12-08 chose "Link, show expected dates")
+assert.ok(app.includes("function pplFore(p,t,hpd)"), "expected dates from linked steps");
+assert.ok(app.includes('id="ppl-move"') && app.includes("Plan moved to expected dates"), "planner can move the plan to expected dates, logged");
+assert.ok(app.includes('<th title="From the linked steps">Expected dispatch</th>'), "board shows expected dispatch");
+console.log("planning linked ok");
+// Projects dashboard planning panels (owner 2026-12-08 "make a dash board for projects")
+assert.ok(app.includes("function pjdPlan(open,t)") && app.includes("Planned vs expected dispatch") && app.includes("Late steps by department") && app.includes("Machine hours this week"), "planning figures on the Projects dashboard");
+console.log("planning dashboard ok");
+// People efficiency (owner 2026-12-08): planner/Admin/Director only, score formula shown on screen
+assert.ok(app.includes("const pplEffSee=()=>!!me&&(pplEd()||isRole(\"Director\"))") && app.includes("function pplEff(from,t)") && app.includes("0.6*(on??sp)+0.4*(sp??on)-5*o.now"), "people efficiency tab and score");
+console.log("planning people ok");
+// My score (owner 2026-12-08): personal motivating dashboard with focus tips and badges, every signed-in user
+assert.ok(app.includes("function pplMeHTML()") && app.includes("Where to focus") && app.includes('["me","My score"]'), "My score tab for everyone");
+console.log("planning my score ok");
+// HOD view (owner 2026-12-08 "whether user and HOD dashboard is same?"): HOD sees People + My score for own team only
+assert.ok(app.includes("const pplIsHod=()") && app.includes("const pplMyTeam=o=>") && app.includes('.concat(pplIsHod()?[["eff","People"]]:[])'), "HOD team view");
+console.log("planning hod ok");
+// Planner score (owner 2026-12-08 chose the 5-part planner score)
+assert.ok(app.includes('const PPL_PW0=[["d","Dispatch on time"],["m","Plans made on time"],["s","Low slip"],["c","Complete plans"],["b","Machines balanced"],["i","Machines not idle"],["a","Plan accuracy"]]') && app.includes('["pln","📅","Planner",[["d","Dispatch on time",25],["m","Plans made on time after final data",10],["s","Low slip (few date moves)",20],["c","Complete plans (no Data-check gaps)",10],["b","Machines not over-loaded",10],["i","Machines not idle",10],["a","Accuracy of plan (done within {d} of planned end)",15,{d:["dn",1]}]]]') && app.includes("function pplPlanners(from,t)") && app.includes('id="pplm-s1d"'), "planner score");
+console.log("planning planner ok");
+// Urgent job (owner 2026-12-08: "select only machine, and only that machine plan should get rescheduled")
+assert.ok(app.includes("function pplUrgCalc(mac,hrs,from)") && app.includes('id="ppl-urg"') && app.includes("store.set(\"plset\",{urg:pplUrg(),tt:pplTTRead("), "urgent job reschedules one machine, kept through masters save");
+console.log("planning urgent ok");
+// Machine auto-allot by plate size + operation (owner 2026-12-08)
+assert.ok(app.includes("function pplMacPick(p,s,v,busy)") && app.includes('id="ppl-amac"') && app.includes("data-plsz"), "machine auto-allot");
+console.log("planning machines ok");
+// Stage 2 from final data + Time to close per person (owner 2026-12-08)
+assert.ok(app.includes("function pplTT(op,who,T)") && app.includes('id="pplm-tt"') && app.includes("Waiting for final data") && app.includes("const pb=(v&&v.pb)||{},a=pb.final;if(!a)return -1"), "time to close + stage 2 waits for final data");
+console.log("planning time to close ok");
+assert.ok(app.includes('A(on,"Plan steps to close","ppl",M,s=>s.ps)') && app.includes('if(g.dataset.dgo==="ppl")pplTab="my"'), "plan steps on every user's My dashboard");
+console.log("planning dashboard tasks ok");
+assert.ok(app.includes("function pplCopyApply(p,src,v)") && app.includes('id="ppl-copy"') && app.includes("data-pcopy"), "copy plan from a previous project");
+console.log("planning copy ok");
