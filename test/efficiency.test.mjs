@@ -36,7 +36,17 @@ assert.equal(F.effBand(85)[0], "Excellent"); assert.equal(F.effBand(69)[0], "Nee
 // wiring
 assert.ok(app.includes('<button type="button" data-dtab="eff" aria-pressed="false">Efficiency</button>'), "Efficiency tab on the Dashboard");
 assert.ok(app.includes('if(dashTab==="eff"){') && app.includes("P.innerHTML=effHTML();effWire(P);return}"), "tab renders for every user");
-assert.ok(app.includes("const effSeeAll=()=>!!me&&isRole(\"Admin\",\"Director\")"), "Admin and Director see everyone");
 assert.ok(app.includes("j.pb.finAt=new Date().toISOString()"), "Final data date entry time kept");
 assert.ok(app.includes("const pplPW=()=>") && !app.includes("PPL_PW."), "planner weights come from Efficiency settings");
 console.log("efficiency ok");
+// rights (owner 2026-12-08 "personal dashboard and efficiency should be an option admin to define user and rights")
+assert.ok(app.includes('["Dashboard","mydash","My dashboard (own work and what to clear)","v"],["Dashboard","eff","Efficiency score (View = own score; Edit = change weights and limits)","ve"]'), "Dashboard rows in Users & rights");
+assert.ok(app.includes('["eff.team","Efficiency: see their team\'s scores"') && app.includes('["eff.all","Efficiency: see everyone\'s scores"'), "team / everyone levels");
+{ const dd = new Function(cut("const dashDef=", "Object.keys(ROLE_RIGHTS)") + "return{dashDef,dashAdd}")();
+  assert.deepEqual(dd.dashDef("Staff"), ["mydash.view", "eff.view"]);
+  assert.deepEqual(dd.dashDef("HOD"), ["mydash.view", "eff.view", "eff.team"]);
+  assert.deepEqual(dd.dashDef("Director"), ["mydash.view", "eff.view", "eff.team", "eff.all", "eff.edit"]) }
+assert.ok(app.includes('u.rights.includes("v3")?u.rights.filter(k=>ALL_KEYS.includes(k)):dashAdd(') && app.includes('u.rights=[...arr,"v2","v3",'), "rights saved before keep the job defaults; saving marks v3");
+assert.ok(app.includes('(v==="dash"&&(isBoss()||has("mydash.view")||has("eff.view")))'), "Dashboard page needs one of the rights");
+assert.ok(app.includes('const effSeeAll=()=>!!me&&has("eff.all")') && app.includes('const effCanEd=()=>!!me&&has("eff.edit")'), "levels come from rights");
+console.log("efficiency rights ok");
