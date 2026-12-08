@@ -367,6 +367,13 @@ body.ready #boot,body.gated #boot{display:none}
 .updacts{display:flex;gap:10px;justify-content:center;margin-top:6px}.updacts button{flex:1 1 0;border-color:var(--line);min-height:44px;font-size:15px}
 .modal{position:fixed;inset:0;z-index:40;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;padding:16px}
 .mpbox{max-width:720px;width:100%;max-height:92vh;overflow:auto}
+/* GRN opens as a pop-up window over the POs list (the form stays inside the page, so Back / Cancel / not-saved warnings work as before) */
+#grnForm.gpop{position:fixed;z-index:39;top:50%;left:50%;transform:translate(-50%,-50%);width:min(1160px,calc(100vw - 32px));max-height:92vh;overflow:auto;margin:0;box-shadow:0 0 0 100vmax rgba(0,0,0,.45),0 18px 50px rgba(0,0,0,.35)}
+body:has(#grnForm.gpop:not([hidden])){overflow:hidden}
+#grnForm.gpop>*{flex-shrink:0}
+.gmoney{display:flex;flex-wrap:wrap;gap:6px 18px;align-items:baseline;padding:8px 12px;border:1px solid var(--line);border-radius:10px;background:var(--panel-2,rgba(127,127,127,.06));font-size:13.5px}
+.gmoney b{font-variant-numeric:tabular-nums;font-size:15px}.gmoney .gm-now b{color:var(--accent)}
+@media (max-width:640px){#grnForm.gpop{top:0;left:0;transform:none;width:100vw;height:100%;max-height:none;border-radius:0}}
 .mpgrid{display:grid;grid-template-columns:1fr 1fr;gap:10px 14px}
 .mpgrid .mpw{grid-column:1/-1}
 .pjparts>.panel{min-width:0}.pjparts .mpgrid>*{min-width:0}.pjparts table input[type=date]{width:132px}.pjh{grid-column:1/-1;margin:6px 0 -4px;font-size:11.5px;color:var(--muted);text-transform:uppercase;letter-spacing:.05em;font-weight:700}
@@ -993,7 +1000,7 @@ setTimeout(function(){var b=document.body;if(b&&!b.classList.contains("ready")&&
 <section id="view-grn" class="stack" hidden>
   <div class="htabs gtabs" id="grnTabs" role="tablist" aria-label="Store / GRN"><button type="button" role="tab" data-gtab="po" aria-selected="true">📥 POs waiting <span class="gtn" id="gt-po"></span></button><button type="button" role="tab" data-gtab="grn" aria-selected="false">🧾 GRNs created <span class="gtn" id="gt-grn"></span></button><button type="button" role="tab" data-gtab="rgp" aria-selected="false">📤 Returnable challans <span class="gtn" id="rgp-open-n"></span></button><button type="button" role="tab" data-gtab="jw" aria-selected="false">🔁 Job work inward <span class="gtn" id="gt-jw"></span></button></div>
   <div class="stack" data-gpane="po">
-  <div class="panel stack" id="grnForm" hidden></div>
+  <div class="panel stack gpop" id="grnForm" role="dialog" aria-label="New GRN" hidden></div>
   <div class="panel stack"><div class="row"><h2 class="sec">Approved POs waiting for material</h2><input class="lq" id="gpo-q" placeholder="Search PO, supplier, item, job" style="max-width:240px"><select class="prj" id="prj-gpo" aria-label="Project" style="width:auto"></select><select class="per" id="per-gpo" aria-label="Period" style="width:auto"></select></div>
     <div class="note">Select a PO when material arrives. The GRN is filled in from the PO lines; enter what was actually received and any rejections.</div>
     <div class="row" id="gpoBulk" hidden><label class="row" style="gap:6px;cursor:pointer"><input type="checkbox" id="gpo-all" style="width:18px;height:18px"> Select all shown</label><span class="note" id="gpo-seln">Tick POs whose material already came in (for example in the old ERP) to close them.</span><span style="flex:1"></span><button class="btn" id="btn-gpo-close" disabled>Mark fully received</button></div>
@@ -3540,20 +3547,27 @@ function renderGRN(){
 /* items + other charges = what the invoice should say; compared with the invoice total the scan read */
 function grnOcTot(g){if(!ocList(g).length&&!(+g.invTotal>0))return"";const t=grnCalc(g).total+ocCalc(g).total,iv=+g.invTotal||0;
   return`<div class="total"><span>${ocList(g).length?`+ other charges ₹ ${fmt(ocCalc(g).total)} = invoice total`:"Invoice total should be"}</span><b>${fmt(t)}</b>${iv>0?(Math.abs(iv-t)<=Math.max(2,iv*0.005)?` <span class="chip st-PO">matches invoice</span>`:` <span class="chip st-Back">invoice says ₹ ${fmt(iv)}</span>`):""}</div>`}
+/* GRN pop-up money: who sees rates, PO value, earlier GRNs, this GRN, still to come */
+function grnSeeCost(){return true}
+function grnMoney(g){const P=poByNo(g.poNo);if(!P)return"";const po=+P.total||0,before=Math.round(P.lines.reduce((a,l,i)=>a+acceptedSoFar(P.no,i)*lineNet(l)*(1+(+l.tax||0)/100),0)),now=grnCalc(g).total,left=Math.max(0,po-before-now);
+  return`<span>PO value <b>₹ ${fmt(po)}</b></span><span>Received before <b>₹ ${fmt(before)}</b></span><span class="gm-now">This GRN <b>₹ ${fmt(now)}</b></span><span>Still to come <b>₹ ${fmt(left)}</b></span>`}
+function grnSubTax(g){const c=grnCalc(g);return`Items ₹ ${fmt(c.sub)} + GST ₹ ${fmt(c.tax)}`}
 function renderGRNForm(){
   const F=$("#grnForm");if(!grn){F.hidden=true;return}F.hidden=false;
   const f=(k,lab,type="text")=>`<label class="f">${lab}<input id="g-${k}" data-gk="${k}" type="${type}" value="${esc(grn[k])}"></label>`;
+  const gc=grnSeeCost();
   F.innerHTML=`<div class="row"><h2 class="sec">GRN ${grn.no} · PO ${esc(grn.poNo)}</h2><span class="note">${esc(grn.sup)}</span><span style="flex:1"></span><button class="btn" id="btn-g-cancel">Cancel</button></div>
   ${scanBar("grn","Read supplier invoice")}
+  ${gc?`<div class="gmoney" id="grnMoney">${grnMoney(grn)}</div>`:""}
   <div class="grid-fields">${grnFirst()||isRole("Admin")?`<label class="f">GRN No. ${esc(serL(grn.plant))}/…/${esc(fyOf(grn.date||today()))} ${grnFirst()?"(first GRN of this plant and year: next number filled in, change it to match your old records)":"(Admin can change it)"}<input id="g-no" inputmode="numeric" value="${esc(serNum(grn.no))}"></label>`:""}${f("date","GRN date","date")}${f("dc","Delivery challan no.")}${f("dcDate","Challan date","date")}${f("inv","Supplier invoice no.")}${f("invDate","Invoice date","date")}${f("vehicle","Vehicle / transport")}</div>
-  <div class="tablebox"><table class="est" style="min-width:820px"><thead><tr><th>Sn</th><th>Description</th><th>Unit</th><th class="num">Ordered</th><th class="num">Already accepted</th><th class="num">Received now</th><th class="num">Rejected</th><th class="num">Accepted</th><th>Remark</th></tr></thead>
+  <div class="tablebox"><table class="est" style="min-width:${gc?1000:820}px"><thead><tr><th>Sn</th><th>Description</th><th>Unit</th><th class="num">Ordered</th><th class="num">Already accepted</th><th class="num">Received now</th><th class="num">Rejected</th><th class="num">Accepted</th>${gc?`<th class="num">Rate ₹</th><th class="num">GST %</th><th class="num">Amount ₹</th>`:""}<th>Remark</th></tr></thead>
   <tbody id="grnBody">${grn.lines.map((l,j)=>`<tr data-j="${j}"><td>${l.i+1}</td><td>${escBr(l.desc)}${lnMulti(grn)?`<br><span class="note">Project ${esc(lnJob(l,grn))}</span>`:""}</td><td>${esc(l.unit)}</td><td class="num">${fmt0(l.ordered)}</td><td class="num">${fmt0(l.prev)}</td>
     <td class="num"><input id="g${j}-recv" class="qty" data-lk="recv" type="number" step="any" min="0" value="${l.recv}"></td>
     <td class="num"><input id="g${j}-rej" class="qty" data-lk="rej" type="number" step="any" min="0" value="${l.rej}"></td>
-    <td class="num" data-acc>${fmt0((+l.recv||0)-(+l.rej||0))}</td>
+    <td class="num" data-acc>${fmt0((+l.recv||0)-(+l.rej||0))}</td>${gc?`<td class="num">${fmt(lineNet(l))}${+l.dis?`<br><span class="note">${fmt(l.rate)} less ${fmt0(l.dis)}%</span>`:""}</td><td class="num">${fmt0(+l.tax||0)}</td><td class="num" data-amt>${fmt(((+l.recv||0)-(+l.rej||0))*lineNet(l))}</td>`:""}
     <td><input id="g${j}-remark" data-lk="remark" value="${esc(l.remark)}" placeholder="e.g. dent on 2 pcs"></td></tr>`).join("")}</tbody></table></div>
   ${ocBox(grn,true)}
-  <div class="totalbar"><div class="total"><span>Accepted value incl. GST</span><b id="grnTotal">${fmt(grnCalc(grn).total)}</b></div><div id="grnOcTot">${grnOcTot(grn)}</div><button class="btn primary" id="btn-g-save">Create GRN and send to Accounts</button></div>`;
+  <div class="totalbar">${gc?`<div class="total" id="grnSubTax"><span>${grnSubTax(grn)}</span></div>`:""}<div class="total"><span>Accepted value incl. GST</span><b id="grnTotal">${fmt(grnCalc(grn).total)}</b></div><div id="grnOcTot">${grnOcTot(grn)}</div><button class="btn primary" id="btn-g-save">Create GRN and send to Accounts</button></div>`;
   scanMark(grn,"grn");
 }
 $("#grnList").addEventListener("click",poPdfClick);
@@ -3577,11 +3591,11 @@ $("#grnPOs").addEventListener("click",e=>{const gc=e.target.closest("[data-gclos
   grn={no:nextGRN(p.plant),date:today(),poNo:p.no,plant:p.plant||"",sup:p.sup,job:p.ref||"",reqNo:p.reqNo||"",terms:p.terms||"",gstmode:p.gstmode,dc:"",dcDate:today(),inv:"",invDate:"",vehicle:"",by:me.name,
     lines:pendingLines(p).map(({l,i,acc})=>({i,...(String(l.job||"").trim()?{job:String(l.job).trim()}:{}),...(lnJobs(l)?{jobs:l.jobs}:{}),desc:l.desc,unit:l.unit,rate:l.rate,dis:l.dis||0,tax:l.tax,hsn:l.hsn,ordered:+l.qty,prev:acc,recv:+((+l.qty)-acc).toFixed(3),rej:0,remark:""}))};
   if(p.atInward&&p.rgp!=null&&!grns.some(g=>String(g.poNo)===String(p.no))){grn.dc=p.rgpDc||"";grn.dcDate=p.rgpDate||today();grn.rgp=p.rgp;grn.remark="Against "+rcLbl(rgps.find(c=>c.no===p.rgp)||{no:p.rgp})}
-  scanState.rec=null;grnTab("po");renderGRNForm();$("#grnForm").scrollIntoView({block:"start"})});
+  scanState.rec=null;grnTab("po");renderGRNForm();$("#grnForm").scrollTop=0;const g1=$("#g-dc");if(g1)g1.focus()});
 $("#grnForm").addEventListener("input",e=>{const t=e.target;if(t.dataset.ock&&grn){const tr=t.closest("tr"),c=grn.oc[+tr.dataset.oci];c[t.dataset.ock]=t.dataset.ock==="k"?t.value:(t.value===""?"":+t.value);
     tr.querySelector("[data-ocg]").textContent=fmt((+c.amt||0)*(+c.tax||0)/100);const box=document.createElement("div");box.innerHTML=ocBox(grn,true);const m=box.querySelector("#grnOcMsg");if(m)$("#grnOcMsg").innerHTML=m.innerHTML;$("#grnOcTot").innerHTML=grnOcTot(grn);return}
   if(t.dataset.gk)grn[t.dataset.gk]=t.value;
-  else if(t.dataset.lk){const tr=t.closest("tr"),l=grn.lines[+tr.dataset.j];l[t.dataset.lk]=t.dataset.lk==="remark"?t.value:+t.value;tr.querySelector("[data-acc]").textContent=fmt0((+l.recv||0)-(+l.rej||0));$("#grnTotal").textContent=fmt(grnCalc(grn).total);const ot=$("#grnOcTot");if(ot)ot.innerHTML=grnOcTot(grn)}});
+  else if(t.dataset.lk){const tr=t.closest("tr"),l=grn.lines[+tr.dataset.j];l[t.dataset.lk]=t.dataset.lk==="remark"?t.value:+t.value;tr.querySelector("[data-acc]").textContent=fmt0((+l.recv||0)-(+l.rej||0));$("#grnTotal").textContent=fmt(grnCalc(grn).total);const am=tr.querySelector("[data-amt]");if(am)am.textContent=fmt(((+l.recv||0)-(+l.rej||0))*lineNet(l));if($("#grnMoney"))$("#grnMoney").innerHTML=grnMoney(grn);if($("#grnSubTax"))$("#grnSubTax").innerHTML=`<span>${grnSubTax(grn)}</span>`;const ot=$("#grnOcTot");if(ot)ot.innerHTML=grnOcTot(grn)}});
 $("#grnForm").addEventListener("click",e=>{
   if(e.target.id==="btn-g-cancel"){grn=null;renderGRNForm();return}
   if(e.target.closest("[data-ocadd]")){const p=saved.find(x=>String(x.no)===String(grn.poNo)),used=(grn.oc||[]).map(c=>c.k);grn.oc=grn.oc||[];grn.oc.push({k:used.includes("Transport")?"":"Transport",amt:"",tax:p&&p.frt==="fix"&&p.frtTax!=null&&p.frtTax!==""?+p.frtTax:18});renderGRNForm();const i=grn.oc.length-1,el=$(`#goc${i}-${grn.oc[i].k?"amt":"k"}`);if(el)el.focus();return}
