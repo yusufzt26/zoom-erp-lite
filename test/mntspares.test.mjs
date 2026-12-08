@@ -29,3 +29,11 @@ assert.ok(app.includes('<option value="op">${ed?"✏️ Edit":"👁 View"}</opti
   const { macOrd } = new Function(`${g};return{macOrd}`)();
   const L = [{ code: "EDM/01", type: "EDM" }, { code: "RD/01", type: "Radial drill" }, { code: "SG/01", type: "Surface grinding" }, { code: "GD/01", type: "Gun drilling" }, { code: "CMM/01", type: "CMM" }, { code: "VMC/10", type: "VMC" }, { code: "VMC/2", type: "VMC" }].sort(macOrd).map((m) => m.code);
   assert.deepEqual(L, ["VMC/2", "VMC/10", "CMM/01", "GD/01", "SG/01", "RD/01", "EDM/01"]); }
+// machine status drop-down (owner 2026-12-08): Working / Under maintenance / Breakdown; Breakdown = open breakdown request
+{ const g = app.slice(app.indexOf("const MAC_STS="), app.indexOf("function macSetSt"));
+  const R = [{ mac: "a", type: "Breakdown", status: "Open" }, { mac: "b", type: "Breakdown", status: "Done" }];
+  const { macSt, MAC_STS } = new Function("mreqs", `const mrOpen=r=>r.status==="Open"||r.status==="Working";const macDown=m=>mreqs.some(r=>r.mac===m.id&&(mrOpen(r)||r.status==="On hold")&&r.type==="Breakdown");${g};return{macSt,MAC_STS}`)(R);
+  assert.deepEqual(MAC_STS, ["Working", "Under maintenance", "Breakdown"]);
+  assert.equal(macSt({ id: "a" }), "Breakdown"); assert.equal(macSt({ id: "b" }), "Working");
+  assert.equal(macSt({ id: "c", mst: "Under maintenance" }), "Under maintenance"); assert.equal(macSt({ id: "a", status: "Scrapped" }), "Scrapped"); }
+assert.ok(app.includes('if(v==="Breakdown"){renderMacs();mrF={_m:"new",plant:m.plant||defPlant(),mac:m.id}') && app.includes("if(td.dataset&&td.dataset.xl!=null)return td.dataset.xl"));
