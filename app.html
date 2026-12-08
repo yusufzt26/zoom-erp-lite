@@ -319,7 +319,7 @@ table.mt input:hover,table.mt select:hover{border-color:var(--line)}
 .addrow>*{flex:1 1 110px}
 .addrow button{flex:0 0 auto}
 .empty{padding:24px;text-align:center;color:var(--muted)}
-.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(20px + env(safe-area-inset-bottom,0px));background:var(--ink);color:var(--bg);padding:9px 16px;border-radius:6px;font-weight:500;z-index:20}
+.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(20px + env(safe-area-inset-bottom,0px));background:var(--ink);color:var(--bg);padding:9px 16px;border-radius:6px;font-weight:500;z-index:1100}
 @media print{
   header.bar,.noprint,body::before{display:none!important}
   body{background:#fff}
@@ -367,6 +367,14 @@ body.ready #boot,body.gated #boot{display:none}
 .updacts{display:flex;gap:10px;justify-content:center;margin-top:6px}.updacts button{flex:1 1 0;border-color:var(--line);min-height:44px;font-size:15px}
 .modal{position:fixed;inset:0;z-index:40;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;padding:16px}
 .mpbox{max-width:720px;width:100%;max-height:92vh;overflow:auto}
+/* New / open quotation, sales order (and the Mould Estimator pick) open in a pop-up window over the list; full screen on the phone (owner 2026-12-08) */
+#fpopBg{position:fixed;inset:0;z-index:37;background:rgba(0,0,0,.45)}
+.panel.fpop{position:fixed;z-index:38;top:3vh;left:0;right:0;margin:0 auto;width:min(1240px,94vw);max-height:94vh;overflow:auto;overscroll-behavior:contain;box-shadow:0 18px 50px rgba(0,0,0,.35)}
+#mouldPick.fpop{z-index:39}
+body.fpop-on,body.fpop-on main{overflow:hidden}
+.panel.fpop>.mback[data-fpback]{margin-bottom:2px}
+@media (max-width:760px){.panel.fpop{top:0;bottom:0;width:100%;max-height:none;border-radius:0;border:0;padding-top:calc(10px + env(safe-area-inset-top,0px));padding-bottom:calc(16px + env(safe-area-inset-bottom,0px))}
+  #pjNewWin.modal{padding:0;align-items:stretch}#pjNewWin .mpbox{max-width:none;max-height:none;height:100%;border-radius:0;border:0;padding-top:calc(10px + env(safe-area-inset-top,0px))}}
 .mpgrid{display:grid;grid-template-columns:1fr 1fr;gap:10px 14px}
 .mpgrid .mpw{grid-column:1/-1}
 .pjparts>.panel{min-width:0}.pjparts .mpgrid>*{min-width:0}.pjparts table input[type=date]{width:132px}.pjh{grid-column:1/-1;margin:6px 0 -4px;font-size:11.5px;color:var(--muted);text-transform:uppercase;letter-spacing:.05em;font-weight:700}
@@ -1842,14 +1850,14 @@ function setMenu(o){if(o)renderMnav();const was=document.body.classList.contains
    phone menu, then the top pop-up window, then a form opened on this page (its own Cancel / Close), then the last page.
    One history entry ("guard") sits above the app while there is somewhere to go back to, so the phone Back button comes here instead of leaving.
    Typing that is not saved yet (in a form or a window) asks before it is thrown away. */
-const NAV_FORMS=["#reqForm","#grnForm","#rgpForm","#slipForm","#acctDetail","#vendDetail","#dealForm","#jobForm","#dnForm","#cnForm","#so-form","#dc-form","#inv-form","#mrForm","#macForm","#capaForm","#lvForm","#salForm","#attSide","#cashForm","#pcrForm","#pcrAcctForm","#empForm","#essPanel","#advForm","#kzOpen","#pmForm","#jwForm","#jwbForm","#poutForm","#plogPv"];
+const NAV_FORMS=["#reqForm","#grnForm","#rgpForm","#slipForm","#acctDetail","#vendDetail","#mouldPick","#dealForm","#jobForm","#dnForm","#cnForm","#so-form","#dc-form","#inv-form","#mrForm","#macForm","#capaForm","#lvForm","#salForm","#attSide","#cashForm","#pcrForm","#pcrAcctForm","#empForm","#essPanel","#advForm","#kzOpen","#pmForm","#jwForm","#jwbForm","#poutForm","#plogPv"];
 const NAV_FORMVIEWS=["po","est","buy"];
 const navCur=()=>views.find(x=>!$("#view-"+x).hidden)||"";
 function navNote(v){const p=navCur();if(!p||p===v)return;if(!NAV.back){NAV.stack.push(p);if(NAV.stack.length>40)NAV.stack.shift()}NAV.arrive=Date.now();NAV.dirty=false}
 /* pop-up windows open now, top one last */
 const navLayers=()=>[...document.querySelectorAll("body>.modal,body>.helpdlg:not([hidden]),body>.mr-big")].map((el,i)=>[el,+(getComputedStyle(el).zIndex)||0,i]).sort((a,b)=>a[1]-b[1]||a[2]-b[2]).map(x=>x[0]);
 /* a form opened on this page after the page itself was opened (a form that came with the page goes back with it) */
-function navForm(){const V=$("#view-"+navCur());if(!V)return null;return NAV_FORMS.map(s=>$(s)).find(f=>f&&!f.hidden&&V.contains(f)&&(f._ztOpenAt||0)>NAV.arrive+100)||null}
+function navForm(){const V=$("#view-"+navCur());if(!V)return null;return NAV_FORMS.map(s=>$(s)).find(f=>f&&!f.hidden&&V.contains(f)&&((f._ztOpenAt||0)>NAV.arrive+100||f.classList.contains("fpop")))||null}
 function navDirty(){if(!NAV.dirty)return false;const v=navCur(),V=$("#view-"+v);
   if(NAV_FORMVIEWS.includes(v)||(v==="req"&&typeof cur!=="undefined"&&cur&&["Draft","Sent back"].includes(cur.status))||NAV_FORMS.some(s=>{const f=$(s);return f&&!f.hidden&&V&&V.contains(f)}))return true;
   NAV.dirty=false;return false}
@@ -1913,6 +1921,16 @@ function navMback(d){if(!document.body.contains(d)||d.querySelector("[data-ztbac
   const b=document.createElement("button");b.type="button";b.className="mback";b.setAttribute("data-ztback","");b.title="Back (closes this window)";b.innerHTML=NAV_MBACK;host.prepend(b)}
 document.addEventListener("click",e=>{if(e.target.closest("[data-ztback]")){e.preventDefault();e.stopPropagation();$("#backBtn").onclick()}},true);
 new MutationObserver(ms=>{for(const m of ms)for(const n of m.addedNodes)if(n.nodeType===1&&n.classList.contains("modal")){navMback(n);new MutationObserver(()=>navMback(n)).observe(n,{childList:true})}navSync()}).observe(document.body,{childList:true});
+/* forms that open as a pop-up window over their list (owner 2026-12-08: "for making quotation or sales order, also make pop window").
+   The form stays where it is in the page (same buttons, same Save / Close / Cancel); it only shows on top while its page is open.
+   Back at its top, the header Back and the phone Back close it (asking first if something typed is not saved). */
+const FPOP=["#dealForm","#mouldPick","#so-form"];
+function fpopSync(){let any=false;for(const s of FPOP){const f=$(s);if(!f)continue;const sec=f.closest("section"),on=!f.hidden&&!!sec&&!sec.hidden;
+    if(on!==f.classList.contains("fpop")){f.classList.toggle("fpop",on);if(on)f.scrollTop=0}
+    if(on){any=true;if(!f.querySelector(":scope>[data-fpback]")){const b=document.createElement("button");b.type="button";b.className="mback";b.setAttribute("data-ztback","");b.setAttribute("data-fpback","");b.title="Back (closes this window)";b.innerHTML=NAV_MBACK;f.prepend(b)}}}
+  document.body.classList.toggle("fpop-on",any);let bg=$("#fpopBg");if(any&&!bg){bg=document.createElement("div");bg.id="fpopBg";document.body.appendChild(bg)}if(bg)bg.hidden=!any}
+const fpopQ=()=>{if(fpopQ.t)return;fpopQ.t=requestAnimationFrame(()=>{fpopQ.t=0;fpopSync()})};
+new MutationObserver(ms=>{for(const m of ms){const t=m.target;if(m.type==="childList"?FPOP.some(s=>t.matches&&t.matches(s)):(t.tagName==="SECTION"||FPOP.some(s=>t.matches&&t.matches(s)))){fpopQ();return}}}).observe(document.body,{attributes:true,attributeFilter:["hidden"],childList:true,subtree:true});
 new MutationObserver(ms=>{let hit=false;for(const m of ms){const t=m.target;if(t.id==="helpDlg"){hit=true;continue}if(t.matches&&t.matches(NAV_FORMS.join(","))){hit=true;if(!t.hidden)t._ztOpenAt=Date.now()}}if(hit)navSync()}).observe(document.body,{attributes:true,subtree:true,attributeFilter:["hidden"]});
 $("#menuBtn").onclick=()=>{setOpen(false);setMenu(!document.body.classList.contains("menu-open"))};
 /* ⚙ Settings: one drop-down for who is signed in, Plant, Help, dark mode, Alerts, My email, Install, Password and Log out */
