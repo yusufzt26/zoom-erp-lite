@@ -38,3 +38,6 @@ console.log("planning people ok");
 // My score (owner 2026-12-08): personal motivating dashboard with focus tips and badges, every signed-in user
 assert.ok(app.includes("function pplMeHTML()") && app.includes("Where to focus") && app.includes('["me","My score"]'), "My score tab for everyone");
 console.log("planning my score ok");
+// HOD view (owner 2026-12-08 "whether user and HOD dashboard is same?"): HOD sees People + My score for own team only
+assert.ok(app.includes("const pplIsHod=()") && app.includes("const pplMyTeam=o=>") && app.includes('.concat(pplIsHod()?[["eff","People"]]:[])'), "HOD team view");
+console.log("planning hod ok");
