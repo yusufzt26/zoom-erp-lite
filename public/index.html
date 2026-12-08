@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#1d3346">
-<meta name="zt-build" content="62cc5cdd24d9">
+<meta name="zt-build" content="cb395bac75f6">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/favicon.png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
@@ -376,6 +376,16 @@ body.ready #boot,body.gated #boot{display:none}
 .updico{width:52px;height:52px;margin:0 auto;border-radius:50%;background:var(--accent);color:var(--accent-ink);font-size:28px;line-height:52px;font-weight:700}
 .updwarn{background:var(--sugg-bg);color:var(--sugg)!important;border-radius:8px;padding:8px 10px;text-align:left}
 .updacts{display:flex;gap:10px;justify-content:center;margin-top:6px}.updacts button{flex:1 1 0;border-color:var(--line);min-height:44px;font-size:15px}
+.chip.pl-g{background:rgba(22,121,74,.14);color:var(--ok)}.chip.pl-a{background:rgba(181,71,8,.14);color:var(--warn)}.chip.pl-r{background:rgba(179,38,30,.13);color:var(--danger)}.chip.pl-n{background:var(--bg);color:var(--muted)}.chip.pl-b{background:rgba(11,110,138,.13);color:var(--accent)}
+.pplbar{display:inline-block;width:80px;height:8px;border-radius:4px;background:var(--bg);border:1px solid var(--line);vertical-align:middle;overflow:hidden}.pplbar i{display:block;height:100%;background:var(--ok)}
+.pplgrid2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px}.pplbox{border:1px solid var(--line);border-radius:8px;overflow:hidden;background:var(--panel)}
+.pplh{padding:7px 10px;font-weight:700;font-size:13px;background:var(--tint);cursor:default}details.pplbox>summary.pplh{cursor:pointer}.pplh.lg{background:#d9ead3;color:#1b2328}.pplh.dg{background:#38761d;color:#fff}
+.pplkv{display:grid;grid-template-columns:minmax(120px,auto) 1fr}.pplkv>div{padding:5px 10px;border-top:1px solid var(--line)}.pplkv>div:nth-child(odd){color:var(--muted)}
+.pplcell{border:0;background:none;padding:0;cursor:pointer;font:inherit;color:inherit;white-space:nowrap}.pplgridt td,.pplgridt th{white-space:nowrap}
+.pplcard{border:1px solid var(--line);border-left:4px solid var(--line);border-radius:8px;padding:10px;background:var(--panel)}.pplcard.pl-r{border-left-color:var(--danger)}.pplcard.pl-a{border-left-color:var(--warn)}.pplcard.pl-g{border-left-color:var(--ok)}.pplcard.pl-b{border-left-color:var(--accent)}
+#pplWin .mpbox>*,#pplStep .mpbox>*{flex-shrink:0}
+.pplmast{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:10px}.pplmast textarea{font-family:inherit;font-size:12.5px}
+@media (max-width:760px){.pplgrid2{grid-template-columns:minmax(0,1fr)}}
 .modal{position:fixed;inset:0;z-index:40;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;padding:16px}
 .mpbox{max-width:720px;width:100%;max-height:92vh;overflow:auto}
 /* GRN opens as a pop-up window over the POs list (the form stays inside the page, so Back / Cancel / not-saved warnings work as before) */
@@ -737,6 +747,7 @@ button.btn.remindb{padding:2px 8px;font-size:12px}
     <button id="tab-stock" data-view="stock">Stock &amp; issue</button>
     <button id="tab-prod" data-view="prod">Production</button>
     <button id="tab-plog" data-view="plog">Daily production log</button>
+    <button id="tab-ppl" data-view="ppl">Project planning</button>
     <button id="tab-acct" data-view="acct">Accounts</button>
     <button id="tab-tally" data-view="tally">Tally sync</button>
     <button id="tab-fin" data-view="fin">Final accounts</button>
@@ -1184,6 +1195,7 @@ document.getElementById("rep-tabs").onclick=e=>{const b=e.target.closest("[data-
     <div id="plogBody" class="stack"></div>
     <div class="note" style="white-space:normal">One sheet a day, as on the Google form: gundrill production (points = (straight × 1.2 + angular × 4) × settings factor; rejection ₹ is noted, not cut), VMC machine hours ((prog + setting + 2D) × the machine's factor from Maintenance &gt; Machine master) and CAM programming (hours × difficulty). The operator's name is compulsory. The month's points are each operator's score in HR &gt; Payout.</div></div>
 </section>
+<section id="view-ppl" class="stack" hidden><div class="panel stack"><div class="row" style="flex-wrap:wrap;gap:8px"><h2 class="sec">📅 Project planning</h2><div class="dseg" id="pplTabs"></div></div></div><div id="pplBody" class="stack"></div></section>
 <section id="view-prod" class="stack" hidden>
   <div class="panel stack" id="jobForm" hidden></div>
   <div class="cards" id="prodTiles" style="grid-template-columns:repeat(auto-fill,minmax(min(100%,190px),1fr))"></div>
@@ -1425,7 +1437,7 @@ const CLOUD=!!BOOT;const LP=CLOUD?"zpo:"+BOOT.me+":":"zpo:";
 const local={get(k,d){try{const v=localStorage.getItem(LP+k);return v?JSON.parse(v):d}catch(e){return d}},set(k,v){try{localStorage.setItem(LP+k,JSON.stringify(v))}catch(e){}}};
 /* ---------- cloud sync (shared data for all users) ---------- */
 const SYNC={reqs:{id:r=>String(r.no),newest:1,renum:1},saved:{id:p=>String(p.no),newest:1,renum:1},grns:{id:g=>String(g.no),newest:1,renum:1},pays:{id:p=>String(p.no),renum:1},rgps:{id:c=>String(c.no),newest:1,renum:1},jwins:{id:c=>String(c.no),newest:1,renum:1},slips:{id:s=>s.type+"-"+s.no,newest:1,renum:1},
-  deletedPOs:{id:d=>String(d.no)+"@"+(d.at||"")},suppliers:{id:s=>String(s.name||"").toUpperCase().replace(/[^A-Z0-9]+/g," ").trim()},rates:{map:1},bins:{map:1},masters:{doc:1},costing:{doc:1},items:{id:i=>String(i.id)},customers:{id:c=>String(c.id)},deals:{id:d=>d.ps&&d.plant&&d.plant!=="P1"?d.plant+"-"+d.no:String(d.no),newest:1,renum:1},fups:{id:f=>String(f.id)},sorders:{id:x=>String(x.no),newest:1,renum:1},dchallans:{id:x=>String(x.no),newest:1,renum:1},invoices:{id:x=>(x.plant&&x.plant!=="P1"?x.plant+"-":"")+x.fy+"-"+x.no,newest:1,renum:1},jobs:{id:j=>String(j.no),renum:j=>!!(j&&j.zNew)},dnotes:{id:x=>String(x.no),newest:1,renum:1},cnotes:{id:x=>x.fy+"-"+x.no,newest:1,renum:1},obills:{id:o=>String(o.id)},bank:{id:l=>String(l.id)},cash:{id:c=>String(c.id)},capa:{id:x=>String(x.no),newest:1,renum:1},emps:{id:e=>String(e.id)},att:{id:a=>String(a.id)},leaves:{id:x=>String(x.no),newest:1,renum:1},lvbal:{id:b=>String(b.id)},hols:{id:h=>h.date+"|"+(h.plant||"")},hrset:{doc:1},sal:{id:x=>String(x.id)},pout:{id:x=>String(x.id)},plog:{id:x=>String(x.id)},adv:{id:x=>String(x.no),newest:1,renum:1},pcr:{id:x=>String(x.no),newest:1,renum:1},kz:{id:x=>String(x.no),newest:1},fb:{id:x=>String(x.no),newest:1},ntc:{id:x=>String(x.id)},macs:{id:m=>String(m.id)},pms:{id:x=>String(x.id)},mreqs:{id:r=>String(r.no),newest:1,renum:1},tally:{id:x=>String(x.id),ro:1},tallymap:{doc:1},tallyout:{map:1},gsheet:{id:x=>String(x.id),ro:1},bio:{id:x=>String(x.id),ro:1}};
+  deletedPOs:{id:d=>String(d.no)+"@"+(d.at||"")},suppliers:{id:s=>String(s.name||"").toUpperCase().replace(/[^A-Z0-9]+/g," ").trim()},rates:{map:1},bins:{map:1},masters:{doc:1},costing:{doc:1},items:{id:i=>String(i.id)},customers:{id:c=>String(c.id)},deals:{id:d=>d.ps&&d.plant&&d.plant!=="P1"?d.plant+"-"+d.no:String(d.no),newest:1,renum:1},fups:{id:f=>String(f.id)},sorders:{id:x=>String(x.no),newest:1,renum:1},dchallans:{id:x=>String(x.no),newest:1,renum:1},invoices:{id:x=>(x.plant&&x.plant!=="P1"?x.plant+"-":"")+x.fy+"-"+x.no,newest:1,renum:1},jobs:{id:j=>String(j.no),renum:j=>!!(j&&j.zNew)},dnotes:{id:x=>String(x.no),newest:1,renum:1},cnotes:{id:x=>x.fy+"-"+x.no,newest:1,renum:1},obills:{id:o=>String(o.id)},bank:{id:l=>String(l.id)},cash:{id:c=>String(c.id)},capa:{id:x=>String(x.no),newest:1,renum:1},emps:{id:e=>String(e.id)},att:{id:a=>String(a.id)},leaves:{id:x=>String(x.no),newest:1,renum:1},lvbal:{id:b=>String(b.id)},hols:{id:h=>h.date+"|"+(h.plant||"")},hrset:{doc:1},sal:{id:x=>String(x.id)},pout:{id:x=>String(x.id)},plog:{id:x=>String(x.id)},adv:{id:x=>String(x.no),newest:1,renum:1},pcr:{id:x=>String(x.no),newest:1,renum:1},kz:{id:x=>String(x.no),newest:1},fb:{id:x=>String(x.no),newest:1},ntc:{id:x=>String(x.id)},macs:{id:m=>String(m.id)},pms:{id:x=>String(x.id)},mreqs:{id:r=>String(r.no),newest:1,renum:1},plans:{id:x=>String(x.id)},plset:{doc:1},tally:{id:x=>String(x.id),ro:1},tallymap:{doc:1},tallyout:{map:1},gsheet:{id:x=>String(x.id),ro:1},bio:{id:x=>String(x.id),ro:1}};
 const cloud={cache:{},shadow:{},pending:new Map(),rev:0,logins:[],timer:null,busy:false,status:"ok"};
 function cloudFlat(k,v){const S=SYNC[k],o={};if(S.doc){o._=v}else if(S.map){Object.keys(v||{}).forEach(x=>o[x]=v[x])}else(v||[]).forEach(r=>{if(r)o[S.id(r)]=r});return o}
 function cloudLoad(d){cloud.rev=d.rev;cloud.logins=d.logins||[];const by={};(d.records||[]).forEach(r=>{if(r.deleted||!SYNC[r.coll])return;(by[r.coll]=by[r.coll]||[]).push(r)});
@@ -1787,7 +1799,7 @@ const MODS=[["Purchase","req","Purchase requests","vced"],["Purchase","est","Mak
   ["Store","grn","GRN (material receipt)","vce"],["Store","rgp","Returnable challans","vce"],["Store","stock","Stock issue and return","vce"],
   ["Accounts","acct","GRN booking and vendor payments","vce"],["Accounts","dn","Debit notes","vced"],["Accounts","fin","Final accounts (Trial Balance, P&L, Balance Sheet, closing stock)","ve"],["Accounts","gst","GST and tax reports (GSTR-1, GSTR-3B, TDS)","v"],
   ["Sales","sales","RFQs, quotations and customers","vced"],["Sales","so","Sales orders","vced"],["Sales","dc","Sales challans","vced"],["Sales","inv","Tax invoices","vced"],["Sales","cn","Credit notes","vced"],["Sales","proj","Projects (Job Nos.)","vced"],["Sales","pja","Project list – Part A","vced"],["Sales","pjb","Project list – Part B","vce"],
-  ["Production","prod","Production and job cards","vce"],["Production","plgd","Daily production log: gundrill","vce"],["Production","plvmc","Daily production log: VMC","vce"],["Production","plcam","Daily production log: CAM / programming","vce"],["HR","hr","Cash book","vce"],["HR","emp","Employee master","vce"],["HR","att","Attendance, holidays and attendance rules","vce"],["HR","lv","Leave and gate pass (HR approval, leave balances)","vce"],["HR","sal","Salary rates and pay (private)","vce"],["HR","adv","Salary advances: see all, pay and recover (private)","ve"],["HR","kz","Kaizen: evaluate as HR and keep up to date","ve"],["HR","fb","Anonymous feedback (read, reply) and notices","ve"],["HR","gate","Gate: let people out on a gate pass","ve"],["QC","qc","QC: CAPA (complaints and reworks)","vced"],["Maintenance","mnt","Maintenance (machines; see and work on all requests)","vced"],["Admin","rep","Reports","v"],["Admin","mast","Masters (items, suppliers, plants)","ve"],["Admin","users","Users and rights","ve"]];
+  ["Production","prod","Production and job cards","vce"],["Production","plgd","Daily production log: gundrill","vce"],["Production","plvmc","Daily production log: VMC","vce"],["Production","plcam","Daily production log: CAM / programming","vce"],["Production","ppl","Project planning (planner)","vce"],["HR","hr","Cash book","vce"],["HR","emp","Employee master","vce"],["HR","att","Attendance, holidays and attendance rules","vce"],["HR","lv","Leave and gate pass (HR approval, leave balances)","vce"],["HR","sal","Salary rates and pay (private)","vce"],["HR","adv","Salary advances: see all, pay and recover (private)","ve"],["HR","kz","Kaizen: evaluate as HR and keep up to date","ve"],["HR","fb","Anonymous feedback (read, reply) and notices","ve"],["HR","gate","Gate: let people out on a gate pass","ve"],["QC","qc","QC: CAPA (complaints and reworks)","vced"],["Maintenance","mnt","Maintenance (machines; see and work on all requests)","vced"],["Admin","rep","Reports","v"],["Admin","mast","Masters (items, suppliers, plants)","ve"],["Admin","users","Users and rights","ve"]];
 const ACTS=[["v","view","View"],["c","create","Create"],["e","edit","Edit"],["d","delete","Delete"]];
 const APPROVALS=[["req.check","Approve or send back purchase requests (department head)","For their own department"],["req.approve","Approve requests left from the older two-step flow (director)","Any department"],["req.all","See all departments' requests","Check any department if also allowed to check"],["po.approve","Approve and sign POs","Their signature goes on the PO"],["sales.all","See all salespeople's enquiries","Otherwise only their own"]];
 const ALL_KEYS=[...MODS.flatMap(([,m,,a])=>ACTS.filter(([c])=>a.includes(c)).map(([,x])=>m+"."+x)),...APPROVALS.map(a=>a[0])];
@@ -1819,7 +1831,7 @@ const ALIAS={"page.req":["req.view"],"page.est":["est.view"],"page.po":["po.view
   "sales.edit":["sales.create","sales.edit"],"prod.edit":["prod.create","prod.edit"]};
 const has=r=>{const s=rightsOf(me);if(s.includes(r))return true;const a=ALIAS[r];return!!a&&a.some(x=>s.includes(x))};
 const TABS={req:["Staff","Department head","Director","Purchase","Admin"],est:["Purchase","Admin"],po:["Purchase","Director","Admin"],saved:["Purchase","Director","Admin"],appr:["Director","Admin"],grn:["Store","Admin"],acct:["Accounts","Admin"],rates:["Purchase","Admin"],mast:["Admin"]};
-const can=v=>v==="home"||(v==="pj"||v==="pjd"?pjSee():false)||(v==="todo"?todoCan():false)||(v==="pout"?poutCan():false)||(v==="plog"?plogCan():false)||v==="dash"||(v==="qc"&&typeof capa!=="undefined"&&capa.some(c=>capaRcaMine(c)))||(v==="mnt"&&!!me)||(v==="lv"?lvCan():false)||(v==="adv"?advCan():false)||(v==="kz"&&!!me)||(v==="fb"?fbCan():false)||(v==="sreg"?regCan("sales"):false)||(v==="preg"||v==="pinv"?regCan("pur"):false)||(v==="dnv"?has("dn.view"):false)||(v==="fin"?finCan():false)||(v==="gstr"?gstCan():false)||(v==="jw"?(has("page.grn")||has("rgp.manage")||has("inv.view")):false)||(v==="undo"?canUndo():false)||(v==="tally"?tlCan():false)||(v==="imp"?(()=>{try{return impRows().length>0}catch(e){return isRole("Admin")}})():false)||(v==="buy"?has("po.create"):v==="rmast"?(has("po.create")||isRole("Admin")||has("page.rates")):false)||(["so","dc","inv","cn"].includes(v)?has(v+".view"):has("page."+v));
+const can=v=>v==="home"||(v==="pj"||v==="pjd"?pjSee():false)||(v==="ppl"?!!me:false)||(v==="todo"?todoCan():false)||(v==="pout"?poutCan():false)||(v==="plog"?plogCan():false)||v==="dash"||(v==="qc"&&typeof capa!=="undefined"&&capa.some(c=>capaRcaMine(c)))||(v==="mnt"&&!!me)||(v==="lv"?lvCan():false)||(v==="adv"?advCan():false)||(v==="kz"&&!!me)||(v==="fb"?fbCan():false)||(v==="sreg"?regCan("sales"):false)||(v==="preg"||v==="pinv"?regCan("pur"):false)||(v==="dnv"?has("dn.view"):false)||(v==="fin"?finCan():false)||(v==="gstr"?gstCan():false)||(v==="jw"?(has("page.grn")||has("rgp.manage")||has("inv.view")):false)||(v==="undo"?canUndo():false)||(v==="tally"?tlCan():false)||(v==="imp"?(()=>{try{return impRows().length>0}catch(e){return isRole("Admin")}})():false)||(v==="buy"?has("po.create"):v==="rmast"?(has("po.create")||isRole("Admin")||has("page.rates")):false)||(["so","dc","inv","cn"].includes(v)?has(v+".view"):has("page."+v));
 const isRole=(...r)=>!!me&&r.includes(me.role);
 const LAND={Director:"appr",Store:"grn",Accounts:"acct"};
 const landing=()=>"home";
@@ -4711,12 +4723,12 @@ async function readRestore(e){const f=e.target.files[0];e.target.value="";if(!f)
    Preview (no server): restore points are copies of this browser's data. */
 const canUndo=()=>!!me&&(isRole("Admin","Director","Approver")||has("page.users"));
 const UNDO_AREAS=[["pur","Purchase","requests, POs, deleted-PO log, rates & costing, last price paid",["reqs","saved","deletedPOs","rates","costing"]],
-  ["store","Store & production","GRNs, returnable challans, issue slips, stock bins, job work inward, jobs, QC CAPAs",["grns","rgps","slips","bins","jwins","jobs","capa"]],
+  ["store","Store & production","GRNs, returnable challans, issue slips, stock bins, job work inward, jobs, QC CAPAs",["grns","rgps","slips","bins","jwins","jobs","capa","plans","plset"]],
   ["sales","Sales","RFQs and quotations, follow-ups, sales orders, sales challans, invoices, credit notes",["deals","fups","sorders","dchallans","invoices","cnotes"]],
   ["acct","Accounts","payments, debit notes, opening bills, bank statement lines, Tally ledger links, sent-to-Tally marks, cash book",["pays","dnotes","obills","bank","tallymap","tallyout","cash","pcr"]],
   ["mast","Masters","suppliers, customers, items, departments, plants, projects, employees and settings",["suppliers","customers","items","masters","emps"]],
   ["mnt","Maintenance","machines, maintenance requests and PM plan",["macs","mreqs","pms"]]];
-const U_WORDS={reqs:"Purchase requests",saved:"POs",grns:"GRNs",pays:"Payments",rgps:"Returnable challans",slips:"Issue slips",deletedPOs:"Deleted-PO log",suppliers:"Suppliers",rates:"Last price paid",bins:"Stock bins",masters:"Masters and settings",costing:"Rates & costing",items:"Items",customers:"Customers",deals:"RFQs and quotations",fups:"Follow-ups",sorders:"Sales orders",dchallans:"Sales challans",invoices:"Sales invoices",jobs:"Jobs",dnotes:"Debit notes",cnotes:"Credit notes",obills:"Opening bills",bank:"Bank statement lines",jwins:"Job work inward",tallymap:"Tally ledger links",tallyout:"Sent-to-Tally marks",cash:"Cash book",emps:"Employees",capa:"QC CAPAs",macs:"Machines (maintenance)",pms:"PM plan",mreqs:"Maintenance requests"};
+const U_WORDS={reqs:"Purchase requests",saved:"POs",grns:"GRNs",pays:"Payments",rgps:"Returnable challans",slips:"Issue slips",deletedPOs:"Deleted-PO log",suppliers:"Suppliers",rates:"Last price paid",bins:"Stock bins",masters:"Masters and settings",costing:"Rates & costing",items:"Items",customers:"Customers",deals:"RFQs and quotations",fups:"Follow-ups",sorders:"Sales orders",dchallans:"Sales challans",invoices:"Sales invoices",jobs:"Jobs",dnotes:"Debit notes",cnotes:"Credit notes",obills:"Opening bills",bank:"Bank statement lines",jwins:"Job work inward",tallymap:"Tally ledger links",tallyout:"Sent-to-Tally marks",cash:"Cash book",emps:"Employees",capa:"QC CAPAs",plans:"Project plans",plset:"Planning masters",macs:"Machines (maintenance)",pms:"PM plan",mreqs:"Maintenance requests"};
 const U={data:null,loading:false,pick:null,all:true,areas:new Set(UNDO_AREAS.map(a=>a[0])),prev:null,ask:false,busy:false,done:null,err:"",more:false};
 try{const d=sessionStorage.getItem("zpo:_rpdone");if(d){U.done=JSON.parse(d);sessionStorage.removeItem("zpo:_rpdone")}}catch(e){}
 const dtIN=t=>new Date(t).toLocaleString("en-IN",{day:"2-digit",month:"short",year:"numeric",hour:"2-digit",minute:"2-digit"});
@@ -10239,6 +10251,290 @@ $("#pjd-cls").addEventListener("change",e=>{pjdCls=e.target.value;renderPjd()});
 $("#pjd-cust").addEventListener("change",e=>{pjdCust=e.target.value;renderPjd()});
 $("#pjd-clr").onclick=()=>{pjdQ=pjdCls=pjdCust="";$("#pjd-q").value="";$("#pjd-cls").value="";$("#pjd-cust").value="";const pe=$("#per-pjd");if(pe.value!=="fy"){pe.value="fy";$("#pf-pjd").value="";$("#pt-pjd").value=""}renderPjd()};
 $("#per-pjd").value="fy";PER_RENDER.pjd=()=>renderPjd();
+/* ---------- Project planning (owner 2026-12-08, from the owner's "Project Plan" Google Sheet; mockups approved "let us build")
+   Two stages per project (ZT):
+   Stage 1 = who does what: the light-green part is read from the project (Part B, filled by sales), the dark-green part is the planner's
+             (DOD and the person for Pre BOM, Material order / purchase / receival, Planning, Tool room engineer, Programming, Program checking).
+   Stage 2 = steps and dates: steps before the plates (design, purchase, programming), a plate x operation grid (VMC roughing ... CMM),
+             then assembly and dispatch. Each step: department, person, machine, hours, planned start / end, started, done.
+   Collection "plans" (one record per ZT, id = ZT) and "plset" (planning masters: plates, steps, machine hours a day).
+   Planner = Admin or the "Project planning" create / edit right. The person named on a step, their HOD (department head of that
+   department) or the planner marks it Done. Everyone signed in sees My tasks; the Board, Machine load and Masters need the view right
+   (also given by Production view or Project list Part B view). */
+const PPL_DEPTS0=["Design","Projects","Purchase","Programmer","Tool Room","Grinding","QC","Stores"];
+const PPL_S1=[["pre","Pre BOM"],["mord","Material order"],["mpur","Material purchase"],["mrec","Material receival"],["plan","Planning"],["tre","Tool room engineer"],["prog","Programming"],["pchk","Program checking"],["oth","Any other"]];
+/* [step, department, Stage 1 person who does it by default, 1 = only when child parts are in scope] */
+const PPL_PRE0=[["Colour coding data","Design","pre"],["Colour coding data release","Projects","plan"],["2D child part drawing","Design","pre",1],["2D child part release","Design","pre",1],["2D plate drawing","Design","pre"],["2D plate drawing release","Design","pre"],["BOM & BOP","Design","pre"],
+  ["2D child part finalisation","Purchase","mpur",1],["2D child part receival","Purchase","mpur",1],["2D child part checking","QC","",1],["VMC child part order","Purchase","mord",1],["VMC child part material receival","Purchase","mrec",1],["BOP receival","Purchase","mrec"],["Programming","Programmer","prog"],["Program cross checking","Programmer","pchk"]];
+/* plate operations: [operation, department, Stage 1 person, machine type from Maintenance > machines] */
+const PPL_OPS0=[["VMC roughing","Programmer","plan","VMC"],["VMC finishing","Programmer","plan","VMC"],["Gun drilling","Projects","plan","Gun drilling"],["Bench work","Tool Room","tre",""],["Final grinding","Grinding","","Surface grinder"],["Feature inspection","QC","",""],["CMM","QC","",""]];
+const PPL_POST0=[["Pre assembly","Tool Room","tre"],["Core assembly","Tool Room","tre"],["Cavity assembly","Tool Room","tre"],["Child parts suiting","Tool Room","tre"],["Ready for dispatch","Tool Room","tre"],["Dispatched","Stores",""],["Delivered to customer","Stores",""]];
+const PPL_PL0=["Top Plate","Cavity Plate","Core Plate","Core Back Plate","Spacer","Ejector Plate","Ejector Back Plate","Punch Holder Plate","Bottom Plate"];
+/* the owner's plate list (Master tab of the sheet) */
+const PPL_PLATES0=["Top Plate","Manifold Plate","Feedplate","Runner Plate","Cavity Plate","Cavity Back Plate","Core Plate","Core Back Plate","Stripper Plate","Spacer","Parallel Block","Punch Plate","Ejector Plate","Ejector Back Plate","Bottom Plate","Fixed Plate","Moving Plate","Core Housing","Cavity Housing","Insulation Sheet - Top","Insulation Sheet - Bottom","Core Insert","Cavity Insert","Stripper Housing","Moving Side Core","Core Wedge","Slider Body","Slider Wedge","Finger Pin Holder","Guide Rail","Wedge","KIT Plate","Wire Plate","Floating Plate","Floating Bridge","Manifold Back Plate","Manifold Front Plate","Stripper Back Plate","Slider Holder","Slider Holder Back Plate","Dummy Wedge","Ejector Housing Plate","Punch Back Plate","Support Plate","Gear Plate","Gear Back Plate","Cooling Block","Insert Holder","Wear Plate","Angle Pin Holder","Wedge Wear Plate","Sensor Holder","Nozzle Holder Plate","Core Backing Plate","Cavity Backing Plate","Spacer Plate","Cavity Punch Holder","Core Punch Holder","Punch Holder Plate","Punch Holder Back Plate","Runner Ejector Plate","Core Holder Plate","Ejector Pad","Lifter Shoe","Lifter Guide Block","Core Pin Back Plate","HR Block","Cam Track"];
+let plans=store.get("plans",[]);const savePlans=()=>store.set("plans",plans);
+const pplSet=()=>{const s=store.get("plset",null)||{};return{plates:s.plates&&s.plates.length?s.plates:PPL_PLATES0,pre:s.pre&&s.pre.length?s.pre:PPL_PRE0,ops:s.ops&&s.ops.length?s.ops:PPL_OPS0,post:s.post&&s.post.length?s.post:PPL_POST0,hpd:+s.hpd||20,raw:s}};
+const pplHas=k=>{const s=rightsOf(me);return s.includes(k)};
+function pplEd(){return!!me&&(isRole("Admin")||pplHas("ppl.create")||pplHas("ppl.edit"))}
+function pplSee(){return!!me&&(pplEd()||isRole("Director")||pplHas("ppl.view")||has("prod.view")||pjCan("b","view"))}
+const pplRec=no=>plans.find(p=>key(p.id)===key(no))||null;
+const pplW1=s=>key(String(s||"").trim().split(/\s+/)[0]);
+/* the step is "mine": my name on it (first name is enough, as the sheet writes only first names) */
+const pplMine=s=>!!me&&!!s.who&&(key(s.who)===key(me.name)||pplW1(s.who)===pplW1(me.name));
+const pplK=s=>key(s).toLowerCase();
+const pplDeptIs=(a,b)=>{const x=pplK(a),y=pplK(b);return!!x&&!!y&&(x===y||x.startsWith(y)||y.startsWith(x)||(/tool/.test(x)&&/tool/.test(y))||(/qc|quality/.test(x)&&/qc|quality/.test(y))||(/stor/.test(x)&&/stor/.test(y))||(/prog|cam/.test(x)&&/prog|cam/.test(y)))};
+const pplHod=s=>!!me&&isRole("Department head","HOD","Checker")&&pplDeptIs(me.dept,s.dept);
+function pplDoneOk(s){return pplEd()||pplMine(s)||pplHod(s)}
+const pplD=iso=>{if(!iso)return"";const d=new Date(iso+"T00:00:00Z");return isNaN(d)?"":d.getUTCDate()+" "+["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"][d.getUTCMonth()]};
+const pplAdd=(iso,n)=>{const d=new Date(iso+"T00:00:00Z");d.setUTCDate(d.getUTCDate()+n);return d.toISOString().slice(0,10)};
+const pplDiff=(a,b)=>Math.round((Date.parse(a)-Date.parse(b))/864e5);
+/* working days (Sunday off) from a to b, both included */
+function pplDays(a,b){const L=[];if(!a||!b)return L;let d=a;for(let i=0;i<400&&d<=b;i++){if(new Date(d+"T00:00:00Z").getUTCDay()!==0)L.push(d);d=pplAdd(d,1)}return L}
+/* one step: done / running / late / due (its dates have come) / to do */
+function pplSt(s,t){t=t||today();if(s.done)return"done";if(s.pe&&s.pe<t)return"late";if(s.st)return"run";if(s.ps&&s.ps<=t)return"due";return"todo"}
+const PPL_C={done:["pl-g","Done"],run:["pl-b","Started"],late:["pl-r","Late"],due:["pl-a","Due"],todo:["pl-n","To do"]};
+function pplProj(p,t){t=t||today();if(!p)return{k:"np",t:"Not planned",c:"pl-n",n:0,d:0,late:0};const S=(p.steps||[]);if(!S.length)return{k:p.s1At?"s2":"np",t:p.s1At?"Stage 2 due":"Not planned",c:"pl-n",n:0,d:0,late:0};
+  const d=S.filter(s=>s.done).length,L=S.filter(s=>pplSt(s,t)==="late"),mx=Math.max(0,...L.map(s=>pplDiff(t,s.pe))),nx=S.filter(s=>!s.done).sort((a,b)=>String(a.ps||"9").localeCompare(String(b.ps||"9")))[0]||null;
+  const k=d===S.length?"ok":L.length&&mx>=2?"late":L.length?"risk":"ok";return{k,t:d===S.length?"All done":k==="late"?"Late":k==="risk"?"At risk":"On time",c:k==="late"?"pl-r":k==="risk"?"pl-a":"pl-g",n:S.length,d,late:L.length,mx,nx}}
+const pplStepName=s=>s.plate?s.op+" · "+s.plate:s.op;
+function pplPeople(pl){const t=today(),N=new Set();emps.filter(e=>(!pl||!e.plant||e.plant===pl)&&!(e.dol&&e.dol<t)).forEach(e=>{if(e.name)N.add(String(e.name).trim())});
+  plans.forEach(p=>(p.steps||[]).forEach(s=>{if(s.who)N.add(s.who)}));return[...N].sort((a,b)=>a.localeCompare(b))}
+function pplMacs(pl,type){const L=macs.filter(m=>m.status!=="Scrapped"&&(!pl||(m.plant||"P1")===pl)&&(!type||key(m.type)===key(type))).map(m=>m.name||m.code).filter(Boolean);return[...new Set(L)]}
+/* the steps a new plan starts with: from the Masters lists and the project's scope (no child parts / no CMM = those steps left out) */
+function pplTemplate(p,v){const T=pplSet(),s1=p.s1||{},pb=(v&&v.pb)||{},no=x=>/^\s*no\b/i.test(String(x||"")),noChild=no(pb.child)&&no(pb.pb),noCmm=no(pb.cmm);
+  const mk=(g,a,plate)=>({id:itId(),g,op:a[0],dept:a[1]||"",who:a[2]?(s1[a[2]]||""):"",plate:plate||"",mac:"",hrs:"",ps:"",pe:"",st:"",done:"",doneBy:"",rem:""});
+  const pre=T.pre.filter(a=>!(a[3]&&noChild)).map(a=>mk("pre",a)),post=T.post.map(a=>mk("post",a));
+  const ops=T.ops.filter(a=>!(noCmm&&/^cmm$/i.test(String(a[0]).trim())));const plates=(p.plates&&p.plates.length?p.plates:PPL_PL0).slice();
+  const grid=[];plates.forEach(pl=>ops.forEach(a=>grid.push(mk("op",a,pl))));return{plates,steps:pre.concat(grid,post)}}
+/* dates fitted back from the planned dispatch: first 30% of the working days for design / purchase / programming (one after another),
+   the middle 60% for the plate operations (one column after another, all plates of a column share its days), the last 10% for
+   assembly and dispatch; Dispatched = the planned dispatch date. The planner then changes any date. */
+function pplFit(p,v){const pb=(v&&v.pb)||{},t=today();let a=pb.final||pb.cut||t;let b=pb.plan||pplAdd(a,21);if(b<=a)b=pplAdd(a,7);const W=pplDays(a,b);if(!W.length)return 0;
+  const at=f=>W[Math.min(W.length-1,Math.max(0,Math.round(f*(W.length-1))))];let n=0;
+  const S=p.steps||[],pre=S.filter(s=>s.g==="pre"),post=S.filter(s=>s.g==="post"),cols=[...new Set(S.filter(s=>s.g==="op").map(s=>s.op))];
+  const put=(s,f0,f1)=>{if(s.done)return;s.ps=at(f0);s.pe=at(f1);n++};
+  pre.forEach((s,i)=>put(s,0.3*i/pre.length,0.3*(i+1)/pre.length));
+  cols.forEach((c,k)=>S.filter(s=>s.g==="op"&&s.op===c).forEach(s=>put(s,0.3+0.6*k/cols.length,0.3+0.6*(k+1)/cols.length)));
+  post.forEach((s,i)=>put(s,0.9+0.1*i/post.length,0.9+0.1*(i+1)/post.length));
+  const d=post.find(s=>/^dispatched$/i.test(s.op));if(d&&!d.done){d.ps=d.pe=b}const dl=post.find(s=>/deliver/i.test(s.op));if(dl&&!dl.done){dl.ps=dl.pe=b}
+  return n}
+const pplLog=(p,what)=>{(p.log||(p.log=[])).push({at:new Date().toISOString(),by:me?me.name:"",what});if(p.log.length>200)p.log=p.log.slice(-200)};
+function pplPut(p){p.at=new Date().toISOString();p.by=me?me.name:"";const i=plans.findIndex(x=>key(x.id)===key(p.id));if(i>=0)plans[i]=p;else plans.unshift(p);savePlans()}
+/* Start / Done straight from My tasks or the step window: saved at once on the live record */
+function pplMark(no,id,act,rem){const p=pplRec(no);if(!p)return;const s=(p.steps||[]).find(x=>x.id===id);if(!s)return;if(!pplDoneOk(s)){toast("Only the person named on this step, their HOD or the planner can mark it");return}
+  const t=today();if(act==="start"){s.st=s.st||t;pplLog(p,"Started "+pplStepName(s))}else if(act==="done"){s.done=t;s.doneBy=me.name;if(!s.st)s.st=t;pplLog(p,"Done "+pplStepName(s))}else if(act==="undo"){s.done="";s.doneBy="";pplLog(p,"Done taken back on "+pplStepName(s))}
+  if(rem!=null)s.rem=rem;pplPut(p);toast(act==="done"?"Marked done":act==="start"?"Marked started":"Done taken back");renderPpl();try{renderBadges()}catch(e){}}
+/* my open steps, for the menu badge */
+function pplMyCount(){if(!me)return 0;const t=today();let n=0;plans.forEach(p=>(p.steps||[]).forEach(s=>{if(!s.done&&pplMine(s)&&s.ps&&s.ps<=t)n++}));return n}
+
+views.push("ppl");
+{const P=(MNAV.find(s=>s[0]==="Production")||[,[]])[1],k=P.findIndex(x=>x[0]==="plog");P.splice(k<0?P.length:k+1,0,["ppl","📅","Project planning"])}
+{const s0=show;show=function(v){s0(v);if(navCur()==="ppl")renderPpl()}}
+let pplTab="board",pplQ="",pplF="open",pplWk="",pplDep="";
+function renderPpl(){const B=$("#pplBody");if(!B)return;const SEE=pplSee(),ED=pplEd();
+  const T=(SEE?[["board","Board"],["my","My tasks"],["load","Machine load"],["chk","Data check"]]:[["my","My tasks"]]).concat(ED?[["mast","Masters"]]:[]);if(!T.some(x=>x[0]===pplTab))pplTab=T[0][0];
+  $("#pplTabs").innerHTML=T.map(([k,l])=>`<button type="button" data-pplt="${k}" aria-pressed="${k===pplTab}">${esc(l)}</button>`).join("");
+  B.innerHTML=pplTab==="board"?pplBoard():pplTab==="my"?pplMyHTML():pplTab==="load"?pplLoadHTML():pplTab==="chk"?pplCheckHTML():pplMastHTML()}
+function pplOpenRows(){const pl=curPlant,t=today();return pjAll().filter(r=>!r.v.done&&r.v.st!=="Cancelled"&&(!pl||!r.v.plant||r.v.plant===pl)).map(r=>{const p=pplRec(r.no);return{r,p,s:pplProj(p,t)}}).sort((a,b)=>zNum(b.r.no)-zNum(a.r.no))}
+function pplBoard(){const R=pplOpenRows(),ED=pplEd(),CU=pjCustOk(),t=today(),q=key(pplQ);
+  const cnt={late:0,risk:0,ok:0,np:0};R.forEach(x=>{const k=x.s.k==="s2"?"np":x.s.k;cnt[k]=(cnt[k]||0)+1});
+  const L=R.filter(x=>(pplF==="open"||(pplF==="np"?["np","s2"].includes(x.s.k):x.s.k===pplF))&&(!q||key([x.r.no,x.r.v.proj,CU?x.r.v.cust:""].join(" ")).includes(q)));
+  const F=[["open","All open",R.length,""],["late","Late",cnt.late,"pl-r"],["risk","At risk",cnt.risk,"pl-a"],["ok","On time",cnt.ok,"pl-g"],["np","Not planned",cnt.np,"pl-n"]];
+  const bar=(d,n)=>{const w=n?Math.round(d*100/n):0;return`<span class="pplbar" title="${d} of ${n} steps done"><i style="width:${w}%"></i></span> ${d}/${n}`};
+  const row=x=>{const v=x.r.v,p=x.p,s=x.s,s1=!!(p&&p.s1At),nx=s.nx;
+    return`<tr data-ppl="${esc(x.r.no)}" style="cursor:pointer"><td><b>${esc(x.r.no)}</b></td><td>${esc([CU?v.cust:"",v.proj].filter(Boolean).join(" · ")||"-")}</td><td>${esc(v.pb.cls||"-")}</td><td>${esc(p&&p.s1&&p.s1.dod||"-")}</td><td>${esc(pplD(v.pb.final)||"-")}</td><td>${esc(pplD(v.pb.plan)||"-")}</td>
+      <td>${s1?`<span class="chip pl-g">✓ Done</span>`:`<span class="chip pl-n">Not done</span>`}</td><td style="white-space:nowrap">${s.n?bar(s.d,s.n):`<span class="chip pl-n">Not done</span>`}</td>
+      <td>${nx?`${esc(pplStepName(nx))}${nx.who?` <span class="note">(${esc(nx.who)})</span>`:""}${pplSt(nx,t)==="late"?` <span style="color:var(--danger)">· ${pplDiff(t,nx.pe)} day${pplDiff(t,nx.pe)===1?"":"s"} late</span>`:""}`:"-"}</td>
+      <td><span class="chip ${s.c}">${esc(s.t)}</span></td><td>${ED&&!s1?`<button class="btn primary" type="button" data-pplo="${esc(x.r.no)}">Make plan</button>`:ED&&!s.n?`<button class="btn primary" type="button" data-pplo="${esc(x.r.no)}" data-pplt2="1">Plan stage 2</button>`:`<button class="btn" type="button" data-pplo="${esc(x.r.no)}">Open</button>`}</td></tr>`};
+  return`<div class="panel stack"><div class="row" style="flex-wrap:wrap;gap:8px"><input id="ppl-q" type="search" placeholder="Search project no. or name" value="${esc(pplQ)}" style="max-width:260px">${F.map(([k,l,n,c])=>`<button type="button" class="chip ${c||"calc"}" data-pplf="${k}" style="cursor:pointer;border:${pplF===k?"2px solid var(--accent)":"1px solid transparent"}">${esc(l)} ${n}</button>`).join("")}</div>
+    ${L.length?`<div class="tablebox"><table class="mt" style="min-width:980px"><thead><tr><th>Project No.</th><th>Project</th><th>Class</th><th>DOD</th><th>Final data</th><th>Planned dispatch</th><th>Stage 1</th><th>Stage 2</th><th>Next step (who)</th><th>Status</th><th></th></tr></thead><tbody>${L.map(row).join("")}</tbody></table></div>`:`<div class="empty">${R.length?"No project matches.":"No open projects. Projects come from Sales > Projects."}</div>`}
+    <div class="note">Newest on top. Click a project to open its plan. Class, final data, planned dispatch and scope come from the project (Part B), so they are never typed again here.</div></div>`}
+/* My tasks: my steps (by name), my department's steps for an HOD, any department for the planner */
+function pplMyList(){const t=today(),ED=pplEd(),out=[];plans.forEach(p=>(p.steps||[]).forEach(s=>{
+    const mine=pplMine(s),hod=pplHod(s),dep=ED&&pplDep?pplDeptIs(s.dept,pplDep):false;if(!(mine||hod||dep||(ED&&!pplDep&&false)))return;out.push({p,s,k:pplSt(s,t)})}));return out}
+let pplMyT="now";
+function pplMyHTML(){const t=today(),ED=pplEd(),L=pplMyList(),wk=pplAdd(t,7);
+  const G={now:L.filter(x=>!x.s.done&&x.s.ps&&x.s.ps<=t&&x.k!=="late"),late:L.filter(x=>x.k==="late"),next:L.filter(x=>!x.s.done&&x.s.ps>t&&x.s.ps<=wk),done:L.filter(x=>x.s.done&&x.s.done>=pplAdd(t,-7))};
+  const T=[["now","Today"],["late","Late"],["next","Next 7 days"],["done","Done (7 days)"]];if(!G[pplMyT])pplMyT="now";
+  const deps=[...new Set(pplSet().pre.concat(pplSet().ops,pplSet().post).map(a=>a[1]).filter(Boolean).concat(PPL_DEPTS0))];
+  const card=x=>{const s=x.s,p=x.p,c=PPL_C[x.k];return`<div class="pplcard ${c[0]}"><div class="row" style="gap:6px"><b>${esc(p.id)} · ${esc(s.plate||s.op)}</b><span style="flex:1"></span><span class="chip ${c[0]}">${x.k==="late"?`${pplDiff(t,s.pe)} day${pplDiff(t,s.pe)===1?"":"s"} late`:x.k==="run"?"Started "+esc(pplD(s.st)):esc(c[1])}</span></div>
+    <div>${esc(s.plate?s.op:s.dept)}${s.hrs?` · ${esc(s.hrs)} h`:""}${s.mac?` · ${esc(s.mac)}`:""}${s.who&&!pplMine(s)?` · ${esc(s.who)}`:""}</div><div class="note">Plan ${esc(pplD(s.ps))}${s.pe&&s.pe!==s.ps?" – "+esc(pplD(s.pe)):""}${s.done?` · done ${esc(pplD(s.done))} by ${esc(s.doneBy||"")}`:""}${s.rem?` · ${esc(s.rem)}`:""}</div>
+    <div class="row" style="gap:6px;margin-top:6px">${s.done?`<button class="btn" type="button" data-pplm="undo" data-pp="${esc(p.id)}" data-ps="${s.id}">Undo done</button>`:`${s.st?"":`<button class="btn" type="button" data-pplm="start" data-pp="${esc(p.id)}" data-ps="${s.id}">▶ Start</button>`}<button class="btn primary" type="button" data-pplm="done" data-pp="${esc(p.id)}" data-ps="${s.id}">✓ Done</button>`}<button class="linkbtn note" type="button" data-pplstep="${esc(p.id)}" data-ps="${s.id}">Details</button></div></div>`};
+  const sel=G[pplMyT].sort((a,b)=>String(a.s.pe||a.s.ps).localeCompare(String(b.s.pe||b.s.ps)));
+  return`<div class="panel stack" style="max-width:760px"><div class="row" style="flex-wrap:wrap;gap:8px"><b>${esc(me?me.name:"")}</b>${ED?`<select id="ppl-dep" style="width:auto"><option value="">My own steps</option>${deps.map(d=>`<option${d===pplDep?" selected":""}>${esc(d)}</option>`).join("")}</select>`:""}<span class="note">today ${esc(pplD(t))}</span></div>
+    <div class="dseg">${T.map(([k,l])=>`<button type="button" data-pplmy="${k}" aria-pressed="${k===pplMyT}">${esc(l)} ${G[k].length}</button>`).join("")}</div>
+    ${sel.length?sel.slice(0,80).map(card).join(""):`<div class="empty">${L.length?"Nothing here.":"No planned steps in your name yet. The planner puts your name on steps in Project planning."}</div>`}
+    <div class="note">Done saves today's date and your name, so the project board turns green or red by itself. Steps show here by your name${isRole("Department head","HOD","Checker")?", and every step of your department":""}.</div></div>`}
+/* machine load: hours booked per machine per day in the week (step hours spread over its working days) */
+function pplLoad(wk0){const days=[...Array(7)].map((_,i)=>pplAdd(wk0,i)),by=new Map(),pl=curPlant;
+  plans.forEach(p=>{if(pl&&p.plant&&p.plant!==pl)return;(p.steps||[]).forEach(s=>{if(!s.mac||!(+s.hrs)||!s.ps)return;const D=pplDays(s.ps,s.pe||s.ps);if(!D.length)return;const h=+s.hrs/D.length;
+    D.forEach(d=>{const i=days.indexOf(d);if(i<0)return;const m=by.get(s.mac)||by.set(s.mac,{h:Array(7).fill(0),w:Array(7).fill(null).map(()=>[])}).get(s.mac);m.h[i]+=h;m.w[i].push(`${p.id} ${pplStepName(s)} ${Math.round(h*10)/10}h`)})})});
+  pplMacs(pl,"VMC").forEach(n=>{if(!by.has(n))by.set(n,{h:Array(7).fill(0),w:Array(7).fill(null).map(()=>[])})});return{days,by}}
+function pplLoadHTML(){const t=today(),mon=d=>{const x=new Date(d+"T00:00:00Z").getUTCDay();return pplAdd(d,x===0?-6:1-x)};if(!pplWk)pplWk=mon(t);const{days,by}=pplLoad(pplWk),cap=pplSet().hpd;
+  const cell=(h,w)=>{const v=Math.round(h*10)/10;return`<td title="${esc(w.join("\n"))}"><span class="chip ${!v?"pl-n":v>24?"pl-r":v>cap?"pl-a":"pl-g"}">${v}h</span></td>`};
+  const rows=[...by.entries()].sort((a,b)=>a[0].localeCompare(b[0])).map(([m,o])=>`<tr><td><b>${esc(m)}</b></td>${o.h.map((h,i)=>cell(h,o.w[i])).join("")}<td>${Math.round(o.h.reduce((a,b)=>a+b,0))} / ${cap*6}h</td></tr>`).join("");
+  return`<div class="panel stack"><div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn" type="button" data-pplwk="-7">◀</button><b>Week ${esc(pplD(days[0]))} – ${esc(pplD(days[6]))}</b><button class="btn" type="button" data-pplwk="7">▶</button><button class="btn" type="button" data-pplwk="0">This week</button>
+    <span class="note">Hours booked per machine per day, from the Stage 2 steps that have a machine and hours. Machines come from Maintenance.</span></div>
+    ${rows?`<div class="tablebox"><table class="mt" style="min-width:760px"><thead><tr><th>Machine</th>${days.map(d=>`<th>${["Sun","Mon","Tue","Wed","Thu","Fri","Sat"][new Date(d+"T00:00:00Z").getUTCDay()]} ${new Date(d+"T00:00:00Z").getUTCDate()}</th>`).join("")}<th>Week</th></tr></thead><tbody>${rows}</tbody></table></div>`:`<div class="empty">No machines yet. Add VMCs in Maintenance, then give steps a machine and hours in Stage 2.</div>`}
+    <div class="note">Green up to ${cap}h a day, amber up to 24h, red over a full day. Point at a cell to see the projects and plates booked there. Hours a day can be changed in Masters.</div></div>`}
+const PPL_ROLE=k=>(PPL_S1.find(x=>x[0]===k)||[,""])[1];
+const pplRoleK=l=>{const x=PPL_S1.find(a=>key(a[1])===key(l)||a[0]===String(l||"").trim());return x?x[0]:""};
+function pplMastHTML(){const T=pplSet(),ln=(L,f)=>esc(L.map(f).join("\n"));
+  return`<div class="panel stack"><div class="note">These lists make the steps of every new plan (Stage 2 > Fill from template). One line each, parts split by "|". Changing them does not change plans already made.</div>
+    <div class="pplmast"><label class="f">Steps before the plates<span class="note">Step | Department | Stage 1 person | child (only when child parts are in scope)</span><textarea id="pplm-pre" rows="12">${ln(T.pre,a=>[a[0],a[1],PPL_ROLE(a[2]),a[3]?"child":""].filter((x,i)=>i<3||x).join(" | "))}</textarea></label>
+    <label class="f">Plate operations (columns of the grid)<span class="note">Operation | Department | Stage 1 person | Machine type</span><textarea id="pplm-ops" rows="12">${ln(T.ops,a=>[a[0],a[1],PPL_ROLE(a[2]),a[3]||""].join(" | "))}</textarea></label>
+    <label class="f">Steps after the plates<span class="note">Step | Department | Stage 1 person</span><textarea id="pplm-post" rows="12">${ln(T.post,a=>[a[0],a[1],PPL_ROLE(a[2])].join(" | "))}</textarea></label>
+    <label class="f">Plates (pick list)<span class="note">One plate name a line</span><textarea id="pplm-pl" rows="12">${esc(T.plates.join("\n"))}</textarea></label></div>
+    <div class="row" style="gap:8px;flex-wrap:wrap"><label class="f" style="max-width:240px">Hours a machine can run a day<input id="pplm-hpd" type="number" min="1" max="24" value="${T.hpd}"></label><span class="note">Stage 1 persons: ${PPL_S1.map(x=>esc(x[1])).join(", ")}.</span><span style="flex:1"></span>
+    <button class="btn" type="button" id="pplm-def">Back to the sheet's lists</button><button class="btn primary" type="button" id="pplm-save">Save masters</button></div></div>`}
+function pplMastSave(def){if(!pplEd())return;if(def){if(!confirm("Put back the lists from the owner's Project Plan sheet?"))return;store.set("plset",{});toast("Lists from the sheet put back");renderPpl();return}
+  const rd=id=>String($(id).value||"").split(/\r?\n/).map(l=>l.split("|").map(x=>x.trim())).filter(a=>a[0]);
+  const pre=rd("#pplm-pre").map(a=>[a[0],a[1]||"",pplRoleK(a[2]),/child/i.test(a[3]||"")?1:0].filter((x,i)=>i<3||x)),ops=rd("#pplm-ops").map(a=>[a[0],a[1]||"",pplRoleK(a[2]),a[3]||""]),post=rd("#pplm-post").map(a=>[a[0],a[1]||"",pplRoleK(a[2])]);
+  const plates=[...new Set(String($("#pplm-pl").value||"").split(/\r?\n/).map(x=>x.trim()).filter(Boolean))];if(!ops.length){toast("Keep at least one plate operation");return}
+  store.set("plset",{pre,ops,post,plates,hpd:Math.min(24,Math.max(1,+$("#pplm-hpd").value||20)),by:me.name,at:new Date().toISOString()});const D=pplErpDepts(),bad=[...new Set(pre.concat(ops,post).map(a=>a[1]).filter(d=>d&&!pplDeptOk(d,D)))];toast(bad.length?`Saved. Not ERP departments: ${bad.join(", ")} (see Data check)`:"Planning masters saved");renderPpl()}
+
+/* the plan window (pop-up): Stage 1 / Stage 2 / History. Works on a copy; Save writes it. */
+let pplW=null;
+function pplOpen(no,tab){const r=pjAll().find(x=>key(x.no)===key(no));if(!r){toast("Project not found");return}const p0=pplRec(no);
+  const p=p0?JSON.parse(JSON.stringify(p0)):{id:String(r.no).toUpperCase(),no:String(r.no).toUpperCase(),plant:r.v.plant||defPlant(),s1:{},plates:[],steps:[],log:[]};
+  if(!p0){/* Stage 1 names come from the last plan, so the planner only changes what is different */const last=plans.filter(x=>x.s1At).sort((a,b)=>String(b.s1At).localeCompare(String(a.s1At)))[0];if(last)PPL_S1.forEach(([k])=>{if(last.s1&&last.s1[k])p.s1[k]=last.s1[k]});p._fill=1}
+  pplW={p,v:r.v,tab:tab||(p.s1At?"s2":"s1"),dirty:false,open:{pre:false,op:true,post:false}};pplDraw()}
+function pplIn(id,v,o){o=o||{};return`<input id="${id}" value="${esc(v||"")}"${o.list?` list="${o.list}"`:""}${o.type?` type="${o.type}"`:""}${o.ro?" disabled":""}${o.ph?` placeholder="${esc(o.ph)}"`:""} style="${o.w?"width:"+o.w:""}" autocomplete="off">`}
+function pplDraw(){const W=pplW;if(!W)return;$("#pplWin")&&$("#pplWin").remove();const p=W.p,v=W.v,pb=v.pb||{},ED=pplEd(),t=today(),S=pplProj(p,t),CU=pjCustOk();
+  const d=document.createElement("div");d.className="modal";d.id="pplWin";d.setAttribute("role","dialog");d.setAttribute("aria-label","Plan "+p.id);
+  const ppl=pplPeople(p.plant),dl=`<datalist id="ppl-names">${ppl.map(n=>`<option value="${esc(n)}">`).join("")}</datalist>`;
+  const kv=(l,x)=>`<div>${esc(l)}</div><div>${x==null||x===""?"–":esc(x)}</div>`,fd=x=>x?dmy(x):"";
+  const scope=PB_SCOPE.map(([k,l])=>{const x=String(pb[k]||"").trim();if(!x)return"";return`<span class="chip ${/^no\b/i.test(x)?"calc":"pl-g"}">${esc(l)}${/^yes$/i.test(x)?"":": "+esc(x)}</span>`}).join(" ");
+  const s1L=`<div class="pplbox"><div class="pplh lg">From the project (filled by sales) · read only</div><div class="pplkv">${kv("Metal type and scope",pb.metal)}${kv("Material cutting data",fd(pb.cut))}${kv("Final data",fd(pb.final))}${kv("Revision data",fd(pb.rev))}${kv("Mould class",pb.cls)}${kv("Mould size",pb.size)}${kv("Mould weight (kg)",pb.wt)}${kv("Planned dispatch",fd(pb.plan))}<div>Scope</div><div>${scope||"–"}</div>${kv("Delivery mode",pb.mode)}${kv("Sector",v.pa&&v.pa.sector)}${kv("Notes",pb.note)}</div></div>`;
+  const s1R=`<div class="pplbox"><div class="pplh dg">Filled by planner</div><div class="pplkv"><div>DOD</div><div><select id="ppl1-dod" style="width:auto"${ED?"":" disabled"}><option value="">–</option>${[1,2,3,4].map(n=>`<option${String(p.s1.dod||"")===String(n)?" selected":""}>${n}</option>`).join("")}</select></div>
+    ${PPL_S1.map(([k,l])=>`<div>${esc(l)}</div><div>${pplIn("ppl1-"+k,p.s1[k],{list:"ppl-names",ro:!ED,w:"100%"})}</div>`).join("")}<div>Remarks</div><div><textarea id="ppl1-rem" rows="2"${ED?"":" disabled"}>${esc(p.s1.rem||"")}</textarea></div></div></div>`;
+  const stage1=`<div class="pplgrid2">${s1L}${s1R}</div><div class="row" style="gap:8px;flex-wrap:wrap"><span class="note">${p._fill?"Names filled from the last plan. ":""}Names come from the Employee master; you can also type one.</span><span style="flex:1"></span>${ED?`<button class="btn primary" type="button" id="ppl-s1save">Save stage 1 → Stage 2</button>`:""}</div>`;
+  const chip=s=>{const k=pplSt(s,t),c=PPL_C[k];return`<span class="chip ${c[0]}">${k==="done"?"✓ ":""}${esc(pplD(s.ps)||"no date")}${s.pe&&s.pe!==s.ps?"–"+esc(pplD(s.pe)):""}</span>`};
+  const rowL=g=>(p.steps||[]).filter(s=>s.g===g);
+  const listT=g=>{const L=rowL(g);if(!L.length)return`<div class="note" style="padding:6px 10px">No steps.</div>`;return`<div class="tablebox"><table class="mt"><thead><tr><th>Step</th><th>Department</th><th>Person</th><th>Hours</th><th>Start</th><th>End</th><th>Status</th><th></th></tr></thead><tbody>${L.map(s=>{const k=pplSt(s,t);
+    return`<tr data-psid="${s.id}"><td>${esc(s.op)}</td><td>${esc(s.dept)}</td><td>${pplIn("",s.who,{list:"ppl-names",ro:!ED,w:"120px"}).replace("<input ",'<input data-sf="who" ')}</td><td>${pplIn("",s.hrs,{type:"number",ro:!ED,w:"64px"}).replace("<input ",'<input data-sf="hrs" ')}</td>
+    <td>${pplIn("",s.ps,{type:"date",ro:!ED}).replace("<input ",'<input data-sf="ps" ')}</td><td>${pplIn("",s.pe,{type:"date",ro:!ED}).replace("<input ",'<input data-sf="pe" ')}</td><td><span class="chip ${PPL_C[k][0]}">${esc(PPL_C[k][1])}${s.done?" "+esc(pplD(s.done)):""}</span></td>
+    <td style="white-space:nowrap">${pplDoneOk(s)?(s.done?`<button class="btn" type="button" data-pwm="undo">Undo</button>`:`<button class="btn" type="button" data-pwm="done">✓ Done</button>`):""}${ED?` <button class="linkbtn note" type="button" data-pwdel="1" title="Remove this step">✕</button>`:""}</td></tr>`}).join("")}</tbody></table></div>`};
+  const cols=[...new Set(rowL("op").map(s=>s.op))],plates=p.plates&&p.plates.length?p.plates:[...new Set(rowL("op").map(s=>s.plate))],T=pplSet();
+  const colHead=c=>{const L=rowL("op").filter(s=>s.op===c),w=L[0]?L[0].who:"",m=L[0]?L[0].mac:"",mt=(T.ops.find(a=>a[0]===c)||[])[3]||"",ML=mt?pplMacs(p.plant,mt):[];
+    return`<th>${esc(c)}<br>${pplIn("",w,{list:"ppl-names",ro:!ED,w:"140px",ph:"person"}).replace("<input ",`<input data-colw="${esc(c)}" `)}${mt||m?`<br><select data-colm="${esc(c)}" style="width:140px;margin-top:2px"${ED?"":" disabled"}><option value="">machine</option>${[...new Set(ML.concat(m?[m]:[]))].map(x=>`<option${x===m?" selected":""}>${esc(x)}</option>`).join("")}</select>`:""}</th>`};
+  const grid=cols.length?`<div class="tablebox"><table class="mt pplgridt"><thead><tr><th>Plate</th>${cols.map(colHead).join("")}${ED?"<th></th>":""}</tr></thead><tbody>${plates.map(pl=>`<tr><td><b>${esc(pl)}</b></td>${cols.map(c=>{const s=rowL("op").find(x=>x.op===c&&x.plate===pl);
+      return s?`<td><button type="button" class="pplcell" data-pcell="${s.id}" title="${esc(pplStepName(s)+(s.who?" · "+s.who:"")+(s.mac?" · "+s.mac:""))}">${chip(s)}${s.hrs?` <span class="note">${esc(s.hrs)}h</span>`:""}</button></td>`:`<td>${ED?`<button type="button" class="linkbtn note" data-padd="${esc(c)}|${esc(pl)}" title="Add this operation for this plate">+</button>`:"–"}</td>`}).join("")}${ED?`<td><button class="linkbtn note" type="button" data-pldel="${esc(pl)}" title="Remove this plate">✕</button></td>`:""}</tr>`).join("")}</tbody></table></div>
+      ${ED?`<div class="row" style="gap:6px;padding:6px 10px"><input id="ppl-addpl" list="ppl-plates" placeholder="+ Plate (pick or type)" style="max-width:240px" autocomplete="off"><datalist id="ppl-plates">${T.plates.map(x=>`<option value="${esc(x)}">`).join("")}</datalist><button class="btn" type="button" id="ppl-addplb">+ Plate</button><span class="note">Tap a cell for hours, dates, machine or Done. A cell with "–" is not done on that plate.</span></div>`:""}`:`<div class="note" style="padding:6px 10px">No plate operations yet.</div>`;
+  const sum=g=>{const L=rowL(g),c={done:0,late:0,todo:0};L.forEach(s=>{const k=pplSt(s,t);if(k==="done")c.done++;else if(k==="late")c.late++;else c.todo++});return`<span class="chip pl-g">${c.done} done</span> ${c.late?`<span class="chip pl-r">${c.late} late</span> `:""}<span class="chip pl-n">${c.todo} to do</span>`};
+  const blk=(g,title,body)=>`<details class="pplbox" data-pblk="${g}"${W.open[g]?" open":""}><summary class="pplh">${esc(title)} &nbsp;${sum(g)}</summary>${body}</details>`;
+  const stage2=(p.steps||[]).length?`${ED?`<div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn" type="button" id="ppl-fit">📅 Fit dates to dispatch</button><button class="btn" type="button" id="ppl-tpl">⚡ Fill from template again</button><span class="note">Fit: the first 30% of the days to planned dispatch for design, purchase and programming, the middle 60% for the plate operations in order, the last 10% for assembly and dispatch. Done steps keep their dates.</span></div>`:""}
+      ${blk("pre","1. Design, purchase, programming",listT("pre"))}${blk("op","2. Plates and operations",grid)}${blk("post","3. Assembly and dispatch",listT("post"))}`
+    :`<div class="empty">${ED?`No steps yet. <button class="btn primary" type="button" id="ppl-tpl">⚡ Fill from template</button><div class="note" style="margin-top:6px">Adds the steps from the Masters lists for this project's scope${p.s1At?", with the Stage 1 names":""}, and fits the dates to the planned dispatch (${esc(pplD(pb.plan)||"not set")}). You then change any cell.</div>`:"The planner has not made Stage 2 yet."}</div>`;
+  const hist=(p.log||[]).length?`<div class="stack">${(p.log||[]).slice().reverse().slice(0,100).map(l=>`<div class="listrow"><b>${esc(l.what)}</b> <span class="note">${esc(l.by)} · ${esc(dmy(String(l.at).slice(0,10)))} ${esc(String(l.at).slice(11,16))}</span></div>`).join("")}</div>`:`<div class="empty">Nothing yet.</div>`;
+  const TB=[["s1","Stage 1 · Who does what"],["s2","Stage 2 · Steps and dates"],["h","History"]];
+  d.innerHTML=`<div class="panel stack mpbox" style="max-width:1280px">${dl}<div class="row" style="gap:8px;flex-wrap:wrap"><h2 class="sec" style="margin:0">${esc(p.id)}${(CU&&v.cust)?" · "+esc(v.cust):""}${v.proj?" · "+esc(v.proj):""}</h2>${pb.cls?`<span class="chip calc">Class ${esc(pb.cls)}</span>`:""}<span class="note">${pb.final?"Final data "+esc(pplD(pb.final))+" → ":""}Planned dispatch ${esc(pplD(pb.plan)||"not set")}</span>${S.n?`<span class="chip ${S.c}">${esc(S.t)}${S.late?` · ${S.late} step${S.late===1?"":"s"} late`:""}</span>`:""}<span style="flex:1"></span><button class="btn" type="button" id="ppl-x" aria-label="Close">✕</button></div>
+    <div class="dseg">${TB.map(([k,l])=>`<button type="button" data-pwt="${k}" aria-pressed="${k===W.tab}">${esc(l)}</button>`).join("")}</div>
+    ${W.tab!=="h"?pplIssueBox(pplIssues(p,{v})):""}<div>${W.tab==="s1"?stage1:W.tab==="s2"?stage2:hist}</div>
+    ${W.tab==="s2"&&ED&&(p.steps||[]).length?`<div class="row" style="gap:8px"><span class="chip pl-g">Done</span><span class="chip pl-b">Started</span><span class="chip pl-a">Due</span><span class="chip pl-r">Late</span><span class="chip pl-n">To do</span><span style="flex:1"></span><button class="btn" type="button" id="ppl-cancel">Close</button><button class="btn primary" type="button" id="ppl-save">Save plan</button></div>`:""}</div>`;
+  document.body.appendChild(d);pplWire(d)}
+function pplSaveW(msg){const W=pplW,p=W.p;delete p._fill;pplLog(p,msg);pplPut(JSON.parse(JSON.stringify(p)));W.dirty=false;NAV.dirty=false;renderPpl();try{renderBadges()}catch(e){}}
+function pplWire(d){const W=pplW,p=W.p,q=x=>d.querySelector(x),stepOf=el=>{const tr=el.closest("[data-psid]");return tr?(p.steps||[]).find(s=>s.id===tr.dataset.psid):null};
+  const close=()=>{if(W.dirty&&!confirm("Close without saving the plan?"))return;W.dirty=false;NAV.dirty=false;pplW=null;d.remove()};
+  d.addEventListener("toggle",e=>{const b=e.target.closest&&e.target.closest("[data-pblk]");if(b)W.open[b.dataset.pblk]=b.open},true);
+  d.addEventListener("input",e=>{const el=e.target;if(!pplEd())return;W.dirty=true;NAV.dirty=true;
+    if(el.id&&el.id.startsWith("ppl1-")){p.s1[el.id.slice(5)]=el.value;return}
+    if(el.dataset.sf){const s=stepOf(el);if(s)s[el.dataset.sf]=el.value;return}
+    if(el.dataset.colw!=null){(p.steps||[]).forEach(s=>{if(s.g==="op"&&s.op===el.dataset.colw)s.who=el.value});return}});
+  d.addEventListener("change",e=>{const el=e.target;if(!pplEd())return;
+    if(el.id==="ppl1-dod"){p.s1.dod=el.value;W.dirty=true;return}
+    if(el.dataset.colm!=null){(p.steps||[]).forEach(s=>{if(s.g==="op"&&s.op===el.dataset.colm)s.mac=el.value});W.dirty=true;return}
+    if(el.dataset.sf==="ps"||el.dataset.sf==="pe"){const s=stepOf(el);if(s&&s.ps&&s.pe&&s.pe<s.ps){if(el.dataset.sf==="ps")s.pe=s.ps;else s.ps=s.pe}pplDraw()}});
+  d.onclick=e=>{const t=e.target,id=t.id;if(t===d||id==="ppl-x"||id==="ppl-cancel"){close();return}
+    const tb=t.closest("[data-pwt]");if(tb){W.tab=tb.dataset.pwt;pplDraw();return}
+    if(id==="ppl-s1save"){p.s1At=p.s1At||new Date().toISOString();p.s1By=me.name;const first=!(p.steps||[]).length;pplSaveW("Stage 1 saved");W.tab="s2";pplDraw();if(first)toast("Stage 1 saved. Now fill Stage 2 from the template.");return}
+    if(id==="ppl-tpl"){if((p.steps||[]).length&&!confirm("Make the steps again from the template? Steps already Done are kept; other changes are lost."))return;const keep=(p.steps||[]).filter(s=>s.done),N=pplTemplate(p,W.v);
+      p.plates=N.plates;p.steps=N.steps.map(s=>keep.find(k=>k.op===s.op&&k.plate===s.plate&&k.g===s.g)||s);pplFit(p,W.v);W.dirty=true;NAV.dirty=true;W.open={pre:false,op:true,post:false};pplDraw();toast("Steps filled and dates fitted to the planned dispatch. Check them, then Save plan.");return}
+    if(id==="ppl-fit"){const n=pplFit(p,W.v);W.dirty=true;pplDraw();toast(n?`Dates of ${n} steps fitted to the planned dispatch`:"Nothing to fit");return}
+    if(id==="ppl-save"){const I=pplIssues(p,{v:W.v}).filter(x=>x[0]!=="g");if(I.length&&!confirm(`Data check: ${I.length} name${I.length===1?"":"s"} in this plan do not match the ERP:\n\n${I.slice(0,8).map(x=>"• "+x[1]).join("\n")}${I.length>8?"\n…":""}\n\nSave anyway?`))return;pplSaveW("Stage 2 plan saved");pplDraw();toast("Plan saved");return}
+    if(id==="ppl-addplb"){const x=String((q("#ppl-addpl")||{}).value||"").trim();if(!x)return;const plates=p.plates&&p.plates.length?p.plates:(p.plates=[...new Set((p.steps||[]).filter(s=>s.g==="op").map(s=>s.plate))]);
+      if(plates.some(y=>key(y)===key(x))){toast(x+" is already there");return}plates.push(x);const cols=[...new Set((p.steps||[]).filter(s=>s.g==="op").map(s=>s.op))];
+      cols.forEach(c=>{const f=(p.steps||[]).find(s=>s.g==="op"&&s.op===c)||{};const at=(p.steps||[]).map(s=>s.g).lastIndexOf("op")+1;p.steps.splice(at,0,{id:itId(),g:"op",op:c,dept:f.dept||"",who:f.who||"",plate:x,mac:f.mac||"",hrs:"",ps:f.ps||"",pe:f.pe||"",st:"",done:"",doneBy:"",rem:""})});W.dirty=true;pplDraw();return}
+    if(t.dataset.pldel!=null){const pl=t.dataset.pldel;if((p.steps||[]).some(s=>s.plate===pl&&s.done)){toast("Some steps on this plate are done; it stays");return}if(!confirm(`Remove ${pl} from this plan?`))return;p.steps=p.steps.filter(s=>s.plate!==pl);p.plates=(p.plates||[]).filter(x=>x!==pl);W.dirty=true;pplDraw();return}
+    if(t.dataset.padd!=null){const[c,pl]=t.dataset.padd.split("|");const f=(p.steps||[]).find(s=>s.g==="op"&&s.op===c)||{};const at=(p.steps||[]).map(s=>s.g).lastIndexOf("op")+1;p.steps.splice(at,0,{id:itId(),g:"op",op:c,dept:f.dept||"",who:f.who||"",plate:pl,mac:f.mac||"",hrs:"",ps:f.ps||"",pe:f.pe||"",st:"",done:"",doneBy:"",rem:""});W.dirty=true;pplDraw();return}
+    if(t.dataset.pwdel!=null){const s=stepOf(t);if(!s)return;if(s.done){toast("A done step stays");return}p.steps=p.steps.filter(x=>x!==s);W.dirty=true;pplDraw();return}
+    const pm=t.closest("[data-pwm]");if(pm){const s=stepOf(pm);if(!s||!pplDoneOk(s))return;const tt=today();if(pm.dataset.pwm==="done"){s.done=tt;s.doneBy=me.name;if(!s.st)s.st=tt;pplLog(p,"Done "+pplStepName(s))}else{s.done="";s.doneBy="";pplLog(p,"Done taken back on "+pplStepName(s))}
+      if(pplEd()){W.dirty=true;pplDraw()}else{pplPut(JSON.parse(JSON.stringify(p)));pplDraw()}return}
+    const c=t.closest("[data-pcell]");if(c){pplStepWin(p.id,c.dataset.pcell,true);return}};
+  d.addEventListener("keydown",e=>{if(e.key==="Escape"){e.stopPropagation();close()}if(e.key==="Enter"&&e.target.id==="ppl-addpl"){e.preventDefault();q("#ppl-addplb").click()}})}
+/* one step (grid cell or My tasks Details): the planner changes person, machine, hours, dates; the person / HOD marks Start / Done */
+function pplStepWin(no,sid,inPlan){$("#pplStep")&&$("#pplStep").remove();const W=pplW,p=inPlan&&W&&key(W.p.id)===key(no)?W.p:pplRec(no);if(!p)return;const s=(p.steps||[]).find(x=>x.id===sid);if(!s)return;
+  const ED=pplEd(),OK=pplDoneOk(s),T=pplSet(),mt=(T.ops.find(a=>a[0]===s.op)||[])[3]||"",ML=[...new Set(pplMacs(p.plant,mt||"").concat(s.mac?[s.mac]:[]))],k=pplSt(s);
+  const d=document.createElement("div");d.className="modal";d.id="pplStep";d.style.zIndex=45;
+  d.innerHTML=`<div class="panel stack mpbox" style="max-width:460px"><div class="row"><h3 class="sec" style="margin:0">${esc(p.id)} · ${esc(pplStepName(s))}</h3><span style="flex:1"></span><span class="chip ${PPL_C[k][0]}">${esc(PPL_C[k][1])}</span></div>
+    <div class="note">${esc(s.dept||"")}${s.done?` · done ${esc(pplD(s.done))} by ${esc(s.doneBy||"")}`:s.st?` · started ${esc(pplD(s.st))}`:""}</div>
+    <div class="mpgrid"><label class="f">Person<input id="pps-who" list="pps-names" value="${esc(s.who||"")}"${ED?"":" disabled"} autocomplete="off"><datalist id="pps-names">${pplPeople(p.plant).map(n=>`<option value="${esc(n)}">`).join("")}</datalist></label>
+    <label class="f">Machine<select id="pps-mac"${ED?"":" disabled"}><option value="">–</option>${ML.map(x=>`<option${x===s.mac?" selected":""}>${esc(x)}</option>`).join("")}</select></label>
+    <label class="f">Planned hours<input id="pps-hrs" type="number" min="0" step="0.5" value="${esc(s.hrs||"")}"${ED?"":" disabled"}></label><span></span>
+    <label class="f">Planned start<input id="pps-ps" type="date" value="${esc(s.ps||"")}"${ED?"":" disabled"}></label><label class="f">Planned end<input id="pps-pe" type="date" value="${esc(s.pe||"")}"${ED?"":" disabled"}></label>
+    <label class="f mpw">Remark<input id="pps-rem" value="${esc(s.rem||"")}"${ED||OK?"":" disabled"}></label></div>
+    <div class="row" style="gap:8px;flex-wrap:wrap">${OK?(s.done?`<button class="btn" type="button" data-ppsm="undo">Undo done</button>`:`${s.st?"":`<button class="btn" type="button" data-ppsm="start">▶ Start</button>`}<button class="btn" type="button" data-ppsm="done">✓ Done</button>`):""}<span style="flex:1"></span><button class="btn" type="button" id="pps-x">Cancel</button>${ED||OK?`<button class="btn primary" type="button" id="pps-ok">${inPlan&&ED?"OK":"Save"}</button>`:""}</div></div>`;
+  document.body.appendChild(d);const q=x=>d.querySelector(x);
+  const take=()=>{if(ED){s.who=q("#pps-who").value.trim();s.mac=q("#pps-mac").value;s.hrs=q("#pps-hrs").value;s.ps=q("#pps-ps").value;s.pe=q("#pps-pe").value;if(s.ps&&s.pe&&s.pe<s.ps)s.pe=s.ps}if(ED||OK)s.rem=q("#pps-rem").value.trim()};
+  const fin=()=>{d.remove();if(inPlan&&W&&W.p===p){W.dirty=true;pplDraw()}else{pplLog(p,"Changed "+pplStepName(s));pplPut(JSON.parse(JSON.stringify(p)));renderPpl()}};
+  d.onclick=e=>{const t=e.target;if(t===d||t.id==="pps-x"){d.remove();return}if(t.id==="pps-ok"){take();fin();return}
+    const m=t.closest("[data-ppsm]");if(m){take();const a=m.dataset.ppsm,tt=today();if(a==="start")s.st=s.st||tt;else if(a==="done"){s.done=tt;s.doneBy=me.name;if(!s.st)s.st=tt}else{s.done="";s.doneBy=""}pplLog(p,(a==="done"?"Done ":a==="start"?"Started ":"Done taken back on ")+pplStepName(s));
+      if(inPlan&&W&&W.p===p&&!ED){/* not the planner: save just this mark on the live plan */const L=pplRec(p.id);if(L){const y=(L.steps||[]).find(x=>x.id===s.id);if(y)Object.assign(y,{st:s.st,done:s.done,doneBy:s.doneBy,rem:s.rem});pplLog(L,(a==="done"?"Done ":"")+pplStepName(s));pplPut(L)}d.remove();pplDraw();return}fin()}}}
+document.addEventListener("click",e=>{const V=e.target.closest("#view-ppl");if(!V)return;const t=e.target;
+  const tb=t.closest("[data-pplt]");if(tb){pplTab=tb.dataset.pplt;renderPpl();return}
+  const f=t.closest("[data-pplf]");if(f){pplF=f.dataset.pplf;renderPpl();return}
+  const my=t.closest("[data-pplmy]");if(my){pplMyT=my.dataset.pplmy;renderPpl();return}
+  const m=t.closest("[data-pplm]");if(m){pplMark(m.dataset.pp,m.dataset.ps,m.dataset.pplm);return}
+  const st=t.closest("[data-pplstep]");if(st){pplStepWin(st.dataset.pplstep,st.dataset.ps,false);return}
+  const wk=t.closest("[data-pplwk]");if(wk){const n=+wk.dataset.pplwk;if(!n)pplWk="";else pplWk=pplAdd(pplWk,n);renderPpl();return}
+  if(t.id==="pplm-save"){pplMastSave(false);return}if(t.id==="pplm-def"){pplMastSave(true);return}
+  const o=t.closest("[data-pplo]");if(o){pplOpen(o.dataset.pplo,o.dataset.pplt2?"s2":"");return}
+  const r=t.closest("tr[data-ppl]");if(r&&!t.closest("button,a,input,select")){pplOpen(r.dataset.ppl);return}});
+document.addEventListener("input",e=>{if(e.target.id==="ppl-q"){pplQ=e.target.value;const c=e.target.selectionStart;renderPpl();const x=$("#ppl-q");if(x){x.focus();try{x.setSelectionRange(c,c)}catch(er){}}}});
+document.addEventListener("change",e=>{if(e.target.id==="ppl-dep"){pplDep=e.target.value;renderPpl()}});
+/* Data check (owner 2026-12-08 "people, machines, processes, departments mostly match with existing data in ERP, put a check point for mismatch or any gap"):
+   every name used in planning is checked against the ERP's own lists: Employee master (people), Maintenance machines, departments
+   (Masters > Departments + employees' departments) and processes (job card route, in-house budget lines, Masters > Machines, outside job work).
+   Shown in the Data check tab for all plans, and on top of each plan window for that plan; Save plan asks before saving with gaps. */
+const pplEmpBy=()=>{const t=today(),F=new Map(),W=new Map();emps.forEach(e=>{const n=String(e.name||"").trim();if(!n)return;const o={e,left:!!(e.dol&&e.dol<t)};F.set(key(n),(F.get(key(n))||[]).concat([o]));const w=pplW1(n);W.set(w,(W.get(w)||[]).concat([o]))});return{F,W}};
+function pplWho(n,pl,EB){EB=EB||pplEmpBy();const k=key(n);if(!k)return{k:"none"};let L=EB.F.get(k);if(!L||!L.length){L=EB.W.get(pplW1(n))||[];if(L.length>1){const A=L.filter(o=>!o.left&&(!pl||!o.e.plant||o.e.plant===pl));if(A.length!==1)return{k:"many",L};L=A}}
+  if(!L.length)return{k:"miss"};const o=L.find(x=>!x.left&&(!pl||!x.e.plant||x.e.plant===pl))||L.find(x=>!x.left)||L[0];if(o.left)return{k:"left",e:o.e};if(pl&&o.e.plant&&o.e.plant!==pl)return{k:"plant",e:o.e};return{k:"ok",e:o.e}}
+const pplMacOk=(n,pl)=>{const k=key(n);return macs.some(m=>m.status!=="Scrapped"&&(key(m.name)===k||key(m.code)===k||key(macLbl(m))===k)&&(!pl||(m.plant||"P1")===pl))};
+const pplErpDepts=()=>[...new Set([...(M.depts||[]).map(d=>d&&d.name),...emps.map(e=>e.dept)].filter(Boolean).map(x=>String(x).trim()))];
+const pplDeptOk=(d,D)=>(D||pplErpDepts()).some(x=>pplDeptIs(x,d));
+function pplErpProcs(){let L=[];try{L=L.concat(DEF_ROUTE.flat(),BUD_IH,machines().map(m=>m.name),(M.jwprocs||[]).map(x=>x.name))}catch(e){}jobs.forEach(j=>(j.ops||[]).forEach(o=>{if(o.op)L.push(o.op)}));return[...new Set(L.filter(Boolean).map(String))]}
+const PPL_STOP=new Set(["final","feature","the","of","and","plate","plates","work","data","part","parts","2d"]);
+function pplProcOk(op,P){const W=pplK(op).split(/[^a-z0-9]+/).filter(w=>w.length>1&&!PPL_STOP.has(w)),T=(P||pplErpProcs()).map(x=>" "+pplK(x).replace(/[^a-z0-9]+/g," ")+" ");
+  const syn={inspection:["qc","inspection","quality"],cmm:["cmm"],roughing:["roughing","vmc"],finishing:["finishing","vmc"],grinding:["grinding","grinder"],gun:["gun"],drilling:["drilling","drill"]};
+  return W.some(w=>(syn[w]||[w]).some(s=>T.some(t=>t.includes(" "+s))))}
+/* gaps of one plan: [kind, text] */
+function pplIssues(p,o){o=o||{};const EB=o.EB||pplEmpBy(),D=o.D||pplErpDepts(),out=[],pl=p.plant,seen=new Set(),add=(k,t)=>{if(!seen.has(k+t)){seen.add(k+t);out.push([k,t])}};
+  const who=(n,where)=>{if(!n)return;const r=pplWho(n,pl,EB);if(r.k==="miss")add("p",`${n}: not in the Employee master (${where})`);else if(r.k==="many")add("p",`${n}: ${r.L.length} employees have this first name (${r.L.slice(0,3).map(x=>x.e.name).join(", ")}); type the full name (${where})`);else if(r.k==="left")add("p",`${n}: has left (Employee master) (${where})`);else if(r.k==="plant")add("p",`${n}: works in ${plantName(r.e.plant)||r.e.plant} (${where})`)};
+  PPL_S1.forEach(([k,l])=>who((p.s1||{})[k],"Stage 1 "+l));if(p.s1At)PPL_S1.slice(0,8).forEach(([k,l])=>{if(!(p.s1||{})[k])add("g",`Stage 1: no one for ${l}`)});
+  const S=p.steps||[];S.forEach(s=>{who(s.who,s.plate?s.op:s.op);if(s.mac&&!pplMacOk(s.mac,pl))add("m",`${s.mac}: not in Maintenance > machines (${s.op})`);if(s.dept&&!pplDeptOk(s.dept,D))add("d",`${s.dept}: no such department in the ERP (${s.op})`)});
+  const T=pplSet();[...new Set(S.filter(s=>s.g==="op").map(s=>s.op))].forEach(c=>{const L=S.filter(s=>s.g==="op"&&s.op===c&&!s.done),mt=(T.ops.find(a=>a[0]===c)||[])[3]||"";
+    if(L.some(s=>!s.who))add("g",`${c}: ${L.filter(s=>!s.who).length} plate${L.filter(s=>!s.who).length===1?"":"s"} with no person`);if(mt&&L.some(s=>!s.mac))add("g",`${c}: no machine picked`);if(mt&&!pplMacs(pl,mt).length)add("m",`${c}: no ${mt} machine in Maintenance for ${plantName(pl)||pl}`)});
+  const nd=S.filter(s=>!s.done&&(!s.ps||!s.pe)).length;if(nd)add("g",`${nd} step${nd===1?"":"s"} without dates`);const np=S.filter(s=>!s.done&&s.g!=="op"&&!s.who).length;if(np)add("g",`${np} step${np===1?"":"s"} before / after the plates with no person`);
+  if(o.v&&!o.v.pb.plan)add("g","Project has no planned dispatch date (Part B)");return out}
+const PPL_IK={p:"People",m:"Machines",d:"Departments",r:"Processes",g:"Gaps in the plan"};
+function pplIssueBox(L){if(!L.length)return`<div class="note" style="color:var(--ok)">✓ Data check: people, machines and departments all match the ERP, and no step is missing a person or dates.</div>`;const mm=L.filter(x=>x[0]!=="g").length,gp=L.length-mm;
+  return`<details class="pplbox" style="border-color:var(--warn)"><summary class="pplh" style="color:var(--warn)">⚠ Data check: ${[mm?`${mm} name${mm===1?"":"s"} not matching the ERP`:"",gp?`${gp} gap${gp===1?"":"s"} in the plan`:""].filter(Boolean).join(" · ")}</summary><div style="padding:6px 10px">${Object.keys(PPL_IK).filter(k=>L.some(x=>x[0]===k)).map(k=>`<div><b>${PPL_IK[k]}</b><ul style="margin:2px 0 6px 18px;padding:0">${L.filter(x=>x[0]===k).map(x=>`<li>${esc(x[1])}</li>`).join("")}</ul></div>`).join("")}</div></details>`}
+/* the Data check tab: masters lists against the ERP, then every open plan */
+function pplCheckHTML(){const T=pplSet(),D=pplErpDepts(),P=pplErpProcs(),EB=pplEmpBy(),pl=curPlant||"P2";
+  const depMiss=[...new Set(T.pre.concat(T.ops,T.post).map(a=>a[1]).filter(Boolean))].filter(d=>!pplDeptOk(d,D)),opMiss=T.ops.map(a=>a[0]).filter(op=>!pplProcOk(op,P)),
+    typMiss=T.ops.filter(a=>a[3]&&!pplMacs(pl,a[3]).length).map(a=>`${a[0]} needs a ${a[3]} machine`);
+  const R=pplOpenRows(),noPlan=R.filter(x=>!x.p||!(x.p.steps||[]).length).map(x=>x.r.no),noDisp=R.filter(x=>!x.r.v.pb.plan).map(x=>x.r.no);
+  const per=R.filter(x=>x.p).map(x=>({no:x.r.no,L:pplIssues(x.p,{EB,D,v:x.r.v})})).filter(x=>x.L.length);
+  const sec=(t,L,ok,why)=>`<div class="pplbox"><div class="pplh">${L.length?"⚠":"✓"} ${esc(t)} <span class="chip ${L.length?"pl-a":"pl-g"}">${L.length?L.length+" to look at":"all match"}</span></div><div style="padding:6px 10px">${L.length?`<div class="note">${esc(why)}</div><ul style="margin:4px 0 0 18px;padding:0">${L.slice(0,60).map(x=>`<li>${esc(x)}</li>`).join("")}</ul>${L.length>60?`<div class="note">and ${L.length-60} more</div>`:""}`:`<span class="note">${esc(ok)}</span>`}</div></div>`;
+  return`<div class="panel stack"><div class="note">Checks the names used in planning against what the ERP already has, so the plan and the rest of the ERP speak the same names. Fix a name either here (Masters tab or the plan) or in the ERP master it points to.</div>
+    <div class="pplmast">${sec("Departments in the planning lists",depMiss,"Every planning department is a department in the ERP.","Not found in Masters > Departments or any employee's department:")}
+    ${sec("Plate operations vs ERP processes",opMiss,"Every plate operation matches a process in the ERP.","No matching process in the job card route, in-house budget lines, Masters > Machines or outside job work processes:")}
+    ${sec("Machines for the operations",typMiss,"Each operation that needs a machine has one in Maintenance.","No machine of this type in Maintenance > machines for "+(plantName(pl)||pl)+":")}
+    ${sec("Open projects with no plan",noPlan,"Every open project has a plan.","Open projects (Sales > Projects) with no Stage 2 steps yet:")}
+    ${sec("Open projects with no planned dispatch",noDisp,"Every open project has a planned dispatch date.","Part B has no planned dispatch, so dates cannot be fitted:")}</div>
+    <h3 class="sec" style="margin:4px 0 0">People, machines and gaps in each plan</h3>${per.length?per.map(x=>`<div class="row" style="gap:8px;align-items:flex-start"><button class="btn" type="button" data-pplo="${esc(x.no)}">${esc(x.no)}</button><div style="flex:1">${pplIssueBox(x.L)}</div></div>`).join(""):`<div class="note" style="color:var(--ok)">✓ Every plan's people are in the Employee master, every machine is in Maintenance and no step is missing a person or dates.</div>`}</div>`}
+/* preview only (no server): lets the screenshot script fill demo plans */
+if(!CLOUD)window.zptPpl={pjAll,pplTemplate,pplFit,plans:()=>plans,savePlans,go:(t,o)=>{show("ppl");pplTab=t||"board";if(o){if("dep" in o)pplDep=o.dep;if(o.my)pplMyT=o.my}renderPpl()},today};
 $("#view-pjd").addEventListener("click",e=>{const o=e.target.closest("[data-pjo]");if(o)pjOpen(o.dataset.pjo)});
 $("#pj-q").addEventListener("input",e=>{pjQ=e.target.value;const p=e.target.selectionStart;renderPj();const i=$("#pj-q");i.focus();try{i.setSelectionRange(p,p)}catch(_){}});
 $("#view-pj").addEventListener("click",e=>{const f=e.target.closest("[data-pjf]");if(f){pjF=f.dataset.pjf;renderPj();return}if(e.target.id==="btn-pj-gs"){pjSheetAuto();renderPj();return}

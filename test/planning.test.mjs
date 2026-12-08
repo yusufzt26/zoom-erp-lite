@@ -1,0 +1,19 @@
+// node test/planning.test.mjs : Project planning (owner 2026-12-08): Stage 1 who does what, Stage 2 steps x plates, My tasks, Machine load, Data check, Masters
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+const app = readFileSync(new URL("../app.html", import.meta.url), "utf8");
+const api = readFileSync(new URL("../netlify/functions/api.mjs", import.meta.url), "utf8");
+assert.ok(app.includes('views.push("ppl")') && app.includes('<section id="view-ppl"') && app.includes('<button id="tab-ppl" data-view="ppl">'), "page registered");
+assert.ok(app.includes('(v==="pj"||v==="pjd"?pjSee():false)||(v==="ppl"?!!me:false)'), "everyone signed in can open it (My tasks)");
+assert.ok(app.includes('["Production","ppl","Project planning (planner)","vce"]'), "planner right in Users & rights");
+assert.ok(app.includes('plans:{id:x=>String(x.id)},plset:{doc:1}') && api.includes('"plans", "plset"]'), "plans and masters sync through the server");
+assert.ok(app.includes('["grns","rgps","slips","bins","jwins","jobs","capa","plans","plset"]'), "plans can be restored like jobs");
+assert.ok(app.includes('const PPL_S1=[["pre","Pre BOM"],["mord","Material order"],["mpur","Material purchase"],["mrec","Material receival"],["plan","Planning"],["tre","Tool room engineer"],["prog","Programming"],["pchk","Program checking"]'), "Stage 1 dark-green columns from the sheet");
+assert.ok(app.includes('["VMC roughing","Programmer","plan","VMC"],["VMC finishing","Programmer","plan","VMC"],["Gun drilling"') && app.includes('["CMM","QC","",""]'), "plate operations from the sheet");
+assert.ok(app.includes("function pplFit(p,v)") && app.includes("0.3+0.6*k/cols.length"), "dates fitted back from planned dispatch");
+assert.ok(app.includes("function pplDoneOk(s){return pplEd()||pplMine(s)||pplHod(s)}"), "Done by the person named, their HOD or the planner");
+assert.ok(app.includes("noCmm&&/^cmm$/i") && app.includes("a[3]&&noChild"), "scope leaves out CMM / child-part steps");
+assert.ok(app.includes("function pplIssues(p,o)") && app.includes("not in the Employee master") && app.includes("not in Maintenance > machines") && app.includes("no such department in the ERP") && app.includes("function pplProcOk(op,P)"), "data check: people, machines, departments, processes");
+assert.ok(app.includes('${W.tab!=="h"?pplIssueBox(pplIssues(p,{v})):""}') && app.includes("do not match the ERP:") && app.includes("Save anyway?"), "check point in the plan window and on Save");
+assert.ok(app.includes('["chk","Data check"]'), "Data check tab");
+console.log("planning ok");
