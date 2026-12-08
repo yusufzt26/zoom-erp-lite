@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#1d3346">
-<meta name="zt-build" content="72789fec32c9">
+<meta name="zt-build" content="8ee67464b207">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/favicon.png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
@@ -10415,7 +10415,13 @@ function pplProj(p,t,fin){t=t||today();if(!p)return{k:"np",t:"Not planned",c:"pl
 const pplStepName=s=>s.plate?s.op+" · "+s.plate:s.op;
 function pplPeople(pl){const t=today(),N=new Set();emps.filter(e=>(!pl||!e.plant||e.plant===pl)&&!(e.dol&&e.dol<t)).forEach(e=>{if(e.name)N.add(String(e.name).trim())});
   plans.forEach(p=>(p.steps||[]).forEach(s=>{if(s.who)N.add(s.who)}));return[...N].sort((a,b)=>a.localeCompare(b))}
-function pplMacs(pl,type){const L=macs.filter(m=>m.status!=="Scrapped"&&(!pl||(m.plant||"P1")===pl)&&(!type||key(m.type)===key(type))).map(m=>m.name||m.code).filter(Boolean);return[...new Set(L)]}
+/* the name a machine has in planning: make + model and the asset ID, e.g. "BFW BMV 65+ (VMC/01)". Maintenance names are often only "VMC"
+   for every VMC, so the plain name cannot tell machines apart. Old plans with a plain name or asset ID still match. */
+const pplNk=x=>key(x).replace(/[^A-Z0-9+]/g,"");
+const pplMacD=m=>[m.make,m.model].filter(Boolean).join(" ")||m.name||"",pplMacN=m=>m.code?`${pplMacD(m)} (${m.code})`:pplMacD(m);
+function pplMacFind(n,pl){const x=String(n||"").trim();if(!x)return[];const M=macs.filter(q=>q.status!=="Scrapped"&&(!pl||(q.plant||"P1")===pl)),pm=x.match(/\(([^)]+)\)\s*$/);
+  if(pm){const c=M.filter(q=>pplNk(q.code)===pplNk(pm[1]));if(c.length)return c}const k=pplNk(x);return M.filter(q=>[q.code,q.name,pplMacD(q),pplMacN(q),macLbl(q)].some(v=>v&&pplNk(v)===k))}
+function pplMacs(pl,type){const L=macs.filter(m=>m.status!=="Scrapped"&&(!pl||(m.plant||"P1")===pl)&&(!type||key(m.type)===key(type))).map(pplMacN).filter(Boolean);return[...new Set(L)]}
 /* the steps a new plan starts with: from the Masters lists and the project's scope (no child parts / no CMM = those steps left out) */
 /* operation columns in the Masters order (a plate that skips an operation must not push its column to the end) */
 const pplCols=S=>{const O=pplSet().ops.map(a=>key(a[0])),L=[...new Set((S||[]).filter(s=>s.g==="op").map(s=>s.op))],ix=c=>{const i=O.indexOf(key(c));return i<0?999:i};return L.map((c,i)=>[c,i]).sort((a,b)=>ix(a[0])-ix(b[0])||a[1]-b[1]).map(x=>x[0])};
@@ -10766,12 +10772,12 @@ function pplPlSize(p,pl,v){const z=(p.psz||{})[pl];let n=pplNums(z);if(!z){const
 function pplMacFit(m,z){if(!z)return"?";const q=(m.plant==="P2"&&pplSet().msz[String(m.code||"").trim().toUpperCase()])||[];m=Object.assign({},m,{width:m.width||q[1]||"",length:m.length||q[0]||"",cap:m.cap||q[2]||""});const a=pplNums(m.width)[0],b=pplNums(m.length)[0];let r="?";if(a&&b){const L=Math.max(a,b),W=Math.min(a,b);r=z.L<=L&&z.W<=W?"ok":"no"}const c=pplNums(m.cap)[0];if(r!=="no"&&c&&z.kg&&z.kg>c)r="no";return r}
 /* preferred machine list item: "NAME (ASSET ID)" or a plain name / asset ID */
 const pplPrefL=txt=>String(txt||"").split(",").map(x=>x.trim()).filter(Boolean).map(x=>{const m=x.match(/^(.*?)\s*\(([^)]+)\)\s*$/);return m?{n:key(m[1]),c:key(m[2])}:{n:key(x),c:key(x)}});
-const pplPrefIx=(P,m)=>P.findIndex(x=>(x.c&&x.c===key(m.code))||x.n===key(m.name)||x.n===key(m.code));
+const pplPrefIx=(P,m)=>P.findIndex(x=>(x.c&&x.c===key(m.code))||x.n===key(m.name)||x.n===key(m.code)||pplNk(x.n)===pplNk(pplMacD(m)));
 function pplMacPick(p,s,v,busy){const T=pplSet(),op=T.ops.find(a=>a[0]===s.op)||[],ty=op[3]||"",P=pplPrefL(op[4]),pl=p.plant;if(!ty&&!P.length)return null;
   const O=new Map(Object.keys(T.only||{}).map(k=>[key(k),String(T.only[k]||"")])),oK=key(s.op),bad=m=>{const o=O.get(key(m.code))||O.get(key(m.name))||"";return(/ROUGH/.test(oK)&&/^fin/i.test(o))||(/FINISH/.test(oK)&&/^rou/i.test(o))};
   const M=macs.filter(m=>m.status!=="Scrapped"&&(!pl||(m.plant||"P1")===pl)&&(ty?(key(m.type)===key(ty)||pplPrefIx(P,m)>=0):pplPrefIx(P,m)>=0)&&!bad(m));if(!M.length)return null;
   const z=pplPlSize(p,s.plate,v),D=s.ps?pplDays(s.ps,s.pe||s.ps):[],hb=n=>D.reduce((a,d)=>a+((busy.get(n+"|"+d))||0),0);
-  const C=M.map(m=>{const n=m.name||m.code,pi=pplPrefIx(P,m);return{n,f:pplMacFit(m,z),pr:pi<0?99:pi,h:hb(n)}}).filter(c=>c.f!=="no");if(!C.length)return{n:"",why:"no machine fits"};
+  const C=M.map(m=>{const n=pplMacN(m),pi=pplPrefIx(P,m);return{n,f:pplMacFit(m,z),pr:pi<0?99:pi,h:hb(n)}}).filter(c=>c.f!=="no");if(!C.length)return{n:"",why:"no machine fits"};
   const rank=c=>(c.pr<99?0:1)*1e6+(c.f==="ok"?0:1)*1e5+c.h;C.sort((a,b)=>rank(a)-rank(b)||a.n.localeCompare(b.n));return{n:C[0].n,why:C[0].f==="?"?"table size not in Maintenance":""}}
 function pplAutoMac(p,v,force){const busy=new Map(),T=pplSet(),pl=p.plant;let n=0,q=0;
   plans.forEach(o=>{if(key(o.id)===key(p.id)||(pl&&o.plant&&o.plant!==pl))return;(o.steps||[]).forEach(s=>{if(!s.mac||!(+s.hrs)||!s.ps||s.done)return;const D=pplDays(s.ps,s.pe||s.ps);D.forEach(d=>busy.set(s.mac+"|"+d,(busy.get(s.mac+"|"+d)||0)+(+s.hrs)/D.length))})});
@@ -10801,8 +10807,31 @@ function pplSug(k,s1,no,pl,C){C=C||{};const T=C.T||pplSet(),team=(T.team[k]||[])
   const L=team.map((n,i)=>{const w=pplWho(n,pl,EB);/* the full name from the Employee master, so the data check matches */return{n:w.k==="ok"&&w.e.name?String(w.e.name).trim():n,i,c:B.get(pplW1(n))||0,w:w.k}}).filter(o=>o.w!=="left"&&!(k==="pchk"&&pplSame(o.n,s1&&s1.prog)));
   if(!L.length)return null;L.sort((a,b)=>a.c-b.c||a.i-b.i);return{n:L[0].n,c:L[0].c,all:L}}
 function pplSugFill(p){const s={},C={T:pplSet(),EB:pplEmpBy(),open:pplOpenSet()};PPL_S1.forEach(([k])=>{const g=pplSug(k,p.s1,p.id,p.plant,C);if(!g)return;s[k]=g;if(pplEd()&&!String(p.s1[k]||"").trim()){p.s1[k]=g.n;g.put=1}});p._sug=s}
+/* machine names check (owner 2026-12-08 "If machine name is not matching highlight it we shall change one name as per machine master"):
+   every machine named in the planning masters (preferred machines, finishing/roughing only, sizes) is matched with Maintenance > machines.
+   "NAME (ASSET ID)" matches by the asset ID; the name must then be the master's name too, else it is shown as "name differs". */
+function pplMacRef(raw){const x=String(raw||"").trim(),m=x.match(/^(.*?)\s*\(([^)]+)\)\s*$/),M=macs.filter(q=>q.status!=="Scrapped");
+  if(m){const c=M.find(q=>pplNk(q.code)===pplNk(m[2]));if(c)return{k:[pplMacD(c),c.name].some(v=>pplNk(v)===pplNk(m[1]))?"ok":"name",m:c};const n=pplMacFind(m[1]);return n.length===1?{k:"code",m:n[0]}:{k:"miss"}}
+  const c=pplMacFind(x);return c.length===1?{k:"ok",m:c[0]}:c.length>1?{k:"many",n:c.length}:{k:"miss"}}
+function pplMacRefs(src){const T=src||{},L=[],ln=t=>String(t||"").split(/\r?\n/);
+  ln(T.ops).forEach((l,i)=>{const a=l.split("|").map(x=>x.trim());if(!a[0]||!a[4])return;a[4].split(",").map(x=>x.trim()).filter(Boolean).forEach(r=>L.push({id:"pplm-ops",li:i,raw:r,full:1,w:"Preferred for "+a[0]}))});
+  [["pplm-only","Finishing / roughing only","only"],["pplm-msz","Machine sizes","msz"]].forEach(([id,w,f])=>ln(T[f]).forEach((l,i)=>{const r=l.split("|")[0].trim();if(r)L.push({id,li:i,raw:r,full:0,w})}));
+  return L.map(o=>Object.assign(o,pplMacRef(o.raw)))}
+const pplMacSrc=()=>{const T=pplSet(),g=id=>$("#"+id)&&$("#"+id).value;return{ops:g("pplm-ops")??T.ops.map(a=>[a[0],a[1],PPL_ROLE(a[2]),a[3]||"",a[4]||""].join(" | ")).join("\n"),only:g("pplm-only")??Object.keys(T.only).map(k=>k+" | "+T.only[k]).join("\n"),msz:g("pplm-msz")??Object.keys(T.msz).join("\n")}};
+const pplMacWhy=o=>o.k==="name"?`name differs: machine master says ${pplMacN(o.m)}`:o.k==="code"?`asset ID differs: machine master has ${pplMacN(o.m)}`:o.k==="many"?`${o.n} machines have this name, pick one`:o.k==="miss"?"not in Maintenance > machines":"";
+let pplMcR=[],pplMcT=0;
+function pplMacChkHTML(){const R=pplMacRefs(pplMacSrc()),bad=R.filter(o=>o.k!=="ok");pplMcR=bad;const pl=curPlant||"P2",ED=pplEd();
+  const M=macs.filter(q=>q.status!=="Scrapped").sort((a,b)=>((a.plant||"P1")===pl?0:1)-((b.plant||"P1")===pl?0:1)||String(a.code||a.name).localeCompare(String(b.code||b.name),undefined,{numeric:true}));
+  if(!bad.length)return`<div class="note" style="color:var(--ok)">✓ All ${R.length} machine names in these lists match Maintenance > machines.</div>`;
+  return`<div class="pplbox" style="border-color:#e5484d"><div class="pplh" style="color:#b42318">⚠ Machine names not matching the machine master <span class="chip pl-a">${bad.length} of ${R.length}</span></div><div style="padding:6px 10px"><div class="note">Pick the right machine from Maintenance and the list text is changed to its master name and asset ID. Then Save masters. Or change the name in Maintenance > machines.</div>
+    <table class="tbl" style="margin-top:4px"><thead><tr><th>Where</th><th>Name in planning</th><th>Problem</th>${ED?"<th>Change to (machine master)</th>":""}</tr></thead><tbody>${bad.map((o,i)=>`<tr class="pplmc-bad"><td>${esc(o.w)}</td><td><b style="color:#b42318">${esc(o.raw)}</b></td><td>${esc(pplMacWhy(o))}</td>${ED?`<td><span data-nocb><select data-pplmc="${i}" style="width:auto;max-width:260px"><option value="">Pick…</option>${M.map(m=>`<option value="${esc(m.code||m.name)}">${esc(m.code?m.code+" · "+pplMacD(m):pplMacD(m))}${(m.plant||"P1")!==pl?" ("+esc(plantName(m.plant||"P1")||m.plant)+")":""}</option>`).join("")}</select></span></td>`:""}</tr>`).join("")}</tbody></table></div></div>`}
+function pplMacFix(i,val){const o=pplMcR[i],ta=$("#"+(o&&o.id));if(!o||!ta||!val)return;const m=macs.find(q=>(q.code||q.name)===val);if(!m)return;
+  const nw=o.full?pplMacN(m):(m.code||pplMacD(m)),L=ta.value.split(/\r?\n/),a=L[o.li].split("|");
+  if(o.full){const P=a[4].split(",").map(x=>x.trim());const j=P.indexOf(o.raw);if(j<0)return;P[j]=nw;a[4]=" "+P.join(", ")}else a[0]=nw+(a.length>1?" ":"");
+  L[o.li]=a.join("|");ta.value=L.join("\n");const b=$("#pplm-mc");if(b)b.innerHTML=pplMacChkHTML();toast(`${o.raw} → ${nw}. Save masters to keep.`)}
 function pplMastHTML(){const T=pplSet(),ln=(L,f)=>esc(L.map(f).join("\n"));
   return`<div class="panel stack"><div class="note">These lists make the steps of every new plan (Stage 2 > Fill from template). One line each, parts split by "|". Changing them does not change plans already made.</div>
+    <div id="pplm-mc">${pplMacChkHTML()}</div>
     <div class="pplmast"><label class="f">Steps before the plates<span class="note">Step | Department | Stage 1 person | child (only when child parts are in scope)</span><textarea id="pplm-pre" rows="12">${ln(T.pre,a=>[a[0],a[1],PPL_ROLE(a[2]),a[3]?"child":""].filter((x,i)=>i<3||x).join(" | "))}</textarea></label>
     <label class="f">Plate operations (columns of the grid)<span class="note">Operation | Department | Stage 1 person | Machine type | Preferred machines (comma, optional)</span><textarea id="pplm-ops" rows="12">${ln(T.ops,a=>[a[0],a[1],PPL_ROLE(a[2]),a[3]||"",a[4]||""].join(" | ").replace(/( \| )+$/,""))}</textarea></label>
     <label class="f">Steps after the plates<span class="note">Step | Department | Stage 1 person</span><textarea id="pplm-post" rows="12">${ln(T.post,a=>[a[0],a[1],PPL_ROLE(a[2])].join(" | "))}</textarea></label>
@@ -10857,7 +10886,7 @@ function pplDraw(){const W=pplW;if(!W)return;$("#pplWin")&&$("#pplWin").remove()
   const colHead=c=>{const L=rowL("op").filter(s=>s.op===c),w=L[0]?L[0].who:"",m=L[0]?L[0].mac:"",mt=(T.ops.find(a=>a[0]===c)||[])[3]||"",ML=mt?pplMacs(p.plant,mt):[];
     return`<th>${esc(c)}<br>${pplIn("",w,{list:"ppl-names",ro:!ED,w:"140px",ph:"person"}).replace("<input ",`<input data-colw="${esc(c)}" `)}${mt||m?`<br><select data-colm="${esc(c)}" style="width:140px;margin-top:2px"${ED?"":" disabled"}><option value="">machine</option>${[...new Set(ML.concat(m?[m]:[]))].map(x=>`<option${x===m?" selected":""}>${esc(x)}</option>`).join("")}</select>`:""}</th>`};
   const grid=cols.length?`<div class="tablebox"><table class="mt pplgridt"><thead><tr><th>Plate</th>${cols.map(colHead).join("")}${ED?"<th></th>":""}</tr></thead><tbody>${plates.map(pl=>`<tr><td><b>${esc(pl)}</b>${(()=>{const z=pplPlSize(p,pl,v);return`<br><input data-plsz="${esc(pl)}" value="${esc((p.psz||{})[pl]||"")}" placeholder="${esc(z?z.L+"×"+z.W+" (mould)":"L×W×T mm")}" title="Plate size L × W × T in mm (for machine auto-allot)" style="width:130px;font-size:12px;padding:2px 6px;margin-top:2px"${ED?"":" disabled"} autocomplete="off">${z&&z.kg?` <span class="note">${z.kg} kg</span>`:""}`})()}</td>${cols.map(c=>{const s=rowL("op").find(x=>x.op===c&&x.plate===pl);
-      return s?`<td><button type="button" class="pplcell" data-pcell="${s.id}" title="${esc(pplStepName(s)+(s.who?" · "+s.who:"")+(s.mac?" · "+s.mac:""))}">${chip(s)}${s.hrs?` <span class="note">${esc(s.hrs)}h</span>`:""}${s.mac?`<br><span class="note" style="font-size:11px">⚙ ${esc(String(s.mac).length>14?String(s.mac).slice(0,13)+"…":s.mac)}</span>`:""}</button></td>`:`<td>${ED?`<button type="button" class="linkbtn note" data-padd="${esc(c)}|${esc(pl)}" title="Add this operation for this plate">+</button>`:"–"}</td>`}).join("")}${ED?`<td><button class="linkbtn note" type="button" data-pldel="${esc(pl)}" title="Remove this plate">✕</button></td>`:""}</tr>`).join("")}</tbody></table></div>
+      return s?`<td><button type="button" class="pplcell" data-pcell="${s.id}" title="${esc(pplStepName(s)+(s.who?" · "+s.who:"")+(s.mac?" · "+s.mac:""))}">${chip(s)}${s.hrs?` <span class="note">${esc(s.hrs)}h</span>`:""}${s.mac?`<br><span class="note" style="font-size:11px${pplMacOk(s.mac,p.plant)?"":";color:#b42318;font-weight:600"}"${pplMacOk(s.mac,p.plant)?"":` title="Not in Maintenance > machines"`}>⚙ ${esc(String(s.mac).length>14?String(s.mac).slice(0,13)+"…":s.mac)}</span>`:""}</button></td>`:`<td>${ED?`<button type="button" class="linkbtn note" data-padd="${esc(c)}|${esc(pl)}" title="Add this operation for this plate">+</button>`:"–"}</td>`}).join("")}${ED?`<td><button class="linkbtn note" type="button" data-pldel="${esc(pl)}" title="Remove this plate">✕</button></td>`:""}</tr>`).join("")}</tbody></table></div>
       ${ED?`<div class="row" style="gap:6px;padding:6px 10px"><input id="ppl-addpl" list="ppl-plates" placeholder="+ Plate (pick or type)" style="max-width:240px" autocomplete="off"><datalist id="ppl-plates">${T.plates.map(x=>`<option value="${esc(x)}">`).join("")}</datalist><button class="btn" type="button" id="ppl-addplb">+ Plate</button><span class="note">Tap a cell for hours, dates, machine or Done. A cell with "–" is not done on that plate.</span></div>`:""}`:`<div class="note" style="padding:6px 10px">No plate operations yet.</div>`;
   const sum=g=>{const L=rowL(g),c={done:0,late:0,todo:0};L.forEach(s=>{const k=pplSt(s,t);if(k==="done")c.done++;else if(k==="late")c.late++;else c.todo++});return`<span class="chip pl-g">${c.done} done</span> ${c.late?`<span class="chip pl-r">${c.late} late</span> `:""}<span class="chip pl-n">${c.todo} to do</span>`};
   const blk=(g,title,body)=>`<details class="pplbox" data-pblk="${g}"${W.open[g]?" open":""}><summary class="pplh">${esc(title)} &nbsp;${sum(g)}</summary>${body}</details>`;
@@ -10941,8 +10970,8 @@ document.addEventListener("click",e=>{const V=e.target.closest("#view-ppl");if(!
   if(t.id==="pplm-save"){pplMastSave(false);return}if(t.id==="pplm-def"){pplMastSave(true);return}
   const o=t.closest("[data-pplo]");if(o){pplOpen(o.dataset.pplo,o.dataset.pplt2?"s2":"");return}
   const r=t.closest("tr[data-ppl]");if(r&&!t.closest("button,a,input,select")){pplOpen(r.dataset.ppl);return}});
-document.addEventListener("input",e=>{if(e.target.id==="ppl-q"){pplQ=e.target.value;const c=e.target.selectionStart;renderPpl();const x=$("#ppl-q");if(x){x.focus();try{x.setSelectionRange(c,c)}catch(er){}}}});
-document.addEventListener("change",e=>{if(e.target.id==="ppl-dep"){pplDep=e.target.value;renderPpl()}if(e.target.id==="ppl-pdep"){pplEffD=e.target.value;renderPpl()}if(e.target.id==="ppl-men"){pplMeN=e.target.value;renderPpl()}});
+document.addEventListener("input",e=>{if(["pplm-ops","pplm-only","pplm-msz"].includes(e.target.id)){clearTimeout(pplMcT);pplMcT=setTimeout(()=>{const b=$("#pplm-mc");if(b)b.innerHTML=pplMacChkHTML()},400);return}if(e.target.id==="ppl-q"){pplQ=e.target.value;const c=e.target.selectionStart;renderPpl();const x=$("#ppl-q");if(x){x.focus();try{x.setSelectionRange(c,c)}catch(er){}}}});
+document.addEventListener("change",e=>{if(e.target.id==="ppl-dep"){pplDep=e.target.value;renderPpl()}if(e.target.id==="ppl-pdep"){pplEffD=e.target.value;renderPpl()}if(e.target.id==="ppl-men"){pplMeN=e.target.value;renderPpl()}if(e.target.dataset&&e.target.dataset.pplmc!=null){pplMacFix(+e.target.dataset.pplmc,e.target.value)}});
 /* Data check (owner 2026-12-08 "people, machines, processes, departments mostly match with existing data in ERP, put a check point for mismatch or any gap"):
    every name used in planning is checked against the ERP's own lists: Employee master (people), Maintenance machines, departments
    (Masters > Departments + employees' departments) and processes (job card route, in-house budget lines, Masters > Machines, outside job work).
@@ -10950,7 +10979,7 @@ document.addEventListener("change",e=>{if(e.target.id==="ppl-dep"){pplDep=e.targ
 const pplEmpBy=()=>{const t=today(),F=new Map(),W=new Map();emps.forEach(e=>{const n=String(e.name||"").trim();if(!n)return;const o={e,left:!!(e.dol&&e.dol<t)};F.set(key(n),(F.get(key(n))||[]).concat([o]));const w=pplW1(n);W.set(w,(W.get(w)||[]).concat([o]))});return{F,W}};
 function pplWho(n,pl,EB){EB=EB||pplEmpBy();const k=key(n);if(!k)return{k:"none"};let L=EB.F.get(k);if(!L||!L.length){L=EB.W.get(pplW1(n))||[];if(L.length>1){const A=L.filter(o=>!o.left&&(!pl||!o.e.plant||o.e.plant===pl));if(A.length!==1)return{k:"many",L};L=A}}
   if(!L.length)return{k:"miss"};const o=L.find(x=>!x.left&&(!pl||!x.e.plant||x.e.plant===pl))||L.find(x=>!x.left)||L[0];if(o.left)return{k:"left",e:o.e};if(pl&&o.e.plant&&o.e.plant!==pl)return{k:"plant",e:o.e};return{k:"ok",e:o.e}}
-const pplMacOk=(n,pl)=>{const k=key(n);return macs.some(m=>m.status!=="Scrapped"&&(key(m.name)===k||key(m.code)===k||key(macLbl(m))===k)&&(!pl||(m.plant||"P1")===pl))};
+const pplMacOk=(n,pl)=>pplMacFind(n,pl).length===1;
 const pplErpDepts=()=>[...new Set([...(M.depts||[]).map(d=>d&&d.name),...emps.map(e=>e.dept)].filter(Boolean).map(x=>String(x).trim()))];
 const pplDeptOk=(d,D)=>(D||pplErpDepts()).some(x=>pplDeptIs(x,d));
 function pplErpProcs(){let L=[];try{L=L.concat(DEF_ROUTE.flat(),BUD_IH,machines().map(m=>m.name),(M.jwprocs||[]).map(x=>x.name))}catch(e){}jobs.forEach(j=>(j.ops||[]).forEach(o=>{if(o.op)L.push(o.op)}));return[...new Set(L.filter(Boolean).map(String))]}
@@ -10962,10 +10991,10 @@ function pplProcOk(op,P){const W=pplK(op).split(/[^a-z0-9]+/).filter(w=>w.length
 function pplIssues(p,o){o=o||{};const EB=o.EB||pplEmpBy(),D=o.D||pplErpDepts(),out=[],pl=p.plant,seen=new Set(),add=(k,t)=>{if(!seen.has(k+t)){seen.add(k+t);out.push([k,t])}};
   const who=(n,where)=>{if(!n)return;const r=pplWho(n,pl,EB);if(r.k==="miss")add("p",`${n}: not in the Employee master (${where})`);else if(r.k==="many")add("p",`${n}: ${r.L.length} employees have this first name (${r.L.slice(0,3).map(x=>x.e.name).join(", ")}); type the full name (${where})`);else if(r.k==="left")add("p",`${n}: has left (Employee master) (${where})`);else if(r.k==="plant")add("p",`${n}: works in ${plantName(r.e.plant)||r.e.plant} (${where})`)};
   PPL_S1.forEach(([k,l])=>who((p.s1||{})[k],"Stage 1 "+l));if(p.s1At)PPL_S1.slice(0,8).forEach(([k,l])=>{if(!(p.s1||{})[k])add("g",`Stage 1: no one for ${l}`)});
-  const S=p.steps||[];S.forEach(s=>{who(s.who,s.plate?s.op:s.op);if(s.mac&&!pplMacOk(s.mac,pl))add("m",`${s.mac}: not in Maintenance > machines (${s.op})`);if(s.dept&&!pplDeptOk(s.dept,D))add("d",`${s.dept}: no such department in the ERP (${s.op})`)});
+  const S=p.steps||[];S.forEach(s=>{who(s.who,s.plate?s.op:s.op);if(s.mac&&!pplMacOk(s.mac,pl)){const n=pplMacFind(s.mac,pl).length;add("m",n>1?`${s.mac}: ${n} machines have this name in Maintenance, pick one (${s.op})`:`${s.mac}: not in Maintenance > machines (${s.op})`)}if(s.dept&&!pplDeptOk(s.dept,D))add("d",`${s.dept}: no such department in the ERP (${s.op})`)});
   const T=pplSet();pplCols(S).forEach(c=>{const L=S.filter(s=>s.g==="op"&&s.op===c&&!s.done),mt=(T.ops.find(a=>a[0]===c)||[])[3]||"";
     if(L.some(s=>!s.who))add("g",`${c}: ${L.filter(s=>!s.who).length} plate${L.filter(s=>!s.who).length===1?"":"s"} with no person`);if(mt&&L.some(s=>!s.mac))add("g",`${c}: no machine picked`);if(mt&&!pplMacs(pl,mt).length)add("m",`${c}: no ${mt} machine in Maintenance for ${plantName(pl)||pl}`)});
-  S.forEach(s=>{if(s.g!=="op"||s.done||!s.mac)return;const m=macs.find(x=>key(x.name)===key(s.mac)||key(x.code)===key(s.mac));const z=pplPlSize(p,s.plate,o.v);if(m&&z&&pplMacFit(m,z)==="no")add("m",`${s.plate} (${z.L}×${z.W}${z.kg?", "+z.kg+" kg":""}) does not fit ${s.mac} (table ${m.width||"?"}×${m.length||"?"}, ${m.cap||"?"} kg) · ${s.op}`)});
+  S.forEach(s=>{if(s.g!=="op"||s.done||!s.mac)return;const m=pplMacFind(s.mac)[0];const z=pplPlSize(p,s.plate,o.v);if(m&&z&&pplMacFit(m,z)==="no")add("m",`${s.plate} (${z.L}×${z.W}${z.kg?", "+z.kg+" kg":""}) does not fit ${s.mac} (table ${m.width||"?"}×${m.length||"?"}, ${m.cap||"?"} kg) · ${s.op}`)});
   const nd=S.filter(s=>!s.done&&(!s.ps||!s.pe)).length;if(nd)add("g",`${nd} step${nd===1?"":"s"} without dates`);const np=S.filter(s=>!s.done&&s.g!=="op"&&!s.who).length;if(np)add("g",`${np} step${np===1?"":"s"} before / after the plates with no person`);
   if(o.v&&!o.v.pb.plan)add("g","Project has no planned dispatch date (Part B)");return out}
 const PPL_IK={p:"People",m:"Machines",d:"Departments",r:"Processes",g:"Gaps in the plan"};
@@ -10974,7 +11003,8 @@ function pplIssueBox(L){if(!L.length)return`<div class="note" style="color:var(-
 /* the Data check tab: masters lists against the ERP, then every open plan */
 function pplCheckHTML(){const T=pplSet(),D=pplErpDepts(),P=pplErpProcs(),EB=pplEmpBy(),pl=curPlant||"P2";
   const depMiss=[...new Set(T.pre.concat(T.ops,T.post).map(a=>a[1]).filter(Boolean))].filter(d=>!pplDeptOk(d,D)),opMiss=T.ops.map(a=>a[0]).filter(op=>!pplProcOk(op,P)),
-    typMiss=T.ops.filter(a=>a[3]&&!pplMacs(pl,a[3]).length).map(a=>`${a[0]} needs a ${a[3]} machine`);
+    typMiss=T.ops.filter(a=>a[3]&&!pplMacs(pl,a[3]).length&&!String(a[4]||"").split(",").some(x=>x.trim()&&pplMacFind(x,pl).length)).map(a=>`${a[0]} needs a ${a[3]} machine`);
+  const macMiss=pplMacRefs(pplMacSrc()).filter(o=>o.k!=="ok").map(o=>`${o.raw} (${o.w}): ${pplMacWhy(o)}`);
   const R=pplOpenRows(),noPlan=R.filter(x=>!x.p||!(x.p.steps||[]).length).map(x=>x.r.no),noDisp=R.filter(x=>!x.r.v.pb.plan).map(x=>x.r.no);
   const per=R.filter(x=>x.p).map(x=>({no:x.r.no,L:pplIssues(x.p,{EB,D,v:x.r.v})})).filter(x=>x.L.length);
   const sec=(t,L,ok,why)=>`<div class="pplbox"><div class="pplh">${L.length?"⚠":"✓"} ${esc(t)} <span class="chip ${L.length?"pl-a":"pl-g"}">${L.length?L.length+" to look at":"all match"}</span></div><div style="padding:6px 10px">${L.length?`<div class="note">${esc(why)}</div><ul style="margin:4px 0 0 18px;padding:0">${L.slice(0,60).map(x=>`<li>${esc(x)}</li>`).join("")}</ul>${L.length>60?`<div class="note">and ${L.length-60} more</div>`:""}`:`<span class="note">${esc(ok)}</span>`}</div></div>`;
@@ -10982,6 +11012,7 @@ function pplCheckHTML(){const T=pplSet(),D=pplErpDepts(),P=pplErpProcs(),EB=pplE
     <div class="pplmast">${sec("Departments in the planning lists",depMiss,"Every planning department is a department in the ERP.","Not found in Masters > Departments or any employee's department:")}
     ${sec("Plate operations vs ERP processes",opMiss,"Every plate operation matches a process in the ERP.","No matching process in the job card route, in-house budget lines, Masters > Machines or outside job work processes:")}
     ${sec("Machines for the operations",typMiss,"Each operation that needs a machine has one in Maintenance.","No machine of this type in Maintenance > machines for "+(plantName(pl)||pl)+":")}
+    ${sec("Machine names in the planning masters",macMiss,"Every machine named in the planning masters matches Maintenance > machines.","Change the name in Masters (pick from the machine master) or in Maintenance > machines:")}
     ${sec("Open projects with no plan",noPlan,"Every open project has a plan.","Open projects (Sales > Projects) with no Stage 2 steps yet:")}
     ${sec("Open projects with no planned dispatch",noDisp,"Every open project has a planned dispatch date.","Part B has no planned dispatch, so dates cannot be fitted:")}</div>
     <h3 class="sec" style="margin:4px 0 0">People, machines and gaps in each plan</h3>${per.length?per.map(x=>`<div class="row" style="gap:8px;align-items:flex-start"><button class="btn" type="button" data-pplo="${esc(x.no)}">${esc(x.no)}</button><div style="flex:1">${pplIssueBox(x.L)}</div></div>`).join(""):`<div class="note" style="color:var(--ok)">✓ Every plan's people are in the Employee master, every machine is in Maintenance and no step is missing a person or dates.</div>`}</div>`}

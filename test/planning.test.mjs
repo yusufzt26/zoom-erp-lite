@@ -66,3 +66,5 @@ assert.ok(app.includes("off:s.off!=null&&s.off!==\"\"?+s.off:4") && app.includes
 assert.ok(app.includes("function pplUrgApply(u)") && app.includes("data-urgok") && app.includes("const pplUrgOk="), "urgent job approval");
 assert.ok(app.includes("function pplReWin(kind)") && app.includes('data-pplre="p"'), "reassign person / machine across projects");
 console.log("planning filled masters ok");
+for(const s of ["function pplMacRefs(","function pplMacChkHTML(","function pplMacFix(","Machine names in the planning masters","function pplMacFind(","const pplMacOk=(n,pl)=>pplMacFind(n,pl).length===1",'<div id="pplm-mc">',"name differs: machine master says"])assert.ok(app.includes(s),s);
+console.log("planning machine names ok");
