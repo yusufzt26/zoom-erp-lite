@@ -10258,11 +10258,15 @@ const PPL_PRE0=[["Colour coding data","Design","pre"],["Colour coding data relea
 /* plate operations: [operation, department, Stage 1 person, machine type from Maintenance > machines] */
 const PPL_OPS0=[["VMC roughing","Programmer","plan","VMC"],["VMC finishing","Programmer","plan","VMC"],["Gun drilling","Projects","plan","Gun drilling"],["Bench work","Tool Room","tre",""],["Final grinding","Grinding","","Surface grinder"],["Feature inspection","QC","",""],["CMM","QC","",""]];
 const PPL_POST0=[["Pre assembly","Tool Room","tre"],["Core assembly","Tool Room","tre"],["Cavity assembly","Tool Room","tre"],["Child parts suiting","Tool Room","tre"],["Ready for dispatch","Tool Room","tre"],["Dispatched","Stores",""],["Delivered to customer","Stores",""]];
+/* Stage 1 teams (owner 2026-12-08: "on what basis we can allot person name automatically, give suggestion, editable for planner"; chose
+   "least busy in the role team"): for each Stage 1 role, the people who do it (from the owner's sheet). The first name is used when all
+   are equally busy. Editable in Masters. */
+const PPL_TEAM0={pre:["Shweta","Seema","Niksal","Suvarna"],mord:["Shweta","Seema","Niksal","Suvarna"],mpur:["Shubham"],mrec:["Shubham"],plan:["Manish"],tre:["Deepu"],prog:["Randhir","Santosh","Binay","Pramesh"],pchk:["Randhir","Santosh","Binay","Pramesh"]};
 const PPL_PL0=["Top Plate","Cavity Plate","Core Plate","Core Back Plate","Spacer","Ejector Plate","Ejector Back Plate","Punch Holder Plate","Bottom Plate"];
 /* the owner's plate list (Master tab of the sheet) */
 const PPL_PLATES0=["Top Plate","Manifold Plate","Feedplate","Runner Plate","Cavity Plate","Cavity Back Plate","Core Plate","Core Back Plate","Stripper Plate","Spacer","Parallel Block","Punch Plate","Ejector Plate","Ejector Back Plate","Bottom Plate","Fixed Plate","Moving Plate","Core Housing","Cavity Housing","Insulation Sheet - Top","Insulation Sheet - Bottom","Core Insert","Cavity Insert","Stripper Housing","Moving Side Core","Core Wedge","Slider Body","Slider Wedge","Finger Pin Holder","Guide Rail","Wedge","KIT Plate","Wire Plate","Floating Plate","Floating Bridge","Manifold Back Plate","Manifold Front Plate","Stripper Back Plate","Slider Holder","Slider Holder Back Plate","Dummy Wedge","Ejector Housing Plate","Punch Back Plate","Support Plate","Gear Plate","Gear Back Plate","Cooling Block","Insert Holder","Wear Plate","Angle Pin Holder","Wedge Wear Plate","Sensor Holder","Nozzle Holder Plate","Core Backing Plate","Cavity Backing Plate","Spacer Plate","Cavity Punch Holder","Core Punch Holder","Punch Holder Plate","Punch Holder Back Plate","Runner Ejector Plate","Core Holder Plate","Ejector Pad","Lifter Shoe","Lifter Guide Block","Core Pin Back Plate","HR Block","Cam Track"];
 let plans=store.get("plans",[]);const savePlans=()=>store.set("plans",plans);
-const pplSet=()=>{const s=store.get("plset",null)||{};return{plates:s.plates&&s.plates.length?s.plates:PPL_PLATES0,pre:s.pre&&s.pre.length?s.pre:PPL_PRE0,ops:s.ops&&s.ops.length?s.ops:PPL_OPS0,post:s.post&&s.post.length?s.post:PPL_POST0,hpd:+s.hpd||20,raw:s}};
+const pplSet=()=>{const s=store.get("plset",null)||{};return{plates:s.plates&&s.plates.length?s.plates:PPL_PLATES0,pre:s.pre&&s.pre.length?s.pre:PPL_PRE0,ops:s.ops&&s.ops.length?s.ops:PPL_OPS0,post:s.post&&s.post.length?s.post:PPL_POST0,hpd:+s.hpd||20,team:s.team&&Object.keys(s.team).length?s.team:PPL_TEAM0,raw:s}};
 const pplHas=k=>{const s=rightsOf(me);return s.includes(k)};
 function pplEd(){return!!me&&(isRole("Admin")||pplHas("ppl.create")||pplHas("ppl.edit"))}
 function pplSee(){return!!me&&(pplEd()||isRole("Director")||pplHas("ppl.view")||has("prod.view")||pjCan("b","view"))}
@@ -10368,26 +10372,40 @@ function pplLoadHTML(){const t=today(),mon=d=>{const x=new Date(d+"T00:00:00Z").
     <div class="note">Green up to ${cap}h a day, amber up to 24h, red over a full day. Point at a cell to see the projects and plates booked there. Hours a day can be changed in Masters.</div></div>`}
 const PPL_ROLE=k=>(PPL_S1.find(x=>x[0]===k)||[,""])[1];
 const pplRoleK=l=>{const x=PPL_S1.find(a=>key(a[1])===key(l)||a[0]===String(l||"").trim());return x?x[0]:""};
+/* Suggest a Stage 1 person: of the role's team, the one with the fewest open projects in that role (project not dispatched /
+   cancelled). People who have left (Employee master leaving date) are skipped; Program checking never suggests the programmer. */
+const pplSame=(a,b)=>!!a&&!!b&&(key(a)===key(b)||pplW1(a)===pplW1(b));
+const pplOpenSet=()=>{const pl=curPlant;return new Set(pjAll().filter(r=>!r.v.done&&r.v.st!=="Cancelled"&&(!pl||!r.v.plant||r.v.plant===pl)).map(r=>key(r.no)))};
+function pplBusy(k,skip,open){open=open||pplOpenSet();const c=new Map();plans.forEach(p=>{if(skip&&key(p.id)===key(skip))return;const n=p.s1&&p.s1[k];if(n&&open.has(key(p.id)))c.set(pplW1(n),(c.get(pplW1(n))||0)+1)});return c}
+function pplSug(k,s1,no,pl,C){C=C||{};const T=C.T||pplSet(),team=(T.team[k]||[]).filter(Boolean);if(!team.length)return null;const EB=C.EB||pplEmpBy(),B=pplBusy(k,no,C.open);
+  const L=team.map((n,i)=>{const w=pplWho(n,pl,EB);/* the full name from the Employee master, so the data check matches */return{n:w.k==="ok"&&w.e.name?String(w.e.name).trim():n,i,c:B.get(pplW1(n))||0,w:w.k}}).filter(o=>o.w!=="left"&&!(k==="pchk"&&pplSame(o.n,s1&&s1.prog)));
+  if(!L.length)return null;L.sort((a,b)=>a.c-b.c||a.i-b.i);return{n:L[0].n,c:L[0].c,all:L}}
+function pplSugFill(p){const s={},C={T:pplSet(),EB:pplEmpBy(),open:pplOpenSet()};PPL_S1.forEach(([k])=>{const g=pplSug(k,p.s1,p.id,p.plant,C);if(!g)return;s[k]=g;if(pplEd()&&!String(p.s1[k]||"").trim()){p.s1[k]=g.n;g.put=1}});p._sug=s}
 function pplMastHTML(){const T=pplSet(),ln=(L,f)=>esc(L.map(f).join("\n"));
   return`<div class="panel stack"><div class="note">These lists make the steps of every new plan (Stage 2 > Fill from template). One line each, parts split by "|". Changing them does not change plans already made.</div>
     <div class="pplmast"><label class="f">Steps before the plates<span class="note">Step | Department | Stage 1 person | child (only when child parts are in scope)</span><textarea id="pplm-pre" rows="12">${ln(T.pre,a=>[a[0],a[1],PPL_ROLE(a[2]),a[3]?"child":""].filter((x,i)=>i<3||x).join(" | "))}</textarea></label>
     <label class="f">Plate operations (columns of the grid)<span class="note">Operation | Department | Stage 1 person | Machine type</span><textarea id="pplm-ops" rows="12">${ln(T.ops,a=>[a[0],a[1],PPL_ROLE(a[2]),a[3]||""].join(" | "))}</textarea></label>
     <label class="f">Steps after the plates<span class="note">Step | Department | Stage 1 person</span><textarea id="pplm-post" rows="12">${ln(T.post,a=>[a[0],a[1],PPL_ROLE(a[2])].join(" | "))}</textarea></label>
-    <label class="f">Plates (pick list)<span class="note">One plate name a line</span><textarea id="pplm-pl" rows="12">${esc(T.plates.join("\n"))}</textarea></label></div>
+    <label class="f">Plates (pick list)<span class="note">One plate name a line</span><textarea id="pplm-pl" rows="12">${esc(T.plates.join("\n"))}</textarea></label>
+    <label class="f">Stage 1 teams (for the suggested name)<span class="note">Stage 1 person | names, split by commas. A new plan suggests the one with the fewest open projects in that job; the planner can change it.</span><textarea id="pplm-team" rows="9">${esc(PPL_S1.filter(([k])=>k!=="oth"||(T.team[k]||[]).length).map(([k,l])=>l+" | "+(T.team[k]||[]).join(", ")).join("\n"))}</textarea></label></div>
     <div class="row" style="gap:8px;flex-wrap:wrap"><label class="f" style="max-width:240px">Hours a machine can run a day<input id="pplm-hpd" type="number" min="1" max="24" value="${T.hpd}"></label><span class="note">Stage 1 persons: ${PPL_S1.map(x=>esc(x[1])).join(", ")}.</span><span style="flex:1"></span>
     <button class="btn" type="button" id="pplm-def">Back to the sheet's lists</button><button class="btn primary" type="button" id="pplm-save">Save masters</button></div></div>`}
 function pplMastSave(def){if(!pplEd())return;if(def){if(!confirm("Put back the lists from the owner's Project Plan sheet?"))return;store.set("plset",{});toast("Lists from the sheet put back");renderPpl();return}
   const rd=id=>String($(id).value||"").split(/\r?\n/).map(l=>l.split("|").map(x=>x.trim())).filter(a=>a[0]);
   const pre=rd("#pplm-pre").map(a=>[a[0],a[1]||"",pplRoleK(a[2]),/child/i.test(a[3]||"")?1:0].filter((x,i)=>i<3||x)),ops=rd("#pplm-ops").map(a=>[a[0],a[1]||"",pplRoleK(a[2]),a[3]||""]),post=rd("#pplm-post").map(a=>[a[0],a[1]||"",pplRoleK(a[2])]);
+  const team={};rd("#pplm-team").forEach(a=>{const k=pplRoleK(a[0]);if(k)team[k]=[...new Set(String(a[1]||"").split(",").map(x=>x.trim()).filter(Boolean))]});
   const plates=[...new Set(String($("#pplm-pl").value||"").split(/\r?\n/).map(x=>x.trim()).filter(Boolean))];if(!ops.length){toast("Keep at least one plate operation");return}
-  store.set("plset",{pre,ops,post,plates,hpd:Math.min(24,Math.max(1,+$("#pplm-hpd").value||20)),by:me.name,at:new Date().toISOString()});const D=pplErpDepts(),bad=[...new Set(pre.concat(ops,post).map(a=>a[1]).filter(d=>d&&!pplDeptOk(d,D)))];toast(bad.length?`Saved. Not ERP departments: ${bad.join(", ")} (see Data check)`:"Planning masters saved");renderPpl()}
+  store.set("plset",{pre,ops,post,plates,team,hpd:Math.min(24,Math.max(1,+$("#pplm-hpd").value||20)),by:me.name,at:new Date().toISOString()});const D=pplErpDepts(),bad=[...new Set(pre.concat(ops,post).map(a=>a[1]).filter(d=>d&&!pplDeptOk(d,D)))];toast(bad.length?`Saved. Not ERP departments: ${bad.join(", ")} (see Data check)`:"Planning masters saved");renderPpl()}
 
 /* the plan window (pop-up): Stage 1 / Stage 2 / History. Works on a copy; Save writes it. */
 let pplW=null;
 function pplOpen(no,tab){const r=pjAll().find(x=>key(x.no)===key(no));if(!r){toast("Project not found");return}const p0=pplRec(no);
   const p=p0?JSON.parse(JSON.stringify(p0)):{id:String(r.no).toUpperCase(),no:String(r.no).toUpperCase(),plant:r.v.plant||defPlant(),s1:{},plates:[],steps:[],log:[]};
-  if(!p0){/* Stage 1 names come from the last plan, so the planner only changes what is different */const last=plans.filter(x=>x.s1At).sort((a,b)=>String(b.s1At).localeCompare(String(a.s1At)))[0];if(last)PPL_S1.forEach(([k])=>{if(last.s1&&last.s1[k])p.s1[k]=last.s1[k]});p._fill=1}
+  /* empty Stage 1 boxes get the suggested (least busy) person; names already there are never changed */
+  pplSugFill(p);
   pplW={p,v:r.v,tab:tab||(p.s1At?"s2":"s1"),dirty:false,open:{pre:false,op:true,post:false}};pplDraw()}
+function pplSugHint(p,k){const g=p._sug&&p._sug[k];if(!g)return`<span id="pplsh-${k}"></span>`;const tip=g.all.map(o=>o.n+": "+o.c+" open").join(" · "),same=pplSame(p.s1[k],g.n);
+  return`<div class="note" id="pplsh-${k}" style="font-size:11px" title="${esc(tip)}">${same?`${g.put?"Suggested":"Least busy"} · ${g.c} open project${g.c===1?"":"s"}`:`Suggested: <a href="#" data-pplsug="${k}">${esc(g.n)}</a> (${g.c} open)`}</div>`}
 function pplIn(id,v,o){o=o||{};return`<input id="${id}" value="${esc(v||"")}"${o.list?` list="${o.list}"`:""}${o.type?` type="${o.type}"`:""}${o.ro?" disabled":""}${o.ph?` placeholder="${esc(o.ph)}"`:""} style="${o.w?"width:"+o.w:""}" autocomplete="off">`}
 function pplDraw(){const W=pplW;if(!W)return;$("#pplWin")&&$("#pplWin").remove();const p=W.p,v=W.v,pb=v.pb||{},ED=pplEd(),t=today(),S=pplProj(p,t),CU=pjCustOk();
   const d=document.createElement("div");d.className="modal";d.id="pplWin";d.setAttribute("role","dialog");d.setAttribute("aria-label","Plan "+p.id);
@@ -10396,8 +10414,8 @@ function pplDraw(){const W=pplW;if(!W)return;$("#pplWin")&&$("#pplWin").remove()
   const scope=PB_SCOPE.map(([k,l])=>{const x=String(pb[k]||"").trim();if(!x)return"";return`<span class="chip ${/^no\b/i.test(x)?"calc":"pl-g"}">${esc(l)}${/^yes$/i.test(x)?"":": "+esc(x)}</span>`}).join(" ");
   const s1L=`<div class="pplbox"><div class="pplh lg">From the project (filled by sales) · read only</div><div class="pplkv">${kv("Metal type and scope",pb.metal)}${kv("Material cutting data",fd(pb.cut))}${kv("Final data",fd(pb.final))}${kv("Revision data",fd(pb.rev))}${kv("Mould class",pb.cls)}${kv("Mould size",pb.size)}${kv("Mould weight (kg)",pb.wt)}${kv("Planned dispatch",fd(pb.plan))}<div>Scope</div><div>${scope||"–"}</div>${kv("Delivery mode",pb.mode)}${kv("Sector",v.pa&&v.pa.sector)}${kv("Notes",pb.note)}</div></div>`;
   const s1R=`<div class="pplbox"><div class="pplh dg">Filled by planner</div><div class="pplkv"><div>DOD</div><div><select id="ppl1-dod" style="width:auto"${ED?"":" disabled"}><option value="">–</option>${[1,2,3,4].map(n=>`<option${String(p.s1.dod||"")===String(n)?" selected":""}>${n}</option>`).join("")}</select></div>
-    ${PPL_S1.map(([k,l])=>`<div>${esc(l)}</div><div>${pplIn("ppl1-"+k,p.s1[k],{list:"ppl-names",ro:!ED,w:"100%"})}</div>`).join("")}<div>Remarks</div><div><textarea id="ppl1-rem" rows="2"${ED?"":" disabled"}>${esc(p.s1.rem||"")}</textarea></div></div></div>`;
-  const stage1=`<div class="pplgrid2">${s1L}${s1R}</div><div class="row" style="gap:8px;flex-wrap:wrap"><span class="note">${p._fill?"Names filled from the last plan. ":""}Names come from the Employee master; you can also type one.</span><span style="flex:1"></span>${ED?`<button class="btn primary" type="button" id="ppl-s1save">Save stage 1 → Stage 2</button>`:""}</div>`;
+    ${PPL_S1.map(([k,l])=>`<div>${esc(l)}</div><div>${pplIn("ppl1-"+k,p.s1[k],{list:"ppl-names",ro:!ED,w:"100%"})}${pplSugHint(p,k)}</div>`).join("")}<div>Remarks</div><div><textarea id="ppl1-rem" rows="2"${ED?"":" disabled"}>${esc(p.s1.rem||"")}</textarea></div></div></div>`;
+  const stage1=`<div class="pplgrid2">${s1L}${s1R}</div><div class="row" style="gap:8px;flex-wrap:wrap"><span class="note">${ED&&p._sug&&Object.values(p._sug).some(g=>g.put)?"Names in empty boxes are suggested: the least busy person of that job's team (Masters > Stage 1 teams). Change any name. ":""}Names come from the Employee master; you can also type one.</span><span style="flex:1"></span>${ED?`<button class="btn primary" type="button" id="ppl-s1save">Save stage 1 → Stage 2</button>`:""}</div>`;
   const chip=s=>{const k=pplSt(s,t),c=PPL_C[k];return`<span class="chip ${c[0]}">${k==="done"?"✓ ":""}${esc(pplD(s.ps)||"no date")}${s.pe&&s.pe!==s.ps?"–"+esc(pplD(s.pe)):""}</span>`};
   const rowL=g=>(p.steps||[]).filter(s=>s.g===g);
   const listT=g=>{const L=rowL(g);if(!L.length)return`<div class="note" style="padding:6px 10px">No steps.</div>`;return`<div class="tablebox"><table class="mt"><thead><tr><th>Step</th><th>Department</th><th>Person</th><th>Hours</th><th>Start</th><th>End</th><th>Status</th><th></th></tr></thead><tbody>${L.map(s=>{const k=pplSt(s,t);
@@ -10422,20 +10440,22 @@ function pplDraw(){const W=pplW;if(!W)return;$("#pplWin")&&$("#pplWin").remove()
     ${W.tab!=="h"?pplIssueBox(pplIssues(p,{v})):""}<div>${W.tab==="s1"?stage1:W.tab==="s2"?stage2:hist}</div>
     ${W.tab==="s2"&&ED&&(p.steps||[]).length?`<div class="row" style="gap:8px"><span class="chip pl-g">Done</span><span class="chip pl-b">Started</span><span class="chip pl-a">Due</span><span class="chip pl-r">Late</span><span class="chip pl-n">To do</span><span style="flex:1"></span><button class="btn" type="button" id="ppl-cancel">Close</button><button class="btn primary" type="button" id="ppl-save">Save plan</button></div>`:""}</div>`;
   document.body.appendChild(d);pplWire(d)}
-function pplSaveW(msg){const W=pplW,p=W.p;delete p._fill;pplLog(p,msg);pplPut(JSON.parse(JSON.stringify(p)));W.dirty=false;NAV.dirty=false;renderPpl();try{renderBadges()}catch(e){}}
+function pplSaveW(msg){const W=pplW,p=W.p;delete p._sug;pplLog(p,msg);pplPut(JSON.parse(JSON.stringify(p)));W.dirty=false;NAV.dirty=false;renderPpl();try{renderBadges()}catch(e){}}
 function pplWire(d){const W=pplW,p=W.p,q=x=>d.querySelector(x),stepOf=el=>{const tr=el.closest("[data-psid]");return tr?(p.steps||[]).find(s=>s.id===tr.dataset.psid):null};
   const close=()=>{if(W.dirty&&!confirm("Close without saving the plan?"))return;W.dirty=false;NAV.dirty=false;pplW=null;d.remove()};
   d.addEventListener("toggle",e=>{const b=e.target.closest&&e.target.closest("[data-pblk]");if(b)W.open[b.dataset.pblk]=b.open},true);
   d.addEventListener("input",e=>{const el=e.target;if(!pplEd())return;W.dirty=true;NAV.dirty=true;
-    if(el.id&&el.id.startsWith("ppl1-")){p.s1[el.id.slice(5)]=el.value;return}
+    if(el.id&&el.id.startsWith("ppl1-")){const k=el.id.slice(5);p.s1[k]=el.value;const h=q("#pplsh-"+k);if(h)h.outerHTML=pplSugHint(p,k);return}
     if(el.dataset.sf){const s=stepOf(el);if(s)s[el.dataset.sf]=el.value;return}
     if(el.dataset.colw!=null){(p.steps||[]).forEach(s=>{if(s.g==="op"&&s.op===el.dataset.colw)s.who=el.value});return}});
   d.addEventListener("change",e=>{const el=e.target;if(!pplEd())return;
     if(el.id==="ppl1-dod"){p.s1.dod=el.value;W.dirty=true;return}
+    if(el.id==="ppl1-prog"){/* program checking must be someone else: a suggested checker equal to the new programmer is re-suggested */const g0=p._sug&&p._sug.pchk;if(g0&&g0.put&&pplSame(p.s1.pchk,p.s1.prog))p.s1.pchk="";pplSugFill(p);pplDraw();return}
     if(el.dataset.colm!=null){(p.steps||[]).forEach(s=>{if(s.g==="op"&&s.op===el.dataset.colm)s.mac=el.value});W.dirty=true;return}
     if(el.dataset.sf==="ps"||el.dataset.sf==="pe"){const s=stepOf(el);if(s&&s.ps&&s.pe&&s.pe<s.ps){if(el.dataset.sf==="ps")s.pe=s.ps;else s.ps=s.pe}pplDraw()}});
   d.onclick=e=>{const t=e.target,id=t.id;if(t===d||id==="ppl-x"||id==="ppl-cancel"){close();return}
     const tb=t.closest("[data-pwt]");if(tb){W.tab=tb.dataset.pwt;pplDraw();return}
+    const sg=t.closest("[data-pplsug]");if(sg){e.preventDefault();if(!pplEd())return;const k=sg.dataset.pplsug,g=p._sug&&p._sug[k];if(g){p.s1[k]=g.n;W.dirty=true;NAV.dirty=true;pplDraw()}return}
     if(id==="ppl-s1save"){p.s1At=p.s1At||new Date().toISOString();p.s1By=me.name;const first=!(p.steps||[]).length;pplSaveW("Stage 1 saved");W.tab="s2";pplDraw();if(first)toast("Stage 1 saved. Now fill Stage 2 from the template.");return}
     if(id==="ppl-tpl"){if((p.steps||[]).length&&!confirm("Make the steps again from the template? Steps already Done are kept; other changes are lost."))return;const keep=(p.steps||[]).filter(s=>s.done),N=pplTemplate(p,W.v);
       p.plates=N.plates;p.steps=N.steps.map(s=>keep.find(k=>k.op===s.op&&k.plate===s.plate&&k.g===s.g)||s);pplFit(p,W.v);W.dirty=true;NAV.dirty=true;W.open={pre:false,op:true,post:false};pplDraw();toast("Steps filled and dates fitted to the planned dispatch. Check them, then Save plan.");return}

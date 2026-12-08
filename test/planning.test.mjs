@@ -17,3 +17,10 @@ assert.ok(app.includes("function pplIssues(p,o)") && app.includes("not in the Em
 assert.ok(app.includes('${W.tab!=="h"?pplIssueBox(pplIssues(p,{v})):""}') && app.includes("do not match the ERP:") && app.includes("Save anyway?"), "check point in the plan window and on Save");
 assert.ok(app.includes('["chk","Data check"]'), "Data check tab");
 console.log("planning ok");
+// Stage 1 suggestion (owner 2026-12-08 chose "least busy in the role team"; names stay editable for the planner)
+assert.ok(app.includes("const PPL_TEAM0={pre:"), "default Stage 1 teams from the sheet");
+assert.ok(app.includes("function pplSug(k,s1,no,pl,C)") && app.includes("L.sort((a,b)=>a.c-b.c||a.i-b.i)"), "least busy first, team order breaks ties");
+assert.ok(app.includes('k==="pchk"&&pplSame(o.n,s1&&s1.prog)'), "program checker is never the programmer");
+assert.ok(app.includes('if(pplEd()&&!String(p.s1[k]||"").trim()){p.s1[k]=g.n;g.put=1}'), "suggestion fills only empty boxes, never overwrites");
+assert.ok(app.includes('id="pplm-team"') && app.includes("data-pplsug"), "teams editable in Masters; suggested name clickable");
+console.log("planning suggestion ok");
