@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 const app = readFileSync(new URL("../app.html", import.meta.url), "utf8");
 const api = readFileSync(new URL("../netlify/functions/api.mjs", import.meta.url), "utf8");
 // buttons on each machine row, panels on the page, shown during breakdown done / view and PM done
-assert.ok(app.includes('data-macsp="${esc(m.id)}"') && app.includes('data-macpa="${esc(m.id)}"'));
+assert.ok(app.includes('data-macact="${esc(m.id)}"') && app.includes('macAct({[{op:"macop",del:"macdel",sp:"macsp",pa:"macpa"}[v]]:id})'));
 assert.ok(app.includes('<div class="panel stack" id="macSpares" hidden></div>') && app.includes('<div class="panel stack" id="macParams" hidden></div>'));
 assert.ok(app.includes("${macRefHTML(macById(x.mac))}") && app.includes("macRefHTML(macById(o.x.mac))"));
 // below-minimum rule (pure helpers)
@@ -24,7 +24,7 @@ assert.ok(api.includes("!imgOk(b && b.img) && !pdfOk(b && b.img)") && /const pdf
 assert.ok(api.includes("spreadsheetml") && app.includes('kind:pdf?"pdf":xls?"xls":"img"') && app.includes('id="pa-text"') && app.includes("XLSX.utils.sheet_to_html"));
 console.log("mntspares ok");
 // machine list (owner 2026-12-08): Spares + Parameters sit after Delete on the row's one action line; order VMC, CMM, gun drilling, grinding, radial drilling, others
-assert.ok(/data-macdel="\$\{esc\(m\.id\)\}">Delete<\/button>`:""\} \$\{\(\(\)=>\{const n=\(m\.spares/.test(app), "Spares follows Delete");
+assert.ok(app.includes('<option value="op">${ed?"✏️ Edit":"👁 View"}</option>${del?\'<option value="del">🗑 Delete</option>\':""}<option value="sp">🔩 Spares') && app.includes('<option value="pa">⚙ Parameters'), "one Actions drop-down: Edit, Delete, Spares, Parameters");
 { const g = app.slice(app.indexOf("const macGrp="), app.indexOf("function renderMacs"));
   const { macOrd } = new Function(`${g};return{macOrd}`)();
   const L = [{ code: "EDM/01", type: "EDM" }, { code: "RD/01", type: "Radial drill" }, { code: "SG/01", type: "Surface grinding" }, { code: "GD/01", type: "Gun drilling" }, { code: "CMM/01", type: "CMM" }, { code: "VMC/10", type: "VMC" }, { code: "VMC/2", type: "VMC" }].sort(macOrd).map((m) => m.code);
