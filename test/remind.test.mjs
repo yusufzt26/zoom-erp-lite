@@ -58,7 +58,7 @@ for (const [c, d] of [["reqs", rq], ["reqs", { status: "Checked", chkTs: "b" }],
 assert.equal(W.waitShort(30), "1 day 6 h"); assert.equal(W.waitShort(5), "5 h");
 const MY = new Function(cut(my, "const wLast=", "let REM=") + "return{wStart}")();
 for (const [c, d] of [["leaves", { status: "Pending", at: "a", log: [{ at: "b" }] }], ["adv", { status: "Pending", at: "a" }], ["kz", { status: "Evaluated", log: [{ at: "k" }] }]]) assert.equal(MY.wStart(c, d), waitStart(c, d), "MY ZT " + c);
-assert.ok(app.includes('stChip(r.status)+reqPendChip(r)+waitCell("reqs",r)'), "requests list");
+assert.ok(app.includes('stChip(r.status)+reqPendChip(r)+reqStoreChip(r)+waitCell("reqs",r)'), "requests list");
 assert.ok(app.includes('${waitCell("saved",s)}${payChip(s)}'), "PO list");
 assert.ok(app.includes('${chip(x)}${waitCell("pcr",x)}'), "petty cash list");
 assert.ok(app.includes('["Waiting"],["Actions","act"]') && app.includes('ws:waitStart("saved",s0)'), "To approve page");
