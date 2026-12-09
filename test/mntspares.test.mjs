@@ -37,3 +37,5 @@ assert.ok(app.includes('<option value="op">${ed?"✏️ Edit":"👁 View"}</opti
   assert.equal(macSt({ id: "a" }), "Breakdown"); assert.equal(macSt({ id: "b" }), "Working");
   assert.equal(macSt({ id: "c", mst: "Under maintenance" }), "Under maintenance"); assert.equal(macSt({ id: "a", status: "Scrapped" }), "Scrapped"); }
 assert.ok(app.includes('if(v==="Breakdown"){renderMacs();mrF={_m:"new",plant:m.plant||defPlant(),mac:m.id}') && app.includes("if(td.dataset&&td.dataset.xl!=null)return td.dataset.xl"));
+// machine list fits the screen (owner 2026-12-09): fixed columns with "…", one Where cell, In-charge only when filled, phone cards
+assert.ok(app.includes("table.mt.maclist{table-layout:fixed;width:100%}") && app.includes(">Where</th>") && app.includes('${inch?"<th>In-charge</th>":""}') && app.includes("table.maclist tbody tr{display:flex;flex-wrap:wrap"), "machine list fits the screen");
