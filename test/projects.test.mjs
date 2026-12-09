@@ -12,11 +12,11 @@ assert.ok(/function zNext\(\)\{[^]*?M\.projects[^]*?jobs[^]*?sorders[^]*?gsData/
 assert.ok(app.includes('renum:j=>!!(j&&j.zNew)') && app.includes("jobs:()=>zNext()"), "two people making a project at once get different ZT numbers");
 assert.ok(app.includes("function pjFillSO(j,s)"), "picking the sales order fills Part A");
 assert.ok(app.includes('id="pn-rep"') && app.includes("Repeat an old project"), "repeat is a small link in the new project window");
-assert.ok(app.includes("if(aRO){j.pa=was.pa;j.cust=was.cust;j.so=was.so}if(bRO){j.pb=was.pb;j.ops=was.ops;j.status=was.status}}"), "each part is saved only with its own right");
+assert.ok(app.includes("if(aRO){j.pa=was.pa;j.cust=was.cust;j.so=was.so}if(bRO){j.pb=was.pb;j.ops=was.ops;j.status=was.status;if(was.hold)j.hold=was.hold;else delete j.hold;if(was.holds)j.holds=was.holds}}"), "each part is saved only with its own right");
 assert.ok(app.includes("function gsTabs(R){return (R||gsRecs())") && app.includes("function gsPick(T,all)"), "the Excel import reads tabs like the live sheet link");
 assert.ok(app.includes("try{pjSheetAuto()}catch(e)"), "during the overlap new sheet moulds come in");
 // Production users do not see prices in the list
-assert.ok(/const cols=\[\["Project No\.","no"\],\[CU\?"Customer · project":"Project"\],\.\.\.\(A\?\[\["Sales order"\],\["Value ₹","num"\]\]:\[\]\)/.test(app), "value and SO columns only with Part A");
+assert.ok(/const cols=\[\["Project No\.","no"\],\.\.\.\(CU\?\[\["Customer · project"\]\]:\[\]\),\.\.\.\(A\?\[\["Sales order"\],\["Value ₹","num"\]\]:\[\]\)/.test(app), "value and SO columns only with Part A");
 console.log("projects ok");
 /* purchase budget (owner 2026-12-07): Part A budget by heading, Sales/Directors/Admin only, no extra approval, over-budget mark */
 {
@@ -73,7 +73,7 @@ assert.ok(!app.includes('const partP=') && !app.includes('"Planning and dispatch
 assert.ok(!app.includes('pjIn("pb-head"'), "no Project head box in the project window (owner 2026-12-07)");
 assert.ok(app.includes("function pjSoIdx()") && app.includes("const zt=key(r.no).replace(/\\s+/g,\"\"),SOj=pjSoIdx().get(zt)||[]"), "project links to its sales order by the ZT on the order or any line");
 assert.ok(app.includes('"Handed over to planning and project"') && app.includes('if(!v.done&&v.st==="Cancelled")return{k:"cx"'), "project status has Handed over / Cancelled; cancelled leaves the open list");
-assert.ok(app.includes("function pjCustOk()") && app.includes('[CU?"Customer · project":"Project"]') && app.includes('${CU?"<th>Customer</th>":""}') && app.includes('j.cust&&pjCustOk()') && app.includes("const sum=[pjCustOk()?j.cust:\"\","), "customer name on projects only for Sales, Accounts, Admin, Director (owner 2026-12-07)");
+assert.ok(app.includes("function pjCustOk()") && app.includes('...(CU?[["Customer · project"]]:[])') && app.includes('${CU?"<th>Customer</th>":""}') && app.includes('j.cust&&pjCustOk()') && app.includes("const sum=[pjCustOk()?j.cust:\"\",pjCustOk()?pa.proj||j.desc:\"\","), "customer name on projects only for Sales, Accounts, Admin, Director (owner 2026-12-07)");
 assert.ok(app.includes("function pjNoChoices(j,cur)") && app.includes('<select id="pn-no"') && app.includes("const c=pjNoChoices(j).find(x=>x.so);j.no=c?c.no:zNext()") && !app.includes('<span class="chip sugg">Gets ${esc(no)}</span>'), "New project: pick the number, first free ZT on the sales order by default (owner 2026-12-07)");
 assert.ok(app.includes("const bad=pjNoBad(j.no,j);if(bad){toast(bad)") && app.includes("if(zAuto)j.zNew=1;else delete j.zNew;"), "a picked number is checked at save and never silently renumbered");
 assert.ok(app.includes("function pjRenum(j,done)") && app.includes('id="pj-renum"') && app.includes("const pjNoMoveOk=()=>isRole(\"Admin\",\"Director\");") && app.includes("x.jobLog=(x.jobLog||[]).concat([{at,by:me.name,from:a,to:b,why}])"), "Change number for Admin/Director moves the project and Job No. tags, logged");
@@ -81,3 +81,30 @@ assert.ok(app.includes('id="bud-fill1"') && app.includes('const first=!budTot(w0
 assert.ok(app.includes("budCanEdit(j,false)){budAuto(j);j._pre=1}") && app.includes('if(id==="pj-save"){delete j._pre;'), "project with no budget opens prefilled from class % + in-house operations (owner 2026-12-08)");
 assert.ok(app.includes('<div class="mpgrid"><label class="f mpw">Sales order<select id="pa-so"') && app.includes('<h3 class="rg" style="margin:0">Sales details</h3><span style="flex:1"></span>${!j.so&&has("so.create")&&exists?`<button class="btn" type="button" id="pj-mkso">'), "Part A sales order picker full width at the top (owner 2026-12-08)");
 assert.ok(app.includes("function pjNewFull(so)") && app.includes("function pjNew(rep,so){if(!rep)return pjNewFull(so);") && app.includes('if(NW){pa.proj=String(pa.proj||"").trim();') && app.includes('${NW?`<h2 class="sec" style="margin:0">New project</h2>${pjNoSel(j)}'), "New project opens the full window: Part A and Part B filled in one go (owner 2026-12-08)");
+
+/* customer project description follows the customer-name setting (owner 2026-12-08) */
+{
+  assert.ok(app.includes('key([r.no,CU?r.v.cust:"",CU?r.v.proj:"",A?soLbl'), "project list search skips the description for others");
+  assert.ok(app.includes('${(pjCustOk()&&(pa.proj||j.desc))?" · "+esc(pa.proj||j.desc):""}'), "project window heading hides the description");
+  assert.ok(app.includes('key([r.no,CU?r.v.cust:"",CU?r.v.proj:"",r.v.pb.size'), "dashboard search");
+  assert.equal(app.split('[CU?v.cust:"",CU?v.proj:""].filter(Boolean)').length - 1, 2, "planning board, copy and sheet-load lists");
+  assert.ok(!/\[CU\?v\.cust:"",v\.proj\]/.test(app) && app.includes('${(CU&&v.proj)?" · "+esc(v.proj):""}</h2>'), "plan window heading");
+  assert.ok(app.includes('key([x.r.no,CU?x.r.v.proj:"",CU?x.r.v.cust:""]') && app.includes('key([o.x.id,CU?v.proj:"",CU?v.cust:""'), "planning searches");
+  assert.ok(app.includes('<option value="${esc(p.no)}">${pjCustOk()?esc(p.desc):""}</option>') && app.includes('esc(pr&&pjCustOk()?pr.desc:"")'), "Job No. pick list and project cost table");
+  assert.ok(app.includes('<th>Project No.</th>${CU?"<th>Project</th>":""}<th>Class</th>'), "planning board drops the project column for others");
+  console.log("project description hidden like customer name ok");
+}
+/* job cards follow the customer-name setting too (owner 2026-12-08 "Yes should be hidden") */
+{
+  assert.ok(app.includes('<b>${esc(j.no)}${CU?" · "+esc(j.cust||""):""}</b>${CU?`<span class="m">${esc(j.desc||"")}</span>`:""}'), "job card board hides customer and part");
+  assert.ok(app.includes('${pjCustOk()?`<label class="f">Customer<input id="jb-cust"'), "job card form hides customer and part");
+  assert.equal(app.split('${pjCustOk()?`<br><b>Customer:</b>').length - 1, 1, "printed job card");
+  assert.ok(app.includes('REPORT")+`<div class="two"><div>${pjCustOk()?`<b>Customer:</b>'), "printed QC report");
+  assert.ok(app.includes('const st=gsStatus(),CU=pjCustOk();'), "sheet block on the job card");
+  console.log("job card customer + part hidden ok");
+}
+/* ZT-2415 (owner 2026-12-08): Balance, Used, footer and header follow a typed Budget figure at once; in-house actuals from job card hours, Director/Admin correction */
+assert.ok(app.includes("function budLive(j,q)") && app.includes('const n=q("#bud-lim");if(n)n.innerHTML=budLimTxt(j);budLive(j,q);return true}') && app.includes('data-bbal="${esc(r.h)}"') && app.includes('id="bud-ftbal"'), "typing a budget redraws balance, used, totals and header");
+assert.ok(app.includes("delete x.a;budLive(j,q)}return true}") && app.includes('id="bud-xft"') && app.includes("Total in-house, overheads and profit"), "in-house lines have their own live total, apart from Total purchases");
+assert.ok(app.includes('const budXNoAct=x=>["OVERHEADS","OVERHEAD","PROFIT"].includes(') && app.includes("const budXFixOk=()=>isRole(\"Admin\",\"Director\")") && app.includes("function budXFix(j,i)") && app.includes("mRate(o.machine)||lr"), "overheads/profit have no actual; job card hours, line rate fallback, Director/Admin correction logged");
+console.log("budget live balance ok");

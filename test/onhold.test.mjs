@@ -1,0 +1,23 @@
+// node test/onhold.test.mjs : project On hold by customer (owner 2026-12-08): reason + date, planning frozen, not late, Purchase told, Resume shifts dates
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { alertsFor, eligible } from "../netlify/telegram.mjs";
+const app = readFileSync(new URL("../app.html", import.meta.url), "utf8");
+const api = readFileSync(new URL("../netlify/functions/api.mjs", import.meta.url), "utf8");
+assert.ok(app.includes('${x==="On hold"?"On hold by customer":x}') && app.includes("function pjHoldBox(j,ro)") && app.includes('toast("Write why the customer put it on hold")'), "Part B status On hold by customer with date and reason");
+assert.ok(app.includes('return{k:"hold",t:`On hold${') && app.includes('["hold","On hold"]'), "Projects list: grey On hold filter, days held");
+assert.ok(app.includes('if(s.hold)return"hold"') && app.includes("function pplHoldSet(no,h,n)") && app.includes('if(p.hold){const d=S.filter(s=>s.done).length;return{k:"hold"'), "planning steps freeze, project not late");
+assert.ok(app.includes('v.st!=="Cancelled"&&v.st!=="On hold")add("disp"'), "efficiency: a held project is not counted as late dispatch");
+assert.ok(app.includes("function pjResume(j,was)") && app.includes("if(pb.plan&&n)pb.plan=pplAdd(pb.plan,n)") && app.includes("s.ps=pplWd(pplAdd(s.ps,n))"), "Resume moves planned dispatch and open steps by the days held");
+assert.ok(app.includes('pjHoldBanner("savedHold")') && app.includes('pjHoldBanner("buyHold")'), "Purchase sees held projects on Purchase orders and Make PO");
+assert.ok(api.includes('"adv", "kz", "jobs"].includes(c.coll)'), "server watches project saves for the alert");
+const M = { users: [{ name: "Ravi", role: "Purchase" }, { name: "Asha", role: "Sales" }, { name: "Boss", role: "Admin" }] };
+const j = { no: "ZT2408", status: "In progress", pa: { proj: "Door trim" }, pb: {} };
+let a = alertsFor("jobs", j, { ...j, status: "On hold", hold: { from: "2026-11-26", why: "Design change" } }, M, "Asha");
+assert.deepEqual(a.map((x) => [x.k, x.to]), [["pj_hold", ["Ravi"]]]);
+assert.ok(a[0].text.includes("On hold by customer") && a[0].text.includes("Design change"));
+a = alertsFor("jobs", { ...j, status: "On hold" }, { ...j, holds: [{ days: 12 }] }, M, "Asha");
+assert.ok(a.length === 1 && a[0].text.includes("Resumed after 12 day(s)"));
+assert.equal(alertsFor("jobs", j, { ...j, pb: { plan: "2026-12-20" } }, M, "Asha").length, 0, "other project saves send nothing");
+assert.ok(eligible(M.users[0]).includes("pj_hold") && !eligible(M.users[1]).includes("pj_hold"));
+console.log("on hold ok");
