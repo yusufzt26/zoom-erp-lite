@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#1d3346">
-<meta name="zt-build" content="92e47b1a338f">
+<meta name="zt-build" content="9450939940af">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/favicon.png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
@@ -1175,6 +1175,62 @@ setTimeout(function(){var b=document.body;if(b&&!b.classList.contains("ready")&&
   <div class="panel stack" id="jobCostPanel" data-rpp="jc" hidden></div>
   <div class="panel stack" id="gstPanel" data-rpp="gst" hidden></div>
 </section>
+<script>/* KEEP THE SCREEN STILL (owner 2026-12-09: "in planning sheets, when we click or tick, window is jumping to some other places, fix this
+   kind of jumping to all windows"). Many screens redraw a whole pop-up window or list after a click, tick or pick (the old copy is
+   removed and a new one put in), and the new copy of a box that scrolls starts at the top again: the window "jumps".
+   ZSTILL watches every box the user scrolls (pop-up windows, list boxes, tables, the page) and, when a redraw puts in a new copy of
+   such a box, puts the new copy back at the same scroll place before the screen is painted, and gives focus back to the box that was
+   just ticked or typed in. After a click or a pick the page itself is put back too when it moved without the code asking.
+   Code that scrolls on purpose (window.scrollTo / scrollIntoView / scrollTop = / scrollTo, e.g. opening a new screen) is left alone.
+   Works for every screen; new screens need nothing. Test: test/nojump.test.mjs */
+(function(){
+  const Z=window.ZSTILL={pos:new Map(),mark:new Set(),into:new Set(),fin:new Set(),self:0,ev:null,foc:null,pg:null,n:{box:0,focus:0,page:0}};
+  const keep=a=>a.name==="class"||a.name==="name"||a.name==="type"||a.name.slice(0,5)==="data-";
+  const as=el=>el.tagName+"["+[...el.attributes].filter(keep).map(a=>a.name+"="+a.value).sort().join(",")+"]";
+  const row=el=>{const r=el.parentElement&&el.parentElement.closest("tr,li,[data-psid]");return r?"<"+as(r):""};
+  const top=el=>!el||el===document||el===document.documentElement||el===document.body||el===document.scrollingElement;
+  /* where a box is: its own id, else the nearest parent with an id + what the box looks like + which one of those it is */
+  function sig(el){if(top(el)||!el.tagName)return null;if(el.id)return["#"+el.id];let a=el.parentElement;while(a&&!a.id)a=a.parentElement;
+    const root=a||document.body,s=as(el)+row(el),L=[...root.getElementsByTagName(el.tagName)].filter(x=>as(x)+row(x)===s);return[a?a.id:"",s,L.indexOf(el)]}
+  function find(g){if(!g)return null;if(g.length===1)return document.getElementById(g[0].slice(1));const root=g[0]?document.getElementById(g[0]):document.body;if(!root)return null;
+    const L=[...root.getElementsByTagName(g[1].slice(0,g[1].indexOf("[")))].filter(x=>as(x)+row(x)===g[1]);return L[g[2]]||null}
+  Z.sig=sig;Z.find=find;
+  const later=()=>{if(!Z.raf)Z.raf=requestAnimationFrame(flush)};
+  const fresh=()=>{Z.pos.forEach((r,el)=>{if(el.isConnected){if(r.t||r.l)r.g=sig(el);else Z.pos.delete(el)}});const f=Z.foc;if(f&&f.el.isConnected)f.g=sig(f.el)};
+  /* the user scrolls a box: note where it is */
+  document.addEventListener("scroll",e=>{const el=e.target;if(top(el)||!el.tagName)return;let r=Z.pos.get(el);if(!r)Z.pos.set(el,r={g:sig(el)});r.t=el.scrollTop;r.l=el.scrollLeft;
+    clearTimeout(Z.st);Z.st=setTimeout(fresh,150)},true);
+  document.addEventListener("focusin",e=>{const el=e.target;if(top(el)||!el.tagName)return;Z.foc={el,g:sig(el)}},true);
+  /* before any screen code runs for a click / tick / pick / key: note the page place and refresh where each box is */
+  const ev=e=>{Z.ev={el:e.target,t:performance.now()};if(e.type==="input")return;if(e.type==="keydown"&&e.key!=="Enter"&&e.key!==" ")return;
+    fresh();if((e.type==="click"||e.type==="change")&&!Z.pg){Z.pg={x:scrollX,y:scrollY};later()}};
+  ["pointerdown","keydown","click","change","input"].forEach(t=>window.addEventListener(t,ev,true));
+  /* scrolling done by the screen code on purpose is marked, so it is never undone */
+  const mk=x=>{if(Z.self)return;Z.mark.add(x);later()},put=(el,t,l)=>{Z.self++;try{if(el===window)window.scrollTo(t,l);else{el.scrollTop=t;el.scrollLeft=l}}finally{Z.self--}};
+  ["scrollTop","scrollLeft"].forEach(k=>{const D=Object.getOwnPropertyDescriptor(Element.prototype,k);if(!D||!D.set)return;
+    Object.defineProperty(Element.prototype,k,{configurable:true,enumerable:D.enumerable,get:D.get,set(v){mk(top(this)?window:this);D.set.call(this,v)}})});
+  ["scrollTo","scroll","scrollBy"].forEach(k=>{const f=Element.prototype[k];if(f)Element.prototype[k]=function(){mk(top(this)?window:this);return f.apply(this,arguments)};
+    const w=window[k];if(w)window[k]=function(){mk(window);return w.apply(window,arguments)}});
+  {const f=Element.prototype.scrollIntoView;Element.prototype.scrollIntoView=function(){if(!Z.self){Z.into.add(this);mk(window)}return f.apply(this,arguments)}}
+  {const f=HTMLElement.prototype.focus;HTMLElement.prototype.focus=function(o){if(!Z.self&&!(o&&o.preventScroll)){Z.fin.add(this);later()}return f.apply(this,arguments)}}
+  /* a redraw took boxes out: put their new copies back where they were */
+  /* runs just after the other watchers of the page (e.g. Export bars put back), still before the screen is painted */
+  new MutationObserver(R=>{if(R.some(r=>r.removedNodes.length)&&!Z.q){Z.q=1;queueMicrotask(back)}}).observe(document.documentElement,{childList:true,subtree:true});
+  function back(){Z.q=0;const nav=Z.mark.has(window)&&!Z.pg;
+    const B=[];Z.pos.forEach((r,el)=>{if(el.isConnected)return;Z.pos.delete(el);if(nav||!r.g||(!r.t&&!r.l))return;const n=find(r.g);
+      if(!n||n===el||Z.mark.has(n)||n.scrollTop||n.scrollLeft||[...Z.into].some(x=>n.contains(x)))return;B.push([n,r])});
+    /* outer boxes first, then the boxes inside them; the browser's own scroll anchoring is off on a put-back box, else it moves it again */
+    B.sort((a,b)=>a[0].contains(b[0])?-1:b[0].contains(a[0])?1:0).forEach(([n,r])=>{n.style.overflowAnchor="none";put(n,r.t,r.l);Z.pos.set(n,{g:r.g,t:n.scrollTop,l:n.scrollLeft});Z.n.box++;
+      Z.fin.forEach(x=>{if(n.contains(x)&&x.isConnected){Z.self++;try{x.scrollIntoView({block:"nearest",inline:"nearest"})}finally{Z.self--}}})});
+    const f=Z.foc,a=document.activeElement;
+    if(f&&f.g&&!f.el.isConnected&&(!a||a===document.body)&&Z.ev&&performance.now()-Z.ev.t<1500&&(Z.ev.el===f.el||(f.el.contains&&f.el.contains(Z.ev.el)))){
+      const n=find(f.g);if(n&&n.focus){let s=null,e=null;try{s=f.el.selectionStart;e=f.el.selectionEnd}catch(_){}
+        Z.self++;try{n.focus({preventScroll:true});if(s!=null&&n.setSelectionRange&&n.value!=null)n.setSelectionRange(s,e)}catch(_){}finally{Z.self--}Z.foc={el:n,g:f.g};Z.n.focus++}}}
+  /* end of the click / tick: the page goes back if it moved by itself */
+  function flush(){Z.raf=0;const g=Z.pg;Z.pg=null;
+    if(g&&!Z.mark.has(window)&&!Z.into.size&&!Z.fin.size&&(Math.abs(scrollY-g.y)>1||Math.abs(scrollX-g.x)>1)&&document.documentElement.scrollHeight>g.y){put(window,g.x,g.y);Z.n.page++}
+    Z.mark.clear();Z.into.clear();Z.fin.clear()}
+})();</script>
 <script>
 /* Reports page in tabs: one report on screen at a time (owner 2026-12-07: too much scrolling) */
 let repTab="pur";
@@ -1728,7 +1784,10 @@ function xlEnsure(){const T=xlTargets(),S=new Set(T);T.forEach(t=>{const pv=t.pr
   document.querySelectorAll(".xlbar").forEach(b=>{const n=b.nextElementSibling;if(!n||!S.has(n))b.remove()})}
 /* a cut-off cell in a list shows its full text on hover */
 document.addEventListener("mouseover",e=>{const c=e.target.closest&&e.target.closest("table.lt td,.listrow .wide");if(c&&!c.title&&c.scrollWidth>c.clientWidth+1)c.title=c.innerText.replace(/\s+/g," ").trim()});
-{let xt=0;new MutationObserver(()=>{clearTimeout(xt);xt=setTimeout(xlEnsure,120)}).observe(document.body,{childList:true,subtree:true})}
+/* when a list is redrawn its Export bar goes with it: put the bar back at once (before the screen is painted), not 0.12 s later,
+   else the page is shorter for a moment and jumps up and down (owner 2026-12-09 "window is jumping"); other changes wait a moment */
+{let xt=0;const has=(L,q)=>[...L].some(n=>n.nodeType===1&&(n.matches(q)||!!n.querySelector(q)));
+  new MutationObserver(R=>{if(R.some(r=>has(r.removedNodes,".xlbar")||has(r.addedNodes,".tablebox,.listrow"))){clearTimeout(xt);xlEnsure();return}clearTimeout(xt);xt=setTimeout(xlEnsure,120)}).observe(document.body,{childList:true,subtree:true})}
 const xlCell=el=>{const f=[...el.querySelectorAll("input:not([type=checkbox]):not([type=button]):not([type=file]):not(.cbx),select,textarea")];
   const amt=!f.length&&el.querySelector(".amt[data-full]")?el.cloneNode(true):null;if(amt)amt.querySelectorAll(".amt[data-full]").forEach(x=>x.textContent=x.dataset.full);/* short money (₹ 17.84 Cr) exports as the exact rupees */
   const t=f.length?f.map(x=>x.tagName==="SELECT"?(x.selectedOptions[0]?.textContent||""):x.value).filter(Boolean).join(" · "):amt?amt.textContent:[...el.childNodes].length?el.innerText:"";
