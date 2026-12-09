@@ -295,12 +295,12 @@ export function essApi(ctx) {
       hod: hodFor(md, e), plantName: ((md?.plants || []).find((p) => p && p.id === pl) || {}).name || "", plantAddr: (() => { const p = (md?.plants || []).find((x) => x && x.id === pl) || {}; return [p.addr1, p.addr2, [p.loc, p.pin].filter(Boolean).join(" ")].filter(Boolean).join(", "); })(),
       month: m, today: todayIST(), set: set || {}, att: att || null, attNext: attNext || null, leaves: lv.map((x) => x.data), bal: bal || null,
       hols: hols.map((x) => x.data).filter((h) => h && (!h.plant || h.plant === pl)).sort((a, b) => String(a.date).localeCompare(String(b.date))),
-      sal: payOn ? salFor(sal, m) : null, paid: payOn ? paidOf(sal, m) : null, paidList: !payOn ? [] : Object.keys((sal && sal.paid) || {}).filter((k) => /^\d{4}-\d{2}$/.test(k)).sort().reverse().slice(0, 36).map((k) => ({ m: k, ...paidOf(sal, k) })), ded: payOn && sal ? { pf: !!sal.pf, esic: !!sal.esic, pt: !!sal.pt } : null, adj: payOn && adj && Object.keys(adj).length ? adj : null, pout: pv, pest: P.pout ? pestOf(pset, pest, String(e.id), m) : null, poutTab: P.pout, poutOn: P.pout ? { est: !!(pset && pset.est), live: !!(pset && pset.live) } : null, ctc: payOn && sal && +sal.ctc > 0 ? Math.round(+sal.ctc) : 0, gender: e.gender || "",
+      sal: payOn ? salFor(sal, m) : null, paid: payOn ? paidOf(sal, m) : null, paidList: !payOn ? [] : Object.keys((sal && sal.paid) || {}).filter((k) => /^\d{4}-\d{2}$/.test(k)).sort().reverse().slice(0, 36).map((k) => ({ m: k, ...paidOf(sal, k) })), ded: payOn && sal ? { pf: !!sal.pf, esic: !!sal.esic, pt: !!sal.pt, pfOut: !!sal.pfOut, esiOut: !!sal.esiOut } : null, adj: payOn && adj && Object.keys(adj).length ? adj : null, pout: pv, pest: P.pout ? pestOf(pset, pest, String(e.id), m) : null, poutTab: P.pout, poutOn: P.pout ? { est: !!(pset && pset.est), live: !!(pset && pset.live) } : null, ctc: payOn && sal && +sal.ctc > 0 ? Math.round(+sal.ctc) : 0, gender: e.gender || "",
       pg: P,
       // salary slip from ERP data only (owner 2026-12-05): trainee, canteen Yes, payout state and the paid date, for the slip's rules and "missing" marks
       slipx: payOn ? { tr: HRC.isTrainee(e), can: HRC.canYes(e), ps: HRC.poutState(pset, prec, m), pd: HRC.payDtOf(set || {}, pl, m) } : null,
       advs: P.adv ? adv.map((x) => x.data) : [], gfor: P.adv ? gadv.map((x) => guarFor(x.data)).filter(Boolean) : [], kz: P.kz ? kz.map((x) => x.data) : [], steps: stepsMap(stp), stepsPh: stepsPhone(stp),
-      notices: ntc.map((x) => x.data).filter((n) => n && (!n.plant || n.plant === pl) && (!n.from || n.from <= todayIST()) && (!n.to || n.to >= todayIST())).sort((a, b) => String(b.at || "").localeCompare(String(a.at || ""))).slice(0, 10),
+      notices: ntc.map((x) => x.data).filter((n) => n && !n.del && (!n.plant || n.plant === pl) && (!n.from || n.from <= todayIST()) && (!n.to || n.to >= todayIST())).sort((a, b) => String(b.at || "").localeCompare(String(a.at || ""))).slice(0, 10),
       macs: !P.mnt ? [] : macs.map((x) => x.data).filter((x) => x && (x.plant || "P1") === pl && x.status !== "Scrapped").map((x) => ({ id: x.id, code: x.code || "", name: x.name || "" })).sort((a, b) => String(a.code).localeCompare(String(b.code), undefined, { numeric: true })),
       capas: cp.map((x) => capaForEmp(x.data)),
       mreqs: P.mnt ? mr.map((x) => x.data).map(mrForEmp) : [],
@@ -477,7 +477,8 @@ export function essApi(ctx) {
       const { codes } = await body(req); const K = (Array.isArray(codes) ? codes : []).slice(0, 50).map((c) => sha("fb:" + String(c)));
       if (!K.length) return json({ list: [] });
       const r = await q("SELECT data FROM records WHERE coll='fb' AND NOT deleted AND data->>'key'=ANY($1)", [K]);
-      return json({ list: r.map((x) => x.data).map((f) => ({ no: f.no, date: f.date, cat: f.cat, text: f.text, status: f.status, reply: f.reply || "", rDate: f.rDate || "" })) });
+      return json({ list: r.map((x) => x.data).map((f) => ({ no: f.no, date: f.date, cat: f.cat, text: f.text, status: f.status, reply: f.reply || "", rDate: f.rDate || "",
+        replies: (Array.isArray(f.log) ? f.log : f.reply ? [{ reply: f.reply, at: f.rDate }] : []).filter((x) => x && x.reply).map((x) => ({ text: String(x.reply), date: String(x.at || "").slice(0, 10) })) })) });
     }
     if (path === "ess/mr" && m === "POST") {
       const b = await body(req); const prob = String(b.prob || "").trim().slice(0, 1000), area = String(b.area || "").trim().slice(0, 200);
