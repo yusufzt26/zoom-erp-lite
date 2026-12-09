@@ -10617,7 +10617,7 @@ const PPL_POST0=[["Pre assembly","Tool Room","tre"],["Core assembly","Tool Room"
    "least busy in the role team"): for each Stage 1 role, the people who do it (from the owner's sheet). The first name is used when all
    are equally busy. Editable in Masters. */
 /* Stage 1 teams from the owner's filled masters (sheet 1 Y columns); Planning = Sarvesh (owner: "Sarvesh for Plant-2") */
-const PPL_TEAM0={pre:["Shweta","Suvarna","Niksal","Seema","Manish","Sarvesh"],mord:["Shweta","Suvarna","Niksal","Seema","Manish","Sarvesh"],mpur:["Shubham"],mrec:["Shubham"],plan:["Sarvesh"],tre:["Deepu","Surendra","Ranjan","Dinesh","Durgesh"],prog:["Binay","Randhir","Santosh","Pramesh","Vishwash"],pchk:["Binay","Randhir","Santosh","Pramesh"]};
+const PPL_TEAM0={pre:["Shweta","Suvarna","Niksal","Seema","Manish","Sarvesh"],mord:["Shweta","Suvarna","Niksal","Seema","Manish","Sarvesh"],mpur:["Shubham"],mrec:["Shubham"],plan:["Sarvesh"],tre:["Deepu","Surendra","Ranjan","Dinesh","Durgesh"],prog:["Binay","Randhir","Santosh","Pramesh"],pchk:["Binay","Randhir","Santosh","Pramesh"]};
 const PPL_PL0=["Top Plate","Cavity Plate","Core Plate","Core Back Plate","Spacer","Ejector Plate","Ejector Back Plate","Punch Holder Plate","Bottom Plate"];
 /* the owner's plate list (Master tab of the sheet) */
 const PPL_PLATES0=["Top Plate","Manifold Plate","Feedplate","Runner Plate","Cavity Plate","Cavity Back Plate","Core Plate","Core Back Plate","Stripper Plate","Spacer","Parallel Block","Punch Plate","Ejector Plate","Ejector Back Plate","Bottom Plate","Fixed Plate","Moving Plate","Core Housing","Cavity Housing","Insulation Sheet - Top","Insulation Sheet - Bottom","Core Insert","Cavity Insert","Stripper Housing","Moving Side Core","Core Wedge","Slider Body","Slider Wedge","Finger Pin Holder","Guide Rail","Wedge","KIT Plate","Wire Plate","Floating Plate","Floating Bridge","Manifold Back Plate","Manifold Front Plate","Stripper Back Plate","Slider Holder","Slider Holder Back Plate","Dummy Wedge","Ejector Housing Plate","Punch Back Plate","Support Plate","Gear Plate","Gear Back Plate","Cooling Block","Insert Holder","Wear Plate","Angle Pin Holder","Wedge Wear Plate","Sensor Holder","Nozzle Holder Plate","Core Backing Plate","Cavity Backing Plate","Spacer Plate","Cavity Punch Holder","Core Punch Holder","Punch Holder Plate","Punch Holder Back Plate","Runner Ejector Plate","Core Holder Plate","Ejector Pad","Lifter Shoe","Lifter Guide Block","Core Pin Back Plate","HR Block","Cam Track"];
@@ -10686,6 +10686,17 @@ function pplProj(p,t,fin){t=t||today();if(!p)return{k:"np",t:"Not planned",c:"pl
   const d=S.filter(s=>s.done).length,L=S.filter(s=>pplSt(s,t)==="late"),mx=Math.max(0,...L.map(s=>pplDiff(t,s.pe))),nx=S.filter(s=>!s.done).sort((a,b)=>String(a.ps||"9").localeCompare(String(b.ps||"9")))[0]||null;
   const k=d===S.length?"ok":L.length&&mx>=2?"late":L.length?"risk":"ok";return{k,t:d===S.length?"All done":k==="late"?"Late":k==="risk"?"At risk":"On time",c:k==="late"?"pl-r":k==="risk"?"pl-a":"pl-g",n:S.length,d,late:L.length,mx,nx}}
 const pplStepName=s=>s.plate?s.op+" · "+s.plate:s.op;
+/* PROGRAMMING = CAM PEOPLE ONLY (owner 2026-12-09 "programming activity should be allotted to people in CAM only"; "it is taking random name of
+   some one": the Programming team in Masters had "Vishwash", not in the Employee master, so he always looked least busy and was suggested).
+   Programming steps (step name has "program": Programming, Program cross checking) and Stage 1 Programming / Program checking take only
+   active employees whose department is CAM (CAM, CAM In Charge ...): suggestions, pick lists, HOD board and Reassign person follow it,
+   anyone else is refused or flagged in the data check. */
+const pplCamDept=d=>/\bcam\b/i.test(String(d||""));
+const pplProgStep=s=>!!s&&/program/i.test(String(s.op||""));
+const PPL_CAM_S1=["prog","pchk"];
+function pplCamPeople(pl){const t=today();return[...new Set(emps.filter(e=>e.name&&pplCamDept(e.dept)&&(!pl||!e.plant||e.plant===pl)&&!(e.dol&&e.dol<t)).map(e=>String(e.name).trim()))].sort((a,b)=>a.localeCompare(b))}
+/* true = a CAM person; false = someone else or not in the Employee master; a name shared by several employees counts if one of them is CAM */
+function pplCamOk(n,pl,EB){if(!String(n||"").trim())return true;const r=pplWho(n,pl,EB);if(r.k==="many")return r.L.some(o=>!o.left&&pplCamDept(o.e.dept));return(r.k==="ok"||r.k==="plant")&&pplCamDept(r.e.dept)}
 function pplPeople(pl){const t=today(),N=new Set();emps.filter(e=>(!pl||!e.plant||e.plant===pl)&&!(e.dol&&e.dol<t)).forEach(e=>{if(e.name)N.add(String(e.name).trim())});
   plans.forEach(p=>(p.steps||[]).forEach(s=>{if(s.who)N.add(s.who)}));return[...N].sort((a,b)=>a.localeCompare(b))}
 /* the name a machine has in planning: make + model and the asset ID, e.g. "BFW BMV 65+ (VMC/01)". Maintenance names are often only "VMC"
@@ -10703,7 +10714,7 @@ function pplMacs(pl,type){const L=macs.filter(m=>m.status!=="Scrapped"&&(!pl||(m
 /* operation columns in the Masters order (a plate that skips an operation must not push its column to the end) */
 const pplCols=S=>{const O=pplSet().ops.map(a=>key(a[0])),L=[...new Set((S||[]).filter(s=>s.g==="op").map(s=>s.op))],ix=c=>{const i=O.indexOf(key(c));return i<0?999:i};return L.map((c,i)=>[c,i]).sort((a,b)=>ix(a[0])-ix(b[0])||a[1]-b[1]).map(x=>x[0])};
 function pplTemplate(p,v){const T=pplSet(),s1=p.s1||{},pb=(v&&v.pb)||{},no=x=>/^\s*no\b/i.test(String(x||"")),noChild=no(pb.child)&&no(pb.pb),noCmm=no(pb.cmm);
-  const mk=(g,a,plate)=>({id:itId(),g,op:a[0],dept:a[1]||"",who:a[2]?(s1[a[2]]||""):"",plate:plate||"",mac:"",hrs:g==="op"&&a[5]?String(a[5]):"",ps:"",pe:"",st:"",done:"",doneBy:"",rem:""});
+  const mk=(g,a,plate)=>({id:itId(),g,op:a[0],dept:a[1]||"",who:a[2]?((/program/i.test(a[0])&&!pplCamOk(s1[a[2]],p.plant))?"":(s1[a[2]]||"")):"",plate:plate||"",mac:"",hrs:g==="op"&&a[5]?String(a[5]):"",ps:"",pe:"",st:"",done:"",doneBy:"",rem:""});
   const pre=T.pre.filter(a=>!(a[3]&&noChild)).map(a=>mk("pre",a)),post=T.post.map(a=>mk("post",a));
   const ops=T.ops.filter(a=>!(noCmm&&/^cmm$/i.test(String(a[0]).trim())));const plates=(p.plates&&p.plates.length?p.plates:PPL_PL0).slice();
   const NO=new Map(Object.keys(T.plNo||{}).map(k=>[key(k),(T.plNo[k]||[]).map(key)]));
@@ -10711,7 +10722,7 @@ function pplTemplate(p,v){const T=pplSet(),s1=p.s1||{},pb=(v&&v.pb)||{},no=x=>/^
 /* steps with no Stage 1 person (grinding, inspection, CMM, checking, dispatch ...) get the least busy person of that step's team (Masters > Operation people) */
 function pplOpWho(steps,pl,skipId){const T=pplSet(),Tm=new Map(Object.keys(T.opTeam||{}).map(k=>[key(k),T.opTeam[k]]));const cnt=new Map(),EB=pplEmpBy(),t=today();
   plans.forEach(o=>{if(skipId&&key(o.id)===key(skipId))return;(o.steps||[]).forEach(s=>{if(!s.done&&s.who)cnt.set(pplW1(s.who),(cnt.get(pplW1(s.who))||0)+1)})});
-  steps.forEach(s=>{if(s.who)return;const L=Tm.get(key(s.op));if(!L||!L.length)return;const C=L.map((n,i)=>{const w=pplWho(n,pl,EB);return{n:w.e&&w.k==="ok"?String(w.e.name).trim():n,left:w.k==="left",i,c:cnt.get(pplW1(n))||0}}).filter(x=>!x.left);
+  steps.forEach(s=>{if(s.who)return;let L=Tm.get(key(s.op));if(pplProgStep(s)){L=(L||[]).filter(n=>pplCamOk(n,pl,EB));if(!L.length)L=pplCamPeople(pl)}if(!L||!L.length)return;const C=L.map((n,i)=>{const w=pplWho(n,pl,EB);return{n:w.e&&w.k==="ok"?String(w.e.name).trim():n,left:w.k==="left",i,c:cnt.get(pplW1(n))||0}}).filter(x=>!x.left);
     if(!C.length)return;C.sort((a,b)=>a.c-b.c||a.i-b.i);s.who=C[0].n;cnt.set(pplW1(C[0].n),C[0].c+1)})}
 /* dates fitted back from the planned dispatch: first 30% of the working days for design / purchase / programming (one after another),
    the middle 60% for the plate operations (one column after another, all plates of a column share its days), the last 10% for
@@ -11026,10 +11037,11 @@ function pplReWin(kind){if(!pplEd())return;$("#pplRe")&&$("#pplRe").remove();con
     q("#re-ok").disabled=!fr||!to||!L.length||to===fr;q("#re-ok").textContent=L.length?`Reassign ${L.length} step${L.length===1?"":"s"}`:"Reassign"};
   d.addEventListener("input",prev);d.addEventListener("change",prev);prev();
   d.addEventListener("click",e=>{const tg=e.target;if(tg===d||tg.closest("[data-rex]")){d.remove();return}if(tg.id!=="re-ok")return;
-    const fr=q("#re-from").value,to=q("#re-to").value.trim(),why=q("#re-why").value.trim(),L=pick();if(!fr||!to||!L.length)return;const s1=P&&q("#re-s1")&&q("#re-s1").checked;
+    const fr=q("#re-from").value,to=q("#re-to").value.trim(),why=q("#re-why").value.trim(),L0=pick(),L=P&&!pplCamOk(to,pl)?L0.filter(x=>!pplProgStep(x.s)):L0;if(!fr||!to||!L0.length)return;
+    if(L.length<L0.length){if(!L.length){toast(`${to} is not in CAM: programming steps can only go to CAM people`);return}toast(`${L0.length-L.length} programming step${L0.length-L.length===1?"":"s"} kept with ${fr}: ${to} is not in CAM`)}const s1=P&&q("#re-s1")&&q("#re-s1").checked;
     const by=new Map();L.forEach(x=>{(by.get(x.p.id)||by.set(x.p.id,[]).get(x.p.id)).push(x)});
     by.forEach((X,pid)=>{const c=JSON.parse(JSON.stringify(pplRec(pid)));X.forEach(x=>{const y=c.steps.find(z=>z.id===x.s.id);if(y){if(P)y.who=to;else y.mac=to}});
-      if(s1&&c.s1)Object.keys(c.s1).forEach(k=>{if(k!=="dod"&&k!=="rem"&&c.s1[k]===fr)c.s1[k]=to});
+      if(s1&&c.s1)Object.keys(c.s1).forEach(k=>{if(k!=="dod"&&k!=="rem"&&c.s1[k]===fr&&!(PPL_CAM_S1.includes(k)&&!pplCamOk(to,c.plant)))c.s1[k]=to});
       pplLog(c,`Reassigned ${X.length} step${X.length===1?"":"s"} from ${fr} to ${to}${why?". Reason: "+why:""}`);pplPut(c)});
     d.remove();toast(`${L.length} step${L.length===1?"":"s"} in ${by.size} project${by.size===1?"":"s"} moved from ${fr} to ${to}`);renderPpl()})}
 function pplUrgWin(){if(!pplEd())return;$("#pplUrg")&&$("#pplUrg").remove();const pl=curPlant,t=today(),T=pplSet();
@@ -11310,7 +11322,8 @@ function pplHodDeptHTML(){const D=pplHodDepts();if(!D.length)return"";if(!D.some
         <td>${M?`<span data-nocb><select data-hoded="${id}|mac" style="width:auto;max-width:220px"><option value="">–</option>${M.map(m=>`<option${m===s.mac?" selected":""}>${esc(m)}</option>`).join("")}</select></span>`:`<span class="note">–</span>`}</td>
         <td>${s.st?`<span class="chip pl-b">Started</span>`:""}</td></tr>`}).join("")}</tbody></table></div><datalist id="pplhd-pe">${PL.map(n=>`<option value="${esc(n)}">`).join("")}</datalist>
       ${L.length>25?`<button class="btn" type="button" id="ppl-hoddall">${pplHodDAll?"Show first 25":`Show all ${L.length}`}</button>`:""}`:`<div class="note">No open ${esc(dep)} steps in the next 14 days.</div>`}</div>`}
-function pplHodEdit(pid,sid,f,v){const{p,s}=pplStep(pid,sid);if(!s)return;v=String(v||"").trim();const was=s[f]||"";if(v===was)return;s[f]=v;
+function pplHodEdit(pid,sid,f,v){const{p,s}=pplStep(pid,sid);if(!s)return;v=String(v||"").trim();const was=s[f]||"";if(v===was)return;
+  if(f==="who"&&v&&pplProgStep(s)&&!pplCamOk(v,p.plant)){toast(`${v} is not in CAM. Programming is for CAM people only.`);return}s[f]=v;
   (p.moves||(p.moves=[])).push({at:new Date().toISOString(),by:me.name,sid:s.id,step:pplStepName(s),kind:f,from:{v:was},to:{v},why:""});if(p.moves.length>100)p.moves=p.moves.slice(-100);
   pplLog(p,`${f==="who"?"Person":"Machine"} changed by ${me.name}: ${pplStepName(s)} ${was||"–"} → ${v||"–"}`);pplPut(p);toast(`${f==="who"?"Person":"Machine"} changed: ${v||"–"}`)}
 function pplHodPri(pid,sid,dir){const dep=pplHodDep,t=today(),lim=pplAdd(t,14),L=[];plans.forEach(p=>(p.steps||[]).forEach(s=>{if(s.done||s.hold||!pplDeptIs(s.dept,dep))return;if(!(s.pe&&s.pe<t)&&!(s.ps&&s.ps<=lim))return;L.push({p,s})}));
@@ -11386,7 +11399,8 @@ const pplRoleK=l=>{const x=PPL_S1.find(a=>key(a[1])===key(l)||a[0]===String(l||"
 const pplSame=(a,b)=>!!a&&!!b&&(key(a)===key(b)||pplW1(a)===pplW1(b));
 const pplOpenSet=()=>{const pl=curPlant;return new Set(pjAll().filter(r=>!r.v.done&&r.v.st!=="Cancelled"&&(!pl||!r.v.plant||r.v.plant===pl)).map(r=>key(r.no)))};
 function pplBusy(k,skip,open){open=open||pplOpenSet();const c=new Map();plans.forEach(p=>{if(skip&&key(p.id)===key(skip))return;const n=p.s1&&p.s1[k];if(n&&open.has(key(p.id)))c.set(pplW1(n),(c.get(pplW1(n))||0)+1)});return c}
-function pplSug(k,s1,no,pl,C){C=C||{};const T=C.T||pplSet(),team=(T.team[k]||[]).filter(Boolean);if(!team.length)return null;const EB=C.EB||pplEmpBy(),B=pplBusy(k,no,C.open);
+function pplSug(k,s1,no,pl,C){C=C||{};const T=C.T||pplSet(),EB=C.EB||pplEmpBy(),cam=PPL_CAM_S1.includes(k);let team=(T.team[k]||[]).filter(Boolean);
+  if(cam){team=team.filter(n=>pplCamOk(n,pl,EB));if(!team.length)team=pplCamPeople(pl)}if(!team.length)return null;const B=pplBusy(k,no,C.open);
   const L=team.map((n,i)=>{const w=pplWho(n,pl,EB);/* the full name from the Employee master, so the data check matches */return{n:w.k==="ok"&&w.e.name?String(w.e.name).trim():n,i,c:B.get(pplW1(n))||0,w:w.k}}).filter(o=>o.w!=="left"&&!(k==="pchk"&&pplSame(o.n,s1&&s1.prog)));
   if(!L.length)return null;L.sort((a,b)=>a.c-b.c||a.i-b.i);return{n:L[0].n,c:L[0].c,all:L}}
 function pplSugFill(p){const s={},C={T:pplSet(),EB:pplEmpBy(),open:pplOpenSet()};PPL_S1.forEach(([k])=>{const g=pplSug(k,p.s1,p.id,p.plant,C);if(!g)return;s[k]=g;if(pplEd()&&!String(p.s1[k]||"").trim()){p.s1[k]=g.n;g.put=1}});p._sug=s}
@@ -11440,12 +11454,13 @@ function pplMTo(W){const n=x=>{const v=pplNums(String(x??""))[0];return v==null?
 function pplMCtx(){const pl=curPlant||"P2",D=pplErpDepts(),EB=pplEmpBy(),W=pplMW,ops=W.ops.map(r=>r.op).filter(Boolean),steps=W.pre.concat(W.post).map(r=>r.op).filter(Boolean);
   const M=macs.filter(m=>m.status!=="Scrapped"&&(m.plant||"P1")===pl).sort((a,b)=>String(a.code||"").localeCompare(String(b.code||""),undefined,{numeric:true}));
   return{pl,D,EB,ops,steps,all:steps.concat(ops),M,people:pplPeople(pl),types:[...new Set(macs.map(m=>m.type).filter(Boolean))].sort(),
-    badDept:d=>d&&!pplDeptOk(d,D)?"Not a department in the ERP":"",badWho:n=>{const w=pplWho(n,pl,EB);return w.k==="ok"?"":w.k==="left"?"Has left":w.k==="many"?"More than one employee with this name":"Not in the Employee master"},
+    badDept:d=>d&&!pplDeptOk(d,D)?"Not a department in the ERP":"",badWho:(n,r)=>{const w=pplWho(n,pl,EB);const x=w.k==="ok"?"":w.k==="left"?"Has left":w.k==="many"?"More than one employee with this name":"Not in the Employee master";if(x)return x;
+      /* programming is for CAM people only (owner 2026-12-09) */return r&&(PPL_CAM_S1.includes(r.role)||/program/i.test(String(r.op||"")))&&!pplCamOk(n,pl,EB)?"Not in CAM: programming is for CAM people only":""},
     badMac:(x,r)=>pplMacFind(x,r&&r.pl||pl).length===1?"":"Not in Maintenance > machines"+(r&&r.pl&&r.pl!==pl?" of "+(plantName(r.pl)||r.pl):"")+" (or name differs)",
     macsOf:p2=>macs.filter(m=>m.status!=="Scrapped"&&(m.plant||"P1")===(p2||pl)).sort((a,b)=>String(a.code||"").localeCompare(String(b.code||""),undefined,{numeric:true})).map(m=>[pplMacN(m),pplMacN(m)]),badCode:x=>M.some(m=>pplNk(m.code)===pplNk(x))?"":"No machine with this Asset ID in Maintenance"}}
 function pplMBad(){if(!pplMW)return{};const C=pplMCtx(),W=pplMW,c={ops:0,steps:0,people:0,tt:0,mac:0,plates:0,cal:0};
   W.ops.forEach(r=>{if(C.badDept(r.dept))c.ops++;r.pref.forEach(x=>{if(C.badMac(x,r))c.ops++})});W.pre.concat(W.post).forEach(r=>{if(C.badDept(r.dept))c.steps++;if(r.after&&r.after!=="Final data"&&!C.all.includes(r.after))c.steps++});
-  W.team.concat(W.opTeam).forEach(r=>r.names.forEach(n=>{if(C.badWho(n))c.people++}));W.tt.forEach(r=>{if(r.act&&!C.all.includes(r.act))c.tt++});
+  W.team.concat(W.opTeam).forEach(r=>r.names.forEach(n=>{if(C.badWho(n,r))c.people++}));W.tt.forEach(r=>{if(r.act&&!C.all.includes(r.act))c.tt++});
   W.only.concat(W.msz).forEach(r=>{if(r.m&&C.badCode(r.m))c.mac++});(W.mop||[]).forEach(r=>{if(r.m&&C.badMac(r.m))c.mac++;r.names.forEach(n=>{if(C.badWho(n))c.mac++})});W.plNo.forEach(r=>r.ops.forEach(o=>{if(!C.ops.includes(o))c.plates++}));return c}
 const pplMSel=(o,v,attrs)=>`<span data-nocb><select ${attrs} style="width:auto;max-width:220px">${[...new Set(o.concat(v&&!o.some(x=>(Array.isArray(x)?x[0]:x)===v)?[v]:[]))].map(x=>{const[val,l]=Array.isArray(x)?x:[x,x];return`<option value="${esc(val)}"${val===v?" selected":""}>${esc(l||"–")}</option>`}).join("")}</select></span>`;
 /* one table: cols [{f,l,t:"txt"|"num"|"sel"|"chips"|"chk"|"date",o:options,bad:fn,w}]; rows edit pplMW[k] in place */
@@ -11542,18 +11557,18 @@ function pplSugHint(p,k){const g=p._sug&&p._sug[k];if(!g)return`<span id="pplsh-
 function pplIn(id,v,o){o=o||{};return`<input id="${id}" value="${esc(v||"")}"${o.list?` list="${o.list}"`:""}${o.type?` type="${o.type}"`:""}${o.ro?" disabled":""}${o.ph?` placeholder="${esc(o.ph)}"`:""} style="${o.w?"width:"+o.w:""}" autocomplete="off">`}
 function pplDraw(){const W=pplW;if(!W)return;$("#pplWin")&&$("#pplWin").remove();const p=W.p,v=W.v,pb=v.pb||{},ED=pplEd(),t=today(),S=pplProj(p,t),CU=pjCustOk();
   const d=document.createElement("div");d.className="modal";d.id="pplWin";d.setAttribute("role","dialog");d.setAttribute("aria-label","Plan "+p.id);
-  const ppl=pplPeople(p.plant),dl=`<datalist id="ppl-names">${ppl.map(n=>`<option value="${esc(n)}">`).join("")}</datalist>`;
+  const ppl=pplPeople(p.plant),dl=`<datalist id="ppl-names">${ppl.map(n=>`<option value="${esc(n)}">`).join("")}</datalist><datalist id="ppl-cam">${pplCamPeople(p.plant).map(n=>`<option value="${esc(n)}">`).join("")}</datalist>`;
   const kv=(l,x)=>`<div>${esc(l)}</div><div>${x==null||x===""?"–":esc(x)}</div>`,fd=x=>x?dmy(x):"";
   const scope=PB_SCOPE.map(([k,l])=>{const x=String(pb[k]||"").trim();if(!x)return"";return`<span class="chip ${/^no\b/i.test(x)?"calc":"pl-g"}">${esc(l)}${/^yes$/i.test(x)?"":": "+esc(x)}</span>`}).join(" ");
   const s1L=`<div class="pplbox"><div class="pplh lg">From the project (filled by sales) · read only</div><div class="pplkv">${kv("Metal type and scope",pb.metal)}${kv("Material cutting data",fd(pb.cut))}${kv("Final data",fd(pb.final))}${kv("Revision data",fd(pb.rev))}${kv("Mould class",pb.cls)}${kv("Mould size",pb.size)}${kv("Mould weight (kg)",pb.wt)}${kv("Planned dispatch",fd(pb.plan))}<div>Scope</div><div>${scope||"–"}</div>${kv("Delivery mode",pb.mode)}${kv("Sector",v.pa&&v.pa.sector)}${kv("Notes",pb.note)}</div></div>`;
   const s1R=`<div class="pplbox"><div class="pplh dg">Filled by planner</div><div class="pplkv"><div title="Degree of difficulty: mould bases differ in work content and accuracy">DOD (degree of difficulty)</div><div><select id="ppl1-dod" style="width:auto"${ED?"":" disabled"}><option value="">–</option>${[1,2,3,4].map(n=>`<option${String(p.s1.dod||"")===String(n)?" selected":""}>${n}</option>`).join("")}</select></div>
-    ${PPL_S1.map(([k,l])=>`<div>${esc(l)}</div><div>${pplIn("ppl1-"+k,p.s1[k],{list:"ppl-names",ro:!ED,w:"100%"})}${pplSugHint(p,k)}</div>`).join("")}<div>Remarks</div><div><textarea id="ppl1-rem" rows="2"${ED?"":" disabled"}>${esc(p.s1.rem||"")}</textarea></div></div></div>`;
+    ${PPL_S1.map(([k,l])=>`<div>${esc(l)}</div><div>${pplIn("ppl1-"+k,p.s1[k],{list:PPL_CAM_S1.includes(k)?"ppl-cam":"ppl-names",ro:!ED,w:"100%"})}${pplSugHint(p,k)}</div>`).join("")}<div>Remarks</div><div><textarea id="ppl1-rem" rows="2"${ED?"":" disabled"}>${esc(p.s1.rem||"")}</textarea></div></div></div>`;
   const stage1=`<div class="pplgrid2">${s1L}${s1R}</div><div class="row" style="gap:8px;flex-wrap:wrap"><span class="note">${ED&&p._sug&&Object.values(p._sug).some(g=>g.put)?"Names in empty boxes are suggested: the least busy person of that job's team (Masters > Stage 1 teams). Change any name. ":""}Names come from the Employee master; you can also type one.</span><span style="flex:1"></span>${ED?`<button class="btn primary" type="button" id="ppl-s1save">Save stage 1 → Stage 2</button>`:""}</div>`;
   const F=pplFore(p,t),ex=s=>{if(p.hold)return null;const x=F.E.get(s.id);return x&&x.slip>0?x:null};
   const chip=s=>{const k=pplSt(s,t),c=PPL_C[k],x=ex(s);return`<span class="chip ${c[0]}">${k==="done"?"✓ ":""}${esc(pplD(s.ps)||"no date")}${s.pe&&s.pe!==s.ps?"–"+esc(pplD(s.pe)):""}</span>${x?`<br><span class="note" style="color:var(--danger)">exp. ${esc(pplD(x.e))}</span>`:""}`};
   const rowL=g=>(p.steps||[]).filter(s=>s.g===g);
   const listT=g=>{const L=rowL(g);if(!L.length)return`<div class="note" style="padding:6px 10px">No steps.</div>`;return`<div class="tablebox"><table class="mt"><thead><tr><th>Step</th><th>Department</th><th>Person</th><th>Hours</th><th>Start</th><th>End</th><th title="From the linked steps">Expected end</th><th>Status</th><th></th></tr></thead><tbody>${L.map(s=>{const k=pplSt(s,t),x=F.E.get(s.id);
-    return`<tr data-psid="${s.id}"><td>${esc(s.op)}</td><td>${esc(s.dept)}</td><td>${pplIn("",s.who,{list:"ppl-names",ro:!ED,w:"120px"}).replace("<input ",'<input data-sf="who" ')}</td><td>${pplIn("",s.hrs,{type:"number",ro:!ED,w:"64px"}).replace("<input ",'<input data-sf="hrs" ')}</td>
+    return`<tr data-psid="${s.id}"><td>${esc(s.op)}</td><td>${esc(s.dept)}</td><td>${pplIn("",s.who,{list:pplProgStep(s)?"ppl-cam":"ppl-names",ro:!ED,w:"120px"}).replace("<input ",'<input data-sf="who" ')}</td><td>${pplIn("",s.hrs,{type:"number",ro:!ED,w:"64px"}).replace("<input ",'<input data-sf="hrs" ')}</td>
     <td>${pplIn("",s.ps,{type:"date",ro:!ED}).replace("<input ",'<input data-sf="ps" ')}</td><td>${pplIn("",s.pe,{type:"date",ro:!ED}).replace("<input ",'<input data-sf="pe" ')}</td><td style="white-space:nowrap${x&&x.slip>0?";color:var(--danger);font-weight:600":""}">${s.done||!x?"–":esc(pplD(x.e))+(x.slip>0?` (+${x.slip})`:"")}</td><td><span class="chip ${PPL_C[k][0]}">${esc(PPL_C[k][1])}${s.done?" "+esc(pplD(s.done)):""}</span></td>
     <td style="white-space:nowrap">${pplDoneOk(s)?(s.done?`<button class="btn" type="button" data-pwm="undo">Undo</button>`:`<button class="btn" type="button" data-pwm="done">✓ Done</button>`):""}${ED?` <button class="linkbtn note" type="button" data-pwdel="1" title="Remove this step">✕</button>`:""}</td></tr>`}).join("")}</tbody></table></div>`};
   const cols=pplCols(rowL("op")),plates=p.plates&&p.plates.length?p.plates:[...new Set(rowL("op").map(s=>s.plate))],T=pplSet();
@@ -11602,6 +11617,7 @@ function pplWire(d){const W=pplW,p=W.p,q=x=>d.querySelector(x),stepOf=el=>{const
     if(el.dataset.plsz!=null){(p.psz||(p.psz={}))[el.dataset.plsz]=el.value.trim();return}
     if(el.dataset.colw!=null){(p.steps||[]).forEach(s=>{if(s.g==="op"&&s.op===el.dataset.colw)s.who=el.value});return}});
   d.addEventListener("change",e=>{const el=e.target;if(!pplEd())return;
+    {const k=el.id&&el.id.startsWith("ppl1-")?el.id.slice(5):"",st=el.dataset.sf==="who"?stepOf(el):null;if((PPL_CAM_S1.includes(k)||pplProgStep(st))&&el.value.trim()&&!pplCamOk(el.value,p.plant)){toast(`${el.value.trim()} is not in CAM. Programming is for CAM people only: ${pplCamPeople(p.plant).join(", ")||"no CAM person in the Employee master"}`);el.style.outline="2px solid #e5484d"}else el.style.outline=""}
     if(el.id==="ppl1-dod"){p.s1.dod=el.value;W.dirty=true;return}
     if(el.id==="ppl1-prog"){/* program checking must be someone else: a suggested checker equal to the new programmer is re-suggested */const g0=p._sug&&p._sug.pchk;if(g0&&g0.put&&pplSame(p.s1.pchk,p.s1.prog))p.s1.pchk="";pplSugFill(p);pplDraw();return}
     if(el.dataset.colm!=null){(p.steps||[]).forEach(s=>{if(s.g==="op"&&s.op===el.dataset.colm)s.mac=el.value});W.dirty=true;return}
@@ -11705,6 +11721,8 @@ function pplProcOk(op,P){const W=pplK(op).split(/[^a-z0-9]+/).filter(w=>w.length
 function pplIssues(p,o){o=o||{};const EB=o.EB||pplEmpBy(),D=o.D||pplErpDepts(),out=[],pl=p.plant,seen=new Set(),add=(k,t)=>{if(!seen.has(k+t)){seen.add(k+t);out.push([k,t])}};
   const who=(n,where)=>{if(!n)return;const r=pplWho(n,pl,EB);if(r.k==="miss")add("p",`${n}: not in the Employee master (${where})`);else if(r.k==="many")add("p",`${n}: ${r.L.length} employees have this first name (${r.L.slice(0,3).map(x=>x.e.name).join(", ")}); type the full name (${where})`);else if(r.k==="left")add("p",`${n}: has left (Employee master) (${where})`);else if(r.k==="plant")add("p",`${n}: works in ${plantName(r.e.plant)||r.e.plant} (${where})`)};
   PPL_S1.forEach(([k,l])=>who((p.s1||{})[k],"Stage 1 "+l));if(p.s1At)PPL_S1.slice(0,8).forEach(([k,l])=>{if(!(p.s1||{})[k])add("g",`Stage 1: no one for ${l}`)});
+  /* programming given to someone not in CAM */
+  {const pr=(n,where)=>{if(String(n||"").trim()&&pplWho(n,pl,EB).k!=="miss"&&!pplCamOk(n,pl,EB))add("p",`${n}: not in CAM, programming is for CAM people only (${where})`)};PPL_CAM_S1.forEach(k=>pr((p.s1||{})[k],"Stage 1 "+((PPL_S1.find(x=>x[0]===k)||[])[1]||k)));(p.steps||[]).forEach(s=>{if(pplProgStep(s)&&!s.done)pr(s.who,s.op)})}
   /* "Starts after" links that cannot be used (owner 2026-12-09 "activity connect to other is not taking correctly") */
   if((p.steps||[]).length)pplLinks(p).bad.forEach(([s,why])=>add("g",`Link: ${s?s.op+(s.g==="op"?" "+s.plate:"")+" ":""}${why}`));
   const S=p.steps||[];S.forEach(s=>{who(s.who,s.plate?s.op:s.op);if(s.mac&&!pplMacOk(s.mac,pplOpPl(s.op,pl))){const n=pplMacFind(s.mac,pplOpPl(s.op,pl)).length;add("m",n>1?`${s.mac}: ${n} machines have this name in Maintenance, pick one (${s.op})`:`${s.mac}: not in Maintenance > machines (${s.op})`)}if(s.dept&&!pplDeptOk(s.dept,D))add("d",`${s.dept}: no such department in the ERP (${s.op})`)});
