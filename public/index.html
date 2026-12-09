@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#1d3346">
-<meta name="zt-build" content="ee97f56cd7cd">
+<meta name="zt-build" content="2ae8f9a39d7a">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/favicon.png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
@@ -5728,7 +5728,8 @@ const otRate=s=>s&&s.otPay!=null&&s.otPay!==""&&s.otPay!=="wb"?Math.max(0,+s.otP
 const OT_RATES=[["wb","Payroll workbook rule"],[0,"Hours only, not paid"],[1,"Single rate"],[1.5,"1.5x rate"],[2,"Double rate"]];
 const otRateTxt=v=>(OT_RATES.find(x=>x[0]===v)||[0,v+"x rate"])[1];
 const otSees=()=>!!me&&(isRole("Admin","Director")||has("lv.view")||has("lv.edit"));
-const otCanFix=a=>!!me&&(isRole("Admin")||hasIn("lv.edit",a.plant));
+/* who may type or change the final overtime: HR (leave edit right for that plant), Admin and Director only (owner 2026-12-09); HODs and others see it read-only */
+const otCanFix=a=>!!me&&(isRole("Admin","Director")||hasIn("lv.edit",a.plant));
 const otWait=()=>lvs.filter(a=>a.kind==="ot"&&a.status==="Approved"&&!a.fin&&a.from<=today()&&inPlant(a)&&otCanFix(a));
 /* "1:40", "01:40", "1.40" = 1 h 40 min; "1.5" = 1 h 30 min; "90m" = 90 min */
 const otParse=v=>{v=String(v||"").trim().toLowerCase();let m;if(!v)return null;if((m=/^(\d{1,2})[:.](\d{2})$/.exec(v))&&+m[2]<60)return +m[1]*60+ +m[2];if((m=/^(\d+)\s*m(in)?$/.exec(v)))return +m[1];if(/^\d{1,2}(\.\d+)?$/.test(v))return Math.round(+v*60);return null};
@@ -5759,7 +5760,7 @@ function otExcel(m,seen,Rof){const H=HC(),s=H.settings(hrSet()),D=H.days(m),hr=v
   const hd=["Emp No","Name","Department","Plant","Shift hours","Rate on Employee master"].concat(rows.some(r=>"Monthly salary" in r)?["Monthly salary"]:[],["Hour rate","Rule used"],D.map(d=>d.slice(8)),["Normal day hrs","Weekly off hrs","Holiday hrs","Double (emergency) hrs","Comp off hrs (not paid)","Total paid hrs"],rows.some(r=>"OT amount (as on slip)" in r)?["OT amount (as on slip)"]:[],["Waiting for HR final","Corrected by HR"]);
   const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(rows,{header:hd}),"OT per employee");XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(ent),"OT entries");
   XLSX.writeFile(wb,`Overtime-${curPlant?plantName(curPlant)+"-":""}${m}.xlsx`);toast(`Overtime Excel: ${rows.length} employee${rows.length>1?"s":""}, ${ent.length} overtime${ent.length>1?"s":""}`)}
-function otTab(B){const H=HC(),t=today(),RM=new Map(),ed=isRole("Admin")||has("att.edit")||has("sal.edit"),s=H.settings(hrSet());
+function otTab(B){const H=HC(),t=today(),RM=new Map(),ed=isRole("Admin","Director")||has("att.edit")||has("sal.edit"),s=H.settings(hrSet());
   const Rof=a=>{const e=empById(a.eid),m=String(a.from).slice(0,7),k=a.eid+"|"+m;if(!e)return null;if(!RM.has(k))RM.set(k,empMonth(e,m));return RM.get(k)};
   const seen=a=>a.kind==="ot"&&inPlant(a)&&(isRole("Admin","Director")||hasIn("lv.view",a.plant)||hasIn("lv.edit",a.plant));
   const W=otWait(),M=lvs.filter(a=>seen(a)&&String(a.from).slice(0,7)===otMon&&(a.status==="Approved"||a.status==="Pending")),hod=M.filter(a=>a.status==="Pending");

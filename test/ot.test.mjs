@@ -29,7 +29,7 @@ assert.match(cleanApp({ kind: "ot", from: "2026-11-20", tFrom: "17:30", tTo: "20
   assert.equal(run({ plant: "P1", otm: "1.5" }).amt, Math.round(77 * 729 * 1.5 / 60));
   assert.equal(run({ plant: "P2" }, "2026-12", { otPay: 2 }).hour, 77, "company double rate: workbook hour too");
   assert.equal(run({ plant: "P2", otm: "1" }, "2026-12", { wbFrom: "off" }).hour, 64.52, "workbook rule off: one day's pay ÷ shift hours as before"); }
-assert.match(app, /const otManual=/); assert.match(app, /✏ Corrected by HR: /); assert.match(app, /"Corrected by HR":otManual\(a\)/); assert.match(app, /function otExcel\(/); assert.match(app, /id="ot-xl"/); assert.match(app, /id="ot-own"/); assert.match(app, /Over 12 hours applied/);
+assert.ok(app.includes('const otCanFix=a=>!!me&&(isRole("Admin","Director")||hasIn("lv.edit",a.plant));'), "final overtime: HR, Admin, Director only"); assert.match(app, /const otManual=/); assert.match(app, /✏ Corrected by HR: /); assert.match(app, /"Corrected by HR":otManual\(a\)/); assert.match(app, /function otExcel\(/); assert.match(app, /id="ot-xl"/); assert.match(app, /id="ot-own"/); assert.match(app, /Over 12 hours applied/);
 assert.match(my, /over 12 hours: check AM \/ PM/); assert.match(my, /pick the date the night started/);
 
 // ---------- approval: the HOD only (HR when there is no HOD) ----------
