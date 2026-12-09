@@ -18,7 +18,7 @@ assert.equal(R.ot.wb, true); assert.deepEqual([R.ot.split.n, R.ot.split.wo, R.ot
 assert.equal(R.ot.amt, Math.round(25000 / 26 / 8.5) * 6);
 R = mon(35000); assert.equal(R.ot.split.single, true); assert.equal(R.ot.amt, Math.round(35000 / 26 / 8.5) * 5, "Plant 2 above 30,000: single rate for all 5 hours");
 R = mon(35000, { plant: "P1" }); assert.equal(R.ot.split.single, false); assert.equal(R.ot.amt, Math.round(35000 / 26 / 8.5) * 6, "Plant 1 sheet: weekly off 1.5x at every salary");
-R = mon(25000, { otm: "2" }); assert.equal(R.ot.wb, false); assert.equal(R.ot.amt, Math.round(25000 / 31 / 8.5 * 5 * 2), "own rate on the Employee master still wins");
+R = mon(25000, { otm: "2" }); assert.equal(R.ot.wb, false); assert.equal(R.ot.amt, Math.round(25000 / 26 / 8.5) * 5 * 2, "own rate on the Employee master still wins (hour as the workbook, owner 2026-12-09)");
 R = mon(25000, {}, { otPay: 1.5 }); assert.equal(R.ot.wb, false, "a company rate HR picked still wins");
 R = mon(25000, {}, { otPay: "wb" }); assert.equal(R.ot.wb, true);
 R = mon(25000, {}, {}, "2026-11"); assert.equal(R.ot.wb, false, "before Dec 2026 the old single rate");
@@ -81,3 +81,29 @@ console.log("sandwich ok");
   assert.equal(m(25000, { otPay: 1, wbFrom: "off" }).amt, Math.round(25000 / 31 / 8.5 * 2 + 25000 / 31 / 8.5 * 2), "company single rate: that hour still double"); }
 assert.ok(app.includes("data-otx2=") && app.includes("x2:1") && app.includes("paid double: emergency"), "Overtime check: Pay double (emergency) tick, reason needed");
 console.log("double ok");
+
+// ---------- owner 2026-12-09: PF / ESIC opt-out, comp off or overtime pay (never both), slip wording ----------
+{ const e = { code: "E9", plant: "P2", etype: "Permanent", pan: "X", bank: "1", ifsc: "I", mobile: "9" };
+  const R0 = H.month("2026-12", { emp: e, rec: { d: {} }, leaves: [], sal: { type: "Monthly", rate: 18000 }, set: {}, upto: "2026-12-31" });
+  const sl = H.slip(R0, { pf: true }), so = H.slip(R0, { pf: true, pfOut: true, esiOut: true });
+  assert.ok(sl.ded.some((d) => /^PF/.test(d[0])) && sl.ded.some((d) => /^ESIC/.test(d[0])));
+  assert.ok(!so.ded.some((d) => /^(PF|ESIC)/.test(d[0])), "opted out: no PF, no ESIC");
+  assert.deepEqual(H.slipReady({ emp: e, sal: {}, R: R0, sl, pf: false }).filter((k) => /uan|esi|nopf/.test(k)), ["uan", "esi", "nopf"]);
+  assert.deepEqual(H.slipReady({ emp: e, sal: {}, R: R0, sl: so, pf: false, pfOut: true, esiOut: true }).filter((k) => /uan|esi|nopf/.test(k)), [], "no UAN / ESI / PF tick flags when opted out");
+  const rec = { d: { "03": { st: "P", in: "08:30", out: "18:30" } } }, L = [{ kind: "ot", status: "Approved", from: "2026-12-03", tFrom: "08:30", tTo: "18:30", fin: { mins: 600 } }];
+  const mk = (otm) => H.slip(H.month("2026-12", { emp: { ...e, otm }, rec, leaves: L, sal: { type: "Monthly", rate: 18000 }, set: { wo: [4] }, upto: "2026-12-31" }), {});
+  const paid = mk("1"); assert.equal(paid.days.coff, 0, "overtime paid: no Coff Days"); assert.ok(paid.ot.amt > 0);
+  const co = H.month("2026-12", { emp: { ...e, otm: "co" }, rec, leaves: [{ ...L[0], fin: { mins: 600, co: 1 } }], sal: { type: "Monthly", rate: 18000 }, set: { wo: [4] }, upto: "2026-12-31" });
+  const cs = H.slip(co, {}); assert.equal(cs.days.coff, 1, "comp-off staff: Coff Days"); assert.ok(!cs.ot || !cs.ot.amt, "and no overtime pay");
+  const doc = H.slipDoc([{ sl: paid, emp: { name: "A" } }], { logo: "" });
+  assert.match(doc, /<td>Overtime<\/td>/); assert.doesNotMatch(doc, /Overtime \(/); assert.match(doc, /Gross Salary</); assert.doesNotMatch(doc, /Gross Payable Salary|\(CTC\)/); }
+assert.match(app, /id="sf-\$\{k\}"/); assert.match(app, /\["pfOut","PF opted out"\],\["esiOut","ESIC opted out"\]/);
+console.log("optout ok");
+// ---------- owner 2026-12-09: the running slip is a till-today figure ----------
+{ const e = { code: "E8", plant: "P2" }, rec = { d: {} }; for (let i = 1; i <= 9; i++) rec.d[String(i).padStart(2, "0")] = i === 5 ? { st: "A" } : { st: "P", in: "08:30", out: "18:30" };
+  const live = H.slip(H.month("2026-12", { emp: e, rec, leaves: [], sal: { type: "Monthly", rate: 31000 }, set: { wo: [4] }, upto: "2026-12-09" }), {});
+  assert.equal(live.days.ahead, 22); assert.equal(live.days.payable, 8, "9 days so far, 1 absent"); assert.equal(live.pay, 8000, "paid only for days up to today");
+  assert.match(H.slipDoc([{ sl: live, emp: { name: "A" } }], {}), /<td>8 \(till today\)<\/td>/);
+  const done = H.slip(H.month("2026-12", { emp: e, rec, leaves: [], sal: { type: "Monthly", rate: 31000 }, set: { wo: [4] }, upto: "2027-01-05" }), {});
+  assert.equal(done.days.ahead, 0); assert.equal(done.days.payable, null); }
+console.log("live ok");
