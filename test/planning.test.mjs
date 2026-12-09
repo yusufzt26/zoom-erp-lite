@@ -84,3 +84,6 @@ console.log("planning shift operators ok");
 assert.ok(app.includes("async function pplHXOut(L,name)") && app.includes("function pplHXApply(rows,plan)") && app.includes('id="ppl-hxout"') && app.includes('data-qfx="in"') && app.includes("async function pplHXInPlan(f)"), "plate hours sheet out and back in, Machine load + Quick fill");
 assert.ok(app.includes("plate operations have a machine but no hours"), "Machine load counts steps with no hours");
 console.log("planning hours excel ok");
+// BOM upload (owner 2026-12-09 "description, size, qty, operation and its hours")
+assert.ok(app.includes("async function pplBomOut(p)") && app.includes("async function pplBomRead(f)") && app.includes("function pplBomApply(p,B,v)") && app.includes('id="ppl-bomin"') && app.includes("const pplBomMaster="), "BOM sheet out, upload fills plates, sizes, qty, operations, hours");
+console.log("planning bom ok");
