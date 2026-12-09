@@ -45,7 +45,7 @@ console.log("planning hod ok");
 assert.ok(app.includes('const PPL_PW0=[["d","Dispatch on time"],["m","Plans made on time"],["s","Low slip"],["c","Complete plans"],["b","Machines balanced"],["i","Machines not idle"],["a","Plan accuracy"]]') && app.includes('["pln","📅","Planner",[["d","Dispatch on time",25],["m","Plans made on time after final data",10],["s","Low slip (few date moves)",20],["c","Complete plans (no Data-check gaps)",10],["b","Machines not over-loaded",10],["i","Machines not idle",10],["a","Accuracy of plan (done within {d} of planned end)",15,{d:["dn",1]}]]]') && app.includes("function pplPlanners(from,t)") && app.includes('data-mc="s1d"'), "planner score");
 console.log("planning planner ok");
 // Urgent job (owner 2026-12-08: "select only machine, and only that machine plan should get rescheduled")
-assert.ok(app.includes("function pplUrgCalc(mac,hrs,from)") && app.includes('id="ppl-urg"') && app.includes("store.set(\"plset\",Object.assign({urg:pplUrg()},x,"), "urgent job reschedules one machine, kept through masters save");
+assert.ok(app.includes("function pplUrgCalc(mac,hrs,from)") && app.includes('id="ppl-urg"') && app.includes("store.set(\"plset\",Object.assign({urg:pplUrg(),opw:pplOpw()},x,"), "urgent job reschedules one machine, kept through masters save");
 console.log("planning urgent ok");
 // Machine auto-allot by plate size + operation (owner 2026-12-08)
 assert.ok(app.includes("function pplMacPick(p,s,v,busy)") && app.includes('id="ppl-amac"') && app.includes("data-plsz"), "machine auto-allot");
@@ -74,3 +74,13 @@ for(const s of ["function pplMFrom(","function pplMTo(","function pplMTbl(","fun
 console.log("planning simple masters ok");
 for(const s of ["const PPL_SHIFTS0=","const pplShH=","pplMTbl(\"shifts\"","class=\"pplcj\"","pplfree","function pplLoadHTML("])assert.ok(app.includes(s),s);
 console.log("planning machine calendar ok");
+// tentative shift operators (owner 2026-12-09, chose "Masters default + weekly plan")
+assert.ok(app.includes("function pplShOps(days,mlist,SH,T)") && app.includes("H.hasPlan(C.hs,o.e)") && app.includes("function pplOpAway(e,d,C)"), "operator per shift from usual operators + HR rotation, leave, weekly off");
+assert.ok(app.includes('pplMTbl("mop"') && app.includes('["Usual operators","mop"') && app.includes("mop:s.mop&&typeof s.mop"), "usual operators per machine in Masters + Excel");
+assert.ok(app.includes('id="ppl-opv"') && app.includes("function pplOpPlanHTML(") && app.includes("function pplOpCopy()") && app.includes('data-pplopw="'), "weekly operator plan with copy last week");
+assert.ok(app.includes("const pplHrShifts=()=>"), "machine shifts default to HR day/night shifts");
+console.log("planning shift operators ok");
+// hours by Excel (owner 2026-12-09 "it can have excel upload option also")
+assert.ok(app.includes("async function pplHXOut(L,name)") && app.includes("function pplHXApply(rows,plan)") && app.includes('id="ppl-hxout"') && app.includes('data-qfx="in"') && app.includes("async function pplHXInPlan(f)"), "plate hours sheet out and back in, Machine load + Quick fill");
+assert.ok(app.includes("plate operations have a machine but no hours"), "Machine load counts steps with no hours");
+console.log("planning hours excel ok");
