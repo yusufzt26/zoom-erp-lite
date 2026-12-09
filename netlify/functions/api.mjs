@@ -16,9 +16,10 @@ import { promises as dns } from "node:dns";
 import { bioApi, bioKeyApi } from "../bio.mjs";
 import { helpApi } from "../help.mjs";
 import { REMIND_COLLS, remindAlerts, remindCheck } from "../remind.mjs";
+import { doOwner } from "../claude-do.mjs";
 import { essApi, hrHas, hrHasIn, acctIn, todayIST, imgOk, MRIMG_RE, mrImgId } from "../ess.mjs";
 
-const COLLS = new Set(["reqs", "saved", "grns", "pays", "rgps", "slips", "deletedPOs", "suppliers", "rates", "bins", "masters", "costing", "items", "customers", "deals", "fups", "sorders", "dchallans", "invoices", "jobs", "dnotes", "cnotes", "obills", "bank", "jwins", "tallymap", "tallyout", "cash", "emps", "macs", "mreqs", "pms", "capa", "att", "leaves", "lvbal", "hols", "hrset", "sal", "adv", "kz", "kzimg", "fb", "ntc", "pcr", "pout", "plog", "plans", "plset", "stask"]);
+const COLLS = new Set(["reqs", "saved", "grns", "pays", "rgps", "slips", "deletedPOs", "suppliers", "rates", "bins", "masters", "costing", "items", "customers", "deals", "fups", "sorders", "dchallans", "invoices", "jobs", "dnotes", "cnotes", "obills", "bank", "jwins", "tallymap", "tallyout", "cash", "emps", "macs", "mreqs", "pms", "capa", "att", "leaves", "lvbal", "hols", "hrset", "sal", "adv", "kz", "kzimg", "fb", "ntc", "pcr", "pout", "plog", "plans", "plset", "stask", "cdraft"]);
 // salary rates: sent to and saved by HR / Admin / Director only (sal.view / sal.edit), never to everyone's browser
 // collections only some people may read or change (by right, in the record's plant). adv: the employee's HOD also sees it and may approve it.
 // kzimg: kaizen photos are never sent in /api/sync (too big); the page fetches each one from /api/kzimg.
@@ -179,7 +180,7 @@ async function scanDoc(b) {
 async function body(req) { try { return await req.json(); } catch { return {}; } }
 
 // ---------- Restore to an earlier date (Admin and Director) ----------
-const COLL_WORDS = { reqs: "purchase requests", saved: "POs", grns: "GRNs", pays: "payments", rgps: "returnable challans", slips: "issue slips", deletedPOs: "deleted-PO log", suppliers: "suppliers", rates: "rates", bins: "stock bins", masters: "masters and settings", costing: "rates and costing", items: "items", customers: "customers", deals: "RFQs and quotations", fups: "follow-ups", sorders: "sales orders", dchallans: "sales challans", invoices: "sales invoices", jobs: "jobs", dnotes: "debit notes", cnotes: "credit notes", obills: "opening bills", bank: "bank statement lines", jwins: "job work inward" , tallymap: "Tally ledger links", tallyout: "sent-to-Tally marks", cash: "cash book", emps: "employees", capa: "QC CAPAs", plans: "project plans", plset: "planning masters", stask: "special tasks"};
+const COLL_WORDS = { reqs: "purchase requests", saved: "POs", grns: "GRNs", pays: "payments", rgps: "returnable challans", slips: "issue slips", deletedPOs: "deleted-PO log", suppliers: "suppliers", rates: "rates", bins: "stock bins", masters: "masters and settings", costing: "rates and costing", items: "items", customers: "customers", deals: "RFQs and quotations", fups: "follow-ups", sorders: "sales orders", dchallans: "sales challans", invoices: "sales invoices", jobs: "jobs", dnotes: "debit notes", cnotes: "credit notes", obills: "opening bills", bank: "bank statement lines", jwins: "job work inward" , tallymap: "Tally ledger links", tallyout: "sent-to-Tally marks", cash: "cash book", emps: "employees", capa: "QC CAPAs", plans: "project plans", plset: "planning masters", stask: "special tasks", cdraft: "drafts made by Claude"};
 async function canRestore(me) { if (await isAdmin(me)) return true; const u = await profile(me); return !!u && ["Director", "Approver"].includes(u.role); }
 const topRev = async (c = { query: (t, p) => pool().query(t, p) }) => Number((await c.query("SELECT COALESCE(MAX(rev),0)::bigint AS r FROM records")).rows[0].r);
 async function startRev() { const r = await q("SELECT rev FROM restore_points WHERE kind='start' ORDER BY pid LIMIT 1"); return r[0] ? Number(r[0].rev) : 0; }
@@ -338,11 +339,13 @@ async function tallyKeyApi(me, m, req) {
   return json({ error: "Unknown action" }, 400);
 }
 
-// Claude connector keys (Users & rights > Claude connector): Claude reads the ERP through /mcp/<key> (netlify/claude-mcp.mjs, read only)
+// Claude connector keys (Users & rights > Claude connector): Claude reads the ERP through /mcp/<key> (netlify/claude-mcp.mjs).
+// A key the owner (YUSUF) made also gets the draft / change tools (netlify/claude-do.mjs) while he is Admin: canDo says which keys.
 async function claudeKeyApi(me, m, req) {
   if (!(await isAdmin(me))) return json({ error: "Only the Admin can make or stop Claude connector keys" }, 403);
-  const list = async () => (await q("SELECT id,label,created_by,created_at,last_used_at,revoked FROM sync_keys WHERE kind='claude' ORDER BY id DESC LIMIT 20")).map((r) => ({ ...r, id: Number(r.id) }));
-  if (m === "GET") return json({ keys: await list() });
+  const own = normName(doOwner()).toUpperCase(), ownU = await profile(((await mastersDoc()) || { users: [] }).users.map((u) => u && u.name).find((n) => normName(n).toUpperCase() === own) || "");
+  const list = async () => (await q("SELECT id,label,created_by,created_at,last_used_at,revoked FROM sync_keys WHERE kind='claude' ORDER BY id DESC LIMIT 20")).map((r) => ({ ...r, id: Number(r.id), canDo: !!ownU && ownU.role === "Admin" && normName(r.created_by).toUpperCase() === own }));
+  if (m === "GET") return json({ keys: await list(), owner: doOwner() });
   const b = await body(req); const action = String(b.action || "");
   if (action === "new") {
     const n = await q("SELECT COUNT(*)::int AS n FROM sync_keys WHERE NOT revoked AND kind='claude'"); if (n[0].n >= 3) return json({ error: "There are already 3 working Claude keys. Stop one you do not use first." }, 400);
