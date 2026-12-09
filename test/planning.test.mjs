@@ -95,3 +95,7 @@ console.log("planning hod board ok");
 // every HOD: person, machine, priority of own department (owner 2026-12-09)
 assert.ok(app.includes("function pplHodDeptHTML()") && app.includes("function pplHodEdit(pid,sid,f,v)") && app.includes("function pplHodPri(pid,sid,dir)") && app.includes("data-hoded=") && app.includes("return out.sort((a,b)=>(a.s.pri??999)-(b.s.pri??999))"), "every HOD changes person, machine, priority; My tasks follows priority");
 console.log("planning hod dept ok");
+// owner rule: priority / urgent never change the machine
+{const body=n=>{const i=app.indexOf("function "+n+"(");const j=app.indexOf("\nfunction ",i+10);return app.slice(i,j)};
+ ["pplHodPri","pplHodOrd","pplUrgCalc"].forEach(n=>assert.ok(!/\.mac\s*=[^=]/.test(body(n)),n+" must not change the machine"));}
+console.log("planning priority same machine ok");
