@@ -16,5 +16,5 @@ assert.ok(app.includes('obills.filter(o=>o.kind==="sup").forEach(o=>R.push({k:"o
 assert.ok(app.includes('["Production",L.filter(x=>PR.includes(x[0]))],["Accounts",L.filter(x=>AC.includes(x[0]))]') && app.includes('["Store",L.filter('), "Stock & accounts split into Store, Production and Accounts");
 assert.ok(app.includes('A.splice(k+1,0,["dnv","↩️","Debit notes"])') && app.includes('id="tab-dnv"') && app.includes('(v==="dnv"?has("dn.view"):false)') && app.includes('if(v==="dnv"){s0(can("acct")?"acct":v)'), "Debit notes menu item opens Accounts at the debit notes box");
 assert.ok(app.includes('if(m)m[0]="Masters & admin"'), "Masters & admin heading");
-assert.ok(app.includes('Accounts:["acct","dnv","gstr","sreg","preg","fin","rep","tally"]') && app.includes('if(mi>=0)MNAV.push(...MNAV.splice(mi,1))'), "menu order: Accounts daily first, Masters & admin last");
+assert.ok(app.includes('Accounts:["acct","pled","dnv","gstr","sreg","preg","fin","rep","tally"]') && app.includes('if(mi>=0)MNAV.push(...MNAV.splice(mi,1))'), "menu order: Accounts daily first, Masters & admin last");
 console.log("supinv ok");

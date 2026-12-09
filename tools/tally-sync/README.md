@@ -6,6 +6,7 @@ and sends to ZT-ERP LITE (`/api/tally/push`):
 - party ledgers under Sundry Debtors and Sundry Creditors (balance, GSTIN, bill-wise on/off)
 - unpaid bills from Tally's Bills Receivable and Bills Payable reports
 - receipts and payments of the last 90 days
+- about once an hour (and on Sync now): final-accounts figures (1.2) and, from 1.3, every voucher line of each customer and supplier ledger from 1 April of last financial year, with opening and closing balances, for Accounts > Party ledger
 
 Every request to Tally is an Export. The program never imports, alters or deletes anything in Tally.
 
