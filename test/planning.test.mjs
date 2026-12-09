@@ -72,3 +72,5 @@ for(const s of ["function pplQf(","data-qfv=\"1\"","data-qfa=\"done\"","data-qfd
 console.log("planning quick fill ok");
 for(const s of ["function pplMFrom(","function pplMTo(","function pplMTbl(","function pplMXOut(","function pplMXIn(",'id="pplm-xout"','id="pplm-xin"',"const PPL_MTABS=","function pplMBad("])assert.ok(app.includes(s),s);
 console.log("planning simple masters ok");
+for(const s of ["const PPL_SHIFTS0=","const pplShH=","pplMTbl(\"shifts\"","class=\"pplcj\"","pplfree","function pplLoadHTML("])assert.ok(app.includes(s),s);
+console.log("planning machine calendar ok");
