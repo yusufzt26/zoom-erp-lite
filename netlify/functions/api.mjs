@@ -373,10 +373,20 @@ async function tgHook(req) {
   if (msg.migrate_to_chat_id) { await q("UPDATE tg_groups SET chat_id=$2 WHERE chat_id=$1", [chat, String(msg.migrate_to_chat_id)]).catch(() => {}); return json({ ok: true }); }
   const text = String(msg.text || "").trim(); const cmd = text.split(/\s+/)[0].replace(/@\w+$/, "").toLowerCase();
   if (msg.chat.type !== "private") { if (cmd === "/id") await tgReply(tok, chat, "This group's chat ID: <code>" + chat + "</code>"); return json({ ok: true }); }
+  const who0 = ([msg.from && msg.from.first_name, msg.from && msg.from.last_name].filter(Boolean).join(" ") + (msg.from && msg.from.username ? " (@" + msg.from.username + ")" : "")).slice(0, 120);
+  // a person who shares their phone number (button below): kept so the owner's assistant can match them to the employee list
+  if (msg.contact && msg.from && msg.contact.user_id === msg.from.id) {
+    await q("INSERT INTO tg_contacts(chat_id,tg_name,phone) VALUES($1,$2,$3) ON CONFLICT (chat_id) DO UPDATE SET phone=EXCLUDED.phone,tg_name=EXCLUDED.tg_name,last_at=NOW()", [chat, who0, String(msg.contact.phone_number || "").slice(0, 20)]);
+    await tgReply(tok, chat, "✅ Thank you. You will get messages from Yusuf's office (Zoom Technologies) here."); return json({ ok: true });
+  }
   if (cmd === "/start") {
     const code = text.split(/\s+/)[1] || "";
     if (!code) { const l = (await q("SELECT name FROM tg_links WHERE chat_id=$1", [chat]))[0];
-      await tgReply(tok, chat, l ? `You are linked to ZT-ERP as <b>${l.name.replace(/[<>&]/g, "")}</b>. Send /stop to unlink.` : "To get ZT-ERP alerts here, open ZT-ERP, tap <b>Telegram</b> at the top, then <b>Link my Telegram</b>. It opens this chat with your own code."); return json({ ok: true }); }
+      if (l) { await tgReply(tok, chat, `You are linked to ZT-ERP as <b>${l.name.replace(/[<>&]/g, "")}</b>. Send /stop to unlink.`); return json({ ok: true }); }
+      // no ERP link: still connected for messages from the owner's office (Claude EA); ask for the phone number to know who it is
+      await q("INSERT INTO tg_contacts(chat_id,tg_name) VALUES($1,$2) ON CONFLICT (chat_id) DO UPDATE SET tg_name=EXCLUDED.tg_name,last_at=NOW()", [chat, who0]);
+      try { await tg(tok, "sendMessage", { chat_id: chat, parse_mode: "HTML", text: "👋 Connected to <b>Yusuf's office (Zoom Technologies)</b>. Tasks and reminders will come here.\n\nPlease tap <b>📱 Share my phone number</b> below so the office knows who you are.\n\n(ERP users: to get ZT-ERP alerts too, open ZT-ERP > ⚙️ > Alerts on your phone > Link my Telegram.)", reply_markup: { keyboard: [[{ text: "📱 Share my phone number", request_contact: true }]], one_time_keyboard: true, resize_keyboard: true } }); } catch (e) { console.error("tg start", e && e.message); }
+      return json({ ok: true }); }
     const r = (await q("DELETE FROM tg_codes WHERE code_hash=$1 RETURNING name, expires_at>NOW() AS live", [sha(code.toUpperCase())]))[0];
     if (!r || !r.live) { await tgReply(tok, chat, "This link has expired or was already used. In ZT-ERP tap <b>Telegram</b> > <b>Link my Telegram</b> again."); return json({ ok: true }); }
     const who = [msg.from && msg.from.first_name, msg.from && msg.from.last_name].filter(Boolean).join(" ") + (msg.from && msg.from.username ? " (@" + msg.from.username + ")" : "");
@@ -387,7 +397,14 @@ async function tgHook(req) {
   }
   if (cmd === "/stop") { const d = await q("DELETE FROM tg_links WHERE chat_id=$1 RETURNING name", [chat]); await tgReply(tok, chat, d[0] ? "Unlinked. You will not get ZT-ERP alerts here any more." : "This chat is not linked to ZT-ERP."); return json({ ok: true }); }
   if (cmd === "/id") { await tgReply(tok, chat, "Your chat ID: <code>" + chat + "</code>"); return json({ ok: true }); }
-  await tgReply(tok, chat, "This bot only sends ZT-ERP alerts. Open ZT-ERP to approve or reply.");
+  // anything else a person writes (e.g. "done" for a task): kept for the owner's assistant to read, and acknowledged
+  if (text && !text.startsWith("/")) {
+    const l = (await q("SELECT name FROM tg_links WHERE chat_id=$1", [chat]))[0]; const c = l ? null : (await q("SELECT label,tg_name FROM tg_contacts WHERE chat_id=$1", [chat]))[0];
+    await q("INSERT INTO tg_inbox(chat_id,from_name,text) VALUES($1,$2,$3)", [chat, (l && l.name) || (c && (c.label || c.tg_name)) || who0, text.slice(0, 2000)]);
+    if (!l) await q("INSERT INTO tg_contacts(chat_id,tg_name) VALUES($1,$2) ON CONFLICT (chat_id) DO UPDATE SET last_at=NOW()", [chat, who0]);
+    await tgReply(tok, chat, "Noted ✅ Your reply has been passed to Yusuf's office."); return json({ ok: true });
+  }
+  await tgReply(tok, chat, "This bot sends messages from Yusuf's office and ZT-ERP alerts.");
   return json({ ok: true });
 }
 async function telegramApi(me, m, req, url) {

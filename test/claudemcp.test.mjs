@@ -65,3 +65,28 @@ assert.equal(clean({ a: "data:application/pdf;base64,QUJD" }).a, "[file]"); asse
 assert.equal((await rpc({ jsonrpc: "2.0", id: 5, method: "nope" })).j.error.code, -32601);
 assert.ok(MCP_COLLS.tally, "Tally copy is readable");
 console.log("claudemcp: all ok");
+
+// Telegram: send to a linked ERP user or a contact, never without a chat, text escaped and headed
+{
+  const { callTool } = await import("../netlify/claude-mcp.mjs");
+  const sent = [];
+  const tq = async (sql, p = []) => {
+    if (sql.includes("FROM tg_links WHERE lower(name)")) return p[0].toLowerCase() === "siddhu" ? [{ name: "SIDDHU", chat_id: "111" }] : [];
+    if (sql.includes("FROM tg_contacts WHERE chat_id=$1 UNION")) return p[0] === "222" ? [{ chat_id: "222", n: "Driver Ramesh" }] : [];
+    if (sql.startsWith("SELECT name, tg_name")) return [{ name: "SIDDHU", tg_name: "Sid" }];
+    if (sql.startsWith("SELECT chat_id, tg_name, phone")) return [{ chat_id: "222", tg_name: "Ramesh", phone: "919800000001", label: "" }];
+    if (sql.startsWith("SELECT chat_id, title")) return [];
+    if (sql.startsWith("SELECT at, chat_id")) return [{ at: "2026-12-09", chat_id: "111", from_name: "SIDDHU", text: "done" }];
+    if (sql.startsWith("UPDATE tg_contacts")) return [{ chat_id: p[0] }];
+    throw new Error("unexpected " + sql);
+  };
+  const ctx = { send: async (c, t) => { sent.push([c, t]); return true; } };
+  let r = await callTool(tq, "send_telegram", { to: "Siddhu", text: "Send GRN <report> by 4 PM" }, ctx);
+  assert.equal(r.sent, true); assert.equal(sent[0][0], "111"); assert.match(sent[0][1], /From Yusuf/); assert.match(sent[0][1], /&lt;report&gt;/);
+  r = await callTool(tq, "send_telegram", { to: "222", text: "Collect courier" }, ctx); assert.equal(r.to, "Driver Ramesh"); assert.equal(sent[1][0], "222");
+  r = await callTool(tq, "send_telegram", { to: "NOBODY", text: "x" }, ctx); assert.equal(r.sent, false); assert.equal(sent.length, 2);
+  r = await callTool(tq, "telegram_people", {}); assert.equal(r.erp_users[0].to, "SIDDHU"); assert.equal(r.contacts[0].phone, "919800000001");
+  r = await callTool(tq, "telegram_inbox", {}); assert.equal(r.messages[0].text, "done");
+  assert.equal((await callTool(tq, "label_contact", { id: "222", label: "Ramesh driver" })).ok, true);
+}
+console.log("claudemcp telegram: all ok");
