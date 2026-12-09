@@ -68,3 +68,5 @@ assert.ok(app.includes("function pplReWin(kind)") && app.includes('data-pplre="p
 console.log("planning filled masters ok");
 for(const s of ["function pplMacRefs(","function pplMacChkHTML(","function pplMacFix(","Machine names in the planning masters","function pplMacFind(","const pplMacOk=(n,pl)=>pplMacFind(n,pl).length===1",'<div id="pplm-mc">',"name differs: machine master says"])assert.ok(app.includes(s),s);
 console.log("planning machine names ok");
+for(const s of ["function pplQf(","data-qfv=\"1\"","data-qfa=\"done\"","data-qfd=","data-qcol=","data-qpl=","function pplMFill(","id=\"ppl-mfill\"","Usual hours per plate",'hrs:g==="op"&&a[5]?String(a[5]):""'])assert.ok(app.includes(s),s);
+console.log("planning quick fill ok");
