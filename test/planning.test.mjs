@@ -92,3 +92,6 @@ assert.ok(app.includes("function pplHodHTML()") && app.includes('["hod","HOD boa
 assert.ok(app.includes("function pplHodDone(p,s,o)") && app.includes('src:"board",sid:s.id') && app.includes("s.jc={op:jo.op,h:o.act}") && app.includes("function pplHodUndo(p,s)"), "Done writes plan, job card and production log, undo takes it back");
 assert.ok(app.includes("function pplHodMove(p,s,o)") && app.includes("(p.moves||(p.moves=[])).push(") && app.includes("pplMovesHTML()+") && app.includes("function pplHodOrd("), "HOD reschedules with reason, planner sees moves, order on machine");
 console.log("planning hod board ok");
+// every HOD: person, machine, priority of own department (owner 2026-12-09)
+assert.ok(app.includes("function pplHodDeptHTML()") && app.includes("function pplHodEdit(pid,sid,f,v)") && app.includes("function pplHodPri(pid,sid,dir)") && app.includes("data-hoded=") && app.includes("return out.sort((a,b)=>(a.s.pri??999)-(b.s.pri??999))"), "every HOD changes person, machine, priority; My tasks follows priority");
+console.log("planning hod dept ok");
