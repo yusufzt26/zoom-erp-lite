@@ -21,7 +21,7 @@ assert.ok(app.includes("queueMicrotask(()=>{pplPut.q=0;try{pplRequeue()}"), "dat
 // links: one shared rule for dates from final data, expected dates and the queue
 const LK = body("function pplLinks(p,T){", "/* \"starts after\" link");
 assert.ok(LK.includes("x=aft(x)"), "a missing linked step is skipped to the one it starts after");
-assert.ok(LK.includes("L.set(x.id,prev?[prev.id]:first.slice())"), "each plate operation waits for the previous operation of the same plate");
+assert.ok(LK.includes("pv.set(key(c),prev?[prev.id]:first.slice());if(x)prev=x") && LK.includes("L.set(x.id,r||pv.get(key(c)))"), "each plate operation waits for the previous operation of the same plate");
 assert.ok(LK.includes("post.forEach((s,i)=>{const dflt=i?[post[i-1].id]:allOp.concat(allPre),af=aft(s.op)"), "steps after plates use their own Starts after");
 assert.ok(LK.includes("(a loop), link not used"), "loops are cut and reported");
 assert.ok(body("function pplFit(p,v){", "/* LINKS").includes("const LK=pplLinks(p,T)") && body("function pplFore(", "const pplForeChip").includes("const LK=pplLinks(p)"), "dates and expected dates use the links");
