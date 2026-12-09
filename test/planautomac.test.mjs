@@ -6,7 +6,7 @@ const body = (name, next) => { const i = app.indexOf(name); assert.ok(i > 0, nam
 const AF = body("function pplAutoFill(p,v){", "function pplAutoMac(");
 assert.ok(AF.includes('!s.mac&&+s.hrs>0&&!s.done&&!s.st&&!s.out&&!s.hold'), "only steps with hours and no machine, not started / outside / held");
 assert.ok(AF.includes("s.mA=1"), "auto-picked machines are marked");
-assert.ok(app.includes("function pplPut(p){try{if(p&&!p.hold)pplAutoFill(p)}"), "every save fills machines (Excel, BOM, hours sheet, quick fill)");
+assert.ok(app.includes("function pplPut(p){try{pplDbomApply(p);if(p&&!p.hold)pplAutoFill(p)}"), "every save fills machines (Excel, BOM, hours sheet, quick fill)");
 assert.ok(app.includes("const an=pplAutoFill(W.p,W.v)"), "plan window fills as soon as hours are typed");
 // earliest free slot first, after the fit rules (bed size, big machine rule, preferred list)
 const PK = body("function pplMacPick(p,s,v,busy,free){", "/* a machine's bed");
