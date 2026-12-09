@@ -20,6 +20,18 @@ assert.match(cleanApp({ kind: "ot", from: "2026-12-03", tFrom: "17:30", tTo: "20
 assert.match(cleanApp({ kind: "ot", from: "2027-02-03", tFrom: "17:30", tTo: "20:00", reason: "Urgent mould" }, E, T).error, /month ahead/);
 assert.match(cleanApp({ kind: "ot", from: "2026-11-20", tFrom: "17:30", tTo: "20:00", reason: "Urgent mould" }, E, T).error, /week ago/);
 
+// ---------- owner 2026-12-09: from hrset.wbFrom an own / company rate uses the workbook hour (salary ÷ 26 ÷ shift hours) ----------
+{ const S = { wo: [4], shift: "08:30", end: "18:30" }, rec = { d: { "02": { st: "P", in: "08:22", out: "20:39" }, "03": { st: "P", in: "08:25", out: "18:32" } } };
+  const L = [{ kind: "ot", status: "Approved", from: "2026-12-02", tFrom: "18:30", tTo: "20:40", fin: { mins: 129 } }, { kind: "ot", status: "Approved", from: "2026-12-03", tFrom: "08:30", tTo: "18:30", fin: { mins: 600 } }];
+  const run = (emp, m, set) => H.month(m || "2026-12", { set: { ...S, ...(set || {}) }, emp, rec, leaves: L.map((a) => ({ ...a, from: (m || "2026-12") + a.from.slice(7) })), sal: { type: "Monthly", rate: 20000 }, upto: "2027-12-31" }).ot;
+  const wb = run({ plant: "P2", otm: "" }); assert.equal(wb.hour, 77); assert.equal(wb.amt, Math.round(77 * (129 + 600 * 1.5) / 60), "workbook: weekly off 1.5x");
+  const one = run({ plant: "P2", otm: "1" }); assert.equal(one.hour, 77, "own single rate: same hour as the workbook, not salary ÷ 31"); assert.equal(one.amt, Math.round(77 * 729 / 60));
+  assert.equal(run({ plant: "P1", otm: "1.5" }).amt, Math.round(77 * 729 * 1.5 / 60));
+  assert.equal(run({ plant: "P2" }, "2026-12", { otPay: 2 }).hour, 77, "company double rate: workbook hour too");
+  assert.equal(run({ plant: "P2", otm: "1" }, "2026-12", { wbFrom: "off" }).hour, 64.52, "workbook rule off: one day's pay ÷ shift hours as before"); }
+assert.ok(app.includes('const otCanFix=a=>!!me&&(isRole("Admin","Director")||hasIn("lv.edit",a.plant));'), "final overtime: HR, Admin, Director only"); assert.match(app, /const otManual=/); assert.match(app, /✏ Corrected by HR: /); assert.match(app, /"Corrected by HR":otManual\(a\)/); assert.match(app, /function otExcel\(/); assert.match(app, /id="ot-xl"/); assert.match(app, /id="ot-own"/); assert.match(app, /Over 12 hours applied/);
+assert.match(my, /over 12 hours: check AM \/ PM/); assert.match(my, /pick the date the night started/);
+
 // ---------- approval: the HOD only (HR when there is no HOD) ----------
 const ot = { kind: "ot", from: "2026-12-03", tFrom: "17:30", tTo: "20:00", status: "Pending", hod: "Singh", hodOk: null, hrOk: null };
 assert.deepEqual(H.waitingOn(ot), ["HOD"]);
@@ -48,11 +60,12 @@ const sal = { type: "Monthly", rate: 31000 };
 let M = H.month("2026-12", { emp: { code: "E1" }, rec, leaves: L, sal, set: { otPay: 0 }, upto: "2026-12-31" });
 assert.deepEqual([M.ot.n, M.ot.done, M.ot.wait, M.ot.mins, M.ot.amt], [3, 2, 1, 180, 0]);
 let S = H.slip(M, {}); assert.deepEqual(S.ot, { mins: 180, amt: 0 }); assert.equal(S.gross, S.pay + S.adds.reduce((t, x) => t + x[1], 0), "hours only when HR sets 0");
-assert.match(H.slipDoc([{ sl: S, emp: { name: "A" } }], {}), /Overtime \(3h\)/);
-M = H.month("2026-12", { emp: { code: "E1" }, rec, leaves: L, sal, set: { otPay: 2 }, upto: "2026-12-31" });
-// day pay 31000 / 31 = 1000; shift 09:00-17:30 = 8.5 h; hour = 117.65; 3 h x 2 = 706
+assert.match(H.slipDoc([{ sl: S, emp: { name: "A" } }], {}), /<td>Overtime( ⚠)?<\/td>/, "owner 2026-12-09: no hours on the slip"); assert.doesNotMatch(H.slipDoc([{ sl: S, emp: { name: "A" } }], {}), /Overtime \(/);
+M = H.month("2026-12", { emp: { code: "E1" }, rec, leaves: L, sal, set: { otPay: 2, wbFrom: "off" }, upto: "2026-12-31" });
+// workbook rule off (from it the hour is salary ÷ 26 ÷ shift hours for every rate, owner 2026-12-09): day pay 31000 / 31 = 1000; shift 09:00-17:30 = 8.5 h; hour = 117.65; 3 h x 2 = 706
 assert.equal(M.ot.amt, 706); S = H.slip(M, {}); assert.equal(S.gross, S.pay + S.adds.reduce((t, x) => t + x[1], 0) + 706); assert.equal(S.ot.amt, 706);
-assert.equal(H.month("2026-12", { emp: { code: "E1" }, rec, leaves: L, sal, set: { otPay: 1 }, upto: "2026-12-31" }).ot.amt, 353);
+assert.equal(H.month("2026-12", { emp: { code: "E1" }, rec, leaves: L, sal, set: { otPay: 1, wbFrom: "off" }, upto: "2026-12-31" }).ot.amt, 353);
+assert.equal(H.month("2026-12", { emp: { code: "E1" }, rec, leaves: L, sal, set: { otPay: 2 }, upto: "2026-12-31" }).ot.amt, 840, "Dec 2026 company double: 140 x 3 h x 2");
 assert.equal(H.month("2026-12", { emp: { code: "E1" }, rec, leaves: L, sal, set: { wbFrom: "off" }, upto: "2026-12-31" }).ot.amt, 353, "single rate when nothing is set (workbook rule switched off)");
 assert.equal(H.month("2026-12", { emp: { code: "E1" }, rec, leaves: L, sal, set: {}, upto: "2026-12-31" }).ot.amt, 420, "from Dec 2026: payroll workbook rule, 31000 / 26 / 8.5 h = 140 (whole rupees), single above 30,000");
 

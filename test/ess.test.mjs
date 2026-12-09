@@ -166,7 +166,7 @@ assert.deepEqual(await advOf("Kiran"), ["1"], "Accounts see it once approved");
 adv = (await sql("SELECT data FROM records WHERE coll='adv' AND id='1'"))[0].data;
 r = await call(tok.Kiran, "sync", { changes: [{ coll: "adv", id: "1", data: { ...adv, amt: 1, status: "Paid", paidOn: "2026-11-20", from: "2026-12" } }] }); assert.ok(r.j.results[0].error, "Accounts cannot change the amount");
 r = await call(tok.Kiran, "sync", { changes: [{ coll: "adv", id: "1", data: { ...adv, status: "Paid", paidOn: "2026-11-20", from: "2026-12", paidBy: "Kiran" } }] }); assert.ok(r.j.results[0].rev, "Accounts pay and close");
-r = await call(t1, "ess/me?m=2026-12"); assert.equal(r.j.advs[0].status, "Paid"); assert.deepEqual(r.j.ded, { pf: false, esic: false, pt: false });
+r = await call(t1, "ess/me?m=2026-12"); assert.equal(r.j.advs[0].status, "Paid"); assert.deepEqual(r.j.ded, { pf: false, esic: false, pt: false, pfOut: false, esiOut: false });
 { const { default: _ } = await import("../public/hr-calc.js"); const H = globalThis.HRC; assert.equal(H.advDue(r.j.advs, "2026-12").due, 2000); assert.equal(H.advDue(r.j.advs, "2027-02").left, 0); }
 // guarantor: HR sets eligibility on the salary (never sent to MY ZT); above it the employee must pick another working employee of the plant
 await put("emps", "e9", { id: "e9", code: "E009", name: "Anil More", dept: "Store", mobile: "9822012349", plant: "P1", status: "Active" });
