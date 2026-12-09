@@ -22,7 +22,7 @@ assert.ok(app.includes("const PPL_TEAM0={pre:"), "default Stage 1 teams from the
 assert.ok(app.includes("function pplSug(k,s1,no,pl,C)") && app.includes("L.sort((a,b)=>a.c-b.c||a.i-b.i)"), "least busy first, team order breaks ties");
 assert.ok(app.includes('k==="pchk"&&pplSame(o.n,s1&&s1.prog)'), "program checker is never the programmer");
 assert.ok(app.includes('if(pplEd()&&!String(p.s1[k]||"").trim()){p.s1[k]=g.n;g.put=1}'), "suggestion fills only empty boxes, never overwrites");
-assert.ok(app.includes('id="pplm-team"') && app.includes("data-pplsug"), "teams editable in Masters; suggested name clickable");
+assert.ok(app.includes('pplMTbl("team"') && app.includes("data-pplsug"), "teams editable in Masters; suggested name clickable");
 console.log("planning suggestion ok");
 // Linked steps (owner 2026-12-08 chose "Link, show expected dates")
 assert.ok(app.includes("function pplFore(p,t,hpd)"), "expected dates from linked steps");
@@ -42,16 +42,16 @@ console.log("planning my score ok");
 assert.ok(app.includes("const pplIsHod=()") && app.includes("const pplMyTeam=o=>") && app.includes('.concat(pplIsHod()?[["eff","People"]]:[])'), "HOD team view");
 console.log("planning hod ok");
 // Planner score (owner 2026-12-08 chose the 5-part planner score)
-assert.ok(app.includes('const PPL_PW0=[["d","Dispatch on time"],["m","Plans made on time"],["s","Low slip"],["c","Complete plans"],["b","Machines balanced"],["i","Machines not idle"],["a","Plan accuracy"]]') && app.includes('["pln","📅","Planner",[["d","Dispatch on time",25],["m","Plans made on time after final data",10],["s","Low slip (few date moves)",20],["c","Complete plans (no Data-check gaps)",10],["b","Machines not over-loaded",10],["i","Machines not idle",10],["a","Accuracy of plan (done within {d} of planned end)",15,{d:["dn",1]}]]]') && app.includes("function pplPlanners(from,t)") && app.includes('id="pplm-s1d"'), "planner score");
+assert.ok(app.includes('const PPL_PW0=[["d","Dispatch on time"],["m","Plans made on time"],["s","Low slip"],["c","Complete plans"],["b","Machines balanced"],["i","Machines not idle"],["a","Plan accuracy"]]') && app.includes('["pln","📅","Planner",[["d","Dispatch on time",25],["m","Plans made on time after final data",10],["s","Low slip (few date moves)",20],["c","Complete plans (no Data-check gaps)",10],["b","Machines not over-loaded",10],["i","Machines not idle",10],["a","Accuracy of plan (done within {d} of planned end)",15,{d:["dn",1]}]]]') && app.includes("function pplPlanners(from,t)") && app.includes('data-mc="s1d"'), "planner score");
 console.log("planning planner ok");
 // Urgent job (owner 2026-12-08: "select only machine, and only that machine plan should get rescheduled")
-assert.ok(app.includes("function pplUrgCalc(mac,hrs,from)") && app.includes('id="ppl-urg"') && app.includes("store.set(\"plset\",{urg:pplUrg(),tt:pplTTRead("), "urgent job reschedules one machine, kept through masters save");
+assert.ok(app.includes("function pplUrgCalc(mac,hrs,from)") && app.includes('id="ppl-urg"') && app.includes("store.set(\"plset\",Object.assign({urg:pplUrg()},x,"), "urgent job reschedules one machine, kept through masters save");
 console.log("planning urgent ok");
 // Machine auto-allot by plate size + operation (owner 2026-12-08)
 assert.ok(app.includes("function pplMacPick(p,s,v,busy)") && app.includes('id="ppl-amac"') && app.includes("data-plsz"), "machine auto-allot");
 console.log("planning machines ok");
 // Stage 2 from final data + Time to close per person (owner 2026-12-08)
-assert.ok(app.includes("function pplTT(op,who,T,cls)") && app.includes('id="pplm-tt"') && app.includes("Waiting for final data") && app.includes("const pb=(v&&v.pb)||{},a=pb.final;if(!a)return -1"), "time to close + stage 2 waits for final data");
+assert.ok(app.includes("function pplTT(op,who,T,cls)") && app.includes('pplMTbl("tt"') && app.includes("Waiting for final data") && app.includes("const pb=(v&&v.pb)||{},a=pb.final;if(!a)return -1"), "time to close + stage 2 waits for final data");
 console.log("planning time to close ok");
 assert.ok(app.includes('A(on,"Plan steps to close","ppl",M,s=>s.ps)') && app.includes('if(g.dataset.dgo==="ppl")pplTab="my"'), "plan steps on every user's My dashboard");
 console.log("planning dashboard tasks ok");
@@ -66,7 +66,9 @@ assert.ok(app.includes("off:s.off!=null&&s.off!==\"\"?+s.off:4") && app.includes
 assert.ok(app.includes("function pplUrgApply(u)") && app.includes("data-urgok") && app.includes("const pplUrgOk="), "urgent job approval");
 assert.ok(app.includes("function pplReWin(kind)") && app.includes('data-pplre="p"'), "reassign person / machine across projects");
 console.log("planning filled masters ok");
-for(const s of ["function pplMacRefs(","function pplMacChkHTML(","function pplMacFix(","Machine names in the planning masters","function pplMacFind(","const pplMacOk=(n,pl)=>pplMacFind(n,pl).length===1",'<div id="pplm-mc">',"name differs: machine master says"])assert.ok(app.includes(s),s);
+for(const s of ["function pplMacRefs(","function pplMacChkHTML(","function pplMacFix(","Machine names in the planning masters","function pplMacFind(","const pplMacOk=(n,pl)=>pplMacFind(n,pl).length===1","name differs: machine master says"])assert.ok(app.includes(s),s);
 console.log("planning machine names ok");
-for(const s of ["function pplQf(","data-qfv=\"1\"","data-qfa=\"done\"","data-qfd=","data-qcol=","data-qpl=","function pplMFill(","id=\"ppl-mfill\"","Usual hours per plate",'hrs:g==="op"&&a[5]?String(a[5]):""'])assert.ok(app.includes(s),s);
+for(const s of ["function pplQf(","data-qfv=\"1\"","data-qfa=\"done\"","data-qfd=","data-qcol=","data-qpl=","function pplMFill(","id=\"ppl-mfill\"","Usual hours / plate",'hrs:g==="op"&&a[5]?String(a[5]):""'])assert.ok(app.includes(s),s);
 console.log("planning quick fill ok");
+for(const s of ["function pplMFrom(","function pplMTo(","function pplMTbl(","function pplMXOut(","function pplMXIn(",'id="pplm-xout"','id="pplm-xin"',"const PPL_MTABS=","function pplMBad("])assert.ok(app.includes(s),s);
+console.log("planning simple masters ok");
