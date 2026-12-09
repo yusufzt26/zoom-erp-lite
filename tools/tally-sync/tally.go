@@ -607,6 +607,8 @@ type Company struct {
 	PurErr  string     `json:"purErr,omitempty"`
 	Acc     *Accounts  `json:"acc,omitempty"`
 	AccErr  string     `json:"accErr,omitempty"`
+	Led     *PartyBook `json:"-"` // sent on its own, in parts, after the main push (sendLedgers)
+	LedErr  string     `json:"ledErr,omitempty"`
 }
 
 // Read one company: ledgers, bills, receipts and payments. Any part failing marks the company not read, so the ERP keeps its last data.
@@ -644,6 +646,12 @@ func (t *tallyClient) ReadCompany(name string, now time.Time, days int, acc bool
 			c.AccErr = err.Error()
 		} else {
 			c.Acc = a
+		}
+		// party ledgers (sync 1.3) are extra too, read with the final accounts: from 1 April of last year to today
+		if b, err := t.PartyLedgers(name, purFrom(now), now, kindOf); err != nil {
+			c.LedErr = err.Error()
+		} else {
+			c.Led = b
 		}
 	}
 	c.Flip = fixLedgerSign(L, B)

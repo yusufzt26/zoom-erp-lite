@@ -5,7 +5,7 @@ import nodemailer from "nodemailer";
 import Anthropic from "@anthropic-ai/sdk";
 import { gstCall, gstStatus } from "../gst/gsp.mjs";
 import { allotPartyCodes } from "../codes.mjs";
-import { tallyRecords, tallyDiff } from "../tally.mjs";
+import { tallyRecords, tallyDiff, ledgerRows, ledgerView, stable } from "../tally.mjs";
 import { gsRecords, gsDiff, gsScript, GS_MAX } from "../gsheet.mjs";
 import { ALERTS, eligible, wants, alertsFor, linkCode, maskToken, tokenOk, tg, userHas, telegramOn } from "../telegram.mjs";
 import { tgService } from "../tgsend.mjs";
@@ -51,7 +51,7 @@ const HR_NODEL = new Set(["cash", "emps", "att", "leaves", "lvbal", "hols", "hrs
 const pdfOk = (v) => typeof v === "string" && /^data:(application\/pdf|application\/vnd\.openxmlformats-officedocument\.spreadsheetml\.sheet|application\/vnd\.ms-excel(\.sheet\.macroEnabled\.12)?|text\/csv);base64,[A-Za-z0-9+/=]+$/.test(v) && v.length <= 4100000;
 // bump to make every browser reload all data once instead of using its copy on the device
 const SYNC_VER = "1";
-const NOSYNC = ["kzimg", "mrimg", "steps", "essnews", "helpq", "helpadd"]; // helpq / helpadd: Help questions and Admin-added answers (/api/help); steps: an employee's own walking steps, read only by their MY ZT app; essnews: MY ZT alert snapshots
+const NOSYNC = ["kzimg", "mrimg", "steps", "essnews", "helpq", "helpadd", "tallyled"]; // tallyled: Tally party ledgers (every entry), read one party at a time by Accounts > Party ledger (/api/tally/ledger); helpq / helpadd: Help questions and Admin-added answers (/api/help); steps: an employee's own walking steps, read only by their MY ZT app; essnews: MY ZT alert snapshots
 const SESSION_DAYS = 30;
 let db;
 const pool = () => (db = db || getDatabase(process.env.ZPO_DB_URL ? { connectionString: process.env.ZPO_DB_URL } : {})).pool;
@@ -279,6 +279,48 @@ async function tallyPush(b, label) {
     await c.query("COMMIT");
     return { ok: true, changed: write.length, removed: del.length, at: status.at };
   } catch (e) { await c.query("ROLLBACK").catch(() => {}); throw e; } finally { c.release(); }
+}
+// Party ledgers from the sync program (1.3), one part at a time; the last part of a company names every party, so ledgers gone from Tally are removed
+async function tallyLedgersPush(b, label) {
+  const L = ledgerRows(b); if (!L) return json({ error: "Bad request" }, 400);
+  const c = await pool().connect();
+  try {
+    await c.query("BEGIN"); await c.query("SELECT pg_advisory_xact_lock(hashtext('tallyled'))");
+    const ex = new Map((await c.query("SELECT id,data FROM records WHERE coll='tallyled' AND NOT deleted AND data->>'co'=$1", [L.co])).rows.map((r) => [r.id, r.data]));
+    const write = []; for (const [id, d] of L.rows) { const o = ex.get(id); if (!o || stable(o) !== stable(d)) write.push({ id, data: d }); }
+    const del = L.keep ? [...ex.keys()].filter((id) => id.startsWith("e:") && !L.keep.has(id)) : [];
+    const by = "Tally sync" + (label ? " (" + label + ")" : "");
+    for (let i = 0; i < write.length; i += 500) {
+      await c.query(HIST(`INSERT INTO records(coll,id,data,deleted,rev,created_rev,updated_by)
+        SELECT 'tallyled',x.id,x.data,FALSE,nextval('rev_seq'),currval('rev_seq'),$2 FROM jsonb_to_recordset($1::jsonb) AS x(id text,data jsonb)
+        ON CONFLICT (coll,id) DO UPDATE SET data=EXCLUDED.data,deleted=FALSE,rev=EXCLUDED.rev,updated_at=NOW(),updated_by=EXCLUDED.updated_by`), [JSON.stringify(write.slice(i, i + 500)), by]);
+    }
+    if (del.length) await c.query(HIST("UPDATE records SET data=NULL,deleted=TRUE,rev=nextval('rev_seq'),updated_at=NOW(),updated_by=$2 WHERE coll='tallyled' AND id=ANY($1::text[])"), [del, by]);
+    if (L.keep) {
+      const n = (await c.query("SELECT COUNT(*)::int n, COALESCE(SUM((data->>'n')::int),0)::int e FROM records WHERE coll='tallyled' AND NOT deleted AND id LIKE 'e:%' AND data->>'co'=$1", [L.co])).rows[0];
+      Object.assign(L.st, { parties: n.n, entries: n.e });
+      await c.query(`INSERT INTO records(coll,id,data,deleted,rev,created_rev,updated_by) VALUES('tallyled',$1,$2,FALSE,nextval('rev_seq'),currval('rev_seq'),$3)
+        ON CONFLICT (coll,id) DO UPDATE SET data=EXCLUDED.data,deleted=FALSE,rev=EXCLUDED.rev,updated_at=NOW(),updated_by=EXCLUDED.updated_by`, [L.st.id, JSON.stringify(L.st), by]);
+    }
+    await c.query("COMMIT");
+    return json({ ok: true, changed: write.length, removed: del.length });
+  } catch (e) { await c.query("ROLLBACK").catch(() => {}); throw e; } finally { c.release(); }
+}
+// Accounts > Party ledger: who may read it (Accounts page, final accounts, Admin, Director)
+const LED_KEYS = ["acct.view", "fin.view"];
+function canLedger(u) { const r = Array.isArray(u.rights) ? u.rights : null; if (["Admin", "Director"].includes(u.role)) return true; if (r && r.includes("v2")) return LED_KEYS.some((k) => r.includes(k)); return u.role === "Accounts" || (!!r && (r.includes("page.acct") || r.includes("fin.view"))); }
+async function tallyLedgerApi(me, url) {
+  const u = await profile(me); if (!(u && canLedger(u)) && !(await isAdmin(me))) return json({ error: "You do not have the right to see party ledgers" }, 403);
+  const id = String(url.searchParams.get("id") || "");
+  if (!id) { // the list of parties, without their entries, and when each company was last read
+    const rows = await q("SELECT id,data->>'co' co,data->>'name' name,data->>'kind' kind,(data->>'n')::int n,(data->>'cl')::numeric cl FROM records WHERE coll='tallyled' AND NOT deleted AND id LIKE 'e:%' ORDER BY data->>'name'");
+    const st = (await q("SELECT data FROM records WHERE coll='tallyled' AND NOT deleted AND id LIKE 'ls:%'")).map((r) => r.data);
+    return json({ parties: rows.map((r) => ({ id: r.id, co: r.co, name: r.name, kind: r.kind, n: r.n, cl: Number(r.cl) })), status: st });
+  }
+  if (!/^e:[0-9a-f]{24}$/.test(id)) return json({ error: "Not found" }, 404);
+  const r = await q("SELECT data FROM records WHERE coll='tallyled' AND id=$1 AND NOT deleted", [id]);
+  if (!r[0]) return json({ error: "This party is not in the Tally copy any more" }, 404);
+  return json(ledgerView(r[0].data, url.searchParams.get("from"), url.searchParams.get("to")));
 }
 async function tallyKeyApi(me, m, req) {
   if (!(await isAdmin(me))) return json({ error: "Only the Admin can make or stop Tally sync keys" }, 403);
@@ -680,6 +722,12 @@ export default async (req, context) => {
     }
 
     // Tally sync program (accounts PC): signs in with its own sync key, not a user login. It can only write the read-only Tally copy.
+    if (path === "tally/ledgers" && m === "POST") {
+      const k = await syncKey(req);
+      if (!k) { await new Promise((s) => setTimeout(s, 600)); return json({ error: "This sync key is not valid (wrong, or stopped by the Admin). Make a new key in ZT-ERP LITE > Tally sync > Setup." }, 401); }
+      const b = await body(req); if (!b || !Array.isArray(b.parties)) return json({ error: "Bad request" }, 400);
+      return await tallyLedgersPush(b, k.label);
+    }
     if ((path === "tally/push" || path === "tally/ping") && m === "POST") {
       const k = await syncKey(req);
       if (!k) { await new Promise((s) => setTimeout(s, 600)); return json({ error: "This sync key is not valid (wrong, or stopped by the Admin). Make a new key in ZT-ERP LITE > Tally sync > Setup." }, 401); }
@@ -892,6 +940,7 @@ export default async (req, context) => {
     if (path === "bio" && (m === "GET" || m === "POST")) return await bioApi(pool(), me, await profile(me), m, req, url, await isAdmin(me));
     if (path === "bio/key" && (m === "GET" || m === "POST")) { if (!(await isAdmin(me))) return json({ error: "Only the Admin can make or stop relay keys" }, 403); return await bioKeyApi(pool(), me, m, m === "POST" ? await body(req) : {}); }
     if (path === "tally/key" && (m === "GET" || m === "POST")) return await tallyKeyApi(me, m, req);
+    if (path === "tally/ledger" && m === "GET") return await tallyLedgerApi(me, url);
     if (path === "claude/key" && (m === "GET" || m === "POST")) return await claudeKeyApi(me, m, req);
     if (path === "gsheet/key" && (m === "GET" || m === "POST")) return await gsheetKeyApi(me, m, req, url);
     if (path === "telegram" && (m === "GET" || m === "POST")) return await telegramApi(me, m, req, url);
