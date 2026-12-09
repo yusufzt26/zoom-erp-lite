@@ -12,5 +12,6 @@ assert.ok(my.includes(":root[data-theme=light]{color-scheme:only light}") && my.
 assert.ok(/--acc-bg:#1d7d99;--bad-solid:#d32f2f/.test(my), "dark mode has darker button fills for white text");
 assert.ok(!/background:var\(--(accent|bad)\)[^}"]*color:#fff/.test(my), "no white text on the light dark-mode accent / red");
 const js = my.slice(my.indexOf("<body>"));
-for (const c of ["#6a4fc4", "#7b8b93", "#7d8b99", "#e9f7ef"]) assert.ok(!js.includes(c), "fixed colour " + c + " replaced by a theme colour");
+assert.ok(js.includes('font-weight="800" style="fill:var(--ink)">${amtCr(sold)} sales so far'), "payout speedometer sales text has a theme colour (was default black on dark)");
+for (const c of ["#6a4fc4", "#7b8b93", "#7d8b99", "#e9f7ef", "#c98a00"]) assert.ok(!js.includes(c), "fixed colour " + c + " replaced by a theme colour");
 console.log("mytheme ok");
