@@ -128,13 +128,14 @@ header button.thm{width:34px;height:32px;padding:0;flex:none;display:inline-flex
 .hpmiss{margin-top:16px;padding:12px;border:1px dashed var(--line);border-radius:12px}.hpmiss .btn{margin-top:8px}
 body.hp-open{overflow:hidden}
 [hidden]{display:none!important}
+.zask{position:fixed;inset:0;z-index:1050;background:rgba(0,0,0,.45);display:flex;align-items:flex-end;justify-content:center}.zask-box{background:var(--panel,#fff);color:var(--ink);border-radius:16px 16px 0 0;width:100%;max-width:520px;padding:20px 16px calc(20px + env(safe-area-inset-bottom))}.zask-q{font-size:17px;font-weight:600;line-height:1.35}.zask-n{font-size:13px;color:var(--muted);margin-top:6px}.zask-b{display:flex;gap:10px;margin-top:18px}.zask-b .btn{flex:1;min-height:46px;margin:0}.zask-ok{background:var(--bad)!important;border-color:var(--bad)!important;color:#fff!important}
 </style>
 <script>/* apply the saved screen colours before the page draws, so there is no flash */
 (function(){var m="";try{m=localStorage.getItem("zt-ess-mode")||""}catch(e){}if(m==="dark"||m==="light")document.documentElement.setAttribute("data-theme",m)})();</script>
 <body>
 <header><button type="button" class="hback" id="hBack" aria-label="Back" title="Back to the last screen" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><span class="brand"><b id="hTitle">MY ZT</b><small>My Work</small></span><span class="sp"></span><button type="button" class="thm" id="hHelp" aria-label="Help" title="Help"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><path d="M9.3 9.2a2.8 2.8 0 0 1 5.4 1c0 1.9-2.7 2.5-2.7 4"/><path d="M12 17.6h.01"/></svg></button><button type="button" class="thm" id="hThm" aria-label="Screen colours" title="Screen colours"></button><button type="button" id="hInst" hidden>📲 Install</button><button type="button" id="hOut" hidden>Sign out</button></header>
 <main id="app"><div class="card muted">Loading…</div></main>
-<div id="appVer" style="text-align:center;font-size:11px;color:#7b8b93;padding:10px 0 90px">MY ZT My Work · version 6 Dec 2026 (17)</div>
+<div id="appVer" style="text-align:center;font-size:11px;color:#7b8b93;padding:10px 0 90px">MY ZT My Work · version 8 Dec 2026 (18)</div>
 <nav class="tabs" id="tabs" hidden>
   <button type="button" data-t="home"><span aria-hidden="true">🏠</span>Home</button>
   <button type="button" data-t="pay"><span aria-hidden="true">💰</span>Salary</button>
@@ -243,6 +244,11 @@ const NAV_SVG=`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke
 const NAV_ASK="You have typed something here that is not sent yet.\n\nGo back and lose it?";
 const navLayers=()=>[...document.querySelectorAll("body>.ov,body>.msh,#hpSheet:not([hidden])")].sort((a,b)=>(+getComputedStyle(a).zIndex||0)-(+getComputedStyle(b).zIndex||0));
 const navDirty=()=>!!(NAV.el&&document.body.contains(NAV.el)&&String(NAV.el.value||"").trim());
+/* ask before every delete (owner 8 Dec 2026): the same box as the ERP, big buttons for the phone */
+function zAsk(msg,ok){return new Promise(res=>{const d=document.createElement("div");d.className="zask";d.setAttribute("role","alertdialog");
+  d.innerHTML=`<div class="zask-box"><div class="zask-q"></div><div class="zask-n">This cannot be undone.</div><div class="zask-b"><button type="button" class="btn" data-zno>Cancel</button><button type="button" class="btn zask-ok" data-zyes></button></div></div>`;
+  d.querySelector(".zask-q").textContent=msg;d.querySelector("[data-zyes]").textContent=ok||((/^(Delete|Remove|Discard|Clear)\b/.exec(msg)||["Delete"])[0]);document.body.appendChild(d);
+  d.addEventListener("click",e=>{if(e.target===d||e.target.closest("[data-zno]")){d.remove();res(false)}else if(e.target.closest("[data-zyes]")){d.remove();res(true)}})})}
 const navLeaveOk=()=>!navDirty()||confirm(NAV_ASK.replace("Go back","Leave this screen"));
 function navClose(el){if(el.id==="hpSheet"){hpClose();return}
   const b=[...el.querySelectorAll("button")].filter(b=>!b.hasAttribute("data-ztback")&&!b.disabled).find(b=>/^(close|cancel|later|not now)$/i.test((b.textContent||"").replace(/[✕×]/g,"").trim())||b.hasAttribute("data-hpclose")||/(^|-)(x|close)$/.test(b.id||"")||b.dataset.inst==="close");
@@ -730,7 +736,7 @@ function mnt(){$("#app").innerHTML=`<div class="card"><h2>Report a machine probl
     <button class="btn red wide" type="button" id="mr-stop">🔴 Machine is off / stopped: send</button><button class="btn wide" type="button" id="mr-norm">🟡 Machine running / not urgent: send</button></div>
     <div class="card"><h2>My requests</h2><div class="list">${D.mreqs.map(r=>`<div><div class="row"><b class="grow">MR-${esc(r.no)} · ${esc(r.what)}</b><span class="st ${esc(mrShut(r)?"Closed":r.status==="On hold"?"Pending":r.status)}">${esc(mrSt(r))}</span></div><div class="muted">${esc(r.prob)}</div>${r.img?`<img class="mrp" data-mrimg="${esc(r.img)}" alt="Photo of the problem">`:""}${r.who?`<div class="muted">${esc(r.who)}${r.action?": "+esc(r.action):""}</div>`:""}${mrTrail(r)}</div>`).join("")||`<div class="muted">None yet.</div>`}</div></div>`;
   $("#mr-mac").onchange=e=>$("#mr-areaL").hidden=!!e.target.value;mrFill();
-  let ph="";$("#mr-ph").onchange=async e=>{const f=e.target.files[0];ph="";$("#mr-phv").innerHTML="";if(!f)return;try{ph=await kzShrink(f);$("#mr-phv").innerHTML=`<img src="${ph}" alt=""><span class="muted">Photo ready</span> <button class="btn" type="button" id="mr-phx" style="margin:0;padding:6px 12px">Remove</button>`;$("#mr-phx").onclick=()=>{ph="";$("#mr-ph").value="";$("#mr-phv").innerHTML=""}}catch(err){$("#mr-err").textContent=err.message}};
+  let ph="";$("#mr-ph").onchange=async e=>{const f=e.target.files[0];ph="";$("#mr-phv").innerHTML="";if(!f)return;try{ph=await kzShrink(f);$("#mr-phv").innerHTML=`<img src="${ph}" alt=""><span class="muted">Photo ready</span> <button class="btn" type="button" id="mr-phx" style="margin:0;padding:6px 12px">Remove</button>`;$("#mr-phx").onclick=async()=>{if(!await zAsk("Remove this photo?"))return;ph="";$("#mr-ph").value="";$("#mr-phv").innerHTML=""}}catch(err){$("#mr-err").textContent=err.message}};
   const send=async stop=>{const b={mac:$("#mr-mac").value,area:$("#mr-area").value.trim(),prob:$("#mr-prob").value.trim(),stop};if(ph)b.img=ph;["#mr-stop","#mr-norm"].forEach(x=>$(x).disabled=true);try{const j=await api("mr",b);toast(`MR-${j.no} sent to maintenance`);await load(mon)}catch(e){$("#mr-err").textContent=e.message;["#mr-stop","#mr-norm"].forEach(x=>$(x).disabled=false)}};
   $("#mr-stop").onclick=()=>send(true);$("#mr-norm").onclick=()=>send(false);
   /* close after checking the work, or send it back to maintenance as not fixed */
