@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#1d3346">
-<meta name="zt-build" content="aa19909d4407">
+<meta name="zt-build" content="1ca08cae11ef">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/favicon.png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
@@ -4159,7 +4159,7 @@ let jwins=store.get("jwins",[]);const saveJw=()=>store.set("jwins",jwins);let jw
 const nextJW=(pl,fy)=>serNext("jwi",pl||defPlant(),fy);
 const nextJWO=(c,date)=>serNext("jwo",c&&c.plant||defPlant(),fyOf(date||today()));
 const jwLbl=c=>c.old||/\//.test(String(c.no))?String(c.no):"JW-"+c.no;const jwoLbl=(c,o)=>o.no?String(o.no):"JWO-"+String(c.no).replace(/\//g,"-")+"-"+o.n;
-const jwBilled=(no,i)=>invoices.filter(v=>String(v.jw)===String(no)&&!invVoid(v)).reduce((a,v)=>a+v.lines.filter(l=>l.jwi===i).reduce((b,l)=>b+(+l.qty||0),0),0);
+const jwBilled=(no,i)=>(grpBy("invoices:jw",invoices,v=>v.jw).get(String(no))||[]).filter(v=>!invVoid(v)).reduce((a,v)=>a+v.lines.filter(l=>l.jwi===i).reduce((b,l)=>b+(+l.qty||0),0),0);
 const jwBill=(c,i)=>jwBilled(c.no,i)+(+(c.lines[i]||{}).oldBilled||0);
 const jwPend=c=>jwInternal(c)?c.lines.map(()=>0):c.lines.map((l,i)=>Math.max(0,+((+l.qty||0)-jwBill(c,i)-jwRejQ(c,i)).toFixed(3)));
 const jwOkOut=(c,i)=>(c.outs||[]).reduce((a,o)=>a+(+o.qty[i]||0),0),jwRejQ=(c,i)=>(c.outs||[]).reduce((a,o)=>a+(+((o.rej||[])[i])||0),0);
@@ -4179,7 +4179,7 @@ const jwStatus=c=>{if(c.closedAt&&!jwOutPend(c).some(x=>x>0.0001)&&!jwInternal(c
    its challans and invoices, printable. Edit: anything can change until the first challan or invoice; after that the customer and plant stay,
    a line's qty can't go below what already went back or was billed, and no line can be removed (challans and invoices point at lines by position). */
 const jwMoved=(c,i)=>Math.max(jwOut(c,i),jwBill(c,i));
-const jwUsed=c=>!!c&&((c.outs||[]).length>0||c.lines.some((l,i)=>jwBill(c,i)>0.0001)||invoices.some(v=>String(v.jw)===String(c.no)&&!invVoid(v)));
+const jwUsed=c=>!!c&&((c.outs||[]).length>0||c.lines.some((l,i)=>jwBill(c,i)>0.0001)||(grpBy("invoices:jw",invoices,v=>v.jw).get(String(c.no))||[]).some(v=>!invVoid(v)));
 const jwCanEdit=c=>!!c&&!!me&&(has("rgp.manage")||isRole("Admin","Director"))&&(!c.closedAt||isRole("Admin","Director"));
 const jwInvs=c=>invoices.filter(v=>String(v.jw)===String(c.no));
 function docJwIn(c){const cu=custByName(c.cust)||{name:c.cust},P=jwOutPend(c),int=jwInternal(c),outs=(c.outs||[]).filter(o=>!o.closed),cl=(c.outs||[]).filter(o=>o.closed),V=jwInvs(c);
@@ -13876,7 +13876,7 @@ $("#tgPanel").addEventListener("change",async e=>{e.stopPropagation();const id=e
   try{await tgCall({action:"group",chat_id:id,alerts:al});toast("Saved")}catch(err){if(!err.auth)toast(err.message)}});
 function cloudWire(){
   $("label.who").hidden=true;$("#cuHead").hidden=false;const box=$("#cloudUser");box.hidden=false;$("#cuName").textContent=me?`${me.name} · ${me.role}`:BOOT.me;
-  $("#btn-cu-out").onclick=async()=>{if(cloud.pending.size)await cloudFlush();try{await api("logout",{method:"POST"})}catch(e){}try{localStorage.removeItem("zpo:token")}catch(e){}location.reload()};
+  $("#btn-cu-out").onclick=async()=>{if(cloud.pending.size)await cloudFlush();try{await api("logout",{method:"POST"})}catch(e){}try{localStorage.removeItem("zpo:token")}catch(e){}try{if(window.ztCacheDrop)await window.ztCacheDrop()}catch(e){}location.reload()};
   $("#btn-cu-pw").onclick=async()=>{const v=await pwDialog("Change your password",["Current password","New password","New password again"]);if(!v)return;if(v[1]!==v[2]){toast("The new passwords do not match");return}
     try{await api("password",{method:"POST",body:{current:v[0],password:v[1]}});toast("Password changed")}catch(e){if(!e.auth)toast(e.message)}};
   $("#loginPanel").addEventListener("click",async e=>{const i=e.target.dataset.lpw,j=e.target.dataset.loff;
@@ -15051,13 +15051,46 @@ bindHeader();renderEst();setMe(store.get("me","Admin"));renderMasters();
   const $=s=>document.querySelector(s);
   const DEF_MASTERS={users:[],depts:[{name:"Design",hod:""},{name:"Tool Room",hod:""},{name:"Purchase",hod:""},{name:"Store",hod:""},{name:"Accounts",hod:""}],
     projects:["ZT2329","ZT2335","ZT2347","ZT2348","ZT2349"].map(no=>({no,desc:"",cust:"",status:"Active"}))};
-  /* all shared data at login, in pages of 3,000 records, so no single answer is too big for the server or the browser */
-  async function getSync(t){let since=0,d=null,top=0;const all=new Map();
-    for(let n=0;n<10000;n++){const r=await fetch("/api/sync?since="+since+"&limit=3000",{headers:{authorization:"Bearer "+t},cache:"no-store"});if(!r.ok)return null;const j=await r.json();
-      if(!d)d=j;else{d.logins=j.logins;d.me=j.me}
-      (j.records||[]).forEach(x=>{all.set(x.coll+"\u0001"+x.id,x);if(x.rev>top)top=x.rev});
-      if(!j.more){if(j.last==null)return j;break}since=j.last}
-    d.records=[...all.values()];d.rev=Math.max(top,since);delete d.more;delete d.last;return d}
+  /* all shared data at login, in pages of 3,000 records, so no single answer is too big for the server or the browser.
+     Fast start: the answers are kept on this device (IndexedDB, as the server sent them), so the next start only asks for
+     what changed since then (one call). Everything is loaded again when another person logs in here, when this person's
+     rights change (vk), after many small change sets, or if the copy cannot be read. A full load asks the server where each
+     page ends (plan=1) and fetches the pages four at a time instead of one after another. */
+  const PAGE=3000,DBN="zt-erp-data",ST="c";
+  const idb=fn=>new Promise((ok,no)=>{let q;try{q=indexedDB.open(DBN,1)}catch(e){no(e);return}
+    q.onupgradeneeded=()=>q.result.createObjectStore(ST);q.onerror=()=>no(q.error);q.onblocked=()=>no(new Error("blocked"));
+    q.onsuccess=()=>{const db=q.result;try{fn(db,ok,no)}catch(e){no(e)}}});
+  const cacheGet=()=>Promise.race([idb((db,ok,no)=>{const r=db.transaction(ST).objectStore(ST).get("d");r.onsuccess=()=>{ok(r.result||null);db.close()};r.onerror=()=>{no(r.error);db.close()}}),new Promise(ok=>setTimeout(()=>ok(null),3000))]).catch(()=>null);
+  const cachePut=v=>idb((db,ok,no)=>{const x=db.transaction(ST,"readwrite");x.objectStore(ST).put(v,"d");x.oncomplete=()=>{ok();db.close()};x.onerror=x.onabort=()=>{no(x.error);db.close()}}).catch(()=>{});
+  window.ztCacheDrop=()=>{try{return cachePut(null)}catch(e){return Promise.resolve()}};
+  async function page(t,qs){const r=await fetch("/api/sync?"+qs,{headers:{authorization:"Bearer "+t},cache:"no-store"});
+    if(r.status===401){window.ztCacheDrop()}if(!r.ok)throw Object.assign(new Error("sync "+r.status),{http:r.status});const txt=await r.text();return{txt,j:JSON.parse(txt)}}
+  /* changes after rev `since`, page after page (normally one small page) */
+  async function pagesFrom(t,since,texts,first){let last=null;
+    for(let n=0;n<10000;n++){const p=n===0&&first?first:await page(t,"since="+since+"&limit="+PAGE);texts.push(p.txt);last=p.j;
+      if(!p.j.more||p.j.last==null)break;since=p.j.last}return last}
+  async function fullLoad(t){const texts=[];const p1=await page(t,"since=0&limit="+PAGE+"&plan=1");
+    if(!p1.j.more||!Array.isArray(p1.j.cuts)){const j=await pagesFrom(t,0,texts,p1);return{texts,j}}
+    texts.push(p1.txt);const bounds=[p1.j.last,...p1.j.cuts],parts=new Array(bounds.length);let i=0;
+    const worker=async()=>{while(i<bounds.length){const k=i++;const qs="since="+bounds[k]+"&limit="+(PAGE*2)+(k+1<bounds.length?"&upto="+bounds[k+1]:"");parts[k]=await page(t,qs)}};
+    await Promise.all([worker(),worker(),worker(),worker()]);
+    let j=p1.j;for(const p of parts){texts.push(p.txt);j=p.j;if(p.j.more)await pagesFrom(t,p.j.last,texts)}
+    /* anything saved while the pages were loading */
+    const j2=await pagesFrom(t,p1.j.rev,texts);return{texts,j:j2||j}}
+  function build(texts){const all=new Map();let top=0,d=null;
+    for(const tx of texts){const j=JSON.parse(tx);if(!d)d=j;else{d.logins=j.logins;d.me=j.me;d.vk=j.vk}
+      (j.records||[]).forEach(x=>{all.set(x.coll+"\u0001"+x.id,x);if(x.rev>top)top=x.rev});if(j.last>top&&!j.more)top=j.last}
+    d.records=[...all.values()];d.rev=Math.max(top,0);delete d.more;delete d.last;delete d.cuts;return d}
+  async function getSync(t){let c=null,texts=null,j=null;
+    try{c=await cacheGet();if(c&&!(c.v===1&&c.vk&&Array.isArray(c.texts)&&c.texts.length&&c.texts.length<=40))c=null}catch(e){c=null}
+    if(c){try{const nt=[];j=await pagesFrom(t,c.rev,nt);
+        if(j&&j.vk===c.vk&&j.me===c.me&&!(j.rev<c.rev)){texts=c.texts.concat(nt.filter(x=>{try{return JSON.parse(x).records.length>0}catch(e){return false}}))}}
+      catch(e){if(e.http)return null;throw e}}
+    if(!texts){let f;try{f=await fullLoad(t)}catch(e){if(e.http)return null;throw e}texts=f.texts;j=f.j}
+    const d=build(texts);
+    /* save the copy a little after the app has opened (nothing to save when nothing changed) */
+    if(j&&j.vk&&!(c&&texts.length===c.texts.length&&c.rev===d.rev)){const keep={v:1,me:d.me,vk:j.vk,rev:d.rev,texts};setTimeout(()=>cachePut(keep),1500)}
+    return d}
   function runMain(b){try{zpoMain(b)}finally{document.body.classList.add("ready")}}
   function start(t,d){$("#gate").hidden=true;document.body.classList.remove("gated");runMain({token:t,me:d.me,data:d})}
   function gate(setup,msg){const G=$("#gate");G.hidden=false;document.body.classList.add("gated");
@@ -15098,10 +15131,12 @@ bindHeader();renderEst();setMe(store.get("me","Admin"));renderMasters();
         const r=await post("/api/reset",{name:n,code:$("#f-code").value.trim(),password:p1});if(!r.ok){forgot(n,r.j.error||"That code did not work",true);return}
         gate(false,"Password changed. Log in with the new password.");$("#g-name").value=n;$("#g-pass").focus()}
       catch(err){forgot(n,"No connection to the server. Check the internet and try again.",sent)}}}
-  (async()=>{let st=null;try{const r=await fetch("/api/status",{cache:"no-store"});if(r.ok&&(r.headers.get("content-type")||"").includes("json"))st=await r.json()}catch(e){}
+  /* with a saved login, the data starts loading at the same time as the server check (one wait instead of two) */
+  (async()=>{let t=null;try{t=localStorage.getItem("zpo:token")}catch(e){}
+    const early=t?getSync(t).then(d=>({d}),e=>({e})):null;
+    let st=null;try{const r=await fetch("/api/status",{cache:"no-store"});if(r.ok&&(r.headers.get("content-type")||"").includes("json"))st=await r.json()}catch(e){}
     if(!st||!st.ok){runMain(null);return}
-    let t=null;try{t=localStorage.getItem("zpo:token")}catch(e){}
-    if(t){try{const d=await getSync(t);if(d){start(t,d);return}}catch(e){gate(false,"No connection to the server. Check the internet and try again.");return}}
+    if(t){const x=await early;if(x.e){gate(false,"No connection to the server. Check the internet and try again.");return}if(x.d){start(t,x.d);return}}
     gate(st.needsSetup)})();
 })();
 </script>

@@ -7,7 +7,7 @@ for (const s of ['data-jwview="${esc(c.no)}"', 'data-jwedit="${esc(c.no)}"', 'da
 const fns = app.slice(app.indexOf("const jwMoved="), app.indexOf("function docJwIn(c)")) + app.slice(app.indexOf("function jwSaveEdit(e)"), app.indexOf("function renderJwin(){"));
 const key = (s) => String(s || "").toUpperCase().replace(/[^A-Z0-9]+/g, " ").trim();
 const ctx = {
-  key, me: { name: "Store" }, invoices: [], fmt0: (n) => String(Math.round(+n || 0)), invVoid: () => false, has: () => true, isRole: () => false,
+  key, me: { name: "Store" }, invoices: [], fmt0: (n) => String(Math.round(+n || 0)), invVoid: () => false, grpBy: (n, a, f) => { const m = new Map(); a.forEach((x) => { const k = String(f(x)); m.set(k, [...(m.get(k) || []), x]); }); return m; }, has: () => true, isRole: () => false,
   jwOut: (c, i) => (c.outs || []).reduce((a, o) => a + (+o.qty[i] || 0) + (+((o.rej || [])[i]) || 0), 0), jwBill: (c, i) => +(c.lines[i] || {}).oldBilled || 0,
 };
 const mk = (o) => new Function("ctx", `with(ctx){${fns};return{jwMoved,jwUsed,jwCanEdit,jwSaveEdit}}`)(o);

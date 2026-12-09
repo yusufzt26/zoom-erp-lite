@@ -49,6 +49,8 @@ const PLOG_MSG = "You do not have the right to enter this production log in this
 const HR_NODEL = new Set(["cash", "emps", "att", "leaves", "lvbal", "hols", "hrset", "sal", "adv", "kz", "fb", "ntc", "pcr", "pout"]);
 // machine parameter files (Maintenance > Machines > ⚙ Parameters) may also be a PDF or an Excel / CSV file, up to about 3 MB, kept in mrimg like breakdown photos
 const pdfOk = (v) => typeof v === "string" && /^data:(application\/pdf|application\/vnd\.openxmlformats-officedocument\.spreadsheetml\.sheet|application\/vnd\.ms-excel(\.sheet\.macroEnabled\.12)?|text\/csv);base64,[A-Za-z0-9+/=]+$/.test(v) && v.length <= 4100000;
+// bump to make every browser reload all data once instead of using its copy on the device
+const SYNC_VER = "1";
 const NOSYNC = ["kzimg", "mrimg", "steps", "essnews", "helpq", "helpadd"]; // helpq / helpadd: Help questions and Admin-added answers (/api/help); steps: an employee's own walking steps, read only by their MY ZT app; essnews: MY ZT alert snapshots
 const SESSION_DAYS = 30;
 let db;
@@ -726,12 +728,22 @@ export default async (req, context) => {
       const since = Math.max(0, parseInt(url.searchParams.get("since") || "0", 10) || 0);
       // limit: the browser loads everything in pages (a few MB each), so the answer never grows past the size and time limits of a function
       const limit = Math.min(20000, Math.max(0, parseInt(url.searchParams.get("limit") || "0", 10) || 0));
-      let rows = await q("SELECT coll,id,data,deleted,rev,created_rev FROM records WHERE rev>$1 AND coll<>ALL($2) ORDER BY rev" + (limit ? " LIMIT " + limit : ""), [since, NOSYNC]);
+      // upto: only records up to this rev, so the browser can load several pages at the same time (see plan below)
+      const upto = Math.max(0, parseInt(url.searchParams.get("upto") || "0", 10) || 0);
+      let rows = await q("SELECT coll,id,data,deleted,rev,created_rev FROM records WHERE rev>$1 AND coll<>ALL($2)" + (upto ? " AND rev<=$3" : "") + " ORDER BY rev" + (limit ? " LIMIT " + limit : ""), upto ? [since, NOSYNC, upto] : [since, NOSYNC]);
       if (rows.some((r) => PRIVATE[r.coll])) { const u = await profile(me); const pl = (r) => (r.data && r.data.plant) || "P1"; rows = rows.map((r) => (PRIVATE[r.coll] && !hrHasIn(u, PRIVATE[r.coll].view, pl(r)) && !hrHasIn(u, PRIVATE[r.coll].edit, pl(r)) && !(PRIVATE[r.coll].hod && r.data && r.data.hod === me) && !(PRIVATE[r.coll].dir && u && u.role === "Director") && !(r.coll === "adv" && r.data && (u && u.role === "Director" || ["Approved", "Paid", "Closed"].includes(r.data.status) && acctIn(u, pl(r)))) ? { ...r, data: null, deleted: true } : r)); }
       const top = await q("SELECT COALESCE(MAX(rev),0)::bigint AS r FROM records");
       const logins = await q("SELECT name,active FROM logins");
       const out = { me, rev: Number(top[0].r), records: rows.map((r) => ({ ...r, rev: Number(r.rev), created_rev: Number(r.created_rev) })), logins };
       if (limit) { out.more = rows.length === limit; out.last = rows.length ? Number(rows[rows.length - 1].rev) : since; }
+      // plan=1 on the first page: where every later page ends, so the browser fetches them side by side instead of one after another
+      if (limit && out.more && url.searchParams.get("plan") === "1") {
+        const c = await q("SELECT rev FROM (SELECT rev, row_number() OVER (ORDER BY rev) AS n FROM records WHERE rev>$1 AND coll<>ALL($2)) x WHERE n % $3 = 0 AND n > $3 ORDER BY rev", [since, NOSYNC, limit]);
+        out.cuts = c.map((r) => Number(r.rev));
+      }
+      // vk: changes when this user's rights change; the browser keeps a copy of the data on the device and only asks for changes,
+      // so a new vk tells it to load everything again (records hidden or shown by rights do not get a new rev)
+      out.vk = sha(SYNC_VER + JSON.stringify((await profile(me)) || {}) + "|" + ((await ownerName()) === me ? 1 : 0)).slice(0, 16);
       return json(out);
     }
 
