@@ -106,4 +106,8 @@ console.log("optout ok");
   assert.match(H.slipDoc([{ sl: live, emp: { name: "A" } }], {}), /<td>8 \(till today\)<\/td>/);
   const done = H.slip(H.month("2026-12", { emp: e, rec, leaves: [], sal: { type: "Monthly", rate: 31000 }, set: { wo: [4] }, upto: "2027-01-05" }), {});
   assert.equal(done.days.ahead, 0); assert.equal(done.days.payable, null); }
+/* MY ZT "Opportunity to earn": expected salary has no link to the slip (owner 2026-12-09) */
+{ const tc = my.slice(my.indexOf("function totCard"), my.indexOf("function poutCard"));
+  assert.doesNotMatch(tc, /mySlip|HRC\.slip/, "Opportunity to earn does not use the salary slip");
+  assert.match(tc, /sal=Math\.max\(0,Math\.round\(M\.full-M\.lost\)\)/, "whole month salary less days lost"); }
 console.log("live ok");
