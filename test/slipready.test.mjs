@@ -106,8 +106,9 @@ console.log("optout ok");
   assert.match(H.slipDoc([{ sl: live, emp: { name: "A" } }], {}), /<td>8 \(till today\)<\/td>/);
   const done = H.slip(H.month("2026-12", { emp: e, rec, leaves: [], sal: { type: "Monthly", rate: 31000 }, set: { wo: [4] }, upto: "2027-01-05" }), {});
   assert.equal(done.days.ahead, 0); assert.equal(done.days.payable, null); }
-/* MY ZT "Opportunity to earn": expected salary has no link to the slip (owner 2026-12-09) */
-{ const tc = my.slice(my.indexOf("function totCard"), my.indexOf("function poutCard"));
-  assert.doesNotMatch(tc, /mySlip|HRC\.slip/, "Opportunity to earn does not use the salary slip");
-  assert.match(tc, /sal=Math\.max\(0,Math\.round\(M\.full-M\.lost\)\)/, "whole month salary less days lost"); }
+/* MY ZT "Opportunity to earn" = maximum earnable: the whole month, not the till-today slip (owner 2026-12-09) */
+{ const e = { code: "E8", plant: "P2" }, rec = { d: {} }; for (let i = 1; i <= 9; i++) rec.d[String(i).padStart(2, "0")] = i === 5 ? { st: "A" } : { st: "P", in: "08:30", out: "18:30" };
+  const R = H.month("2026-12", { emp: e, rec, leaves: [], sal: { type: "Monthly", rate: 31000 }, set: { wo: [4] }, upto: "2026-12-09" });
+  assert.equal(H.slip(R, {}).pay, 8000, "running slip: till today"); assert.equal(H.slip(R, { whole: true }).pay, 30000, "whole month less the 1 absent day");
+  const tc = my.slice(my.indexOf("function totCard"), my.indexOf("function poutCard")); assert.match(tc, /mySlip\(calc\(\),\{whole:true\}\)/); }
 console.log("live ok");
