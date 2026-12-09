@@ -39,7 +39,7 @@ console.log("planning people ok");
 assert.ok(app.includes("function pplMeHTML()") && app.includes("Where to focus") && app.includes('["me","My score"]'), "My score tab for everyone");
 console.log("planning my score ok");
 // HOD view (owner 2026-12-08 "whether user and HOD dashboard is same?"): HOD sees People + My score for own team only
-assert.ok(app.includes("const pplIsHod=()") && app.includes("const pplMyTeam=o=>") && app.includes('.concat(pplIsHod()?[["eff","People"]]:[])'), "HOD team view");
+assert.ok(app.includes("const pplIsHod=()") && app.includes("const pplMyTeam=o=>") && app.includes('.concat(pplIsHod()?[["hod","HOD board"],["eff","People"]]:[])'), "HOD team view");
 console.log("planning hod ok");
 // Planner score (owner 2026-12-08 chose the 5-part planner score)
 assert.ok(app.includes('const PPL_PW0=[["d","Dispatch on time"],["m","Plans made on time"],["s","Low slip"],["c","Complete plans"],["b","Machines balanced"],["i","Machines not idle"],["a","Plan accuracy"]]') && app.includes('["pln","📅","Planner",[["d","Dispatch on time",25],["m","Plans made on time after final data",10],["s","Low slip (few date moves)",20],["c","Complete plans (no Data-check gaps)",10],["b","Machines not over-loaded",10],["i","Machines not idle",10],["a","Accuracy of plan (done within {d} of planned end)",15,{d:["dn",1]}]]]') && app.includes("function pplPlanners(from,t)") && app.includes('data-mc="s1d"'), "planner score");
@@ -87,3 +87,8 @@ console.log("planning hours excel ok");
 // BOM upload (owner 2026-12-09 "description, size, qty, operation and its hours")
 assert.ok(app.includes("async function pplBomOut(p)") && app.includes("async function pplBomRead(f)") && app.includes("function pplBomApply(p,B,v)") && app.includes('id="ppl-bomin"') && app.includes("const pplBomMaster="), "BOM sheet out, upload fills plates, sizes, qty, operations, hours");
 console.log("planning bom ok");
+// VMC + Programming HOD board (owner 2026-12-09, approved mockup)
+assert.ok(app.includes("function pplHodHTML()") && app.includes('["hod","HOD board"]') && app.includes("data-hodpr=") && app.includes("function pplFillSlots(J0,SH)"), "HOD board: programs to hand over + machines this shift");
+assert.ok(app.includes("function pplHodDone(p,s,o)") && app.includes('src:"board",sid:s.id') && app.includes("s.jc={op:jo.op,h:o.act}") && app.includes("function pplHodUndo(p,s)"), "Done writes plan, job card and production log, undo takes it back");
+assert.ok(app.includes("function pplHodMove(p,s,o)") && app.includes("(p.moves||(p.moves=[])).push(") && app.includes("pplMovesHTML()+") && app.includes("function pplHodOrd("), "HOD reschedules with reason, planner sees moves, order on machine");
+console.log("planning hod board ok");
