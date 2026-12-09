@@ -18,7 +18,7 @@ import (
 	"time"
 )
 
-const version = "1.2.0"
+const version = "1.3.0"
 const accEvery = 55 * time.Minute // final-accounts figures are read about once an hour
 
 // "Sync now" in the window reads the final-accounts figures every time
@@ -222,6 +222,7 @@ func syncOnce(c *Config, say func(string, ...any)) (string, error) {
 			say("    %d unpaid bills, %d party ledgers, %d receipts/payments, %s", len(co.Bills), len(co.Ledgers), len(co.Vch), purSay(co))
 			if acc {
 				say("    %s", accSay(co))
+				say("    %s", ledSay(co))
 			}
 		} else {
 			say("    Could not read: %s", co.Error)
@@ -250,9 +251,14 @@ func syncOnce(c *Config, say func(string, ...any)) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	ledMsg := ""
 	if acc && p.Error == "" {
 		c.AccAt = now.Format(time.RFC3339)
 		saveCfg(c)
+		if err := sendLedgers(c.ERP, secret, p.Companies, say); err != nil {
+			ledMsg = "; party ledgers not sent (" + err.Error() + "), tried again next hour"
+			logf("party ledgers not sent: %v", err)
+		}
 	}
 	msg := fmt.Sprintf("sent; %v changes", j["changed"])
 	if p.Error != "" {
@@ -263,7 +269,7 @@ func syncOnce(c *Config, say func(string, ...any)) (string, error) {
 	for _, co := range p.Companies {
 		nb += len(co.Bills)
 	}
-	return fmt.Sprintf("OK: %d companies, %d unpaid bills, %v changes sent", len(cos), nb, j["changed"]), nil
+	return fmt.Sprintf("OK: %d companies, %d unpaid bills, %v changes sent", len(cos), nb, j["changed"]) + ledMsg, nil
 }
 
 func writeLast(ok bool, msg string) {

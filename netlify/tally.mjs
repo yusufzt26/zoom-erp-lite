@@ -102,3 +102,47 @@ export function tallyDiff(existing, recs, okCos, purCos = new Set(), accCos = ne
   }
   return { write, del };
 }
+
+// Party ledgers (sync program 1.3, about once an hour): every voucher line of each customer / supplier ledger from 1 April
+// of last financial year, sent in parts to /api/tally/ledgers. Kept in the "tallyled" collection, which is NOT sent to
+// every browser (NOSYNC): Accounts > Party ledger asks for one party at a time (/api/tally/ledger).
+// Row per party: { id, co, name, kind, from, to, op, cl, n, e: [[date, no, vtype, dr, by, narr], ...] } (debit positive).
+// Row per company "ls:<co>": { t: "ls", co, from, to, at, parties, entries, off } (what was read and when).
+export const LED_LIMITS = { parties: 5000, entries: 200000, perParty: 50000 };
+export function ledgerRows(b, now = new Date()) {
+  const co = S(b && b.co); if (!co) return null;
+  const from = D(b.from), to = D(b.to);
+  const rows = new Map(); let entries = 0;
+  for (const p of (Array.isArray(b.parties) ? b.parties : []).slice(0, LED_LIMITS.parties)) {
+    const name = S(p && p.n); const kind = p && (p.k === "cust" || p.k === "sup") ? p.k : ""; if (!name || !kind) continue;
+    const e = [];
+    for (const x of (Array.isArray(p.e) ? p.e : []).slice(0, LED_LIMITS.perParty)) {
+      const d = D(x && x.d), dr = N(x && x.dr); if (!d || !dr) continue;
+      e.push([d, S(x.no, 60), S(x.vt, 60), dr, S(x.by, 120), S(x.nar, 120)]);
+    }
+    e.sort((a, c) => (a[0] < c[0] ? -1 : a[0] > c[0] ? 1 : 0));
+    entries += e.length; if (entries > LED_LIMITS.entries) break;
+    const id = "e:" + h(co, name);
+    rows.set(id, { id, co, name, kind, from, to, op: N(p.op), cl: N(p.cl), n: e.length, e });
+  }
+  const keep = b.last && Array.isArray(b.keep) ? new Set(b.keep.map((n) => "e:" + h(co, S(n)))) : null;
+  const st = { id: "ls:" + h(co), t: "ls", co, from, to, at: now.toISOString(), off: Math.max(0, Math.round(+b.off || 0)), parties: keep ? keep.size : 0 };
+  return { co, rows, keep, st };
+}
+
+// one party's ledger between two dates (dates inside what Tally sent): opening, rows with running balance, closing.
+// op is the balance on `from` of the data (debit positive); entries before the asked start are added into the opening.
+export function ledgerView(row, from, to) {
+  const f = D(from) || row.from, t = D(to) || row.to;
+  let open = N(row.op); const rows = [];
+  for (const [d, no, vt, dr, by, nar] of row.e || []) {
+    if (d < f) { open = N(open + dr); continue; }
+    if (t && d > t) continue;
+    rows.push({ d, no, vt, dr, by, nar });
+  }
+  let bal = open; for (const r of rows) { bal = N(bal + r.dr); r.bal = bal; }
+  const tot = (row.e || []).reduce((a, x) => N(a + x[3]), N(row.op));
+  return { name: row.name, kind: row.kind, co: row.co, dataFrom: row.from, dataTo: row.to, from: f < row.from ? row.from : f, to: t, open, rows, close: bal,
+    dr: N(rows.reduce((a, r) => a + (r.dr > 0 ? r.dr : 0), 0)), cr: N(rows.reduce((a, r) => a + (r.dr < 0 ? -r.dr : 0), 0)),
+    tallyClose: N(row.cl), adds: Math.abs(tot - N(row.cl)) < 1 };
+}

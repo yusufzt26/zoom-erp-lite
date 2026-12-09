@@ -70,6 +70,26 @@ func fakeTally(t *testing.T, reqs *[]string) *httptest.Server {
 			<ALLLEDGERENTRIES.LIST><LEDGERNAME>Purchase GST 18%</LEDGERNAME><AMOUNT>10000.00</AMOUNT></ALLLEDGERENTRIES.LIST>
 			<ALLLEDGERENTRIES.LIST><LEDGERNAME>Input CGST 9%</LEDGERNAME><AMOUNT>900.00</AMOUNT></ALLLEDGERENTRIES.LIST>
 			<ALLLEDGERENTRIES.LIST><LEDGERNAME>Input SGST 9%</LEDGERNAME><AMOUNT>900.00</AMOUNT></ALLLEDGERENTRIES.LIST></VOUCHER></COLLECTION></DATA></BODY></ENVELOPE>`)
+		case strings.Contains(q, "ZTPartyVch"):
+			// sales invoice (item mode: LEDGERENTRIES only), a purchase in two bill-wise lines, a payment, the same voucher twice, one too old
+			io.WriteString(w, `<ENVELOPE><BODY><DATA><COLLECTION>
+			<VOUCHER VCHTYPE="Sales"><DATE>20261003</DATE><GUID>s-1</GUID><VOUCHERNUMBER>Z1607/26-27</VOUCHERNUMBER><VOUCHERTYPENAME>Sales</VOUCHERTYPENAME><NARRATION>ZT2377 inserts</NARRATION>
+			<LEDGERENTRIES.LIST><LEDGERNAME>A One Industries</LEDGERNAME><AMOUNT>-1000.00</AMOUNT></LEDGERENTRIES.LIST>
+			<LEDGERENTRIES.LIST><LEDGERNAME>Sales GST 18%</LEDGERNAME><AMOUNT>847.46</AMOUNT></LEDGERENTRIES.LIST>
+			<LEDGERENTRIES.LIST><LEDGERNAME>Output CGST 9%</LEDGERNAME><AMOUNT>76.27</AMOUNT></LEDGERENTRIES.LIST>
+			<LEDGERENTRIES.LIST><LEDGERNAME>Output SGST 9%</LEDGERNAME><AMOUNT>76.27</AMOUNT></LEDGERENTRIES.LIST></VOUCHER>
+			<VOUCHER VCHTYPE="Sales"><DATE>20261003</DATE><GUID>s-1</GUID><LEDGERENTRIES.LIST><LEDGERNAME>A One Industries</LEDGERNAME><AMOUNT>-1000.00</AMOUNT></LEDGERENTRIES.LIST></VOUCHER>
+			<VOUCHER><DATE>20261105</DATE><GUID>p-1</GUID><VOUCHERNUMBER>88</VOUCHERNUMBER><VOUCHERTYPENAME>Purchase</VOUCHERTYPENAME>
+			<ALLLEDGERENTRIES.LIST><LEDGERNAME>Kirti Alloys</LEDGERNAME><AMOUNT>100000.00</AMOUNT></ALLLEDGERENTRIES.LIST>
+			<ALLLEDGERENTRIES.LIST><LEDGERNAME>Kirti Alloys</LEDGERNAME><AMOUNT>18000.00</AMOUNT></ALLLEDGERENTRIES.LIST>
+			<ALLLEDGERENTRIES.LIST><LEDGERNAME>Purchase GST 18%</LEDGERNAME><AMOUNT>-100000.00</AMOUNT></ALLLEDGERENTRIES.LIST>
+			<ALLLEDGERENTRIES.LIST><LEDGERNAME>Input CGST 9%</LEDGERNAME><AMOUNT>-9000.00</AMOUNT></ALLLEDGERENTRIES.LIST>
+			<ALLLEDGERENTRIES.LIST><LEDGERNAME>Input SGST 9%</LEDGERNAME><AMOUNT>-9000.00</AMOUNT></ALLLEDGERENTRIES.LIST></VOUCHER>
+			<VOUCHER><DATE>20261118</DATE><GUID>g-2</GUID><VOUCHERNUMBER>220</VOUCHERNUMBER><VOUCHERTYPENAME>Bank Payment</VOUCHERTYPENAME>
+			<ALLLEDGERENTRIES.LIST><LEDGERNAME>Kirti Alloys</LEDGERNAME><AMOUNT>-30000.00</AMOUNT></ALLLEDGERENTRIES.LIST>
+			<ALLLEDGERENTRIES.LIST><LEDGERNAME>HDFC Bank</LEDGERNAME><AMOUNT>30000.00</AMOUNT></ALLLEDGERENTRIES.LIST></VOUCHER>
+			<VOUCHER><DATE>20200101</DATE><GUID>old</GUID><ALLLEDGERENTRIES.LIST><LEDGERNAME>Kirti Alloys</LEDGERNAME><AMOUNT>-5.00</AMOUNT></ALLLEDGERENTRIES.LIST></VOUCHER>
+			</COLLECTION></DATA></BODY></ENVELOPE>`)
 		case strings.Contains(q, "ZTAccGroups"):
 			io.WriteString(w, `<ENVELOPE><BODY><DATA><COLLECTION>
 			<GROUP NAME="Sundry Debtors" RESERVEDNAME="Sundry Debtors"><PARENT>Current Assets</PARENT><ISREVENUE>No</ISREVENUE><ISDEEMEDPOSITIVE>Yes</ISDEEMEDPOSITIVE></GROUP>
@@ -106,8 +126,16 @@ func TestSync(t *testing.T) {
 	defer tally.Close()
 	var got Payload
 	var key string
+	var parts []ledgerPart
 	erp := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		key = r.Header.Get("x-sync-key")
+		if strings.HasSuffix(r.URL.Path, "/tally/ledgers") {
+			var lp ledgerPart
+			json.NewDecoder(r.Body).Decode(&lp)
+			parts = append(parts, lp)
+			io.WriteString(w, `{"ok":true}`)
+			return
+		}
 		json.NewDecoder(r.Body).Decode(&got)
 		io.WriteString(w, `{"ok":true,"changed":7}`)
 	}))
@@ -163,6 +191,21 @@ func TestSync(t *testing.T) {
 	}
 	if a.Stock.Cl != 13000.5 || a.Stock.Items != 2 || a.Stock.Pcl != 4000 || a.Stock.Ppcl != 3000 || a.StockErr != "" {
 		t.Fatalf("stock %+v %s", a.Stock, a.StockErr)
+	}
+	if co.LedErr != "" || len(parts) != 1 || !parts[0].Last || parts[0].Co != co.Name || len(parts[0].Keep) != 2 {
+		t.Fatalf("party ledgers not sent: %s %+v", co.LedErr, parts)
+	}
+	l := &PartyBook{From: parts[0].From, To: parts[0].To, Off: parts[0].Off, Parties: parts[0].Parties}
+	if l.Off != 0 || len(l.Parties) != 2 || l.From != got.PurFrom {
+		t.Fatalf("party book %+v", l)
+	}
+	p0, p1 := l.Parties[0], l.Parties[1]
+	if p0.N != "A One Industries" || p0.K != "cust" || p0.Op != 1000 || p0.Cl != 2000 || len(p0.E) != 1 ||
+		p0.E[0] != (PEnt{D: "2026-10-03", No: "Z1607/26-27", Vt: "Sales", Dr: 1000, By: "Sales GST 18%", Nar: "ZT2377 inserts"}) {
+		t.Fatalf("customer ledger %+v", p0)
+	}
+	if p1.N != "Kirti Alloys" || p1.K != "sup" || len(p1.E) != 2 || p1.E[0].Dr != -118000 || p1.E[0].By != "Purchase GST 18%" || p1.E[1].Dr != 30000 || p1.E[1].By != "HDFC Bank" || p1.E[1].Vt != "Bank Payment" {
+		t.Fatalf("supplier ledger %+v", p1)
 	}
 	if c.AccAt == "" {
 		t.Fatal("accounts time not saved")
@@ -268,3 +311,38 @@ func TestE2E(t *testing.T) {
 	}
 	t.Log(msg)
 }
+
+func TestSplitLedgers(t *testing.T) {
+	b := &PartyBook{From: "2025-04-01", To: "2026-12-09"}
+	long := strings.Repeat("x", 100)
+	for i := 0; i < 50; i++ {
+		p := PartyLed{N: "Party " + itoaT(i), K: "cust"}
+		for j := 0; j < 400; j++ {
+			p.E = append(p.E, PEnt{D: "2026-01-01", No: "1", Vt: "Sales", Dr: 1, By: "Sales", Nar: long})
+		}
+		b.Parties = append(b.Parties, p)
+	}
+	parts := splitLedgers("Zoom", b)
+	if len(parts) < 2 {
+		t.Fatalf("not split: %d parts", len(parts))
+	}
+	n := 0
+	for i, p := range parts {
+		j, _ := json.Marshal(p)
+		if len(j) > ledgerPartBytes+200000 {
+			t.Fatalf("part %d too big: %d", i, len(j))
+		}
+		if p.Last != (i == len(parts)-1) || (p.Keep != nil) != p.Last {
+			t.Fatalf("only the last part closes the company")
+		}
+		n += len(p.Parties)
+	}
+	if n != 50 || len(parts[len(parts)-1].Keep) != 50 {
+		t.Fatalf("parties lost: %d", n)
+	}
+	if cut("  a   b\n c ", 3) != "a b" {
+		t.Fatalf("cut %q", cut("  a   b\n c ", 3))
+	}
+}
+
+func itoaT(i int) string { return string(rune('A'+i/26)) + string(rune('a'+i%26)) }
