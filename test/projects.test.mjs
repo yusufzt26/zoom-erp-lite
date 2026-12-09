@@ -103,3 +103,8 @@ assert.ok(app.includes("function pjNewFull(so)") && app.includes("function pjNew
   assert.ok(app.includes('const st=gsStatus(),CU=pjCustOk();'), "sheet block on the job card");
   console.log("job card customer + part hidden ok");
 }
+/* ZT-2415 (owner 2026-12-08): Balance, Used, footer and header follow a typed Budget figure at once; in-house actuals from job card hours, Director/Admin correction */
+assert.ok(app.includes("function budLive(j,q)") && app.includes('const n=q("#bud-lim");if(n)n.innerHTML=budLimTxt(j);budLive(j,q);return true}') && app.includes('data-bbal="${esc(r.h)}"') && app.includes('id="bud-ftbal"'), "typing a budget redraws balance, used, totals and header");
+assert.ok(app.includes("delete x.a;budLive(j,q)}return true}") && app.includes('id="bud-xft"') && app.includes("Total in-house, overheads and profit"), "in-house lines have their own live total, apart from Total purchases");
+assert.ok(app.includes('const budXNoAct=x=>["OVERHEADS","OVERHEAD","PROFIT"].includes(') && app.includes("const budXFixOk=()=>isRole(\"Admin\",\"Director\")") && app.includes("function budXFix(j,i)") && app.includes("mRate(o.machine)||lr"), "overheads/profit have no actual; job card hours, line rate fallback, Director/Admin correction logged");
+console.log("budget live balance ok");
