@@ -48,7 +48,7 @@ console.log("planning planner ok");
 assert.ok(app.includes("function pplUrgCalc(mac,hrs,from)") && app.includes('id="ppl-urg"') && app.includes("store.set(\"plset\",Object.assign({urg:pplUrg(),opw:pplOpw()},x,"), "urgent job reschedules one machine, kept through masters save");
 console.log("planning urgent ok");
 // Machine auto-allot by plate size + operation (owner 2026-12-08)
-assert.ok(app.includes("function pplMacPick(p,s,v,busy)") && app.includes('id="ppl-amac"') && app.includes("data-plsz"), "machine auto-allot");
+assert.ok(app.includes("function pplMacPick(p,s,v,busy,free)") && app.includes('id="ppl-amac"') && app.includes("data-plsz"), "machine auto-allot");
 console.log("planning machines ok");
 // Stage 2 from final data + Time to close per person (owner 2026-12-08)
 assert.ok(app.includes("function pplTT(op,who,T,cls)") && app.includes('pplMTbl("tt"') && app.includes("Waiting for final data") && app.includes("const pb=(v&&v.pb)||{},a=pb.final;if(!a)return -1"), "time to close + stage 2 waits for final data");

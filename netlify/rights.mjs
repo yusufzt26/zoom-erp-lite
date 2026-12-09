@@ -1,0 +1,44 @@
+// MADE BY tools/make-rights.mjs FROM app.html: do not edit by hand. The rules of Users & rights (job defaults, rights per plant, rSave).
+export function rightsKit(plantList) {
+const plants = () => plantList;
+const MODS=[["Purchase","req","Purchase requests","vced"],["Purchase","est","Make PO","vced"],["Purchase","po","Purchase orders and PO list","vced"],["Purchase","rates","Last price paid (in Rates & costing)","ve"],
+  ["Store","grn","GRN (material receipt)","vce"],["Store","rgp","Returnable challans","vce"],["Store","stock","Stock issue and return","vce"],
+  ["Accounts","acct","GRN booking and vendor payments","vce"],["Accounts","dn","Debit notes","vced"],["Accounts","fin","Final accounts (Trial Balance, P&L, Balance Sheet, closing stock)","ve"],["Accounts","gst","GST and tax reports (GSTR-1, GSTR-3B, TDS)","v"],
+  ["Sales","sales","RFQs, quotations and customers","vced"],["Sales","so","Sales orders","vced"],["Sales","dc","Sales challans","vced"],["Sales","inv","Tax invoices","vced"],["Sales","cn","Credit notes","vced"],["Sales","proj","Projects (Job Nos.)","vced"],["Sales","pja","Project list – Part A","vced"],["Sales","pjb","Project list – Part B","vce"],
+  ["Production","prod","Production and job cards","vce"],["Production","plgd","Daily production log: gundrill","vce"],["Production","plvmc","Daily production log: VMC","vce"],["Production","plcam","Daily production log: CAM / programming","vce"],["Production","ppl","Project planning (planner)","vce"],["HR","hr","Cash book","vce"],["HR","emp","Employee master","vce"],["HR","att","Attendance, holidays and attendance rules","vce"],["HR","lv","Leave and gate pass (HR approval, leave balances)","vce"],["HR","sal","Salary rates and pay (private)","vce"],["HR","adv","Salary advances: see all, pay and recover (private)","ve"],["HR","kz","Kaizen: evaluate as HR and keep up to date","ve"],["HR","fb","Anonymous feedback (read, reply) and notices","ve"],["HR","gate","Gate: let people out on a gate pass","ve"],["QC","qc","QC: CAPA (complaints and reworks)","vced"],["Maintenance","mnt","Maintenance (machines; see and work on all requests)","vced"],["Admin","rep","Reports","v"],["Admin","mast","Masters (items, suppliers, plants)","ve"],["Admin","users","Users and rights","ve"],
+  ["Dashboard","mydash","My dashboard (own work and what to clear)","v"],["Dashboard","eff","Efficiency score (View = own score; Edit = change weights and limits)","ve"]];
+const ACTS=[["v","view","View"],["c","create","Create"],["e","edit","Edit"],["d","delete","Delete"]];
+const APPROVALS=[["req.check","Approve or send back purchase requests (department head)","For their own department"],["req.approve","Approve requests left from the older two-step flow (director)","Any department"],["req.all","See all departments' requests","Check any department if also allowed to check"],["po.approve","Approve and sign POs","Their signature goes on the PO"],["sales.all","See all salespeople's enquiries","Otherwise only their own"],["eff.team","Efficiency: see their team's scores","People of their own department and whose requests they approve"],["eff.all","Efficiency: see everyone's scores","Company score, each role and every person"],["st.give","Give special tasks to HODs","On My dashboard; Admin and Director always can"]];
+const ALL_KEYS=[...MODS.flatMap(([,m,,a])=>ACTS.filter(([c])=>a.includes(c)).map(([,x])=>m+"."+x)),...APPROVALS.map(a=>a[0])];
+const LEG2NEW={"page.req":["req.view"],"req.create":["req.create","req.edit"],"page.est":["est.view"],"page.po":["po.view"],"page.saved":["po.view"],"page.rates":["rates.view"],
+  "po.create":["est.create","est.edit","po.create","po.edit","rates.edit"],"po.delete":["po.delete","est.delete"],"page.grn":["grn.view","rgp.view"],"grn.create":["grn.create","grn.edit"],"rgp.manage":["rgp.create","rgp.edit"],
+  "page.stock":["stock.view"],"stock.issue":["stock.create","stock.edit"],"page.acct":["acct.view","dn.view"],"acct.book":["acct.create","acct.edit","dn.create","dn.edit"],
+  "page.sales":["proj.view","sales.view","so.view","dc.view","inv.view","cn.view"],"sales.edit":["proj.create","proj.edit","sales.create","sales.edit","so.create","so.edit","dc.create","dc.edit","inv.create","inv.edit","cn.create","cn.edit"],
+  "page.prod":["prod.view"],"prod.edit":["prod.create","prod.edit"],"page.rep":["rep.view"],"page.mast":["mast.view","mast.edit"],"page.users":["users.view","users.edit"],"page.hr":["hr.view"],"page.qc":["qc.view"],"page.mnt":["mnt.view"],"page.emp":["emp.view"],"page.appr":[]};
+const legToNew=arr=>[...new Set(arr.flatMap(k=>LEG2NEW[k]||[k]))].filter(k=>ALL_KEYS.includes(k));
+const ROLE_RIGHTS_OLD={Staff:["qc.create","page.req","req.create"],"Department head":["qc.create","page.req","req.create","req.check"],Purchase:["qc.create","page.req","req.create","page.est","page.po","page.saved","page.rates","po.create"],
+ Director:["qc.create","page.req","req.create","req.approve","proj.view","page.po","page.saved","page.appr","page.rep","page.stock","page.sales","sales.all","page.prod","po.approve","po.delete","fin.view","gst.view","hr.view","qc.view","emp.view","mnt.view","att.view","lv.view","sal.view","gate.view","adv.view","kz.view","fb.view","pja.view","pjb.view"],Store:["qc.create","page.req","req.create","page.grn","page.stock","grn.create","rgp.manage","stock.issue"],Accounts:["qc.create","page.req","req.create","page.acct","acct.book","fin.view","fin.edit","gst.view","pja.view"],Sales:["qc.create","page.req","req.create","page.sales","sales.edit","proj.view","proj.create","proj.edit","proj.delete","pja.view","pja.create","pja.edit","pja.delete","pjb.view"],Production:["qc.create","page.req","req.create","page.prod","prod.edit","page.stock","proj.view","pjb.view","pjb.create","pjb.edit"]};
+const ROLE_RIGHTS=Object.fromEntries(Object.entries(ROLE_RIGHTS_OLD).map(([r,a])=>[r,legToNew(a)]));ROLE_RIGHTS.Admin=ALL_KEYS.slice();ROLE_RIGHTS.Maker=ROLE_RIGHTS.Requester=ROLE_RIGHTS.Staff;ROLE_RIGHTS.Checker=ROLE_RIGHTS.HOD=ROLE_RIGHTS["Department head"];ROLE_RIGHTS.Approver=ROLE_RIGHTS.Director;ROLE_RIGHTS.Purchaser=ROLE_RIGHTS.Purchase;
+
+const dashDef=role=>{const r=String(role||"");return["mydash.view","eff.view",...(/^(Department head|HOD|Checker)$/i.test(r)?["eff.team"]:[]),...(/^(Director|Approver)$/i.test(r)?["eff.team","eff.all","eff.edit"]:[])]};
+const dashAdd=(a,u)=>[...new Set(a.concat(dashDef(u&&u.role)))];
+Object.keys(ROLE_RIGHTS).forEach(r=>{if(r!=="Admin")ROLE_RIGHTS[r]=dashAdd(ROLE_RIGHTS[r],{role:r})});
+const baseRights=u=>{if(!u)return[];if(Array.isArray(u.rights))return u.rights.includes("v2")?(u.rights.includes("v3")?u.rights.filter(k=>ALL_KEYS.includes(k)):dashAdd(u.rights.filter(k=>ALL_KEYS.includes(k)),u)):dashAdd(legToNew(u.rights),u);const r=ROLE_RIGHTS[u.role]||[];const x=isHrDept(u)?["hr.view","hr.create","hr.edit","emp.view","emp.create","emp.edit","att.view","att.create","att.edit","lv.view","lv.create","lv.edit","sal.view","sal.create","sal.edit","gate.view","gate.edit","adv.view","adv.edit","kz.view","kz.edit","fb.view","fb.edit"]:isQcDept(u)?["qc.view","qc.create","qc.edit"]:isMntDept(u)?["mnt.view","mnt.create","mnt.edit"]:isSecDept(u)?["gate.view","gate.edit"]:[];return x.length?[...new Set([...r,...x])]:r};
+const isQcDept=u=>/^(qc|qa|quality( control| assurance)?)$/i.test(String(u&&u.dept||"").trim());
+const isMntDept=u=>/^(maint|maintenance|maintenance dept\.?|maintenance department)$/i.test(String(u&&u.dept||"").trim());
+const isHrDept=u=>/^(hr|human resources?)$/i.test(String(u&&u.dept||"").trim());
+const isSecDept=u=>/^(security|gate|security guard|watchman)$/i.test(String(u&&u.dept||"").trim());
+
+const pRightsOn=u=>!!u&&u.role!=="Admin"&&!!u.prights&&typeof u.prights==="object"&&plants().some(p=>Array.isArray(u.prights[p.id]));
+const rightsIn=(u,pl)=>{if(!pRightsOn(u))return baseRights(u);const a=u.prights[pl||"P1"];return Array.isArray(a)?(x=>u.prV3?x:dashAdd(x,u))(a.filter(k=>ALL_KEYS.includes(k))):baseRights(u)};
+
+const rSetBase=(u,arr)=>{const def=ROLE_RIGHTS[u.role]||[],set=new Set(arr);if(arr.length===def.length&&def.every(x=>set.has(x)))delete u.rights;else u.rights=[...arr,"v2","v3",...(set.has("users.edit")?["page.users"]:[])]};
+function rSave(u,arr,pl){const PL=plants();
+  if(!pl){delete u.prights;delete u.prV3;rSetBase(u,arr);return}
+  if(!pRightsOn(u))u.prights=Object.fromEntries(PL.map(p=>[p.id,baseRights(u).slice()]));else if(!u.prV3)PL.forEach(p=>{if(Array.isArray(u.prights[p.id]))u.prights[p.id]=rightsIn(u,p.id)});u.prV3=1;
+  u.prights[pl]=arr.slice();PL.forEach(p=>{if(!Array.isArray(u.prights[p.id]))u.prights[p.id]=baseRights(u).slice()});
+  const L=PL.map(p=>u.prights[p.id]),uni=ALL_KEYS.filter(k=>L.some(a=>a.includes(k)));
+  if(L.every(a=>a.length===L[0].length&&a.every(k=>L[0].includes(k)))){delete u.prights;delete u.prV3}rSetBase(u,uni)}
+
+return { ALL_KEYS, ROLE_RIGHTS, baseRights, pRightsOn, rightsIn, rSave };
+}
