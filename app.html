@@ -1133,7 +1133,7 @@ setTimeout(function(){var b=document.body;if(b&&!b.classList.contains("ready")&&
     <div id="pcrAcct"></div>
     <div class="note" style="white-space:normal">Approved by the Director or Admin. Petty cash: give the cash to HR, then press <b>Give cash and close</b>; it goes into HR's cash book as cash received. Salary advance: pay the employee, then press <b>Pay and close</b>; it is cut from their salary after that.</div></div>
   <div class="panel stack" id="dnForm" hidden></div>
-  <div class="panel stack"><h2 class="sec">GRNs to book</h2><div id="acctPending"></div></div>
+  <div class="panel stack"><div class="row"><h2 class="sec">GRNs to book</h2><span class="note" id="apend-n" style="margin:0"></span></div><div class="row" id="apend-bar" style="gap:8px"><input class="lq" id="apend-q" type="search" placeholder="Search GRN, PO, supplier, invoice, item, date" style="max-width:300px" aria-label="Search GRNs to book"><select id="apend-sup" aria-label="Supplier" style="width:auto;max-width:240px"><option value="">All suppliers</option></select><select id="apend-due" aria-label="Payment due" style="width:auto"><option value="">Any due date</option><option value="over">Overdue</option><option value="d7">Due in next 7 days</option><option value="later">Due after 7 days</option><option value="none">No due date</option></select><select class="prj" id="prj-apend" aria-label="Project" style="width:auto"></select><span class="note" style="margin:0">GRN date</span><select class="per" id="per-apend" aria-label="GRN date" style="width:auto"></select><select id="apend-sort" aria-label="Sort" style="width:auto"><option value="">Newest first</option><option value="old">Oldest first</option><option value="due">Due date, soonest first</option><option value="amt">Amount, highest first</option><option value="sup">Supplier A-Z</option></select><button class="btn" type="button" id="apend-clr">Clear</button></div><div id="acctPending"></div></div>
   <div class="panel stack" id="acctDetail" hidden></div>
   <div class="panel stack"><h2 class="sec">Vendor payments</h2>
     <div class="note">Outstanding is booked GRN value less payments made. Pick a supplier to record a payment or see their ledger.</div>
@@ -7411,11 +7411,11 @@ function renderAcct(){
   const vs=vendSummary();
   $("#vendList").innerHTML=vs.length?`<div class="tablebox"><table class="est" style="min-width:640px"><thead><tr><th>Supplier</th><th class="num">Booked</th><th class="num">Paid</th><th class="num">Outstanding</th><th class="num">Overdue</th><th class="num">Due in 7 days</th><th></th></tr></thead><tbody>${vs.map(v=>`<tr><td><b>${esc(v.sup)}</b></td><td class="num">${fmt(v.booked)}</td><td class="num">${fmt(v.paid)}</td><td class="num"><b>${fmt(v.booked-v.paid)}</b>${v.booked-v.paid<-0.004?` <span class="note">advance</span>`:""}</td><td class="num" style="${v.overdue>0?"color:var(--danger);font-weight:600":""}">${fmt(v.overdue)}</td><td class="num">${fmt(v.due7)}</td><td><button class="btn${v.booked-v.paid>0.004?" primary":""}" data-vend="${esc(v.sup)}">${v.booked-v.paid>0.004&&has("acct.book")?"Pay / ledger":"Ledger"}</button></td></tr>`).join("")}</tbody></table></div>`:`<div class="empty">No booked GRNs yet. Book a GRN above and the supplier appears here.</div>`;
   renderVend();
-  $("#acctPending").innerHTML=pend.length?pend.map(acctRow).join(""):`<div class="empty">No GRNs waiting. New GRNs from the store appear here automatically.</div>`;
+  renderAcctPend(pend);
   $("#acctDone").innerHTML=done.length?done.slice(0,limN("acctDone",200)).map(acctRow).join("")+limMore("acctDone",done.length,200,renderAcct):`<div class="empty">Nothing booked yet.</div>`;
   const D=$("#acctDetail");const g=grns.find(x=>x.no===acctSel);if(!g){D.hidden=true;return}D.hidden=false;
   const c=grnCalc(g);const p=saved.find(x=>String(x.no)===String(g.poNo));
-  D.innerHTML=`<div class="row"><h2 class="sec">GRN ${g.no}</h2>${stChip(g.status)}<span class="note">${esc(g.sup)} · PO ${esc(g.poNo)}${docJob(g)?" · "+esc(docJob(g)):""} · received by ${esc(g.by)} on ${dmy(g.date)}</span></div>
+  D.innerHTML=`<div class="row"><h2 class="sec">GRN ${g.no}</h2>${stChip(g.status)}<span class="note">${esc(g.sup)} · PO ${esc(g.poNo)}${docJob(g)?" · "+esc(docJob(g)):""} · received by ${esc(g.by)} on ${dmy(g.date)}</span><span style="flex:1"></span><button class="btn" type="button" id="btn-a-close" title="Close this GRN and go back to the list">Close</button></div>
   <div class="grid-fields"><div><div class="note">Supplier invoice</div><b>${esc(g.inv||"-")}</b> ${g.invDate?dmy(g.invDate):""}</div><div><div class="note">Delivery challan</div><b>${esc(g.dc||"-")}</b> ${g.dcDate?dmy(g.dcDate):""}</div><div><div class="note">Payment terms</div><b>${esc(g.terms||"-")}</b></div><div><div class="note">Payment due</div><b>${dueDate(g)?dmy(dueDate(g)):"-"}</b></div></div>
   <div class="tablebox"><table class="est" style="min-width:640px"><thead><tr><th>Description</th><th>HSN</th><th class="num">Accepted</th><th class="num">Rejected</th><th class="num">Rate</th><th class="num">Tax%</th><th class="num">Amount</th></tr></thead><tbody>
   ${g.lines.map(l=>`<tr><td>${escBr(l.desc)}${lnMulti(g)?`<br><span class="note">Project ${esc(lnJob(l,g))}</span>`:""}</td><td>${esc(l.hsn||"")}</td><td class="num">${fmt0((+l.recv)-(+l.rej||0))} ${esc(l.unit)}</td><td class="num">${fmt0(l.rej||0)}</td><td class="num">${fmt(lineNet(l))}</td><td class="num">${l.tax}</td><td class="num">${fmt(((+l.recv)-(+l.rej||0))*lineNet(l))}</td></tr>`).join("")}</tbody></table></div>
@@ -7425,17 +7425,42 @@ function renderAcct(){
   <div class="note">Type the total exactly as on the supplier's bill. What we owe and pay uses this amount. If it is more than the GRN value because of a rate or quantity problem, ask Purchase or Store before booking; a short or rejected supply goes through a debit note instead.</div>${g.status!=="With accounts"?`<div class="row"><span style="flex:1"></span><button class="btn" type="button" id="btn-a-bill">Save bill amount</button></div>`:""}`:grnHasBill(g)&&Math.abs(grnBill(g)-c.total-ocOwe(g))>=0.5?`<div class="note">Supplier bill differs from the GRN${ocOn(g)?" + other charges":""} by ₹ ${fmt(grnBill(g)-c.total-ocOwe(g))}${g.billWhy?" · "+esc(g.billWhy):""}</div>`:""}
   ${p?`<div class="note">PO ${esc(p.no)} total ₹ ${fmt(p.total)} · ${esc(p.recv||"")} · approved by ${esc(p.approvedBy||"-")}</div>`:""}
   ${g.status==="With accounts"&&has("acct.book")&&g.ocSt==="Waiting"?`<div class="banner" style="border-color:var(--sugg);color:var(--sugg);background:var(--sugg-bg)">Other charges on this GRN are waiting for approval (To approve page). Book it after they are approved or marked not agreed.</div>`:""}
-  ${g.status==="With accounts"&&has("acct.book")&&g.ocSt!=="Waiting"?`<div class="row"><label class="f" style="flex:1 1 200px">Purchase voucher / bill entry no.<input id="a-voucher"></label><button class="btn primary" id="btn-a-book" style="align-self:flex-end">Mark as booked</button></div>`:""}
+  ${g.status==="With accounts"&&has("acct.book")&&g.ocSt!=="Waiting"?`<div class="row"><label class="f" style="flex:1 1 200px">Purchase voucher / bill entry no.<input id="a-voucher" value="${esc(g.inv||"")}">${g.inv?`<span class="note">Filled with the supplier invoice no. You can change it.</span>`:""}</label><button class="btn primary" id="btn-a-book" style="align-self:flex-end">Mark as booked</button></div>`:""}
   ${g.status!=="With accounts"?`<div class="note">Booked as ${esc(g.voucher)} by ${esc(g.bookedBy)} on ${dmy(g.bookedAt)} · paid ₹ ${fmt(grnPaid(g))} · balance ₹ ${fmt(grnBal(g))}</div>${pays.filter(p=>p.alloc.some(x=>x.grn===g.no)).map(p=>{const a=p.alloc.find(x=>x.grn===g.no);return`<div class="note">Payment ${p.no} · ${dmy(p.date)} · ${esc(p.mode)} ${esc(p.ref)} · ₹ ${fmt(a.amt-(+a.tds||0))}${+a.tds?` + TDS ₹ ${fmt(a.tds)}`:""}</div>`}).join("")}`:""}`;
 }
+/* search and filters on GRNs to book (owner asked 2026-12-09). Every typed word must appear in the GRN: GRN no., PO, supplier, invoice, challan, project,
+   item, amount, or a GRN / invoice / due date (typed as 04/12/2026, 04-12-2026 or 2026-12-04). Supplier, payment due, project, plant, GRN date and sort beside it.
+   Rows that do not match are not drawn, so Export to Excel gets only what is shown. */
+function apendTxt(g){const d=x=>x?[x,dmy(x),dmy(x).replace(/\//g,"-")]:[];const b=grnBill(g);
+  return["GRN "+g.no,g.no,"PO "+g.poNo,g.sup,g.inv?"Inv "+g.inv:"",g.dc,docJob(g),g.status,g.terms,lineTxt(g.lines),fmt(b),String(Math.round(b)),...d(g.date),...d(g.invDate),...d(dueDate(g))]}
+function apendDue(g,f){if(!f)return true;const d=dueDate(g),t=today();if(f==="none")return!d;if(!d)return false;if(f==="over")return d<t;if(f==="d7")return d>=t&&d<=addDays(t,7);return d>addDays(t,7)}
+function renderAcctPend(pend){const L=$("#acctPending");if(!L)return;if(!pend)pend=byNew(grns.filter(g=>inPlant(g)&&g.status==="With accounts"));
+  fillPrj("apend",pend.map(docJob));
+  const se=$("#apend-sup");if(se){const v=se.value,S=[...new Set(pend.map(g=>g.sup).filter(Boolean))].sort((a,b)=>a.localeCompare(b));
+    const h=`<option value="">All suppliers</option>`+S.map(x=>`<option${x===v?" selected":""}>${esc(x)}</option>`).join("");if(se.innerHTML!==h)se.innerHTML=h;if(v&&!S.includes(v))se.value=""}
+  const sup=se?se.value:"",due=($("#apend-due")||{}).value||"",so=($("#apend-sort")||{}).value||"";
+  let R=pend.filter(g=>(!sup||g.sup===sup)&&apendDue(g,due)&&inPer(g.date,"apend")&&lfOk("apend",docJob(g),apendTxt(g),g));
+  if(so==="old")R=R.slice().reverse();else if(so==="due")R=R.slice().sort((a,b)=>(dueDate(a)||"9999").localeCompare(dueDate(b)||"9999"));
+  else if(so==="amt")R=R.slice().sort((a,b)=>grnBill(b)-grnBill(a));else if(so==="sup")R=R.slice().sort((a,b)=>String(a.sup||"").localeCompare(String(b.sup||"")));
+  const on=!!(sup||due||perOf("apend")!=="all"||($("#apend-q")||{}).value||($("#prj-apend")||{}).value||($("#pl-apend")||{}).value);
+  L.innerHTML=R.length?R.map(acctRow).join(""):pend.length?lfNone.replace("project or period","filters or GRN date"):`<div class="empty">No GRNs waiting. New GRNs from the store appear here automatically.</div>`;
+  const n=$("#apend-n"),tot=R.reduce((a,g)=>a+grnBill(g),0);if(n)n.textContent=pend.length?(on?`${R.length} of ${pend.length} shown`:`${pend.length} GRNs`)+` · ₹ ${fmt(tot)}`:"";
+  const c=$("#apend-clr");if(c)c.hidden=!on}
+PER_RENDER.apend=()=>renderAcctPend();
+{const f=()=>renderAcctPend();const q=$("#apend-q");if(q)q.addEventListener("input",f);["apend-sup","apend-due","apend-sort","prj-apend","pl-apend"].forEach(id=>{const el=$("#"+id);if(el)el.addEventListener("change",f)});
+ const c=$("#apend-clr");if(c)c.addEventListener("click",()=>{["apend-q","apend-sup","apend-due","apend-sort","prj-apend","pl-apend"].forEach(id=>{const el=$("#"+id);if(el)el.value=""});
+  const pe=$("#per-apend");if(pe){pe.value="all";$("#pf-apend").value="";$("#pt-apend").value=""}f()})}
 $("#acctDetail").addEventListener("input",e=>{if(e.target.id!=="a-bill")return;const d=$("#a-diff");if(d)d.textContent=fmt(r2((+e.target.value||0)-(+e.target.dataset.grn||0)))});
 ["#acctPending","#acctDone"].forEach(id=>$(id).addEventListener("click",e=>{const n=e.target.dataset.acct;if(n!=null){const g0=grns.find(x=>String(x.no)===n);acctSel=g0?g0.no:n;renderAcct();$("#acctDetail").scrollIntoView({block:"start"})}}));
-$("#acctDetail").addEventListener("click",e=>{const g=grns.find(x=>x.no===acctSel);if(!g)return;
+/* Close (and Back, which presses Close) clears the picked GRN, so the window stays shut and the list is there to pick the next one (owner 2026-12-09:
+   the window kept opening again after Back). Booking a GRN closes it too. */
+function acctClose(){acctSel=null;renderAcct();const P=$("#acctPending");if(P)(P.closest(".panel")||P).scrollIntoView({block:"start"})}
+$("#acctDetail").addEventListener("click",e=>{if(e.target.id==="btn-a-close"){acctClose();return}const g=grns.find(x=>x.no===acctSel);if(!g)return;
   const oc=e.target.closest("[data-ocok],[data-ocno]");if(oc){ocDecide(g,!!oc.dataset.ocok);renderAcct();return}
   const billIn=()=>{const el=$("#a-bill");if(!el)return true;const v=el.value.trim(),why=($("#a-why")||{}).value||"",c0=grnCalc(g),c={total:c0.total+ocOwe(g)};if(v===""||isNaN(+v)||+v<0){toast("Enter the supplier's bill total");el.focus();return false}
     const b=r2(v),d=r2(b-c.total);if(Math.abs(d)>=1&&!why.trim()){toast("The bill differs from the GRN value (with other charges). Write the reason (freight, rounding…)");$("#a-why").focus();return false}
     if(Math.abs(d)<0.005){delete g.billAmt;delete g.billWhy}else{g.billAmt=b;g.billWhy=why.trim()}return true};
-  if(e.target.id==="btn-a-book"){const v=$("#a-voucher").value.trim();if(!v){toast("Enter the voucher or bill entry number");return}if(!billIn())return;g.status="Booked";g.voucher=v;g.bookedBy=me.name;g.bookedAt=today();saveGRNs();toast(`GRN ${g.no} booked`);renderAcct()}
+  if(e.target.id==="btn-a-book"){const v=$("#a-voucher").value.trim();if(!v){toast("Enter the voucher or bill entry number");return}if(!billIn())return;g.status="Booked";g.voucher=v;g.bookedBy=me.name;g.bookedAt=today();saveGRNs();toast(`GRN ${g.no} booked`);acctClose()}
   if(e.target.id==="btn-a-bill"){if(grnPaid(g)>0.004){toast("A payment is already made against this GRN");return}if(!billIn())return;if(grnBal(g)<=0.004&&g.status==="Booked")g.status="Paid";saveGRNs();toast(`Bill amount saved for GRN ${g.no}`);renderAcct()}
 });
 /* TDS we deduct on supplier payments: % is remembered from the supplier's last payment with TDS; it is worked out on the value before GST */
