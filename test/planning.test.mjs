@@ -39,7 +39,7 @@ console.log("planning people ok");
 assert.ok(app.includes("function pplMeHTML()") && app.includes("Where to focus") && app.includes('["me","My score"]'), "My score tab for everyone");
 console.log("planning my score ok");
 // HOD view (owner 2026-12-08 "whether user and HOD dashboard is same?"): HOD sees People + My score for own team only
-assert.ok(app.includes("const pplIsHod=()") && app.includes("const pplMyTeam=o=>") && app.includes('.concat(pplIsHod()?[["hod","HOD board"],["eff","People"]]:[])'), "HOD team view");
+assert.ok(app.includes("const pplIsHod=()") && app.includes("const pplMyTeam=o=>") && app.includes(':(pplIsHod()?[["hod","HOD board"]]:[]).concat([["my","My tasks"],["me","My score"]],pplIsHod()?[["eff","People"]]:[])') && app.includes('[["board","Board"],["load","Machine load"],["hod","HOD board"],["my","My tasks"],["me","My score"]]'), "HOD team view + tab order (owner 2026-12-09: daily work first)");
 console.log("planning hod ok");
 // Planner score (owner 2026-12-08 chose the 5-part planner score)
 assert.ok(app.includes('const PPL_PW0=[["d","Dispatch on time"],["m","Plans made on time"],["s","Low slip"],["c","Complete plans"],["b","Machines balanced"],["i","Machines not idle"],["a","Plan accuracy"]]') && app.includes('["pln","📅","Planner",[["d","Dispatch on time",25],["m","Plans made on time after final data",10],["s","Low slip (few date moves)",20],["c","Complete plans (no Data-check gaps)",10],["b","Machines not over-loaded",10],["i","Machines not idle",10],["a","Accuracy of plan (done within {d} of planned end)",15,{d:["dn",1]}]]]') && app.includes("function pplPlanners(from,t)") && app.includes('data-mc="s1d"'), "planner score");
