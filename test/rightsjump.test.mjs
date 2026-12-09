@@ -6,7 +6,7 @@ assert.ok(app.includes("const rUserFix=()=>{if(rUser&&!M.users.includes(rUser)){
 assert.ok(app.includes("rUserFix();if(!rUser)rUser=M.users[0];if(!rUser)return;"), "redraw keeps the picked person");
 assert.ok(!app.includes("if(!rUser||!M.users.includes(rUser))rUser=M.users[0]"), "old jump to the first user is gone");
 assert.ok(app.includes("const rUserOk=()=>"), "check before any change");
-assert.ok(app.includes('if(!k&&!row)return;if(!rUserOk())return;'), "tick checks the person first");
+assert.ok(app.includes('if(!k&&!row&&!grp)return;if(!rUserOk())return;'), "tick checks the person first");
 assert.ok(app.includes('$("#btn-r-reset").onclick=()=>{if(!rUserOk())return;'), "reset checks the person first");
 assert.ok(app.includes('if(!b||!rUserOk())return;'), "same-in-both-plants checks the person first");
 // behaviour: same logic run on a copied Masters
