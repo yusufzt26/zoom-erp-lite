@@ -463,6 +463,8 @@
     o = o || {}; var M = R && R.money; if (!M) return null; var set = settings(R.set);
     /* the running slip of the current month is a live, till-today figure (owner 2026-12-09): days still to come are not paid yet */
     var ahead = (R.days || []).filter(function (x) { return x.st === "coming"; }).length;
+    /* o.whole: the whole month as if every remaining working day is attended, for MY ZT "Opportunity to earn" (maximum earnable, owner 2026-12-09) */
+    if (o.whole) ahead = 0;
     var pay = Math.round(M.full - M.lost - (ahead ? M.coming || 0 : 0)), extra = (o.extra || []).filter(function (x) { return x && +x[1] > 0; }), gross = pay + extra.reduce(function (t, x) { return t + Math.round(+x[1]); }, 0);
     /* as in the payroll workbook: leave with wages = one day's earned pay a month (hrset.lwwDays), then payout and other additions HR imports for the month (o.adj) */
     var J = o.adj || {}, nd = dim(R.month), amt = function (v) { return Math.max(0, Math.round(+v || 0)); };
