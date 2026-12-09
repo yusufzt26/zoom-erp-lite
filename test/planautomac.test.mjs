@@ -16,3 +16,14 @@ assert.ok(PK.indexOf("small?C.filter(c=>!c.big)") < PK.indexOf("C.sort("), "fit 
 assert.ok(app.includes('if(el.dataset.sf==="mac"){const s=stepOf(el);if(s){s.mac=el.value;delete s.mA;') && app.includes('if(!s.out&&s.mac!==q("#pps-mac").value){s.mac=q("#pps-mac").value;delete s.mA}'), "hand pick clears auto flag");
 assert.ok(app.includes("else{y.mac=to;delete y.mA}") && app.includes("if(s.mac!==o.mac)delete s.mA;"), "reassign and HOD move are hand picks");
 console.log("planautomac ok");
+// more auto fill (owner picked 1-4) and hours typed in the grid
+const more = () => {
+  assert.ok(app.includes("function pplHrsSug(p,s){") && app.includes('id="ppl-hsug"') && app.includes("if(r<0.5||r>2)return;"), "hours suggestion from similar plates, planner accepts");
+  assert.ok(app.includes("function pplStepOp(s){") && app.includes("pplShOps([s.ps],[s.mac],SH,T)"), "operator from the shift operator plan");
+  assert.ok(app.includes("function pplOutSugs(p,v){") && app.includes("data-posg=") && app.includes("x.d>=3||late"), "send outside suggestion");
+  assert.ok(app.includes("pplDbomFromReq(r.job||r.proj||job,lines)") && app.includes("function pplDbomApply(p){"), "design BOM fills plate size / steel / qty");
+  assert.ok(app.includes('<input class="pplhin" data-sf="hrs"') && app.includes("function pplHinKeys(d){") && app.includes('d.addEventListener("paste"'), "hours typed in the grid, keys, paste from Excel");
+  assert.ok(app.includes("pplHinKeys(d);"), "grid keys wired");
+};
+more();
+console.log("planautomac more ok");
