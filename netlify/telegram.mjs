@@ -22,6 +22,7 @@ export const ALERTS = [
   { k: "fb_new", label: "New anonymous feedback (HR, Director, Admin)", who: "named", def: true, group: false },
   { k: "store_issue", label: "Request items to hand over from store", who: "right:stock.issue", def: true, group: true },
   { k: "bud_alert", label: "Project purchase budget 90% used or over (Sales, Directors, Admin)", who: "named", def: true, group: true },
+  { k: "pj_hold", label: "Project put on hold by customer, or resumed (Purchase)", who: "right:po.create", def: true, group: true },
 ];
 // Telegram sending is switched off until the owner asks for it (set TELEGRAM_ALERTS=on on Netlify and TG_ON in app.html).
 // Phone pop-ups use the same alert list and work either way.
@@ -77,6 +78,7 @@ export function alertsFor(coll, before, after, masters, me) {
   if (coll === "leaves") return leaveAlerts(before, after, masters, me);
   if (coll === "adv" || coll === "kz" || coll === "fb") return hrAlerts(coll, before, after, masters, me);
   if (coll === "mreqs") return mntAlerts(before, after, masters, me);
+  if (coll === "jobs") return holdAlerts(before, after, masters, me);
   const was = before ? String(before.status || "") : "", st = String(after.status || "");
   const users = (masters && Array.isArray(masters.users) ? masters.users : []).filter(Boolean);
   const withRight = (k) => { const a = users.filter((u) => u.role !== "Admin" && userHas(u, k)).map((u) => u.name); return a.length ? a : users.filter((u) => u.role === "Admin").map((u) => u.name); };
@@ -109,6 +111,19 @@ export function alertsFor(coll, before, after, masters, me) {
     if (fresh.length) out.push({ k: "bud_alert", to: users.filter((u) => ["Sales", "Director", "Admin"].includes(u.role)).map((u) => u.name), text: `${fresh.some((x) => x.lvl >= 100) ? "🔴" : "🟡"} <b>Project budget</b> · PO ${esc(after.no)} ${esc(after.sup || "")}\n` + fresh.slice(0, 6).map((x) => `${esc(x.job)} · ${esc(x.h)}: ${x.bu ? (x.lvl >= 100 ? "over budget, " : "") + x.pct + "% used (" + inr(x.now) + " of " + inr(x.bu) + ")" : inr(x.now) + " bought with no budget"}`).join("\n") });
   }
   return tidyAlerts([...stA, ...out], me);
+}
+// project put on hold by the customer, or resumed (owner 2026-12-08): Purchase is told, so it can stop open POs for that project
+function holdAlerts(before, after, masters, me) {
+  const was = before ? String(before.status || "") : "", st = String(after.status || "");
+  if ((was === "On hold") === (st === "On hold")) return [];
+  const users = (masters && Array.isArray(masters.users) ? masters.users : []).filter(Boolean);
+  let to = users.filter((u) => u.role !== "Admin" && userHas(u, "po.create")).map((u) => u.name);
+  if (!to.length) to = users.filter((u) => u.role === "Admin").map((u) => u.name);
+  const pa = after.pa || {}, h = after.hold || {}, plant = after.plant ? ` · ${esc(after.plant)}` : "";
+  const head = `<b>Project ${esc(after.no)}</b>${plant}${pa.proj || after.desc ? "\n" + esc(pa.proj || after.desc) : ""}`;
+  if (st === "On hold") return tidyAlerts([{ k: "pj_hold", to, text: `⏸ ${head}\nOn hold by customer${h.from ? " from " + esc(h.from) : ""}${h.why ? ": " + esc(h.why) : ""}.\nCheck open POs and requests for this project.` }], me);
+  const L = Array.isArray(after.holds) ? after.holds : [], r = L[L.length - 1] || {};
+  return tidyAlerts([{ k: "pj_hold", to, text: `▶️ ${head}\nResumed${r.days != null ? " after " + r.days + " day(s) on hold" : ""}. Purchase can go on.` }], me);
 }
 // nobody is told about what they did themselves
 const tidyAlerts = (out, me) => out.map((a) => ({ ...a, to: [...new Set(a.to.filter((n) => n && n !== me))] })).filter((a) => a.to.length || !["my_req", "my_po", "my_mnt"].includes(a.k));

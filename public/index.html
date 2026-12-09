@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#1d3346">
-<meta name="zt-build" content="46f7a15a7108">
+<meta name="zt-build" content="f44601f2e4fe">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/favicon.png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
@@ -1007,6 +1007,7 @@ setTimeout(function(){var b=document.body;if(b&&!b.classList.contains("ready")&&
     <div class="row"><h2 class="sec">Make PO</h2><span class="note" id="buy-n"></span><span style="flex:1"></span><select id="buy-proj" aria-label="Project" title="Show only the lines of one project" style="max-width:200px"><option value="">All projects</option></select><input id="buy-q" placeholder="Search request, job, item or supplier" style="max-width:300px"></div>
     <div class="dseg" style="flex-wrap:wrap;align-self:flex-start" id="buyTabs" role="group" aria-label="Purchase type"></div>
     <div id="buyDone" class="banner" hidden></div>
+    <div class="banner" id="buyHold" hidden style="background:#eef1f4;border-color:#aeb7c1"></div>
     <div class="row"><label style="display:inline-flex;align-items:center;gap:6px;margin:0"><input type="checkbox" id="buy-all" style="width:auto;margin:0"> Tick all lines in this tab</label><span style="flex:1"></span><span class="note">Group by</span><div class="dseg" id="buyGrp" role="group" aria-label="Group lines by"><button type="button" data-bgrp="item" hidden>Item</button><button type="button" data-bgrp="req">Request</button><button type="button" data-bgrp="sup">Supplier</button><button type="button" data-bgrp="none">No grouping</button></div><button class="btn" type="button" id="btn-buy-fold">Collapse all</button></div>
     <div class="tablebox"><table class="est" style="min-width:980px"><thead id="buyHead"></thead><tbody id="buyBody"></tbody></table></div>
     <div class="note" id="buyNote"></div>
@@ -1041,6 +1042,7 @@ setTimeout(function(){var b=document.body;if(b&&!b.classList.contains("ready")&&
   <div class="row" id="savedBulk" hidden><label class="row" style="gap:6px;cursor:pointer"><input type="checkbox" id="saved-all" style="width:18px;height:18px"> Select all shown</label><span class="note" id="saved-seln">Tick POs to mark them fully received, or to delete them. POs with material received cannot be deleted.</span><span style="flex:1"></span><button class="btn" id="btn-saved-close" disabled title="Close the ticked approved POs as fully received, for material that came in but was never entered as a GRN here">Mark fully received</button><button class="btn" id="btn-saved-del" style="color:var(--danger);border-color:var(--danger)" disabled>Delete selected</button></div>
   <div class="banner stack" id="savedCloseAsk" hidden><b id="saved-close-t"></b><span class="note" id="saved-close-n"></span><label class="f">Note (optional)<input id="saved-close-note" placeholder="e.g. received in the old ERP"></label><div class="row"><span style="flex:1"></span><button class="btn" id="btn-close-no">Cancel</button><button class="btn primary" id="btn-close-yes">Mark fully received</button></div></div>
   <div class="banner stack" id="savedDelAsk" hidden style="border-color:var(--danger)"><b id="saved-ask-t" style="color:var(--danger)"></b><span class="note" id="saved-ask-n"></span><label class="f">Reason for deleting (optional)<input id="saved-del-reason" placeholder="e.g. old POs from the previous ERP"></label><div class="row"><span style="flex:1"></span><button class="btn" id="btn-saved-no">Keep them</button><button class="btn primary" id="btn-saved-yes" style="background:var(--danger);border-color:var(--danger)">Delete permanently</button></div></div>
+  <div class="banner" id="savedHold" hidden style="background:#eef1f4;border-color:#aeb7c1"></div>
   <div id="savedList"></div>
 </section>
 
@@ -2606,8 +2608,14 @@ function poStrip(at){const el=$("#poStrip-"+at);if(!el)return;const IP=saved.fil
 document.addEventListener("click",e=>{const b=e.target.closest("[data-pq]");if(!b)return;const k=b.dataset.pq;
   if(k==="@appr"){show("appr");return}if(k==="@new"){show("po");$("#btn-direct").click();return}
   poQF=k;if($("#view-saved").hidden)show("saved");else renderSaved()});
+/* Purchase sees the projects on hold by customer (owner 2026-12-08), with their open POs and requests, so it can stop them if needed */
+function pjHoldList(){const pl=curPlant;return jobs.filter(j=>j.status==="On hold"&&(!pl||!j.plant||j.plant===pl)).map(j=>{const k=key(j.no),has1=x=>{try{return docJobs(x).some(z=>key(z)===k)}catch(e){return false}};
+  const po=saved.filter(x=>has1(x)&&!x.closed&&!["Cancelled","Rejected"].includes(x.status)&&!/^(Fully received|Closed)$/.test(x.recv||"")),rq=reqs.filter(x=>has1(x)&&["Submitted","Checked","Approved"].includes(x.status)&&!x.poNo);
+  return{j,h:j.hold||{},po,rq}}).sort((a,b)=>String(b.h.from||"").localeCompare(String(a.h.from||"")))}
+function pjHoldBanner(id){const B=$("#"+id);if(!B)return;const L=pjHoldList();B.hidden=!L.length;if(!L.length){B.innerHTML="";return}const CU=pjCustOk();
+  B.innerHTML=`<b>⏸ Projects on hold by customer (${L.length})</b> <span class="note">Check open POs and requests for these before ordering more.</span><br>${L.slice(0,8).map(x=>{const n=pjHoldDays(x.h),j=x.j;return`<b>${esc(j.no)}</b>${CU&&j.cust?" · "+esc(j.cust):""}${CU&&((j.pa&&j.pa.proj)||j.desc)?" · "+esc((j.pa&&j.pa.proj)||j.desc):""} · since ${x.h.from?esc(dmy(x.h.from)):"-"} (${n} day${n===1?"":"s"})${x.h.why?" · "+esc(x.h.why):""} · <span class="${x.po.length?"":"note"}">${x.po.length?`open PO${x.po.length>1?"s":""} ${x.po.slice(0,5).map(p=>esc(p.no)).join(", ")}${x.po.length>5?"…":""}`:"no open PO"}</span>${x.rq.length?` · ${x.rq.length} request${x.rq.length>1?"s":""} waiting`:""}`}).join("<br>")}${L.length>8?`<br>and ${L.length-8} more`:""}`}
 function renderSaved(){
-  const L=$("#savedList");poStrip("saved");
+  const L=$("#savedList");poStrip("saved");pjHoldBanner("savedHold");
   $("#savedBulk").hidden=!(canBulkDel()&&saved.length);if(!saved.length){L.innerHTML=`<div class="empty">No saved purchase orders yet. Saved POs appear here with supplier, job and total.</div>`;$("#savedDelAsk").hidden=true;return}
   const q=key($("#saved-q").value||"");fillPrj("saved",saved.map(docJob));const S=saved.map((s,i)=>[s,i]).filter(([s])=>inPer(s.date,"saved")&&inPlant(s)&&poQFok(s)&&lfOk("saved",docJob(s),[s.no,pcx(s.sup),docJob(s),s.reqNo,s.status,s.recv||(s.status==="Approved"&&!s.closed?"Not received":""),s.old?"Old ERP":"",lineTxt(s.lines)],s)).sort((a,b)=>cmpNew(a[0],b[0]));$("#saved-n").textContent=`${S.length} of ${saved.length}`;
   const bd=canBulkDel();savedShown=S.map(([s])=>String(s.no));
@@ -3381,7 +3389,7 @@ const bRem=b=>{const r=String(b.x.l.remark||"").trim(),sv=rqSugSup(b.x.r),sr=rqS
   return(canFixReq(b.x.r)?` <button class="linkbtn" type="button" data-bfix title="Wrong name, part No., size or qty? Correct this line of request ${esc(b.x.r.no)}; what ${esc(b.x.r.by||"the requester")} wrote is kept">✏️ Correct</button>`:"")+(og&&og.length?`<br><span class="note" style="font-size:12px">Requester wrote: ${og.map(c=>(c.f==="Description"?"":esc(c.f)+" ")+`<s>${esc(String(c.from))||"(blank)"}</s>`).join(" · ")}</span>`:"")+(sk?"<br>"+sk:"")+(r?`<br><span class="note" data-brem>Remark: ${esc(r)}</span>`:"")+(sv||sr?`<br><span class="chip sugg" data-bsug title="Given by ${esc(b.x.r.by||"the requester")} on request ${esc(b.x.r.no)}">Requester suggests: ${esc([sr?"₹ "+fmt(sr)+" / "+(b.x.unit||"unit"):"",sv].filter(Boolean).join(" · "))}</span>`:"")};
 const autoSt=on=>on?"background:color-mix(in srgb,#ffe600 28%,transparent)":"";
 function renderBuy(){
-  if(!$("#view-buy"))return;const A=document.activeElement,fk=A&&A.closest&&A.closest("#buyBody [data-bk]")?[A.closest("[data-bk]").dataset.bk,A.dataset.bf]:null,gk=A&&A.closest&&A.closest("#buyBody tr.bgrp")?[A.closest("tr.bgrp").dataset.bg,A.dataset.bgon!=null]:null;$("#buy-q").value=buyQ;fillGradeList();
+  if(!$("#view-buy"))return;try{pjHoldBanner("buyHold")}catch(e){}const A=document.activeElement,fk=A&&A.closest&&A.closest("#buyBody [data-bk]")?[A.closest("[data-bk]").dataset.bk,A.dataset.bf]:null,gk=A&&A.closest&&A.closest("#buyBody tr.bgrp")?[A.closest("tr.bgrp").dataset.bg,A.dataset.bgon!=null]:null;$("#buy-q").value=buyQ;fillGradeList();
   const all=buyRows(),q=key(buyQ),TABS=BUY_TABS.filter(t=>t!=="Job work"||all.some(b=>b.cat===t)||ptList().some(x=>x.like==="Job work"));if(!TABS.includes(buyTab))buyTab=(TABS.find(t=>all.some(b=>b.cat===t))||TABS[0]);
   $("#buyTabs").innerHTML=TABS.map((t,i)=>{const n=all.filter(b=>b.cat===t).length;return`<button type="button" data-btab="${esc(t)}" aria-pressed="${t===buyTab}">${i+1}. ${esc(t)}${n?` (${n})`:""}</button>`}).join("");
   {const S=$("#buy-proj"),J=[...new Set(all.filter(b=>b.cat===buyTab).map(b=>String(b.x.r.job||"")).filter(Boolean))].sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}));
@@ -9766,11 +9774,16 @@ function pjView(r){const j=r.j,pa=Object.assign({},j&&j.pa||{}),pb=Object.assign
   {const L=SOj.filter(x=>String(x.s.no)===String(so));if(L.length){const s0=L[0].s;if(!(+pa.value)){const v=L.reduce((a,x)=>a+x.amt,0);if(v)pa.value=Math.round(v)}if(!pa.custPO&&s0.custPO)pa.custPO=s0.custPO;if(!pa.custPODate&&s0.custPODate)pa.custPODate=s0.custPODate;if(!pa.cdue&&s0.due)pa.cdue=s0.due}}
   const done=!!pb.actual||(j&&j.status==="Completed")||(!j&&m&&gsState(m).k==="disp")||(!j&&r.mp&&r.mp.status==="Closed");
   return{no:r.no,cust,proj,so,pa,pb,done,plant:(j&&j.plant)||(m?"P2":""),src:j?"":r.mp?"master":"sheet",pct:j?jobPct(j):done?100:0,now:j&&((j.ops||[]).find(o=>o.status==="Running")||{}).op||"",
-    nx:j&&((j.ops||[]).find(o=>o.status!=="Done")||{}).op||"",rep:j&&j.rep||"",st:j&&j.status||""}}
+    nx:j&&((j.ops||[]).find(o=>o.status!=="Done")||{}).op||"",rep:j&&j.rep||"",st:j&&j.status||"",hold:j&&j.status==="On hold"?(j.hold||{}):null}}
+/* On hold by customer (owner 2026-12-08): Sales or Admin sets Part B status "On hold" with the hold date and reason (j.hold {from, why, by, at, prev});
+   the project is not late, its open planning steps freeze (s.hold, p.hold) and count against nobody, Purchase is alerted (pj_hold);
+   Resume puts back the status it had, moves the planned dispatch and the open planning steps by the days held, and keeps j.holds [{from,to,days,why,by,rby}]. */
+const pjHoldDays=h=>h&&h.from?Math.max(0,Math.round((Date.parse(today())-Date.parse(h.from))/864e5)):0;
+const pjHoldTip=h=>h?["On hold by customer",h.from?"since "+dmy(h.from):"",h.why||"",h.by?"set by "+h.by:""].filter(Boolean).join(" · "):"";
 /* status: dispatched (with days early / late against the customer date), late, due in n days, open */
 function pjState(v,A){const cd=A?v.pa.cdue:"",t=today(),dd=(a,b)=>Math.round((Date.parse(a)-Date.parse(b))/864e5);
   /* Cancelled projects leave the open list; On hold is not counted late (owner 2026-12-07) */
-  if(!v.done&&v.st==="Cancelled")return{k:"cx",t:"Cancelled",c:"calc"};if(!v.done&&v.st==="On hold")return{k:"open",t:"On hold",c:"st-Draft"};
+  if(!v.done&&v.st==="Cancelled")return{k:"cx",t:"Cancelled",c:"calc"};if(!v.done&&v.st==="On hold"){const n=pjHoldDays(v.hold);return{k:"hold",t:`On hold${v.hold&&v.hold.from?` · ${n} day${n===1?"":"s"}`:""}`,c:"pl-n",tip:pjHoldTip(v.hold)}}
   if(v.done){const a=v.pb.actual,c=cd;if(a&&c){const x=dd(a,c);return{k:"disp",t:`Dispatched ${dmy(a).slice(0,5)}${x?` · ${Math.abs(x)} day${Math.abs(x)===1?"":"s"} ${x>0?"late":"early"}`:" · on time"}`,c:x>0?"st-Back":"st-Approved"}}
     return{k:"disp",t:a?"Dispatched "+dmy(a):"Completed",c:"st-Approved"}}
   const due=cd||v.pb.plan;if(!due)return{k:"open",t:"Open",c:"calc"};const d=dd(due,t);
@@ -9784,18 +9797,18 @@ function renderPj(){const P=$("#pjList");if(!P)return;const A=pjCan("a","view"),
   const BS=budSee(),BC=BS?budCalc():null,JB=BS?new Map(jobs.map(j=>[key(j.no),j])):null;
   const all=pjAll().filter(r=>!r.v.plant||inPlant(r.v)).map(r=>Object.assign(r,{s:pjState(r.v,A),c:JC.get(key(r.no)),b:BS?budSum(JB.get(key(r.no)),BC):null}));
   const nb=r=>r.s.k==="disp"&&r.c&&r.c.order>0&&r.c.billed<0.5;
-  const cnt={open:all.filter(r=>r.s.k!=="disp"&&r.s.k!=="cx").length,late:all.filter(r=>r.s.k==="late").length,soon:all.filter(r=>r.s.soon).length,nb:all.filter(nb).length,ob:all.filter(r=>r.b&&r.b.ov.length).length,disp:all.filter(r=>r.s.k==="disp").length,all:all.length};
+  const cnt={open:all.filter(r=>r.s.k!=="disp"&&r.s.k!=="cx").length,late:all.filter(r=>r.s.k==="late").length,soon:all.filter(r=>r.s.soon).length,nb:all.filter(nb).length,ob:all.filter(r=>r.b&&r.b.ov.length).length,disp:all.filter(r=>r.s.k==="disp").length,hold:all.filter(r=>r.s.k==="hold").length,all:all.length};
   const q=key(pjQ),L=all.filter(r=>(pjF==="all"||(pjF==="open"?r.s.k!=="disp"&&r.s.k!=="cx":pjF==="soon"?r.s.soon:pjF==="nb"?nb(r):pjF==="ob"?!!(r.b&&r.b.ov.length):r.s.k===pjF))&&(!q||key([r.no,CU?r.v.cust:"",CU?r.v.proj:"",A?soLbl(r.v.so):"",A?r.v.pa.custPO:"",r.v.pb.size,r.v.rep].join(" ")).includes(q)))
     .sort((a,b)=>(key(b.no)===key(pjHi))-(key(a.no)===key(pjHi))||(pjF==="late"||pjF==="soon"?String((A&&a.v.pa.cdue)||a.v.pb.plan||"9").localeCompare(String((A&&b.v.pa.cdue)||b.v.pb.plan||"9")):0)||zNum(b.no)-zNum(a.no));/* newest project on top (owner 2026-12-07); Late and Due soon stay in date order */
   const sheet=all.filter(r=>r.v.src==="sheet").length;
-  $("#pjFil").innerHTML=[["open","Open"],["late","Late"],["soon","Due in 7 days"],...(A?[["nb","Dispatched, not billed"]]:[]),...(BS?[["ob","Over budget"]]:[]),["disp","Dispatched"],["all","All"]].map(([k,l])=>`<button class="btn${pjF===k?" primary":""}" type="button" data-pjf="${k}">${l} (${cnt[k]})</button>`).join("")+
+  $("#pjFil").innerHTML=[["open","Open"],["late","Late"],["soon","Due in 7 days"],...(A?[["nb","Dispatched, not billed"]]:[]),...(BS?[["ob","Over budget"]]:[]),["hold","On hold"],["disp","Dispatched"],["all","All"]].filter(([k])=>k!=="hold"||cnt.hold||pjF==="hold").map(([k,l])=>`<button class="btn${pjF===k?" primary":""}" type="button" data-pjf="${k}"${k==="hold"?` style="${pjF===k?"background:#6b7785;border-color:#6b7785;color:#fff":"color:#5b6673;border-color:#aeb7c1;background:#eef1f4"}"`:""}>${l} (${cnt[k]})</button>`).join("")+
     (sheet?`<span class="note">${sheet} only in the Google Sheet so far${isRole("Admin")?` <button class="btn" type="button" id="btn-pj-gs">Bring them in now</button>`:""}</span>`:"");
   const prog=v=>v.src==="sheet"&&!v.done?`<span class="note">Not started in the ERP</span>`:`<span style="display:inline-block;width:44px;height:6px;background:var(--bg);border-radius:3px;vertical-align:middle"><span style="display:block;height:6px;width:${v.pct}%;background:var(--accent);border-radius:3px"></span></span> ${v.pct}%${v.now?` <span class="note">· ${esc(v.now)}</span>`:""}`;
   const cols=[["Project No.","no"],...(CU?[["Customer · project"]]:[]),...(A?[["Sales order"],["Value ₹","num"]]:[]),...(BS?[["Budget used"]]:[]),["Class · size · kg"],[A?"Planned · customer date":"Planned dispatch"],...(B||A?[["Production"]]:[]),["Status"],["","act"]];
   P.innerHTML=(BS?budAlertHTML():"")+(L.length?ltT(cols,L.map(r=>{const v=r.v,pa=v.pa;return{a:` data-pjo="${esc(r.no)}" style="cursor:pointer${key(r.no)===key(pjHi)?";background:var(--sugg-bg)":""}"`,c:[`<b>${esc(r.no)}</b>${v.rep?`<br><span class="note">Repeat of ${esc(v.rep)}</span>`:""}${v.src==="sheet"?`<br><span class="chip sugg" title="Only in the Google Sheet so far">Sheet</span>`:""}`,...(CU?[`<b>${esc(v.cust||"-")}</b>${v.proj?` · ${esc(v.proj)}`:""}`]:[]),
     ...(A?[v.so?esc(soLbl(v.so))+(pa.custPO?`<br><span class="note">PO ${esc(pa.custPO)}</span>`:""):`<span class="chip st-Back">No SO yet</span>`,pa.value?fmt0(pa.value):"-"]:[]),...(BS?[budChip(r.b)]:[]),
     esc([v.pb.cls,v.pb.size,v.pb.wt?fmt0(v.pb.wt):""].filter(Boolean).join(" · ")||"-"),A?`${ltD(v.pb.plan)} · <span class="note">${ltD(pa.cdue)}</span>`:ltD(v.pb.plan),...(B||A?[prog(v)]:[]),
-    `<span class="chip ${r.s.c}">${esc(r.s.t)}</span>`,`<button class="btn" type="button" data-pjo="${esc(r.no)}">Open</button>`]}})):
+    `<span class="chip ${r.s.c}"${r.s.tip?` title="${esc(r.s.tip)}"`:""}>${esc(r.s.t)}</span>`,`<button class="btn" type="button" data-pjo="${esc(r.no)}">Open</button>`]}})):
     `<div class="empty">${all.length?"Nothing matches.":"No projects yet. Press + New project."}</div>`)}
 /* what still points at a project: it may not be deleted while any of these hold it (owner 2026-12-07) */
 function pjUsedBy(no){const k=key(no),cnt=(arr,f)=>{try{return(arr||[]).filter(f).length}catch(e){return 0}},has1=x=>docJobs(x).some(j=>key(j)===k);const o=[],add=(n,w)=>{if(n)o.push(n+" "+w+(n>1?"s":""))};
@@ -9866,6 +9879,15 @@ function pjNewFull(so){if(!pjCan("a","create")){toast("You can view projects but
 /* picking the sales order on a new project: the first free ZT on it becomes the number (unless one was picked), then the empty boxes fill for that ZT */
 function pjSoPick(j,s){j.so=s.no;if(!j._noPick){const c=pjNoChoices(j).find(x=>x.so);j.no=c?c.no:zNext()}const pa=j.pa||(j.pa={});if(j._autoV!=null&&+pa.value===+j._autoV)pa.value="";if(j._autoP!=null&&pa.proj===j._autoP)pa.proj="";pjFillSO(j,s);j._autoV=pa.value;j._autoP=pa.proj}
 /* after a redraw, stay on the Purchase budget tab */const pjTabB=()=>{const T=document.querySelector('#pjWin [data-pjt="b"]');if(T)T.click()};
+function pjHoldBox(j,ro){const h=j.hold||(j.hold={from:today(),why:"",nw:1}),n=pjHoldDays(h),W=jobs.find(x=>key(x.no)===key(j.no)),was=W&&W.status==="On hold";
+  return`<div class="mpw" id="pj-holdbox" style="border:1px solid #aeb7c1;background:#eef1f4;border-radius:8px;padding:10px;display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:8px;align-items:end">
+    <div class="mpw row" style="gap:8px;flex-wrap:wrap"><span class="chip pl-n" style="background:#6b7785;color:#fff">⏸ On hold by customer</span>${was&&h.from?`<span class="note">${n} day${n===1?"":"s"} so far${h.by?` · set by ${esc(h.by)}`:""}</span>`:`<span class="note">Planning stops, nothing counts as late, and Purchase is told.</span>`}<span style="flex:1"></span>${was&&!ro?`<button class="btn primary" type="button" id="pj-resume" title="Back to ${esc(h.prev||"In progress")}; planned dispatch and open planning steps move by the days held">▶ Resume</button>`:""}</div>
+    <label class="f">Hold date<input type="date" id="pb-hfrom" value="${esc(h.from||"")}" max="${today()}"${ro?" disabled":""}></label>
+    <label class="f" style="grid-column:span 2">Reason (customer said)<input id="pb-hwhy" value="${esc(h.why||"")}" placeholder="e.g. Customer design change, wait for revised data"${ro?" disabled":""}></label></div>`}
+/* Resume: back to the status before the hold; planned dispatch and the open planning steps move by the days held */
+function pjResume(j,was){const h=was.hold||{},n=pjHoldDays(h),pb=j.pb||(j.pb={}),to=today();
+  if(pb.plan&&n)pb.plan=pplAdd(pb.plan,n);
+  j.holds=(was.holds||[]).concat([{from:h.from||"",to,days:n,why:h.why||"",by:h.by||"",rby:me.name}]);delete j.hold;delete was.hold;was.status=j.status;try{pplHoldSet(j.no,null,n)}catch(e){}return n}
 function pjWin(j,mode){$("#pjWin")&&$("#pjWin").remove();/* simplified (owner 2026-12-07): only Part A and Part B, both filled by sales or Admin; Part A seen by sales and Admin only, Part B by everyone with the project page */const A=pjCan("a","view"),B=pjCan("b","view")||A,exists=jobs.some(x=>key(x.no)===key(j.no));
   /* no budget yet: come prefilled from the class % and the in-house operations sheet (owner 2026-12-08); kept only on Save */if(exists&&A&&budSee()&&!budTot(j)&&!(j.budX||[]).some(x=>+x.amt)&&budCls(j)&&budVal(j)>0&&budCanEdit(j,false)){budAuto(j);j._pre=1}
   const NW=!!j._new&&!exists,aRO=!pjCan("a",exists?"edit":"create"),bRO=aRO;const v=pjView({j,no:j.no}),s=pjState(v,A),c=A&&pjJC?pjJC.get(key(j.no)):null,ot=pjOtd(v);
@@ -9882,7 +9904,8 @@ function pjWin(j,mode){$("#pjWin")&&$("#pjWin").remove();/* simplified (owner 20
   const partB=B?`<div class="panel stack" style="border-top:4px solid var(--s3,#1baf7a)"><div class="row"><span class="chip" style="background:var(--s3,#1baf7a);color:#fff">Part B</span><h3 class="rg" style="margin:0">Production</h3><span style="flex:1"></span>${exists?`<button class="btn" type="button" id="pj-job">Open job card</button>`:""}</div>
     ${A?"":`<div class="note" style="border:1px dashed var(--line);border-radius:6px;padding:8px">${sum||"No sales details yet."}</div>`}
     <div class="mpgrid">${pjIn("pb-plan","plan",pb.plan,PB_F[1],bRO)}
-    <label class="f">Status<select id="pb-st" data-k="status"${bRO?" disabled":""}>${JOB_ST.map(x=>`<option${x===j.status?" selected":""}>${x}</option>`).join("")}</select></label>${pjIn("pb-actual","actual",pb.actual,PB_F[2],bRO)}${pjIn("pb-mode","mode",pb.mode,PB_F[3],bRO)}
+    <label class="f">Status<select id="pb-st" data-k="status"${bRO?" disabled":""}>${JOB_ST.map(x=>`<option value="${x}"${x===j.status?" selected":""}>${x==="On hold"?"On hold by customer":x}</option>`).join("")}</select></label>${pjIn("pb-actual","actual",pb.actual,PB_F[2],bRO)}${pjIn("pb-mode","mode",pb.mode,PB_F[3],bRO)}
+    ${j.status==="On hold"?pjHoldBox(j,bRO):""}
     <div class="pjh">Mould</div>${PB_M.map(t=>pjIn("pb-"+t[0],t[0],pb[t[0]],t,bRO)).join("")}
     <div class="pjh">Scope</div>${PB_SCOPE.map(t=>pjIn("pb-"+t[0],t[0],pb[t[0]],t,bRO,"Yes / No / …")).join("")}
     <label class="f mpw">Notes<textarea id="pb-note" data-k="note" rows="2"${bRO?" disabled":""}>${esc(pb.note||"")}</textarea></label></div></div>`:"";
@@ -9904,10 +9927,12 @@ function pjWin(j,mode){$("#pjWin")&&$("#pjWin").remove();/* simplified (owner 20
     NAV.dirty=false;d.remove();renderPj();toast(`Project ${j.no} deleted`)};
   d.addEventListener("input",e=>{const el=e.target;NAV.dirty=true;if(el.id==="pn-noT"){j.no=String(el.value||"").trim().toUpperCase();j._noPick=1;const b=q("#pj-save");if(b)b.textContent="Create "+(zFmt(j.no)||j.no);return}if(budInput(j,el,q))return;
 if(el.dataset.o){const o=OPS[+el.closest("tr").dataset.i];o[el.dataset.o]=el.value;if(el.dataset.o==="start"&&el.value&&o.status==="Pending")o.status="Running";if(el.dataset.o==="end"&&el.value)o.status="Done";return}
+    if(el.id==="pb-hfrom"||el.id==="pb-hwhy"){const h=j.hold||(j.hold={});h[el.id==="pb-hfrom"?"from":"why"]=el.value;return}
     const k=el.dataset.k;if(!k)return;const inA=!!el.closest("[style*='--s1']");if(k==="cust")j.cust=el.value;else if(k==="so")j.so=el.value;else if(k==="status")j.status=el.value;else if(inA){pa[k]=el.type==="number"?(el.value===""?"":+el.value):el.value}else pb[k]=el.type==="number"?(el.value===""?"":+el.value):el.value});
   d.addEventListener("change",e=>{const el=e.target;if(el.dataset.o==="status"){const o=OPS[+el.closest("tr").dataset.i];o.status=el.value;if(el.value==="Running"&&!o.start)o.start=today();if(el.value==="Done"&&!o.end)o.end=today();pjWin(j,mode)}
     else if(el.id==="pa-so"&&el.value){const s=sorders.find(x=>String(x.no)===el.value);if(s){if(NW)pjSoPick(j,s);else pjFillSO(j,s);NAV.dirty=true;pjWin(j,mode);toast("Empty boxes filled from "+soLbl(s.no))}}
     else if(el.id==="pn-no"){j._noPick=1;if(el.value==="*"){j._noT=1;pjWin(j,mode);const t=document.querySelector("#pjWin #pn-noT");if(t){t.focus();t.select()}}else{j._noT=0;pjNoSet(j,el.value);pjWin(j,mode)}}
+    else if(el.id==="pb-st"){const W=jobs.find(x=>key(x.no)===key(j.no));if(el.value==="On hold"&&!(W&&W.status==="On hold"))j.hold={from:today(),why:"",nw:1};else if(el.value!=="On hold"&&!(W&&W.status==="On hold"))delete j.hold;pjWin(j,mode);const w=document.querySelector("#pjWin #pb-hwhy");if(w&&el.value==="On hold")w.focus()}
     else if(el.id==="pn-noT"){pjNoSet(j,el.value);el.value=j.no;const b=q("#pj-save");if(b)b.textContent="Create "+j.no}
     else if(el.id==="pa-cust"){const L=jobs.filter(x=>key(x.cust)===key(el.value)&&x.pa&&x.pa.sector);if(!pa.sector&&L.length){pa.sector=L[0].pa.sector;const s=q("#pa-sector");if(s)s.value=pa.sector}}});
   d.onclick=e=>{const t=e.target,id=t.id;if(t===d||id==="pj-x"){if(NAV.dirty&&!(aRO&&bRO)&&!confirm("Close without saving?"))return;NAV.dirty=false;d.remove();return}
@@ -9920,6 +9945,8 @@ if(el.dataset.o){const o=OPS[+el.closest("tr").dataset.i];o[el.dataset.o]=el.val
     if(t.dataset.odel!=null){OPS.splice(+t.dataset.odel,1);pjWin(j,mode);return}
     if(id==="pj-rep"){if(NAV.dirty&&!confirm("Close without saving?"))return;NAV.dirty=false;d.remove();pjNew(true);return}
     if(id==="pj-renum"){if(NAV.dirty&&!confirm("Changes not saved yet will be lost. Go on?"))return;pjRenum(j,nj=>{NAV.dirty=false;d.remove();pjHi=nj.no;renderPj();pjOpen(nj.no)});return}
+    if(id==="pj-resume"){const h=j.hold||{},n=pjHoldDays(h);if(!confirm(`Resume ${j.no}?\n\nIt was on hold ${n} day${n===1?"":"s"}${h.from?" (since "+dmy(h.from)+")":""}. The planned dispatch${pb.plan?" "+dmy(pb.plan):""} and the open planning steps move ${n} day${n===1?"":"s"} later. Status goes back to ${h.prev&&h.prev!=="On hold"?h.prev:"In progress"}.`))return;
+      j._resume=1;j.status=h.prev&&h.prev!=="On hold"?h.prev:"In progress";const sv=q("#pj-save");if(sv)sv.click();return}
     if(id==="pj-job"){d.remove();openJob(j.no);return}
     if(id==="pj-so"){d.remove();const s=sorders.find(x=>String(x.no)===String(j.so));if(s)sdOpen("so",s,false);return}
     if(id==="pj-mkso"){d.remove();const c=custByName(j.cust);sdOpen("so",sdNew("so",{plant:j.plant||defPlant(),cust:c?c.name:j.cust,job:j.no,custPO:pa.custPO||"",custPODate:pa.custPODate||"",due:pa.cdue||"",lines:[{desc:(j.no+" "+(pa.proj||j.desc||"Mould base")).trim(),hsn:"84801000",qty:1,unit:"NOS",rate:pa.value||""}]}),true);toast(`After saving the sales order, open ${j.no} and pick it`);return}
@@ -9934,14 +9961,18 @@ if(el.dataset.o){const o=OPS[+el.closest("tr").dataset.i];o[el.dataset.o]=el.val
           j.budLog=(w0.budLog||[]).concat([{at:new Date().toISOString(),by:me.name,what:why,was:budTot(w0),tot:budTot(j)}])}}
       const was=jobs.find(x=>key(x.no)===key(j.no));
       /* each part is saved only by someone allowed to change it; the other part is kept as stored */
-      if(was){if(!budCanEdit(j,false)){if(was.budLog)j.budLog=was.budLog;if(was.bud)j.bud=was.bud;else delete j.bud;if(was.budX)j.budX=was.budX;else delete j.budX;if(was.budK)j.budK=was.budK;else delete j.budK}if(aRO){j.pa=was.pa;j.cust=was.cust;j.so=was.so}if(bRO){j.pb=was.pb;j.ops=was.ops;j.status=was.status}}
+      if(!bRO){const wh=was&&was.status==="On hold";
+        if(j.status==="On hold"){const h=j.hold||{};h.why=String(h.why||"").trim();if(!h.why){toast("Write why the customer put it on hold");const x=q("#pb-hwhy");if(x)x.focus();return}if(!h.from)h.from=today();if(h.from>today()){toast("The hold date cannot be after today");return}
+          if(!wh){h.by=me.name;h.at=new Date().toISOString();h.prev=was&&was.status||"Planned";delete h.nw}j.hold=h}
+        else if(wh){const n=pjResume(j,was);delete j._resume;toast(`${j.no} resumed after ${n} day${n===1?"":"s"} on hold`)}else delete j.hold}
+      if(was){if(!budCanEdit(j,false)){if(was.budLog)j.budLog=was.budLog;if(was.bud)j.bud=was.bud;else delete j.bud;if(was.budX)j.budX=was.budX;else delete j.budX;if(was.budK)j.budK=was.budK;else delete j.budK}if(aRO){j.pa=was.pa;j.cust=was.cust;j.so=was.so}if(bRO){j.pb=was.pb;j.ops=was.ops;j.status=was.status;if(was.hold)j.hold=was.hold;else delete j.hold;if(was.holds)j.holds=was.holds}}
       /* Efficiency (owner 2026-12-08, "final data date entered within 1 day"): when the Final data date first appears or changes, keep when it was typed */
       if(j.pb&&j.pb.final&&(!was||!was.pb||was.pb.final!==j.pb.final))j.pb.finAt=new Date().toISOString();
       j.desc=(j.pa&&j.pa.proj)||j.desc||"";j.due=(j.pb&&j.pb.plan)||"";j.ops=(j.ops||[]).filter(o=>String(o.op||"").trim());
       if(j.pb&&j.pb.actual&&j.status!=="Completed")j.status="Completed";if(j.status==="Completed"&&!j.doneAt)j.doneAt=(j.pb&&j.pb.actual)||today();if(j.status!=="Completed")delete j.doneAt;
       if(j.status==="Planned"&&j.ops.some(o=>o.status!=="Pending"))j.status="In progress";
       {const w1=jobs.find(x=>key(x.no)===key(j.no))||{};if(j.bud&&budTot(j)&&(j.pb||{}).actual&&!((w1.pb||{}).actual)&&!j.close)j.close=Object.assign({at:j.pb.actual,by:me.name},budClose(j));if(!(j.pb||{}).actual&&j.close)delete j.close}
-      if(budCanEdit(j,false)){budAddTypes(j.bud);if(j.budX){j.budX=j.budX.filter(x=>String(x.h||"").trim()||+x.amt||+x.hrs);if(!j.budX.length)delete j.budX}}pjSave(j);pjLinkSO(j);NAV.dirty=false;d.remove();if(NW){pjQ="";const qq=$("#pj-q");if(qq)qq.value="";pjF="open";pjHi=j.no}renderPj();toast(NW?`Project ${j.no} made. The purchase budget is set when you open it again.`:`${j.no} saved`)}};}
+      if(budCanEdit(j,false)){budAddTypes(j.bud);if(j.budX){j.budX=j.budX.filter(x=>String(x.h||"").trim()||+x.amt||+x.hrs);if(!j.budX.length)delete j.budX}}if(j.status==="On hold"&&j.hold)try{pplHoldSet(j.no,j.hold)}catch(e){}pjSave(j);pjLinkSO(j);NAV.dirty=false;d.remove();if(NW){pjQ="";const qq=$("#pj-q");if(qq)qq.value="";pjF="open";pjHi=j.no}renderPj();toast(NW?`Project ${j.no} made. The purchase budget is set when you open it again.`:`${j.no} saved`)}};}
 /* + New project: a window; New is the usual way, Repeat (rare) copies an old project */
 function pjNew(rep,so){if(!rep)return pjNewFull(so);if(!pjCan("a","create")){toast("You can view projects but not make new ones");return}$("#pjNewWin")&&$("#pjNewWin").remove();const j=pjBlank(zNext());j._bt={};const soPick=s=>{j.so=s.no;if(!j._noPick){const c=pjNoChoices(j).find(x=>x.so);j.no=c?c.no:zNext()}const pa=j.pa;if(j._autoV!=null&&+pa.value===+j._autoV)pa.value="";if(j._autoP!=null&&pa.proj===j._autoP)pa.proj="";pjFillSO(j,s);j._autoV=pa.value;j._autoP=pa.proj};if(so&&!rep)soPick(so);
   const noSel=()=>{const C=pjNoChoices(j),inC=C.some(c=>c.no===j.no);return`<label class="row" style="gap:6px;align-items:center;margin:0"><span class="note">Project No.</span><select id="pn-no" style="width:auto;font-weight:700">${C.map(c=>`<option value="${esc(c.no)}"${c.no===j.no&&!j._noT?" selected":""}>${esc(c.no)} · ${esc(c.why)}</option>`).join("")}<option value="*"${j._noT||!inC?" selected":""}>Type another number…</option></select>${j._noT||!inC?`<input id="pn-noT" value="${esc(j.no)}" placeholder="ZT2420" style="width:110px;font-weight:700" autocomplete="off">`:""}</label>`};
@@ -10370,7 +10401,7 @@ function renderPjd(){const P=$("#pjdBody");if(!P)return;const A=pjCan("a","view"
     <div class="panel stack" style="grid-column:1/-1"><h2 class="sec">Needs attention</h2><div class="note" style="margin:0">Late, due in 7 days${BS?", over budget or at 90%":""}${A?", no sales order":""}. Click a row to open the project.</div>${naT}</div>
    </div>`}
 function pjdPlan(open,t){const hpd=pplSet().hpd,slip=[],dep=new Map();let planned=0,lateSteps=0;
-  open.forEach(r=>{const p=pplRec(r.no);if(!p||!(p.steps||[]).length)return;planned++;const F=pplFore(p,t,hpd);
+  open.forEach(r=>{const p=pplRec(r.no);if(!p||!(p.steps||[]).length)return;planned++;if(p.hold)return;const F=pplFore(p,t,hpd);
     (p.steps||[]).forEach(s=>{if(pplSt(s,t)==="late"){lateSteps++;const d=s.dept||"No department";dep.set(d,(dep.get(d)||0)+1)}});
     const n=F.disp&&r.v.pb.plan?pplDiff(F.disp,r.v.pb.plan):0;if(n>0){const at=(p.steps||[]).filter(s=>!s.done&&pplSt(s,t)==="late").sort((a,b)=>String(a.pe).localeCompare(String(b.pe)))[0]||(p.steps||[]).find(s=>!s.done)||null;slip.push({r,F,n,at})}});
   slip.sort((a,b)=>b.n-a.n);const x=new Date(t+"T00:00:00Z").getUTCDay(),{by}=pplLoad(pplAdd(t,x===0?-6:1-x));
@@ -10468,7 +10499,7 @@ let pplOffC=null;const pplOffK=()=>{const T=pplSet();return{w:T.off,h:new Set(T.
 const pplIsOff=(d,O)=>{O=O||pplOffK();return new Date(d+"T00:00:00Z").getUTCDay()===O.w||O.h.has(d)};
 function pplDays(a,b){const L=[];if(!a||!b)return L;const O=pplOffK();let d=a;for(let i=0;i<400&&d<=b;i++){if(!pplIsOff(d,O))L.push(d);d=pplAdd(d,1)}return L}
 /* one step: done / running / late / due (its dates have come) / to do */
-function pplSt(s,t){t=t||today();if(s.done)return"done";if(s.pe&&s.pe<t)return"late";if(s.st)return"run";if(s.ps&&s.ps<=t)return"due";return"todo"}
+function pplSt(s,t){t=t||today();if(s.done)return"done";if(s.hold)return"hold";if(s.pe&&s.pe<t)return"late";if(s.st)return"run";if(s.ps&&s.ps<=t)return"due";return"todo"}
 /* Linked steps (owner 2026-12-08 chose "Link, show expected dates"): each step waits for the one before it:
    design / purchase / programming one after another; each plate through the operations in column order after them; assembly and
    dispatch after the last plate. Planned dates stay as the planner set them (the promise); from what is done, started and late
@@ -10491,8 +10522,15 @@ function pplFore(p,t,hpd){t=t||today();hpd=hpd||pplSet().hpd;const S=p&&p.steps|
   const ds=post.find(s=>/^dispatched$/i.test(String(s.op).trim()))||post.filter(s=>!/deliver/i.test(s.op)).pop()||null;
   return{E,disp:ds?E.get(ds.id).e:P,late:[...E.values()].filter(x=>x.slip>0).length}}
 const pplForeChip=(F,plan)=>{if(!F||!F.disp)return"";const n=plan?pplDiff(F.disp,plan):0;return`<span class="chip ${n>0?"pl-r":"pl-g"}" title="From the linked steps: what is done, started and late today">Expected dispatch ${esc(pplD(F.disp))}${plan?(n>0?` · ${n} day${n===1?"":"s"} after plan`:" · on plan"):""}</span>`};
-const PPL_C={done:["pl-g","Done"],run:["pl-b","Started"],late:["pl-r","Late"],due:["pl-a","Due"],todo:["pl-n","To do"]};
-function pplProj(p,t,fin){t=t||today();if(!p)return{k:"np",t:"Not planned",c:"pl-n",n:0,d:0,late:0};const S=(p.steps||[]);if(!S.length)return{k:p.s1At?"s2":"np",t:p.s1At?(fin===""?"Waiting for final data":"Stage 2 due"):"Not planned",c:"pl-n",n:0,d:0,late:0};
+const PPL_C={done:["pl-g","Done"],run:["pl-b","Started"],late:["pl-r","Late"],due:["pl-a","Due"],todo:["pl-n","To do"],hold:["pl-n","On hold"]};
+/* project on hold by customer (owner 2026-12-08): open steps freeze (s.hold: not late, not in My tasks or machine load, no score);
+   on resume (h null) they move n days later (to a working day) and run again */
+function pplHoldSet(no,h,n){const p=pplRec(no);if(!p)return;const S=p.steps||[];
+  if(h){if(p.hold&&p.hold.from===h.from&&p.hold.why===h.why&&S.every(s=>s.done||s.hold))return;p.hold={from:h.from,why:h.why};S.forEach(s=>{if(!s.done)s.hold=1});pplLog(p,`On hold by customer from ${h.from}: ${h.why}`)}
+  else{if(!p.hold&&!S.some(s=>s.hold))return;n=+n||0;S.forEach(s=>{if(s.done)return;delete s.hold;if(n){if(s.ps)s.ps=pplWd(pplAdd(s.ps,n));if(s.pe)s.pe=pplWd(pplAdd(s.pe,n));if(s.ps&&s.pe&&s.pe<s.ps)s.pe=s.ps}});delete p.hold;pplLog(p,`Resumed after ${n} day(s) on hold: open steps moved ${n} day(s) later`)}
+  pplPut(p)}
+function pplProj(p,t,fin){t=t||today();if(!p)return{k:"np",t:"Not planned",c:"pl-n",n:0,d:0,late:0};const S=(p.steps||[]);
+  if(p.hold){const d=S.filter(s=>s.done).length;return{k:"hold",t:"⏸ On hold by customer",c:"pl-n",n:S.length,d,late:0,mx:0,nx:null}}if(!S.length)return{k:p.s1At?"s2":"np",t:p.s1At?(fin===""?"Waiting for final data":"Stage 2 due"):"Not planned",c:"pl-n",n:0,d:0,late:0};
   const d=S.filter(s=>s.done).length,L=S.filter(s=>pplSt(s,t)==="late"),mx=Math.max(0,...L.map(s=>pplDiff(t,s.pe))),nx=S.filter(s=>!s.done).sort((a,b)=>String(a.ps||"9").localeCompare(String(b.ps||"9")))[0]||null;
   const k=d===S.length?"ok":L.length&&mx>=2?"late":L.length?"risk":"ok";return{k,t:d===S.length?"All done":k==="late"?"Late":k==="risk"?"At risk":"On time",c:k==="late"?"pl-r":k==="risk"?"pl-a":"pl-g",n:S.length,d,late:L.length,mx,nx}}
 const pplStepName=s=>s.plate?s.op+" · "+s.plate:s.op;
@@ -10544,13 +10582,13 @@ function pplFit(p,v){const pb=(v&&v.pb)||{},a=pb.final;if(!a)return -1;const T=p
 /* "starts after" link of a step (Masters > Starts after); null = the step before it in the list */
 const pplAfterOf=T=>{const A=T.after||{},K=new Map(Object.keys(A).map(k=>[key(k),A[k]]));return op=>K.has(key(op))?K.get(key(op)):null};
 const pplLog=(p,what)=>{(p.log||(p.log=[])).push({at:new Date().toISOString(),by:me?me.name:"",what});if(p.log.length>200)p.log=p.log.slice(-200)};
-function pplPut(p){p.at=new Date().toISOString();p.by=me?me.name:"";const i=plans.findIndex(x=>key(x.id)===key(p.id));if(i>=0)plans[i]=p;else plans.unshift(p);savePlans()}
+function pplPut(p){{const J=jobs.find(x=>key(x.no)===key(p.id));if(J&&J.status==="On hold"){const h=J.hold||{};if(!p.hold)p.hold={from:h.from||"",why:h.why||""};(p.steps||[]).forEach(s=>{if(!s.done)s.hold=1})}}p.at=new Date().toISOString();p.by=me?me.name:"";const i=plans.findIndex(x=>key(x.id)===key(p.id));if(i>=0)plans[i]=p;else plans.unshift(p);savePlans()}
 /* Start / Done straight from My tasks or the step window: saved at once on the live record */
 function pplMark(no,id,act,rem){const p=pplRec(no);if(!p)return;const s=(p.steps||[]).find(x=>x.id===id);if(!s)return;if(!pplDoneOk(s)){toast("Only the person named on this step, their HOD or the planner can mark it");return}
   const t=today();if(act==="start"){s.st=s.st||t;pplLog(p,"Started "+pplStepName(s))}else if(act==="done"){s.done=t;s.doneBy=me.name;if(!s.st)s.st=t;pplLog(p,"Done "+pplStepName(s))}else if(act==="undo"){s.done="";s.doneBy="";pplLog(p,"Done taken back on "+pplStepName(s))}
   if(rem!=null)s.rem=rem;pplPut(p);toast(act==="done"?"Marked done":act==="start"?"Marked started":"Done taken back");renderPpl();try{renderBadges()}catch(e){}}
 /* my open steps, for the menu badge */
-function pplMyCount(){if(!me)return 0;const t=today();let n=0;plans.forEach(p=>(p.steps||[]).forEach(s=>{if(!s.done&&pplMine(s)&&s.ps&&s.ps<=t)n++}));return n}
+function pplMyCount(){if(!me)return 0;const t=today();let n=0;plans.forEach(p=>(p.steps||[]).forEach(s=>{if(!s.done&&!s.hold&&pplMine(s)&&s.ps&&s.ps<=t)n++}));return n}
 
 views.push("ppl");
 {const P=(MNAV.find(s=>s[0]==="Production")||[,[]])[1],k=P.findIndex(x=>x[0]==="plog");P.splice(k<0?P.length:k+1,0,["ppl","📅","Project planning"])}
@@ -10620,7 +10658,7 @@ function pplPlanners(from,t){const T=pplSet(),R=new Map(pjAll().map(r=>[key(r.no
     if(!S.length)return;
     const act=String(pb.actual||"").slice(0,10),mv=(p.log||[]).filter(l=>/Plan moved to expected/i.test(l.what)&&String(l.at).slice(0,10)>=from).length;
     if(act&&act>=from&&act<=t&&pb.plan){o.proj.add(p.id);o.dN++;if(act<=pb.plan)o.dOn++;const n=Math.max(0,pplDiff(act,pb.plan));o.sN++;o.sSum+=n;o.mv+=mv;if(n)o.slip.push(`${p.id}: dispatched ${n} day(s) after plan`)}
-    else if(!v.done&&v.st!=="Cancelled"&&pb.plan){o.proj.add(p.id);const F=pplFore(p,t,T.hpd),n=F.disp?Math.max(0,pplDiff(F.disp,pb.plan)):0;o.sN++;o.sSum+=n;o.mv+=mv;if(n)o.slip.push(`${p.id}: expected ${n} day(s) after plan`);
+    else if(!v.done&&v.st!=="Cancelled"&&v.st!=="On hold"&&pb.plan){o.proj.add(p.id);const F=pplFore(p,t,T.hpd),n=F.disp?Math.max(0,pplDiff(F.disp,pb.plan)):0;o.sN++;o.sSum+=n;o.mv+=mv;if(n)o.slip.push(`${p.id}: expected ${n} day(s) after plan`);
       o.cN++;const g=pplIssues(p,{v,EB,D}).filter(x=>x[0]==="g");if(!g.length)o.cOk++;else o.gaps.push(`${p.id}: ${g.length} gap${g.length===1?"":"s"} (${g[0][1]})`)}
     const aL=effL("pln",EFF_R.find(x=>x[0]==="pln")[3].find(m=>m[0]==="a"),"d");S.forEach(s=>{if(!s.done||!s.pe||s.done<from||s.done>t)return;o.aN++;const n=s.done<=s.pe?effWd(s.done,s.pe):effWd(s.pe,s.done);if(n<=aL)o.aOk++});
     S.forEach(s=>{if(!s.mac||!(+s.hrs)||!s.ps)return;o.mac.add(s.mac);const Dd=pplDays(s.ps,s.pe||s.ps);if(!Dd.length)return;const h=+s.hrs/Dd.length;Dd.forEach(d=>{if(d<lo||d>hi)return;const k=s.mac+"|"+d,x=dm.get(k)||dm.set(k,{h:0,who:new Set()}).get(k);x.h+=h;x.who.add(pplW1(nm))})})});
@@ -10717,7 +10755,7 @@ function pplBoard(){const R=pplOpenRows(),ED=pplEd(),CU=pjCustOk(),t=today(),q=k
   const F=[["open","All open",R.length,""],["late","Late",cnt.late,"pl-r"],["risk","At risk",cnt.risk,"pl-a"],["ok","On time",cnt.ok,"pl-g"],["np","Not planned",cnt.np,"pl-n"]];
   const bar=(d,n)=>{const w=n?Math.round(d*100/n):0;return`<span class="pplbar" title="${d} of ${n} steps done"><i style="width:${w}%"></i></span> ${d}/${n}`};
   const row=x=>{const v=x.r.v,p=x.p,s=x.s,s1=!!(p&&p.s1At),nx=s.nx;
-    return`<tr data-ppl="${esc(x.r.no)}" style="cursor:pointer"><td><b>${esc(x.r.no)}</b></td>${CU?`<td>${esc([v.cust,v.proj].filter(Boolean).join(" · ")||"-")}</td>`:""}<td>${esc(v.pb.cls||"-")}</td><td>${esc(p&&p.s1&&p.s1.dod||"-")}</td><td>${esc(pplD(v.pb.final)||"-")}</td><td>${esc(pplD(v.pb.plan)||"-")}</td><td>${(()=>{const F=s.n?pplFore(p,t):null;if(!F||!F.disp)return"-";const n=v.pb.plan?pplDiff(F.disp,v.pb.plan):0;return`<span style="${n>0?"color:var(--danger);font-weight:600":""}">${esc(pplD(F.disp))}${n>0?` (+${n})`:""}</span>`})()}</td>
+    return`<tr data-ppl="${esc(x.r.no)}" style="cursor:pointer"><td><b>${esc(x.r.no)}</b></td>${CU?`<td>${esc([v.cust,v.proj].filter(Boolean).join(" · ")||"-")}</td>`:""}<td>${esc(v.pb.cls||"-")}</td><td>${esc(p&&p.s1&&p.s1.dod||"-")}</td><td>${esc(pplD(v.pb.final)||"-")}</td><td>${esc(pplD(v.pb.plan)||"-")}</td><td>${(()=>{if(p&&p.hold)return`<span class="note">held since ${esc(pplD(p.hold.from)||"-")}</span>`;const F=s.n?pplFore(p,t):null;if(!F||!F.disp)return"-";const n=v.pb.plan?pplDiff(F.disp,v.pb.plan):0;return`<span style="${n>0?"color:var(--danger);font-weight:600":""}">${esc(pplD(F.disp))}${n>0?` (+${n})`:""}</span>`})()}</td>
       <td>${s1?`<span class="chip pl-g">✓ Done</span>`:`<span class="chip pl-n">Not done</span>`}</td><td style="white-space:nowrap">${s.n?bar(s.d,s.n):`<span class="chip pl-n">Not done</span>`}</td>
       <td>${nx?`${esc(pplStepName(nx))}${nx.who?` <span class="note">(${esc(nx.who)})</span>`:""}${pplSt(nx,t)==="late"?` <span style="color:var(--danger)">· ${pplDiff(t,nx.pe)} day${pplDiff(t,nx.pe)===1?"":"s"} late</span>`:""}`:"-"}</td>
       <td><span class="chip ${s.c}">${esc(s.t)}</span></td><td>${ED&&!s1?`<button class="btn primary" type="button" data-pplo="${esc(x.r.no)}">Make plan</button>`:ED&&!s.n&&v.pb.final?`<button class="btn primary" type="button" data-pplo="${esc(x.r.no)}" data-pplt2="1">Plan stage 2</button>`:`<button class="btn" type="button" data-pplo="${esc(x.r.no)}">Open</button>`}</td></tr>`};
@@ -10729,7 +10767,7 @@ function pplMyList(){const t=today(),ED=pplEd(),out=[];plans.forEach(p=>(p.steps
     const mine=pplMine(s),hod=pplHod(s),dep=ED&&pplDep?pplDeptIs(s.dept,pplDep):false;if(!(mine||hod||dep||(ED&&!pplDep&&false)))return;out.push({p,s,k:pplSt(s,t)})}));return out}
 let pplMyT="now";
 function pplMyHTML(){const t=today(),ED=pplEd(),L=pplMyList(),wk=pplAdd(t,7);
-  const G={now:L.filter(x=>!x.s.done&&x.s.ps&&x.s.ps<=t&&x.k!=="late"),late:L.filter(x=>x.k==="late"),next:L.filter(x=>!x.s.done&&x.s.ps>t&&x.s.ps<=wk),done:L.filter(x=>x.s.done&&x.s.done>=pplAdd(t,-7))};
+  const G={now:L.filter(x=>!x.s.done&&x.s.ps&&x.s.ps<=t&&x.k!=="late"&&x.k!=="hold"),late:L.filter(x=>x.k==="late"),next:L.filter(x=>!x.s.done&&x.k!=="hold"&&x.s.ps>t&&x.s.ps<=wk),done:L.filter(x=>x.s.done&&x.s.done>=pplAdd(t,-7))};
   const T=[["now","Today"],["late","Late"],["next","Next 7 days"],["done","Done (7 days)"]];if(!G[pplMyT])pplMyT="now";
   const deps=[...new Set(pplSet().pre.concat(pplSet().ops,pplSet().post).map(a=>a[1]).filter(Boolean).concat(PPL_DEPTS0))];
   const card=x=>{const s=x.s,p=x.p,c=PPL_C[x.k];return`<div class="pplcard ${c[0]}"><div class="row" style="gap:6px"><b>${esc(p.id)} · ${esc(s.plate||s.op)}</b><span style="flex:1"></span><span class="chip ${c[0]}">${x.k==="late"?`${pplDiff(t,s.pe)} day${pplDiff(t,s.pe)===1?"":"s"} late`:x.k==="run"?"Started "+esc(pplD(s.st)):esc(c[1])}</span></div>
@@ -10748,7 +10786,7 @@ function pplMyHTML(){const t=today(),ED=pplEd(),L=pplMyList(),wk=pplAdd(t,7);
 const pplUrg=()=>(store.get("plset",null)||{}).urg||[];
 const pplUrgSave=L=>{const x=Object.assign({},store.get("plset",null)||{});x.urg=L;store.set("plset",x)};
 function pplUrgCalc(mac,hrs,from){const T=pplSet(),N=Math.max(1,Math.ceil((+hrs||0)/T.hpd)),pl=curPlant,L=[],to=pplWdAdd(from,N-1);
-  plans.forEach(p=>{if(pl&&p.plant&&p.plant!==pl)return;(p.steps||[]).forEach(s=>{if(s.done||s.st||!s.mac||key(s.mac)!==key(mac)||!s.pe||s.pe<from)return;
+  plans.forEach(p=>{if(pl&&p.plant&&p.plant!==pl)return;(p.steps||[]).forEach(s=>{if(s.done||s.st||s.hold||!s.mac||key(s.mac)!==key(mac)||!s.pe||s.pe<from)return;
     /* a step that began before the urgent job (planned, not started) restarts the day after it; later ones move back N days */
     let ps2,pe2;if(s.ps&&s.ps>=from){ps2=pplWdAdd(s.ps,N);pe2=pplWdAdd(s.pe,N)}else{const dur=Math.max(1,pplDays(s.ps||s.pe,s.pe).length);ps2=pplWd(pplAdd(to,1));pe2=pplWdAdd(ps2,dur-1)}
     L.push({p,s,ps:s.ps,pe:s.pe,ps2,pe2})})});
@@ -10867,7 +10905,7 @@ function pplAutoMac(p,v,force){const busy=new Map(),T=pplSet(),pl=p.plant;let n=
   (p.steps||[]).filter(s=>s.g==="op"&&!s.done&&!s.st).forEach(s=>{if(s.mac&&!force)return;const r=pplMacPick(p,s,v,busy);if(!r||!r.n)return;if(s.mac!==r.n)n++;s.mac=r.n;if(r.why)q++;
     const D=s.ps?pplDays(s.ps,s.pe||s.ps):[],h=(+s.hrs||T.hpd/2);D.forEach(d=>busy.set(r.n+"|"+d,(busy.get(r.n+"|"+d)||0)+h/D.length))});return{n,q}}
 function pplLoad(wk0){const days=[...Array(7)].map((_,i)=>pplAdd(wk0,i)),by=new Map(),pl=curPlant;
-  plans.forEach(p=>{if(pl&&p.plant&&p.plant!==pl)return;(p.steps||[]).forEach(s=>{if(!s.mac||!(+s.hrs)||!s.ps)return;const D=pplDays(s.ps,s.pe||s.ps);if(!D.length)return;const h=+s.hrs/D.length;
+  plans.forEach(p=>{if(pl&&p.plant&&p.plant!==pl)return;(p.steps||[]).forEach(s=>{if(!s.mac||!(+s.hrs)||!s.ps||(s.hold&&!s.done))return;const D=pplDays(s.ps,s.pe||s.ps);if(!D.length)return;const h=+s.hrs/D.length;
     D.forEach(d=>{const i=days.indexOf(d);if(i<0)return;const m=by.get(s.mac)||by.set(s.mac,{h:Array(7).fill(0),w:Array(7).fill(null).map(()=>[])}).get(s.mac);m.h[i]+=h;m.w[i].push(`${p.id} ${pplStepName(s)} ${Math.round(h*10)/10}h`)})})});
   pplUrg().forEach(u=>{if(pl&&u.plant&&u.plant!==pl)return;if(u.st==="wait"||u.st==="no")return;const D=pplDays(u.from,u.to||u.from);if(!D.length)return;const h=+u.hrs/D.length;D.forEach(d=>{const i=days.indexOf(d);if(i<0)return;const m=by.get(u.mac)||by.set(u.mac,{h:Array(7).fill(0),w:Array(7).fill(null).map(()=>[])}).get(u.mac);m.h[i]+=h;m.w[i].push(`⚡ Urgent: ${u.for||u.why} ${Math.round(h*10)/10}h`)})});
   pplMacs(pl,"VMC").forEach(n=>{if(!by.has(n))by.set(n,{h:Array(7).fill(0),w:Array(7).fill(null).map(()=>[])})});return{days,by}}
@@ -10958,7 +10996,7 @@ function pplDraw(){const W=pplW;if(!W)return;$("#pplWin")&&$("#pplWin").remove()
   const s1R=`<div class="pplbox"><div class="pplh dg">Filled by planner</div><div class="pplkv"><div title="Degree of difficulty: mould bases differ in work content and accuracy">DOD (degree of difficulty)</div><div><select id="ppl1-dod" style="width:auto"${ED?"":" disabled"}><option value="">–</option>${[1,2,3,4].map(n=>`<option${String(p.s1.dod||"")===String(n)?" selected":""}>${n}</option>`).join("")}</select></div>
     ${PPL_S1.map(([k,l])=>`<div>${esc(l)}</div><div>${pplIn("ppl1-"+k,p.s1[k],{list:"ppl-names",ro:!ED,w:"100%"})}${pplSugHint(p,k)}</div>`).join("")}<div>Remarks</div><div><textarea id="ppl1-rem" rows="2"${ED?"":" disabled"}>${esc(p.s1.rem||"")}</textarea></div></div></div>`;
   const stage1=`<div class="pplgrid2">${s1L}${s1R}</div><div class="row" style="gap:8px;flex-wrap:wrap"><span class="note">${ED&&p._sug&&Object.values(p._sug).some(g=>g.put)?"Names in empty boxes are suggested: the least busy person of that job's team (Masters > Stage 1 teams). Change any name. ":""}Names come from the Employee master; you can also type one.</span><span style="flex:1"></span>${ED?`<button class="btn primary" type="button" id="ppl-s1save">Save stage 1 → Stage 2</button>`:""}</div>`;
-  const F=pplFore(p,t),ex=s=>{const x=F.E.get(s.id);return x&&x.slip>0?x:null};
+  const F=pplFore(p,t),ex=s=>{if(p.hold)return null;const x=F.E.get(s.id);return x&&x.slip>0?x:null};
   const chip=s=>{const k=pplSt(s,t),c=PPL_C[k],x=ex(s);return`<span class="chip ${c[0]}">${k==="done"?"✓ ":""}${esc(pplD(s.ps)||"no date")}${s.pe&&s.pe!==s.ps?"–"+esc(pplD(s.pe)):""}</span>${x?`<br><span class="note" style="color:var(--danger)">exp. ${esc(pplD(x.e))}</span>`:""}`};
   const rowL=g=>(p.steps||[]).filter(s=>s.g===g);
   const listT=g=>{const L=rowL(g);if(!L.length)return`<div class="note" style="padding:6px 10px">No steps.</div>`;return`<div class="tablebox"><table class="mt"><thead><tr><th>Step</th><th>Department</th><th>Person</th><th>Hours</th><th>Start</th><th>End</th><th title="From the linked steps">Expected end</th><th>Status</th><th></th></tr></thead><tbody>${L.map(s=>{const k=pplSt(s,t),x=F.E.get(s.id);
@@ -10979,7 +11017,7 @@ function pplDraw(){const W=pplW;if(!W)return;$("#pplWin")&&$("#pplWin").remove()
     :`<div class="empty">${ED&&!pb.final?`<b>Waiting for final data.</b> Stage 2 starts when final data is received. Enter the Final data date in the project (Part B); then Fill from template sets the dates from it.`:ED?`No steps yet. <button class="btn primary" type="button" id="ppl-tpl">⚡ Fill from template</button> <button class="btn" type="button" id="ppl-copy">📋 Copy from a previous project</button><div class="note" style="margin-top:6px">Adds the steps from the Masters lists for this project's scope${p.s1At?", with the Stage 1 names":""}, and sets the dates forward from final data (${esc(pplD(pb.final))}) with the Time to close; planned dispatch ${esc(pplD(pb.plan)||"not set")}. You then change any cell.</div>`:"The planner has not made Stage 2 yet."}</div>`;
   const hist=(p.log||[]).length?`<div class="stack">${(p.log||[]).slice().reverse().slice(0,100).map(l=>`<div class="listrow"><b>${esc(l.what)}</b> <span class="note">${esc(l.by)} · ${esc(dmy(String(l.at).slice(0,10)))} ${esc(String(l.at).slice(11,16))}</span></div>`).join("")}</div>`:`<div class="empty">Nothing yet.</div>`;
   const TB=[["s1","Stage 1 · Who does what"],["s2","Stage 2 · Steps and dates"],["h","History"]];
-  d.innerHTML=`<div class="panel stack mpbox" style="max-width:1280px">${dl}<div class="row" style="gap:8px;flex-wrap:wrap"><h2 class="sec" style="margin:0">${esc(p.id)}${(CU&&v.cust)?" · "+esc(v.cust):""}${(CU&&v.proj)?" · "+esc(v.proj):""}</h2>${pb.cls?`<span class="chip calc">Class ${esc(pb.cls)}</span>`:""}<span class="note">${pb.final?"Final data "+esc(pplD(pb.final))+" → ":""}Planned dispatch ${esc(pplD(pb.plan)||"not set")}</span>${S.n?`<span class="chip ${S.c}">${esc(S.t)}${S.late?` · ${S.late} step${S.late===1?"":"s"} late`:""}</span>`:""}${S.n?pplForeChip(F,pb.plan):""}<span style="flex:1"></span><button class="btn" type="button" id="ppl-x" aria-label="Close">✕</button></div>
+  d.innerHTML=`<div class="panel stack mpbox" style="max-width:1280px">${dl}<div class="row" style="gap:8px;flex-wrap:wrap"><h2 class="sec" style="margin:0">${esc(p.id)}${(CU&&v.cust)?" · "+esc(v.cust):""}${(CU&&v.proj)?" · "+esc(v.proj):""}</h2>${pb.cls?`<span class="chip calc">Class ${esc(pb.cls)}</span>`:""}<span class="note">${pb.final?"Final data "+esc(pplD(pb.final))+" → ":""}Planned dispatch ${esc(pplD(pb.plan)||"not set")}</span>${S.n?`<span class="chip ${S.c}">${esc(S.t)}${S.late?` · ${S.late} step${S.late===1?"":"s"} late`:""}</span>`:""}${S.n&&!p.hold?pplForeChip(F,pb.plan):""}${p.hold?`<span class="note">since ${esc(pplD(p.hold.from)||"-")}${p.hold.why?" · "+esc(p.hold.why):""}. Steps are frozen; Sales resumes it in Projects.</span>`:""}<span style="flex:1"></span><button class="btn" type="button" id="ppl-x" aria-label="Close">✕</button></div>
     <div class="dseg">${TB.map(([k,l])=>`<button type="button" data-pwt="${k}" aria-pressed="${k===W.tab}">${esc(l)}</button>`).join("")}</div>
     ${W.tab!=="h"?pplIssueBox(pplIssues(p,{v})):""}<div>${W.tab==="s1"?stage1:W.tab==="s2"?stage2:hist}</div>
     ${W.tab==="s2"&&ED&&(p.steps||[]).length?`<div class="row" style="gap:8px"><span class="chip pl-g">Done</span><span class="chip pl-b">Started</span><span class="chip pl-a">Due</span><span class="chip pl-r">Late</span><span class="chip pl-n">To do</span><span style="flex:1"></span><button class="btn" type="button" id="ppl-cancel">Close</button><button class="btn primary" type="button" id="ppl-save">Save plan</button></div>`:""}</div>`;
@@ -12673,7 +12711,7 @@ function renderLogins(){const P=$("#loginPanel");if(!P)return;if(!CLOUD){P.hidde
   ${M.users.map((u,i)=>`<div class="listrow"><b>${esc(u.name)}</b><span class="wide">${esc(u.role)}${u.dept?" · "+esc(u.dept):""}</span><span>${L[u.name]===true?`<span class="chip st-PO">Can log in</span>`:L[u.name]===false?`<span class="chip st-Back">Disabled</span>`:`<span class="chip st-Draft">No password</span>`}</span><span></span><span class="row" style="gap:6px;flex-wrap:nowrap"><button class="btn" data-lpw="${i}">${L[u.name]==null?"Set password":"Reset password"}</button>${L[u.name]===true&&u.name!==me.name?`<button class="btn" data-loff="${i}">Disable</button>`:""}</span></div>`).join("")}`}
 async function loginAction(body,ok){try{await api("logins",{method:"POST",body});await cloudPull();renderLogins();if(ok)toast(ok)}catch(e){if(!e.auth)toast(e.message)}}
 /* ---------- Telegram alerts (free bot): each user links their own Telegram, the Admin adds the bot token and picks alerts for groups ---------- */
-const TG_ALERTS=[["req_check","Purchase request waiting for my approval",1],["req_approve","Purchase request waiting for director approval",1],["req_ready","Approved purchase request ready for PO",1],["po_approval","PO waiting for approval",1],["my_req","My purchase request approved, sent back or corrected",0],["my_po","My PO approved or sent back",0],["pay_due","Supplier payments due (daily, 9:30 AM)",1],["mnt_new","New breakdown or maintenance request",1],["my_mnt","My maintenance request taken up or done",0],["mnt_hod","Maintenance request from my team to confirm (HOD)",0],["lv_new","Leave, short leave or gate pass applied (employee's HOD, HR and Admin)",1],["gp_gate","Gate pass approved: let the employee out",1],["adv_new","Salary advance asked, approved or to pay (HOD, Admin, HR)",1],["kz_new","Kaizen to evaluate or approve (HOD, HR, Admin / Director)",1],["fb_new","New anonymous feedback (HR, Director, Admin)",1],["store_issue","Request items to hand over from store",1],["bud_alert","Project purchase budget 90% used or over (Sales, Directors, Admin)",1]];
+const TG_ALERTS=[["req_check","Purchase request waiting for my approval",1],["req_approve","Purchase request waiting for director approval",1],["req_ready","Approved purchase request ready for PO",1],["po_approval","PO waiting for approval",1],["my_req","My purchase request approved, sent back or corrected",0],["my_po","My PO approved or sent back",0],["pay_due","Supplier payments due (daily, 9:30 AM)",1],["mnt_new","New breakdown or maintenance request",1],["my_mnt","My maintenance request taken up or done",0],["mnt_hod","Maintenance request from my team to confirm (HOD)",0],["lv_new","Leave, short leave or gate pass applied (employee's HOD, HR and Admin)",1],["gp_gate","Gate pass approved: let the employee out",1],["adv_new","Salary advance asked, approved or to pay (HOD, Admin, HR)",1],["kz_new","Kaizen to evaluate or approve (HOD, HR, Admin / Director)",1],["fb_new","New anonymous feedback (HR, Director, Admin)",1],["store_issue","Request items to hand over from store",1],["bud_alert","Project purchase budget 90% used or over (Sales, Directors, Admin)",1],["pj_hold","Project put on hold by customer, or resumed (Purchase)",1]];
 /* Telegram is built but switched off until the owner asks for it (server: TELEGRAM_ALERTS=on). While off, nothing about Telegram shows. */
 const TG_ON=true;
 let tgS=null,tgErr="",tgBusy=false;
@@ -13292,7 +13330,7 @@ function effRole(C,rk,u,A,B){const U=u.name,t=C.t,inR=d=>!!d&&d>=A&&d<=B,cur=B>=
     (typeof cash!=="undefined"?cash:[]).forEach(c=>{if(!c.st||!me_(c.by,U)||!inR(c.date))return;const cl=c.st==="Closed"&&c.clAt,n=effWd(c.date,cl?c.clAt:t);if(cl||n>L("cash","d"))add("cash",!!cl&&n<=L("cash","d"),`Cash ${dmy(c.date)} ₹ ${fmt0(c.amt)} ${c.head||""}: ${cl?"settled after "+n+" working day(s)":"open "+n+" working day(s)"}`)})}
   if(rk==="pjp"&&effPjp(u)){const Rp=C.Rp(),pl=curPlant,P=new Set();
     Rp.forEach(r=>{const v=r.v||{},pb=v.pb||{},j=r.j,no=r.no;if(pl&&j&&j.plant&&j.plant!==pl)return;
-      const act=effDay(pb.actual);if(act&&pb.plan&&inR(act))add("disp",act<=pb.plan,`${no}: dispatched ${pplDiff(act,pb.plan)} day(s) after plan`);else if(!act&&!v.done&&pb.plan&&pb.plan<t&&inR(pb.plan)&&v.st!=="Cancelled")add("disp",false,`${no}: not dispatched, plan was ${dmy(pb.plan)}`);
+      const act=effDay(pb.actual);if(act&&pb.plan&&inR(act))add("disp",act<=pb.plan,`${no}: dispatched ${pplDiff(act,pb.plan)} day(s) after plan`);else if(!act&&!v.done&&pb.plan&&pb.plan<t&&inR(pb.plan)&&v.st!=="Cancelled"&&v.st!=="On hold")add("disp",false,`${no}: not dispatched, plan was ${dmy(pb.plan)}`);
       if(pb.final&&inR(pb.final)&&pb.finAt){const n=effWd(pb.final,pb.finAt);add("fin",n<=L("fin","d"),`${no}: final data date entered ${n} working day(s) late`)}
       if(j){const cr=effDay(j.createdAt)||j.date;if(cr){const J=key(no);let first="";reqs.forEach(q=>{if(isJwReq(q)&&q.status!=="Draft"&&q.status!=="Cancelled"&&key(q.job||"")===J){const d=effDay(q.subTs)||q.subAt||q.date;if(d&&(!first||d<first))first=d}});
         saved.forEach(p=>{if(p.status!=="Draft"&&effPoJw(p)&&docJobs(p).some(z=>key(z)===J)&&p.date&&(!first||p.date<first))first=p.date});if(first&&inR(first)){const n=effWd(cr,first);add("off",n<=L("off","d"),`${no}: first job work decided ${n} working day(s) after the project was made`)}}}});
