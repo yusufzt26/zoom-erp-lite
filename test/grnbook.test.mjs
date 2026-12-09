@@ -32,6 +32,8 @@ assert.match(cut("function renderAcct(", "function acctClose("), /renderAcctPend
 
 // the GRN window has Close (Back presses it), which clears the picked GRN so it does not open again; booking closes it too
 assert.match(app, /id="btn-a-close"/);
+// the voucher box starts with the supplier invoice number and stays editable (owner 2026-12-09)
+assert.match(app, /<input id="a-voucher" value="\$\{esc\(g\.inv\|\|""\)\}">/);
 assert.match(app, /function acctClose\(\)\{acctSel=null;renderAcct\(\)/);
 assert.match(app, /toast\(`GRN \$\{g\.no\} booked`\);acctClose\(\)/);
 console.log("grnbook ok");
