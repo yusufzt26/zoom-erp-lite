@@ -1,10 +1,10 @@
 // node test/sptasks.test.mjs : HOD special tasks (owner 2026-12-09): repeat daily/weekly/monthly/one time, HOD marks Done (own stars) or Not done,
-// not updated after the due date = 0, shown inside My dashboard (no separate dashboard), 20% of HOD efficiency
+// not updated after the due date = 0, own tab on the Dashboard, 20% of HOD efficiency
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 const app = readFileSync(new URL("../app.html", import.meta.url), "utf8");
 const cut = (a, b) => { const i = app.indexOf(a), j = app.indexOf(b, i); assert.ok(i > 0 && j > i, "missing " + a); return app.slice(i, j) };
-const code = cut("let stasks=store.get", "/* shown inside My dashboard");
+const code = cut("let stasks=store.get", "/* Dashboard > Special tasks tab, beside");
 const pplAdd = (d, n) => new Date(Date.parse(d + "T00:00:00Z") + n * 864e5).toISOString().slice(0, 10);
 const effWd = (a, b) => { let n = 0, d = a; while (d < b) { d = pplAdd(d, 1); if (new Date(d + "T00:00:00Z").getUTCDay() !== 0) n++ } return n };
 const effDay = v => String(v || "").slice(0, 10), dmy = d => d, sameName = (a, b) => String(a).toLowerCase() === String(b).toLowerCase();
@@ -36,8 +36,8 @@ assert.equal(F.stScore({ ans: { "2026-11-02": { st: "done", stars: 5, at: "2026-
 const G = mk([{ id: "a", hod: "ravi", rep: "d", from: "2026-12-07", ans: { "2026-12-07": { st: "done", stars: 5, at: "x" } } }, { id: "b", hod: "Other", from: "2026-12-01" }]);
 assert.deepEqual(G.stDue("Ravi").map(o => o.d), ["2026-12-08", "2026-12-09"]);
 // wiring: inside My dashboard (no separate tab), To clear item, HOD efficiency 20%, synced collection
-assert.ok(!app.includes('data-dtab="st"'), "no separate special tasks dashboard");
-assert.ok(app.includes("stDash(dashUser||me.name)+dashMine(dashUser||me.name)"), "special tasks at the top of My dashboard");
+assert.ok(app.includes('<button type="button" data-dtab="st" aria-pressed="false">Special tasks</button>'), "own tab beside My dashboard and Efficiency");
+assert.ok(app.includes('P.innerHTML=stHTML(me.name)||') && app.includes('if(g.dataset.dgo==="dash"){dashTab="st"'), "tab renders, To clear opens it");
 assert.ok(app.includes('A(on,"Special tasks to update","dash",stDue(U)'), "To clear item");
 assert.ok(app.includes('["st","Special tasks: on time × own stars, less {p} per working day late",20,{p:["pct",10]}]'), "HOD measure 20%");
 assert.ok(app.includes("stask:{id:x=>String(x.id)}") && readFileSync(new URL("../netlify/functions/api.mjs", import.meta.url), "utf8").includes('"stask"'), "synced and stored on the server");
