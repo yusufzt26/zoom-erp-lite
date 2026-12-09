@@ -10,7 +10,7 @@ assert.ok(app.includes('plans:{id:x=>String(x.id)},plset:{doc:1}') && api.includ
 assert.ok(app.includes('["grns","rgps","slips","bins","jwins","jobs","capa","plans","plset"'), "plans can be restored like jobs");
 assert.ok(app.includes('const PPL_S1=[["pre","Pre BOM"],["mord","Material order"],["mpur","Material purchase"],["mrec","Material receival"],["plan","Planning"],["tre","Tool room engineer"],["prog","Programming"],["pchk","Program checking"]'), "Stage 1 dark-green columns from the sheet");
 assert.ok(app.includes('const PPL_OPS0=[["VMC roughing","Programmer","plan","VMC","BFW Sooraj BMV 65+ (VMC/01)') && app.includes('["Side setting / Angular","Tool Room","tre","","M1TR 4KS (VTM/01)"]'), "plate operations from the filled masters");
-assert.ok(app.includes("function pplFit(p,v)") && app.includes("0.6*N/cols.length"), "dates forward from final data");
+assert.ok(app.includes("function pplFit(p,v)") && app.includes("0.6*N/Math.max(1,cols.length)") && app.includes("const LK=pplLinks(p,T)"), "dates forward from final data");
 assert.ok(app.includes("function pplDoneOk(s){return pplEd()||pplMine(s)||pplHod(s)}"), "Done by the person named, their HOD or the planner");
 assert.ok(app.includes("noCmm&&/^cmm$/i") && app.includes("a[3]&&noChild"), "scope leaves out CMM / child-part steps");
 assert.ok(app.includes("function pplIssues(p,o)") && app.includes("not in the Employee master") && app.includes("not in Maintenance > machines") && app.includes("no such department in the ERP") && app.includes("function pplProcOk(op,P)"), "data check: people, machines, departments, processes");

@@ -10670,12 +10670,7 @@ function pplFore(p,t,hpd){t=t||today();hpd=hpd||pplSet().hpd;const S=p&&p.steps|
     else if(s.st){a=s.st;b=mx(pplWdAdd(a,dur-1),t)}
     else{a=s.ps?mx(s.ps,P):(P?pplAdd(P,1):t);a=pplWd(mx(a,t));b=pplWdAdd(a,dur-1)}
     E.set(s.id,{s:a,e:b,slip:!s.done&&s.pe&&b>s.pe?pplDiff(b,s.pe):0});return b};
-  const T=pplSet(),aft=pplAfterOf(T),preS=S.filter(s=>s.g==="pre"),eo=nm=>{const st=preS.find(x=>key(x.op)===key(nm));return st&&E.has(st.id)?E.get(st.id).e:null};
-  let P="",preMax="";preS.forEach(s=>{const af=aft(s.op);let P1=af==null?P:(/^final/i.test(String(af))?"":eo(af));if(P1==null)P1=P;P=one(s,P1);preMax=mx(preMax,P)});
-  let P0=T.opAfter?eo(T.opAfter):null;if(P0==null)P0=preMax;
-  const cols=pplCols(S),plates=[...new Set(S.filter(s=>s.g==="op").map(s=>s.plate))];let opE=P0;
-  plates.forEach(pl=>{let Q=P0;cols.forEach(c=>{const s=S.find(x=>x.g==="op"&&x.op===c&&x.plate===pl);if(s)Q=one(s,Q)});opE=mx(opE,Q)});
-  P=mx(opE,preMax);const post=S.filter(s=>s.g==="post");post.forEach(s=>{P=one(s,P)});
+  const LK=pplLinks(p),post=S.filter(s=>s.g==="post");let P="";LK.order.forEach(s=>{const e=one(s,mx(...(LK.L.get(s.id)||[]).map(id=>E.has(id)?E.get(id).e:"")));P=mx(P,e)});
   const ds=post.find(s=>/^dispatched$/i.test(String(s.op).trim()))||post.filter(s=>!/deliver/i.test(s.op)).pop()||null;
   return{E,disp:ds?E.get(ds.id).e:P,late:[...E.values()].filter(x=>x.slip>0).length}}
 const pplForeChip=(F,plan)=>{if(!F||!F.disp)return"";const n=plan?pplDiff(F.disp,plan):0;return`<span class="chip ${n>0?"pl-r":"pl-g"}" title="From the linked steps: what is done, started and late today">Expected dispatch ${esc(pplD(F.disp))}${plan?(n>0?` · ${n} day${n===1?"":"s"} after plan`:" · on plan"):""}</span>`};
@@ -10732,18 +10727,34 @@ function pplFit(p,v){const pb=(v&&v.pb)||{},a=pb.final;if(!a)return -1;const T=p
   const dur=(s,share)=>{const t=pplTT(s.op,s.who,TT,pb.cls);if(t)return t.d;if(s.g==="op"&&+s.hrs>0)return +s.hrs/hpd;return share};
   /* put a step at working-day position c for d days; returns where the next one can start */
   const put=(s,c,d)=>{const d0=Math.max(0,d);if(s.done)return c+d0;if(!d0){s.ps=s.pe=at(Math.max(0,Math.ceil(c)-1));n++;return c}s.ps=at(Math.floor(c));s.pe=at(Math.max(Math.floor(c),Math.ceil(c+d0)-1));n++;return c+d0};
-  const end=new Map(),aft=pplAfterOf(T),endOf=nm=>{if(/^final/i.test(String(nm||"").trim()))return 0;const st=pre.find(x=>key(x.op)===key(nm));return st&&end.has(st.id)?end.get(st.id):null};
-  let prev=0,preMax=0;pre.forEach(s=>{const af=aft(s.op);let c0=af==null?prev:endOf(af);if(c0==null)c0=prev;const e=put(s,c0,dur(s,0.3*N/pre.length));end.set(s.id,e);prev=e;preMax=Math.max(preMax,e)});
-  let c=T.opAfter?endOf(T.opAfter):null;if(c==null)c=preMax;
-  cols.forEach(k=>{const L=S.filter(s=>s.g==="op"&&s.op===k),d=Math.max(0,...L.map(s=>dur(s,0.6*N/cols.length)));L.forEach(s=>put(s,c,d));c+=d});
-  c=Math.max(c,preMax);
-  const last=post.filter(s=>/^dispatched$|deliver/i.test(String(s.op).trim())),mid=post.filter(s=>!last.includes(s));mid.forEach(s=>{c=put(s,c,dur(s,0.1*N/Math.max(1,mid.length)))});
-  last.forEach(s=>{c=put(s,c,dur(s,0))});
+  /* every step starts when all the steps it waits for are done (pplLinks); time to close per step as before */
+  const LK=pplLinks(p,T),end=new Map(),last=post.filter(s=>/^dispatched$|deliver/i.test(String(s.op).trim())),mid=post.filter(s=>!last.includes(s));
+  LK.order.forEach(s=>{const c0=Math.max(0,...(LK.L.get(s.id)||[]).map(id=>end.get(id)||0));
+    const d=s.g==="pre"?dur(s,0.3*N/Math.max(1,pre.length)):s.g==="op"?dur(s,0.6*N/Math.max(1,cols.length)):last.includes(s)?dur(s,0):dur(s,0.1*N/Math.max(1,mid.length));end.set(s.id,put(s,c0,d))});
   return n}
+/* LINKS between steps (owner 2026-12-09 "1 activity connect to other is not taking correctly, we have defined before and after activity"):
+   which steps a step waits for. Used by the dates from final data (pplFit), the expected dates (pplFore) and the machine / person queue.
+   Before plates: Masters "Starts after" (a step before or after plates, a plate operation name, or Final data); a step named there that this
+   project does not have is skipped to the one IT starts after (e.g. child part steps left out), not to the step above in the list; no link = the step above.
+   Plate operations: each plate's first operation waits for "Plate operations start after" (else all steps before plates), then each operation
+   waits for the previous operation OF THE SAME PLATE. After plates: their own "Starts after" too; without one, the step above; the first waits
+   for all plates and all steps before plates. pplLinks(p) = {L: Map id -> [ids], order: every step after what it waits for, bad: [[step, why]]} */
+function pplLinks(p,T){T=T||pplSet();const S=p.steps||[],aft=pplAfterOf(T),pre=S.filter(s=>s.g==="pre"),post=S.filter(s=>s.g==="post"),ops=S.filter(s=>s.g==="op"),cols=pplCols(S),L=new Map(),bad=[];
+  const named=nm=>{const k=key(nm),x=pre.concat(post).filter(s=>key(s.op)===k);return x.length?x:ops.filter(s=>key(s.op)===k)};
+  const find=(nm,self)=>{let x=nm;const seen=new Set();for(let i=0;i<12&&x!=null&&String(x).trim();i++){if(/^final/i.test(String(x).trim()))return[];if(seen.has(key(x)))break;seen.add(key(x));const st=named(x).filter(y=>y!==self);if(st.length)return st.map(y=>y.id);x=aft(x)}return null};
+  const allOp=ops.map(s=>s.id),allPre=pre.map(s=>s.id);
+  pre.forEach((s,i)=>{const dflt=i?[pre[i-1].id]:[],af=aft(s.op);if(af==null||!String(af).trim()){L.set(s.id,dflt);return}const r=find(af,s);if(r==null){bad.push([s,`"${af}" is not a step of this plan`]);L.set(s.id,dflt)}else L.set(s.id,r)});
+  const st0=T.opAfter?find(T.opAfter,null):null,first=st0==null?allPre:st0;if(T.opAfter&&st0==null&&pre.length)bad.push([null,`Plate operations start after "${T.opAfter}": not a step of this plan, so they wait for all steps before plates`]);
+  [...new Set(ops.map(s=>s.plate))].forEach(pl=>{let prev=null;cols.forEach(c=>{const x=ops.find(y=>y.op===c&&y.plate===pl);if(!x)return;L.set(x.id,prev?[prev.id]:first.slice());prev=x})});
+  post.forEach((s,i)=>{const dflt=i?[post[i-1].id]:allOp.concat(allPre),af=aft(s.op);if(af==null||!String(af).trim()){L.set(s.id,dflt);return}const r=find(af,s);if(r==null){bad.push([s,`"${af}" is not a step of this plan`]);L.set(s.id,dflt)}else L.set(s.id,r)});
+  /* an order with every step after what it waits for; a loop (A after B after A) is cut where it closes and reported */
+  const by=new Map(S.map(x=>[x.id,x])),st=new Map(),order=[];const visit=x=>{if(st.get(x.id)===2)return false;if(st.get(x.id)===1)return true;st.set(x.id,1);
+    L.set(x.id,(L.get(x.id)||[]).filter(id=>{const y=by.get(id);if(!y)return false;if(visit(y)){bad.push([x,`waits for "${y.op}${y.g==="op"?" "+y.plate:""}" which waits for it (a loop), link not used`]);return false}return true}));st.set(x.id,2);order.push(x);return false};
+  S.forEach(x=>visit(x));return{L,order,bad}}
 /* "starts after" link of a step (Masters > Starts after); null = the step before it in the list */
 const pplAfterOf=T=>{const A=T.after||{},K=new Map(Object.keys(A).map(k=>[key(k),A[k]]));return op=>K.has(key(op))?K.get(key(op)):null};
 const pplLog=(p,what)=>{(p.log||(p.log=[])).push({at:new Date().toISOString(),by:me?me.name:"",what});if(p.log.length>200)p.log=p.log.slice(-200)};
-function pplPut(p){{const J=jobs.find(x=>key(x.no)===key(p.id));if(J&&J.status==="On hold"){const h=J.hold||{};if(!p.hold)p.hold={from:h.from||"",why:h.why||""};(p.steps||[]).forEach(s=>{if(!s.done)s.hold=1})}}p.at=new Date().toISOString();p.by=me?me.name:"";const i=plans.findIndex(x=>key(x.id)===key(p.id));if(i>=0)plans[i]=p;else plans.unshift(p);savePlans()}
+function pplPut(p){{const J=jobs.find(x=>key(x.no)===key(p.id));if(J&&J.status==="On hold"){const h=J.hold||{};if(!p.hold)p.hold={from:h.from||"",why:h.why||""};(p.steps||[]).forEach(s=>{if(!s.done)s.hold=1})}}p.at=new Date().toISOString();p.by=me?me.name:"";const i=plans.findIndex(x=>key(x.id)===key(p.id));if(i>=0)plans[i]=p;else plans.unshift(p);savePlans();if(!pplPut.q){pplPut.q=1;queueMicrotask(()=>{pplPut.q=0;try{pplRequeue()}catch(e){console.error(e)}})}}
 /* Start / Done straight from My tasks or the step window: saved at once on the live record */
 function pplMark(no,id,act,rem){const p=pplRec(no);if(!p)return;const s=(p.steps||[]).find(x=>x.id===id);if(!s)return;if(!pplDoneOk(s)){toast("Only the person named on this step, their HOD or the planner can mark it");return}
   const t=today();if(act==="start"){s.st=s.st||t;pplLog(p,"Started "+pplStepName(s))}else if(act==="done"){s.done=t;s.doneBy=me.name;if(!s.st)s.st=t;pplLog(p,"Done "+pplStepName(s))}else if(act==="undo"){s.done="";s.doneBy="";pplLog(p,"Done taken back on "+pplStepName(s))}
@@ -11083,9 +11094,46 @@ function pplAutoMac(p,v,force){const busy=new Map(),T=pplSet(),pl=p.plant;let n=
   plans.forEach(o=>{if(key(o.id)===key(p.id))return;(o.steps||[]).forEach(s=>{if(!s.mac||!(+s.hrs)||!s.ps||s.done)return;const D=pplDays(s.ps,s.pe||s.ps);D.forEach(d=>busy.set(s.mac+"|"+d,(busy.get(s.mac+"|"+d)||0)+(+s.hrs)/D.length))})});
   (p.steps||[]).filter(s=>s.g==="op"&&!s.done&&!s.st).forEach(s=>{if(s.mac&&!force)return;const r=pplMacPick(p,s,v,busy);if(!r||!r.n)return;if(s.mac!==r.n)n++;s.mac=r.n;if(r.why)q++;
     const D=s.ps?pplDays(s.ps,s.pe||s.ps):[],h=(+s.hrs||T.hpd/2);D.forEach(d=>busy.set(r.n+"|"+d,(busy.get(r.n+"|"+d)||0)+h/D.length))});return{n,q}}
-function pplLoad(wk0){const days=[...Array(7)].map((_,i)=>pplAdd(wk0,i)),by=new Map(),pl=curPlant;
-  plans.forEach(p=>{(p.steps||[]).forEach(s=>{if(!s.mac||!(+s.hrs)||!s.ps||(s.hold&&!s.done))return;if(!pplMacPlOk(s.mac,p,pl))return;const D=pplDays(s.ps,s.pe||s.ps);if(!D.length)return;const h=+s.hrs/D.length;
-    D.forEach(d=>{const i=days.indexOf(d);if(i<0)return;const m=by.get(s.mac)||by.set(s.mac,{h:Array(7).fill(0),w:Array(7).fill(null).map(()=>[])}).get(s.mac);m.h[i]+=h;m.w[i].push(`${p.id} ${pplStepName(s)} ${Math.round(h*10)/10}h`);(m.j||(m.j=Array(7).fill(null).map(()=>[])))[i].push({p:p.id,plate:s.plate||"",op:s.op,h,done:!!s.done,ps:s.ps,sid:s.id,st:s.st||"",prog:!!s.prog,ord:s.ord,sh:s.sh||"",act:s.act})})})});
+/* WORK QUEUE (owner 2026-12-09 "planned job 20 hours and 6 hours next on the machine, 26 hours showing in 1 day only instead of next day or shift";
+   "same thing for all the process in planning"): the open steps that need the same machine run one after another; a job that does not fit in
+   what is left of the shift goes on in the next shift, then the next working day (weekly off + holidays skipped). Steps with hours but no machine
+   queue on their person the same way, one shift a day (the first shift's hours). Order: started first, then planned start, HOD shift pin,
+   HOD order, department priority, project, plate order. A step never starts before its planned start or before the previous operation of the
+   steps it waits for end (Masters "Starts after", previous operation of the plate). Priority only reorders on the same machine / person; it never moves a job to another machine.
+   pplQueue() = Map step id -> {seg:[[date,shift,hours]],ps,pe,r}; pplRequeue() writes the queued dates into the plans (original kept in s.q0). */
+function pplQueue(){const T=pplSet(),SH=T.shifts&&T.shifts.length?T.shifts:[["Day","08:00","20:00"]],CAP=SH.map(pplShH),PCAP=[CAP[0]||T.hpd],O=pplOffK(),Q=new Map(),R=new Map();
+  const res=s=>s.mac?"m|"+s.mac:s.who&&String(s.who).trim()?"w|"+key(s.who):"",capOf=r=>r[0]==="m"?CAP:PCAP;
+  const q=r=>Q.get(r)||Q.set(r,{u:new Map(),cd:"",ck:0}).get(r),use=(x,d,k,h)=>x.u.set(d+"|"+k,(x.u.get(d+"|"+k)||0)+h);
+  const fixed=(r,d,h)=>{const x=q(r),C=capOf(r);let left=h;for(let k=0;k<C.length&&left>0.01;k++){const room=C[k]-(x.u.get(d+"|"+k)||0);if(room<=0.01)continue;const p=Math.min(room,left);use(x,d,k,p);left-=p}if(left>0.01)use(x,d,C.length-1,left)};
+  const E=[];plans.forEach(p=>{const S=p.steps||[],cols=pplCols(S),LK=pplLinks(p,T);(S).forEach((s,ix)=>{const r=res(s);if(!r||!(+s.hrs)||!s.ps||(s.hold&&!s.done))return;
+    if(s.done){const D=pplDays(s.ps,s.pe||s.ps);D.forEach(d=>fixed(r,d,+s.hrs/D.length));return}
+    const e0=s.q0&&s.ps===s.qps&&s.pe===s.qpe?s.q0.ps:s.ps;E.push({p,s,r,ix,ci:s.g==="op"?cols.indexOf(s.op):-1,e0,w:LK.L.get(s.id)||[]})})});
+  pplUrg().forEach(u=>{if(u.st==="wait"||u.st==="no"||!u.mac)return;const D=pplDays(u.from,u.to||u.from);D.forEach(d=>fixed("m|"+u.mac,d,+u.hrs/D.length))});
+  const pin=s=>Math.max(0,SH.findIndex(x=>x[0]===s.sh));
+  E.sort((a,b)=>(a.s.st?0:1)-(b.s.st?0:1)||String(a.s.st&&a.s.st<a.e0?a.s.st:a.e0).localeCompare(String(b.s.st&&b.s.st<b.e0?b.s.st:b.e0))||pin(a.s)-pin(b.s)||(a.s.ord??999)-(b.s.ord??999)||(a.s.pri??999)-(b.s.pri??999)||String(a.p.id).localeCompare(String(b.p.id))||a.ci-b.ci||a.ix-b.ix);
+  const end=new Map();/* step id -> [date,shift] where it ends in the queue */
+  E.forEach(({p,s,r,ci,e0,w})=>{const x=q(r),C=capOf(r);let d=s.st&&s.st<e0?s.st:e0,k=r[0]==="m"?Math.min(pin(s),C.length-1):0;
+    const after=(a,b,c,e)=>a>c||(a===c&&b>e);w.forEach(id=>{if(!end.has(id))return;const[pd,pk2]=end.get(id);if(after(pd,pk2,d,k)){d=pd;k=Math.min(pk2,C.length-1)}});
+    if(x.cd&&after(x.cd,x.ck,d,k)){d=x.cd;k=x.ck}
+    let left=+s.hrs;const seg=[];for(let i=0;i<5000&&left>0.01;i++){if(pplIsOff(d,O)){d=pplAdd(d,1);k=0;continue}
+      const room=C[k]-(x.u.get(d+"|"+k)||0);if(room>0.01){const put=Math.min(room,left);use(x,d,k,put);seg.push([d,k,put]);left-=put;if(left<=0.01)break}
+      k++;if(k>=C.length){k=0;d=pplAdd(d,1)}}
+    x.cd=d;x.ck=k;if(!seg.length)return;const ps=seg[0][0],pe=seg[seg.length-1][0];R.set(s.id,{seg,ps,pe,r});end.set(s.id,[pe,seg[seg.length-1][1]])});
+  return R}
+/* write the queued dates into the plans: planned start = when the machine / person gets to it, end = when its hours are done.
+   The date the planner set is kept in s.q0 {ps,pe}; when the queue frees up the step goes back to it. A date typed by hand starts afresh. */
+function pplRequeue(){if(!me)return 0;const R=pplQueue();let n=0;const ch=new Set();
+  plans.forEach(p=>{let c=0;(p.steps||[]).forEach(s=>{const x=R.get(s.id);if(!x||s.done)return;
+    if(s.q0&&(s.ps!==s.qps||s.pe!==s.qpe)){delete s.q0;delete s.qps;delete s.qpe}const o=s.q0||{ps:s.ps,pe:s.pe||s.ps};
+    const ps=s.st?s.ps:x.ps,pe=x.ps===o.ps&&String(o.pe||"")>x.pe?o.pe:x.pe;if(ps===s.ps&&pe===s.pe)return;
+    if(ps===o.ps&&pe===o.pe){s.ps=o.ps;s.pe=o.pe;delete s.q0;delete s.qps;delete s.qpe}else{s.q0=o;s.ps=ps;s.pe=pe;s.qps=ps;s.qpe=pe}c++});
+    if(c){ch.add(p);n+=c;pplLog(p,`Machine / person queue: ${c} step${c===1?"":"s"} moved to when the machine or person is free`)}});
+  if(ch.size){savePlans();const W=pplW;if(W&&!W.dirty){const f=plans.find(x=>key(x.id)===key(W.p.id));if(f&&ch.has(f)){W.p=JSON.parse(JSON.stringify(f));try{pplDraw()}catch(e){}}}}return n}
+function pplLoad(wk0){const days=[...Array(7)].map((_,i)=>pplAdd(wk0,i)),by=new Map(),pl=curPlant,QU=pplQueue(),SH=pplSet().shifts||[];
+  plans.forEach(p=>{(p.steps||[]).forEach(s=>{if(!s.mac||!(+s.hrs)||!s.ps||(s.hold&&!s.done))return;if(!pplMacPlOk(s.mac,p,pl))return;
+    /* open steps: where the machine queue puts them (one after another, on into the next shift / day); done steps: their own dates */
+    const qx=!s.done&&QU.get(s.id),D=qx?qx.seg.map(g=>g[0]):pplDays(s.ps,s.pe||s.ps);if(!D.length)return;
+    D.forEach((d,gi)=>{const i=days.indexOf(d);if(i<0)return;const h=qx?qx.seg[gi][2]:+s.hrs/D.length,shp=qx&&SH[qx.seg[gi][1]]?SH[qx.seg[gi][1]][0]:s.sh||"";const m=by.get(s.mac)||by.set(s.mac,{h:Array(7).fill(0),w:Array(7).fill(null).map(()=>[])}).get(s.mac);m.h[i]+=h;m.w[i].push(`${p.id} ${pplStepName(s)} ${Math.round(h*10)/10}h`);(m.j||(m.j=Array(7).fill(null).map(()=>[])))[i].push({p:p.id,plate:s.plate||"",op:s.op,h,done:!!s.done,ps:s.ps,sid:s.id,st:s.st||"",prog:!!s.prog,ord:s.ord,sh:shp,act:s.act})})})});
   pplUrg().forEach(u=>{if(pl&&u.plant&&u.plant!==pl)return;if(u.st==="wait"||u.st==="no")return;const D=pplDays(u.from,u.to||u.from);if(!D.length)return;const h=+u.hrs/D.length;D.forEach(d=>{const i=days.indexOf(d);if(i<0)return;const m=by.get(u.mac)||by.set(u.mac,{h:Array(7).fill(0),w:Array(7).fill(null).map(()=>[])}).get(u.mac);m.h[i]+=h;m.w[i].push(`⚡ Urgent: ${u.for||u.why} ${Math.round(h*10)/10}h`);(m.j||(m.j=Array(7).fill(null).map(()=>[])))[i].unshift({p:"⚡ Urgent",plate:u.for||u.why||"",op:"",h,urg:1})})});
   pplMacs(pl,"VMC").forEach(n=>{if(!by.has(n))by.set(n,{h:Array(7).fill(0),w:Array(7).fill(null).map(()=>[])})});return{days,by}}
 /* Machine load as a week calendar (owner 2026-12-09 "this page should look like calendar and show us jobs allotted and shifts filled", picked option A):
@@ -11309,7 +11357,10 @@ function pplHodMove(p,s,o){const O=pplOffK(),old={mac:s.mac||"",ps:s.ps||"",pe:s
    it never moves a job to another machine. Changing the machine is only the explicit ⇄ Move or the Machine box. */
 /* ▲▼: the order of a day's jobs on one machine (s.ord), for every job that day */
 function pplHodOrd(mac,pid,sid,dir){const d=pplHodD,wk=pplMon(d),{days,by}=pplLoad(wk),i=days.indexOf(d),o=by.get(mac);if(!o||i<0)return;const J=pplFillSlots((o.j&&o.j[i])||[],pplSet().shifts).J.filter(j=>!j.urg);
-  const a=J.findIndex(j=>j.sid===sid),b=a+dir;if(a<0||b<0||b>=J.length)return;[J[a],J[b]]=[J[b],J[a]];const ch=new Set();J.forEach((j,n)=>{const{p,s}=pplStep(j.p,j.sid);if(s&&s.ord!==n*10){s.ord=n*10;ch.add(p)}});ch.forEach(p=>pplPut(p));renderPpl()}
+  const a=J.findIndex(j=>j.sid===sid),b=a+dir;if(a<0||b<0||b>=J.length)return;[J[a],J[b]]=[J[b],J[a]];const ch=new Set();
+  /* the machine queue goes by planned start first: the job now first may start as early as the other one could */
+  {const F=pplStep(J[Math.min(a,b)].p,J[Math.min(a,b)].sid),G=pplStep(J[Math.max(a,b)].p,J[Math.max(a,b)].sid),e=x=>x.q0&&x.ps===x.qps?x.q0.ps:x.ps;
+    if(F.s&&G.s&&!F.s.st&&e(G.s)<e(F.s)){F.s.ps=e(G.s);if(F.s.pe<F.s.ps)F.s.pe=F.s.ps;ch.add(F.p)}}J.forEach((j,n)=>{const{p,s}=pplStep(j.p,j.sid);if(s&&s.ord!==n*10){s.ord=n*10;ch.add(p)}});ch.forEach(p=>pplPut(p));renderPpl()}
 /* the planner's view of HOD moves (Board): not yet seen ones */
 function pplMovesHTML(){if(!pplEd())return"";const L=[];plans.forEach(p=>(p.moves||[]).forEach(m=>{if(!m.seen)L.push([p,m])}));if(!L.length)return"";L.sort((a,b)=>String(b[1].at).localeCompare(String(a[1].at)));
   return`<div class="pplbox" style="border-color:#1b6fd1;margin-bottom:8px"><div class="pplh" style="color:#1b6fd1">⇄ ${L.length} change${L.length===1?"":"s"} by HODs (moved jobs, person, machine, priority) <button class="btn" type="button" id="ppl-mvseen" style="margin-left:8px">OK, seen</button></div><div style="padding:4px 10px">${L.slice(0,15).map(([p,m])=>`<div class="note" style="padding:2px 0"><a href="#" data-pplo="${esc(p.id)}" data-pplt2="1"><b>${esc(p.id)}</b></a> ${esc(m.step)}: ${m.kind?`${m.kind==="who"?"person":m.kind==="mac"?"machine":"priority"} ${esc(m.from.v||"–")} → <b>${esc(m.to.v||"–")}</b>${m.kind==="pri"&&m.why?" in "+esc(m.why):""}`:`${esc(m.from.mac||"–")} ${esc(pplD(m.from.ps))} → <b>${esc(m.to.mac)} ${esc(pplD(m.to.ps))}${m.to.sh?" "+esc(m.to.sh):""}</b> · ${esc(m.why)}`} · ${esc(m.by)} ${esc(dmy(String(m.at).slice(0,10)))}${m.later?` · ${m.later} later step${m.later===1?"":"s"} moved`:""}</div>`).join("")}${L.length>15?`<div class="note">${L.length-15} more…</div>`:""}</div></div>`}
@@ -11654,6 +11705,8 @@ function pplProcOk(op,P){const W=pplK(op).split(/[^a-z0-9]+/).filter(w=>w.length
 function pplIssues(p,o){o=o||{};const EB=o.EB||pplEmpBy(),D=o.D||pplErpDepts(),out=[],pl=p.plant,seen=new Set(),add=(k,t)=>{if(!seen.has(k+t)){seen.add(k+t);out.push([k,t])}};
   const who=(n,where)=>{if(!n)return;const r=pplWho(n,pl,EB);if(r.k==="miss")add("p",`${n}: not in the Employee master (${where})`);else if(r.k==="many")add("p",`${n}: ${r.L.length} employees have this first name (${r.L.slice(0,3).map(x=>x.e.name).join(", ")}); type the full name (${where})`);else if(r.k==="left")add("p",`${n}: has left (Employee master) (${where})`);else if(r.k==="plant")add("p",`${n}: works in ${plantName(r.e.plant)||r.e.plant} (${where})`)};
   PPL_S1.forEach(([k,l])=>who((p.s1||{})[k],"Stage 1 "+l));if(p.s1At)PPL_S1.slice(0,8).forEach(([k,l])=>{if(!(p.s1||{})[k])add("g",`Stage 1: no one for ${l}`)});
+  /* "Starts after" links that cannot be used (owner 2026-12-09 "activity connect to other is not taking correctly") */
+  if((p.steps||[]).length)pplLinks(p).bad.forEach(([s,why])=>add("g",`Link: ${s?s.op+(s.g==="op"?" "+s.plate:"")+" ":""}${why}`));
   const S=p.steps||[];S.forEach(s=>{who(s.who,s.plate?s.op:s.op);if(s.mac&&!pplMacOk(s.mac,pplOpPl(s.op,pl))){const n=pplMacFind(s.mac,pplOpPl(s.op,pl)).length;add("m",n>1?`${s.mac}: ${n} machines have this name in Maintenance, pick one (${s.op})`:`${s.mac}: not in Maintenance > machines (${s.op})`)}if(s.dept&&!pplDeptOk(s.dept,D))add("d",`${s.dept}: no such department in the ERP (${s.op})`)});
   const T=pplSet();pplCols(S).forEach(c=>{const L=S.filter(s=>s.g==="op"&&s.op===c&&!s.done),mt=(T.ops.find(a=>a[0]===c)||[])[3]||"";
     if(L.some(s=>!s.who))add("g",`${c}: ${L.filter(s=>!s.who).length} plate${L.filter(s=>!s.who).length===1?"":"s"} with no person`);if(mt&&L.some(s=>!s.mac))add("g",`${c}: no machine picked`);const opl=pplOpPl(c,pl),opa=T.ops.find(a=>a[0]===c)||[];if(mt&&!pplMacs(opl,mt).length&&!String(opa[4]||"").split(",").some(x=>x.trim()&&pplMacFind(x,opl).length))add("m",`${c}: no ${mt} machine in Maintenance for ${plantName(pl)||pl}`)});
