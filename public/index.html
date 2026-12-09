@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#1d3346">
-<meta name="zt-build" content="3888b314627a">
+<meta name="zt-build" content="92e47b1a338f">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/favicon.png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
@@ -14653,6 +14653,83 @@ document.addEventListener("keydown",e=>{if(e.key==="F1"&&me){e.preventDefault();
 
 /* the mouse wheel over a clicked number box (qty, rate, %) changed its value while scrolling the page; now the box lets go and the page scrolls */
 document.addEventListener("wheel",e=>{const t=e.target;if(t&&t.matches&&t.matches('input[type="number"]')&&document.activeElement===t)t.blur()},{passive:true});
+/* ---------- Undo / Redo by keyboard (owner 2026-12-09): Ctrl+Z takes back the last change in the open form or window, Ctrl+Y (or Ctrl+Shift+Z) puts it back.
+   Covers changes not saved yet: typing in a box, a picked option, a line added, removed or pasted. Up to 100 steps per form.
+   Save, Approve, Send and such start a fresh history, so a saved document is never changed back by Ctrl+Z.
+   Forms whose lines live in an object (PO, request, quotation, SO, challan, invoice, notes, GRN, RGP, issue slip, job work) are restored from that object and redrawn;
+   every other form or pop-up window gets its boxes put back. Outside a form, or with nothing to undo in it, the browser's own undo of a text box still works. ---------- */
+const UNDO_AD=[
+  ["#view-po",()=>po,()=>{store.set("po",po);renderPO()}],
+  ["#view-est",()=>est,()=>{saveEst();renderEst()}],
+  ["#reqForm",()=>cur,()=>{if(cur.status!=="Draft")saveReqs();renderReq()}],
+  ["#grnForm",()=>grn,()=>renderGRNForm()],
+  ["#rgpForm",()=>rgp,()=>renderRgpForm()],
+  ["#slipForm",()=>slip,()=>renderSlipForm()],
+  ["#jwForm",()=>jwSend?null:jwin,()=>renderJwForm()],
+  ["#dealForm",()=>dealCur,()=>renderDealForm()],
+  ["#so-form,#dc-form,#inv-form",()=>sdCur&&sdCur.rec,()=>renderSDForm()],
+  ["#dnForm,#cnForm",()=>ntCur&&ntCur.rec,()=>renderNoteForm()]];
+const UNDO_RSEL=[...UNDO_AD.map(a=>a[0]),...NAV_FORMS,".modal"].join(",");
+const UNDO_FSEL='input:not([type=file]):not([type=button]):not([type=submit]):not([type=reset]):not([type=hidden]):not(.cbx):not(.pick):not(.pickall),select,textarea';
+/* buttons after which the history starts again (the change is saved or sent) */
+const UNDO_FRESH=/^(save|submit|approve|reject|send|raise|post|confirm|make|generate|create|issue|print|pdf|download|email|mail|whatsapp|release|receive|close|cancel|delete|mark|done|update)/i;
+const UNDO_H=new WeakMap();let UP=null,undoLast=null,undoBusy=false;
+const undoH=r=>{let h=UNDO_H.get(r);if(!h){h={u:[],r:[],last:null};UNDO_H.set(r,h)}return h};
+const undoAd=r=>UNDO_AD.find(a=>r.matches(a[0]))||null;
+function undoRootOf(el){if(!el||!el.closest||el.closest(".zask,#gsWrap,.helpdlg"))return null;return el.closest(UNDO_RSEL)}
+const undoShown=r=>!!r&&r.isConnected&&!r.closest("[hidden]")&&r.getClientRects().length>0;
+const undoVal=el=>el.type==="checkbox"||el.type==="radio"?(el.checked?"☑":"☐"):el.multiple?[...el.selectedOptions].map(o=>o.value).join("\u0001"):el.value;
+function undoSetVal(el,v){if(el.type==="checkbox"||el.type==="radio")el.checked=v==="☑";else if(el.multiple){const S=new Set(v.split("\u0001"));[...el.options].forEach(o=>o.selected=S.has(o.value))}else el.value=v}
+/* every box of the form with a key: its id, else its name, else its place among boxes without one */
+function undoMap(r){const M=new Map(),n={};r.querySelectorAll(UNDO_FSEL).forEach(el=>{if(el.closest("[data-noundo]")||undoRootOf(el)!==r)return;let k=el.id?"#"+el.id:el.name?"@"+el.name:"";
+  if(!k){const b=el.tagName+(el.type||"");n[b]=(n[b]||0)+1;k=b+":"+n[b]}M.set(k,el)});return M}
+function undoSnap(r){const a=undoAd(r);let st=null,o=null;try{o=a&&a[1]();if(o&&typeof o==="object")st=JSON.stringify(o);else o=null}catch(_){st=null}
+  const M=undoMap(r),f={};let foc="";M.forEach((el,k)=>{f[k]=undoVal(el);if(el===document.activeElement)foc=k});const fj=JSON.stringify(f);
+  return{st,o,f,foc,sig:(st||"")+"\u0002"+fj}}
+function undoCommit(){const p=UP;UP=null;clearTimeout(undoCommit.t);if(!p||!p.root.isConnected)return;const H=undoH(p.root),now=undoSnap(p.root);
+  if(now.sig!==p.pre.sig&&!(p.soft&&H.u.length)){H.u.push(p.pre);if(H.u.length>100)H.u.shift();H.r=[]}
+  H.last=now.sig;if(p.fresh||now.o!==p.pre.o){H.u=[];H.r=[]}}/* saved, sent, or another document opened in the form: start again */
+const undoTouch=ms=>{if(!UP)return;clearTimeout(undoCommit.t);undoCommit.t=setTimeout(undoCommit,ms||900)};
+/* take the "before" picture of a form just before a key, click or paste changes it */
+function undoBegin(r,field,soft){if(undoBusy||!r)return;if(UP){if(UP.root===r&&field&&UP.field===field){undoTouch();return}undoCommit()}
+  const H=undoH(r),pre=undoSnap(r);if(H.last!=null&&H.last!==pre.sig){H.u=[];H.r=[]}/* changed by something else (another record opened, saved, refreshed): start again */
+  UP={root:r,pre,field:field||null,soft:!!soft};undoLast=r;undoTouch()}
+const UNDO_NAVK=new Set(["Tab","Shift","Control","Alt","Meta","CapsLock","Escape","Home","End","PageUp","PageDown","ArrowUp","ArrowDown","ArrowLeft","ArrowRight","F1","F2","F3","F4","F5","F6","F7","F8","F9","F10","F11","F12","ContextMenu"]);
+document.addEventListener("keydown",e=>{if(undoBusy||e.isComposing)return;const t=e.target,r=undoRootOf(t);
+  if((e.ctrlKey||e.metaKey)&&!e.altKey){const k=(e.key||"").toLowerCase();if(k==="z"||k==="y")return;if(k!=="v"&&k!=="x"&&k!=="d")return}
+  else if(UNDO_NAVK.has(e.key)&&!(t&&t.tagName==="SELECT"&&e.key.startsWith("Arrow")))return;
+  if(r){const typing=e.key.length===1||e.key==="Backspace"||e.key==="Delete";undoBegin(r,typing&&t.matches(UNDO_FSEL)?t:null)}},true);
+/* a click outside the form while one of its boxes has the cursor (a pick list or suggestion list floats outside it) counts for that form */
+document.addEventListener("pointerdown",e=>{if(undoBusy)return;const t=e.target,r=undoRootOf(t)||(t.closest&&t.closest(".zask")?null:undoRootOf(document.activeElement));if(!r)return;
+  /* only moving the cursor into a text box: what the old box does when left (fills unit, HSN, …) stays with its typing */
+  if(t.matches&&t.matches("textarea,input:not([type=checkbox]):not([type=radio]):not([type=button]):not([type=submit])")&&undoRootOf(t)===r){if(UP&&UP.root===r)undoTouch();return}
+  undoBegin(r,null)},true);
+document.addEventListener("click",e=>{if(undoBusy)return;const r=undoRootOf(e.target);if(!r)return;if(!UP||UP.root!==r)undoBegin(r,null)
+  const b=e.target.closest&&e.target.closest("button,.btn,[role=button]");if(b&&UP&&UNDO_FRESH.test((b.textContent||b.title||"").replace(/^[^A-Za-z]+/,"").trim()))UP.fresh=true;undoTouch()},true);
+["paste","cut","drop"].forEach(ev=>document.addEventListener(ev,e=>{const r=undoRootOf(e.target);if(r)undoBegin(r,null)},true));
+["input","change"].forEach(ev=>document.addEventListener(ev,e=>{if(UP&&!undoBusy&&undoRootOf(e.target)===UP.root)undoTouch()},true));
+/* a box that tidies its text when left (blur) should not cost the history: that change joins the last step */
+["change","blur"].forEach(ev=>document.addEventListener(ev,e=>{if(undoBusy||UP||!e.isTrusted)return;const r=undoRootOf(e.target);if(r&&e.target.matches&&e.target.matches(UNDO_FSEL))undoBegin(r,null,true)},true));
+function undoApply(r,s){undoBusy=true;let ok=true;try{
+    const a=undoAd(r),o=a&&a[1]();if(!(a&&o&&s.st)){const K=[...undoMap(r).keys()],S=Object.keys(s.f);if(K.length!==S.length||K.some((k,i)=>k!==S[i]))ok=false}
+    if(!ok)return false;
+    if(a&&o&&s.st){const v=JSON.parse(s.st);Object.keys(o).forEach(k=>{if(!(k in v))delete o[k]});Object.assign(o,v);a[2]()}
+    /* boxes without an id or name are matched by their place: only safe when the form still has the same boxes */
+    const same=(()=>{const K=[...undoMap(r).keys()],S=Object.keys(s.f);return K.length===S.length&&K.every((k,i)=>k===S[i])})();
+    for(const k in s.f){if(!same&&!/^[#@]/.test(k))continue;const el=undoMap(r).get(k);if(!el||el.disabled||undoVal(el)===s.f[k])continue;undoSetVal(el,s.f[k]);el.dispatchEvent(new Event("input",{bubbles:true}));el.dispatchEvent(new Event("change",{bubbles:true}))}
+    const f=s.foc&&undoMap(r).get(s.foc);if(f){f.focus({preventScroll:true});try{f.scrollIntoView({block:"nearest"})}catch(_){}}
+    NAV.dirty=true;return true}finally{undoBusy=false}}
+function undoStep(redo){const a=document.activeElement;let r=undoRootOf(a);const inBox=a&&a.matches&&a.matches("input,select,textarea,[contenteditable=true]");
+  if(!r&&!inBox&&undoShown(undoLast))r=undoLast;if(!r||!undoShown(r))return false;
+  if(UP)undoCommit();const H=undoH(r),now=undoSnap(r);if(H.last!=null&&H.last!==now.sig){H.u=[];H.r=[]}
+  const from=redo?H.r:H.u,to=redo?H.u:H.r;
+  if(!from.length){H.last=now.sig;if(inBox&&!redo)return false;toast(redo?"Nothing to redo":"Nothing to undo here");return true}
+  const s=from.pop();if(!undoApply(r,s)){H.u=[];H.r=[];H.last=now.sig;toast("Lines were added or removed in this window: that cannot be undone here");return true}
+  to.push(now);undoLast=r;H.last=undoSnap(r).sig;
+  toast(redo?`Redone. Ctrl+Z takes it back${H.r.length?` (${H.r.length} more to redo)`:""}`:`Undone. Ctrl+Y puts it back${H.u.length?` (${H.u.length} more to undo)`:""}`);return true}
+document.addEventListener("keydown",e=>{if(!(e.ctrlKey||e.metaKey)||e.altKey||!me)return;const k=(e.key||"").toLowerCase();
+  const redo=(k==="y"&&!e.shiftKey)||(k==="z"&&e.shiftKey);if(!(k==="z"||redo)||document.querySelector(".modal.zask"))return;
+  if(undoStep(redo)){e.preventDefault();e.stopImmediatePropagation()}},true);
 bindHeader();renderEst();setMe(store.get("me","Admin"));renderMasters();
 }
 </script>
