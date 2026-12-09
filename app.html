@@ -4590,11 +4590,13 @@ const gRows=tb=>tb?[...tb.children].filter(tr=>!tr.classList.contains("bgrp")&&t
 /* every other line table (quotation, SO, challan, invoice, notes, job work, …: tables with class "est") gets the same keys:
    Up / Down = same column in the line above / below, Enter = same column in the next line. One grid per tbody, kept while it lives. */
 const GGEN=new WeakMap();
-function gGen(tb){if(!tb.closest("table.est")||tb.closest("[data-nogrid]"))return null;let g=GGEN.get(tb);if(!g){g={gen:true,is:x=>x===tb,q:()=>tb,add:()=>false};GGEN.set(tb,g)}return g}
+/* plan step tables (Project planning > plan > Stage 2: person, hours, start, end) work the same way: paste from Excel, copy, arrows (owner 2026-12-09 "copy paste should work like other form filling") */
+const gPplSteps=tb=>!!tb.closest("#pplWin")&&!!tb.querySelector("tr[data-psid]");
+function gGen(tb){if(!(tb.closest("table.est")||gPplSteps(tb))||tb.closest("[data-nogrid]"))return null;let g=GGEN.get(tb);if(!g){g={gen:true,is:x=>x===tb,q:()=>tb,add:()=>false};GGEN.set(tb,g)}return g}
 function gPos(el){if(!el||!el.matches||!el.matches("input,select,textarea"))return null;const tb=el.closest("tbody");if(!tb)return null;const g=GRIDS.find(x=>x.is(tb))||gGen(tb);if(!g)return null;
   const tr=el.closest("tr"),r=gRows(tb).indexOf(tr),c=gCells(tr).indexOf(el);return r<0||c<0?null:{g,tb,r,c}}
 const gCell=(g,r,c)=>{const tr=gRows(g.q())[r];return tr?gCells(tr)[c]||null:null};
-const gVal=el=>el.tagName==="SELECT"?(el.selectedIndex>0?el.options[el.selectedIndex].text:""):el.value;
+const gVal=el=>el.tagName==="SELECT"?(el.selectedIndex>0?el.options[el.selectedIndex].text:""):el.type==="date"&&/^\d{4}-\d{2}-\d{2}$/.test(el.value)?el.value.split("-").reverse().join("/"):el.value;
 function gSet(el,v){if(!el||el.disabled||el.readOnly)return;v=String(v??"").trim();
   if(el.tagName==="SELECT"){const k=key(v);const o=[...el.options].find(o=>o.value&&(key(o.value)===k||key(o.text)===k))||[...el.options].find(o=>o.value&&k&&key(o.text).startsWith(k));if(!o)return;el.value=o.value}
   else if(el.type==="number"){const n=v.replace(/[₹,\s]/g,"");if(n!==""&&isNaN(+n))return;el.value=n}
@@ -4661,6 +4663,10 @@ document.addEventListener("copy",e=>{const p=gPos(document.activeElement);if(!p)
   if(!gMulti()){let has=false;try{has=el.selectionStart!=null&&el.selectionStart!==el.selectionEnd}catch(_){}if(has)return;e.clipboardData.setData("text/plain",gVal(el));e.preventDefault();return}
   const[r0,r1,c0,c1]=gRect();const out=[];for(let i=r0;i<=r1;i++){const row=[];for(let j=c0;j<=c1;j++){const x=gCell(p.g,i,j);row.push(x?gVal(x).replace(/[\t\n]/g," "):"")}out.push(row.join("\t"))}
   e.clipboardData.setData("text/plain",out.join("\n"));e.preventDefault();toast(`Copied ${r1-r0+1} row${r1>r0?"s":""} × ${c1-c0+1} column${c1>c0?"s":""}`)});
+/* a date box takes a pasted date (26/12/2026, 26-12-2026 or 2026-12-26) and gives one on Ctrl+C, in every form: the browser's own date box ignores paste and copies nothing */
+document.addEventListener("paste",e=>{const t=e.target;if(!t||t.tagName!=="INPUT"||t.type!=="date"||t.disabled||t.readOnly||gMulti())return;const v=((e.clipboardData||window.clipboardData).getData("text/plain")||"").trim();
+  if(!v||/[\t\n]/.test(v))return;e.preventDefault();const old=t.value;gSet(t,v);if(!t.value||t.validity&&t.validity.badInput){t.value=old;toast("Not a date: "+v.slice(0,30)+". Paste like 26/12/2026")}});
+document.addEventListener("copy",e=>{const t=document.activeElement;if(!t||t.tagName!=="INPUT"||t.type!=="date"||!t.value||gPos(t))return;e.clipboardData.setData("text/plain",gVal(t));e.preventDefault()});
 document.addEventListener("paste",e=>{const p=gPos(e.target);if(!p)return;if(e.target.disabled)return;
   const txt=(e.clipboardData||window.clipboardData).getData("text/plain")||"";const one=!/[\t\n]/.test(txt.replace(/\r?\n$/,""));
   if(one&&!gMulti())return;e.preventDefault();
