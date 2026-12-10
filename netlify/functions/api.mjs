@@ -48,6 +48,11 @@ export function poutSetOK(u, c) {
 }
 const PLOG_MSG = "You do not have the right to enter this production log in this plant";
 const HR_NODEL = new Set(["cash", "emps", "att", "leaves", "lvbal", "hols", "hrset", "sal", "adv", "kz", "fb", "ntc", "pcr", "pout"]);
+// cash book: Open until settled; a closed entry may be changed or reopened by the Admin only (owner 2026-12-10)
+export const cashIsOpen = (d) => !!d && d.st === "Open";
+const canonJSON = (v) => Array.isArray(v) ? "[" + v.map(canonJSON).join(",") + "]" : v && typeof v === "object" ? "{" + Object.keys(v).sort().filter((k) => v[k] !== undefined).map((k) => JSON.stringify(k) + ":" + canonJSON(v[k])).join(",") + "}" : JSON.stringify(v ?? null);
+export const sameJSON = (a, b) => canonJSON(a) === canonJSON(b);
+const CASH_LOCK_MSG = "This cash entry is closed. Only the Admin can change or reopen it";
 // machine parameter files (Maintenance > Machines > ⚙ Parameters) may also be a PDF or an Excel / CSV file, up to about 3 MB, kept in mrimg like breakdown photos
 const pdfOk = (v) => typeof v === "string" && /^data:(application\/pdf|application\/vnd\.openxmlformats-officedocument\.spreadsheetml\.sheet|application\/vnd\.ms-excel(\.sheet\.macroEnabled\.12)?|text\/csv);base64,[A-Za-z0-9+/=]+$/.test(v) && v.length <= 4100000;
 // bump to make every browser reload all data once instead of using its copy on the device
@@ -821,7 +826,13 @@ export default async (req, context) => {
             if (u.role === "Director" && ex && ex.data.status === "Pending" && same(["eid", "amt", "months", "plant", "hod", "hodOk", "hrOk", "paidOn"]) && (c.data.status === "Rejected" || (c.data.status === "Pending" || c.data.status === "Approved") && (!ex.data.hod || ex.data.hodOk) && ex.data.hrOk)) { privOK.add(c.coll + "\u0001" + c.id); continue; }
             if (ex && ex.data.status === "Approved" && c.data.status === "Paid" && acctIn(u, (ex.data && ex.data.plant) || "P1") && same(["eid", "amt", "plant", "hod", "hodOk", "hrOk", "admOk"])) privOK.add(c.coll + "\u0001" + c.id); } } }
       const hrDelBlocked = (c) => !admin && !!c && !!c.deleted && HR_NODEL.has(String(c.coll || ""));
-      const reqDelBlocked = (c) => (hrDelBlocked(c) || !admin && c.coll === "reqs" && c.deleted && !reqDelOK.has(String(c.id))) || (!admin && (!!PRIVATE[c.coll] || c.coll === "plog") && !privOK.has(c.coll + "\u0001" + c.id));
+      // a closed cash book entry is locked: only the Admin may change or reopen it (owner 2026-12-10). Entries with no st are old and count as closed.
+      const cashLock = new Set();
+      if (!admin) { const ids = list.filter((c) => c && c.coll === "cash" && c.id).map((c) => String(c.id));
+        if (ids.length) (await q("SELECT id,data FROM records WHERE coll='cash' AND id=ANY($1) AND NOT deleted", [ids])).forEach((x) => {
+          if (!cashIsOpen(x.data)) for (const c of list) if (c && c.coll === "cash" && String(c.id) === x.id && !sameJSON(c.data, x.data)) cashLock.add(x.id); }); }
+      const cashBlocked = (c) => !!c && c.coll === "cash" && cashLock.has(String(c.id));
+      const reqDelBlocked = (c) => (hrDelBlocked(c) || cashBlocked(c) || !admin && c.coll === "reqs" && c.deleted && !reqDelOK.has(String(c.id))) || (!admin && (!!PRIVATE[c.coll] || c.coll === "plog") && !privOK.has(c.coll + "\u0001" + c.id));
       const plain = list.filter((c) => COLLS.has(String(c.coll || "")) && c.id && String(c.id).length <= 200 && !c.isNew && c.coll !== "masters" && !reqDelBlocked(c));
       // Telegram alerts: note the status of requests and POs before this save, to see what changed
       const watch = list.filter((c) => c && ["reqs", "saved", "mreqs", "leaves", "adv", "kz", "jobs"].includes(c.coll) && c.id && !c.deleted && c.data && typeof c.data === "object");
@@ -842,6 +853,7 @@ export default async (req, context) => {
         const coll = String(c.coll || ""), id = String(c.id || "");
         if (!COLLS.has(coll) || !id || id.length > 200) { results.push({ coll, id, error: "bad" }); continue; }
         if (hrDelBlocked(c)) { results.push({ coll, id, error: "Only the Admin can delete HR records" }); continue; }
+        if (cashBlocked(c)) { results.push({ coll, id, error: CASH_LOCK_MSG }); continue; }
         if ((PRIVATE[coll] || coll === "plog") && reqDelBlocked(c)) { results.push({ coll, id, error: coll === "plog" ? PLOG_MSG : PRIVATE[coll].msg }); continue; }
         if (reqDelBlocked(c)) { results.push({ coll, id, error: "Only the requester or department head (before a PO is made) or the admin can delete a purchase request" }); continue; }
         if (coll === "masters" && !admin) {
