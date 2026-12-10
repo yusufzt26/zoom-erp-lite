@@ -6,13 +6,13 @@ import { readFileSync } from "node:fs";
 const app = readFileSync(new URL("../app.html", import.meta.url), "utf8");
 const body = (name, next) => { const i = app.indexOf(name); assert.ok(i > 0, name); return app.slice(i, app.indexOf(next, i + name.length)); };
 const PRE = body("const PPL_PRE0=", "\n/*");
-["Steel order", "Steel receival", "BOM\"", "VMC child part gang", "VMC child part gang release", "BOP release", "BOP order"].forEach(n => assert.ok(PRE.includes('["' + n), "pre step " + n));
+["Steel order", "Material received (after pre-machining)", "BOM\"", "VMC child part gang", "VMC child part gang release", "BOP release", "BOP order"].forEach(n => assert.ok(PRE.includes('["' + n), "pre step " + n));
 assert.ok(!PRE.includes("BOM & BOP"), "BOM and BOP are separate steps");
 assert.ok(PRE.indexOf("Steel order") < PRE.indexOf("BOM\""), "steel ordered first");
 const OPS = body("const PPL_OPS0=", "\n/*");
 assert.ok(OPS.indexOf("Finishing programming") < OPS.indexOf("Program cross checking") && OPS.indexOf("Program cross checking") < OPS.indexOf("VMC finishing"), "cross check per plate after finishing programming");
 const AF = body("const PPL_AFTER0=", "const PPL_STEEL0");
-[['"VMC roughing":"Roughing programming + Steel receival"', "roughing waits for steel"], ['"Core assembly":"CMM + 2D child part receival"', "core after CMM + child parts"],
+[['"VMC roughing":"Roughing programming + Material received (after pre-machining)"', "roughing waits for steel"], ['"Core assembly":"CMM + 2D child part receival"', "core after CMM + child parts"],
  ['"Pre assembly":"2D child part receival"', "pre assembly"], ['"Child parts suiting":"CMM"', "suiting after CMM"], ['"VMC finishing":"Rough grinding + Program cross checking"', "finishing waits for check"],
  ['"BOM":"Final data"', "BOM day 1"], ['"BOP order":"BOP release"', "BOP order"], ['"VMC child part order":"VMC child part gang release"', "gang before order"]].forEach(([s, m]) => assert.ok(AF.includes(s), m));
 assert.ok(app.includes('const PPL_STEEL0={"C-45":5,"P20":6,"Other":7};'), "steel days by grade");
@@ -33,3 +33,6 @@ assert.ok(!body("function pplMRF(W){", "const PPL_MS_AFTER").includes("gone.has(
 assert.ok(app.includes('"Qty","Material"') && app.includes("m:c(/^(MATERIAL|MAT|GRADE|STEEL)/)") && app.includes("if(o.m)p.pmat[pl]=o.m;"), "BOM Material column");
 assert.ok(app.includes("data-plmt=") && app.includes("if(el.dataset.plmt!=null)"), "Steel box next to plate size");
 console.log("planmastersheet ok");
+// owner 2026-12-10 kept one step, renamed "Material received (after pre-machining)"; old saved name read as the new one
+assert.ok(app.includes('const PPL_MATREC="Material received (after pre-machining)"') && app.includes("function pplRenSet(T)") && app.includes("pplRenPlan(p);const S=p.steps||[]"), "Steel receival renamed, old data read with the new name");
+console.log("material received rename ok");
