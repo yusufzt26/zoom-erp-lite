@@ -18,3 +18,14 @@ assert.ok(app.includes('[["board","Board"],["gantt","📊 Gantt"]') && app.inclu
 assert.ok(body("function pplGanttBoard(){", "/* the plan window").includes("pplOpenRows().filter(x=>x.p&&(x.p.steps||[]).length)"), "running projects with Stage 2 steps");
 assert.ok(app.includes('pplOpen(o.dataset.pplo,o.dataset.pplt2?"s2":o.dataset.pplg?"g":"")'), "a project bar opens its plan on the Gantt tab");
 console.log("plangantt ok");
+// customer Gantt (owner 2026-12-10 "if our sales people want update customer with gantt chart with customer date and description"; chose "Live dates, sales can edit")
+const PB = body("function pcgBuild(", "function docPGantt("), PD = body("function pcgDraw(", "document.addEventListener(\"click\",e=>{const b=e.target.closest&&e.target.closest(\"[data-pgopen]\")");
+assert.ok(PB.includes("cd=pa.cdue||\"\";") && !PB.includes("pb.plan"), "dispatch = the customer dispatch date only, never the internal planned dispatch (owner \"not internal date\")");
+assert.ok(PB.includes('rows.unshift({k:"fin",lbl:"Final data received"') && app.includes('[["Final data received",fn&&fn.ae?dmy(fn.ae):"-"],["Your dispatch date"'), "final data received date on the customer copy");
+assert.ok(PB.includes("proj:v.proj||pa.proj||\"\"") && PB.includes("po:pa.custPO"), "customer project description + PO");
+assert.ok(!/who|mac|hrs/.test(body("function docPGantt(", "const pcgFile")), "no people, machines or hours go to the customer");
+assert.ok(app.includes('function pcgOpen(no,pOver){if(!pjCustOk())'), "only users who may see the customer name");
+assert.ok(PD.includes('r[k]=k==="on"?el.checked:el.value') && !/pplPut|savePlans/.test(PD), "sales edits change only the copy, never the plan");
+assert.ok(app.includes('cust:["qt","so","ch","inv","cn","st","pg"]') && app.includes('if(kind==="pg"){const c=pcgCur&&key(pcgCur.no)===key(ref)?pcgCur:pcgBuild(ref)'), "Send by mail / WhatsApp like other documents");
+assert.ok(app.includes('data-pgopen="${esc(j.no)}"') && app.includes('data-pgopen="${esc(p.id)}"'), "button in the project window and the plan window");
+console.log("customer gantt ok");
