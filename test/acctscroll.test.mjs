@@ -26,3 +26,15 @@ assert.match(app, /#apendPanel \.xlbar \[data-xlx\]/, "Export button uses the li
 assert.match(app, /#apend-bar \.perdates\{display:none\}#apend-bar\.apcus \.perdates\{display:inline-flex\}/, "From/To only for From – To dates");
 assert.match(app, /limN\("acctDone",25\)/, "Booked and paid GRNs: newest 25");
 console.log("acctscroll ok");
+
+// Tabs (owner 2026-12-10 "accounts page, make tabs, to avoid scrolling")
+const tabs = view.slice(view.indexOf('id="acctTabs"'), view.indexOf("</div>", view.indexOf('id="acctTabs"')));
+for (const k of ["pay", "book", "vend", "cust", "bank", "adv", "done", "dn"]) {
+  assert.ok(tabs.includes(`data-atab="${k}"`), k + " tab");
+  assert.ok(view.includes(`data-apane="${k}"`), k + " pane");
+}
+for (const id of ["acctDetail", "vendDetail", "dnForm"]) assert.ok(!new RegExp(`id="${id}"[^>]*data-apane`).test(view), id + " pop-up stays outside the tabs");
+assert.match(app, /localStorage\.setItem\("zpo:acctTab",t\)/, "last tab remembered");
+assert.match(app, /show\("acct"\);acctTab\("cust"\)/, "statement link opens Customers tab");
+assert.match(app, /#view-acct \.apoff\{display:none!important\}/);
+console.log("acct tabs ok");
