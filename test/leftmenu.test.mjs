@@ -10,3 +10,6 @@ assert.ok(app.includes("sum+=n;") && app.includes("a+(bd?parseInt(bd.textContent
 assert.ok(app.includes(".mnav.mcol .mg:not(.on) .mgi{display:none}"), "closed sections hide their items");
 assert.ok(app.includes("if(!navLeaveOk())return;setMenu(false);"), "items still ask before leaving unsaved typing");
 console.log("leftmenu ok");
+// 2026-12-10: PC sidebar 30% narrower (236px -> 165px); long labels wrap onto two lines, never cut off
+assert.ok(app.includes(":root{--sbw:165px}"), "sidebar is 165px wide on PC");
+assert.ok(/\.mnav button\{[^}]*overflow-wrap:break-word/.test(app), "menu labels wrap instead of being cut");
