@@ -129,6 +129,26 @@ B.invoice = async (q, a, who) => {
       after_saving: "Shows on Sales > Tax invoices under 'Drafts made by Claude'. Accounts press Open, check it, and Save: the ERP gives the invoice number then, and e-invoice / printing stay in the ERP." } };
 };
 
+// QC CAPA from a customer complaint (owner 2026-12-10: "if sales has not raised the CAPA, Claude raises it"). Saved as Open, numbered like capaNext
+// in app.html (highest no + 1); QC then allots it and the responsible person writes the RCA in the ERP / MY ZT app as usual. Claude never writes the RCA.
+B.capa = async (q, a, who) => {
+  const m = await masters(q), cust = pick(await all(q, "customers"), a.customer, "customer", (x) => [x.code, x.gstin]);
+  const plant = String(a.plant || "").toUpperCase(); if (!["P1", "P2"].includes(plant)) throw bad("Say the plant: P1 (Talawade) or P2 (Jadhavwadi)");
+  const date = a.date ? String(a.date) : todayIST(); if (!isDate(date)) throw bad("Date as YYYY-MM-DD");
+  const due = a.due ? String(a.due) : new Date(Date.parse(date + "T00:00:00Z") + 2 * 864e5).toISOString().slice(0, 10); if (!isDate(due)) throw bad("Due date as YYYY-MM-DD");
+  const prob = String(a.problem || "").trim().slice(0, 1000); if (!prob) throw bad("Say the problem the customer reported");
+  const src = String(a.source || "").trim().slice(0, 300);
+  let hi = 0; for (const r of await q("SELECT data->>'no' AS no FROM records WHERE coll='capa' AND NOT deleted")) hi = Math.max(hi, +r.no || 0);
+  const no = hi + 1;
+  const data = { no, date, src: "Customer", job: String(a.job || "").trim().slice(0, 40), cust: cust.name, part: String(a.part || "").trim().slice(0, 200), prob: prob + (src ? `\n(Complaint: ${src})` : ""),
+    loss: [], dept: String(a.dept || "Quality").trim().slice(0, 60), emp: "", empCode: "", cost: 0, owner: "", root: "", corr: "", prev: "", due, status: "Open", plant, by: who, at: nowISO(), via: "Claude" };
+  const { no: _n, at: _a, ...rest } = data;
+  return { coll: "capa", id: String(no), isNew: true, data, sig: JSON.stringify(rest),
+    preview: { what: "Customer CAPA (saved as Open; QC allots it and the RCA is written in the ERP as usual)", "CAPA No.": `CAPA-${no} (next free number; fixed when saved)`, date, plant: plantsOf(m).find((p) => p.id === plant).name,
+      customer: `${cust.name}${cust.code ? " (" + cust.code + ")" : ""}`, project: data.job || "-", part: data.part || "-", problem: prob, complaint_source: src || "-", responsible_dept: data.dept, due,
+      after_saving: "Shows in QC > CAPA as Open. QC allots it to the person responsible, who writes root cause, corrective and preventive action; QC approves and closes it." } };
+};
+
 // masters: a new supplier, customer or item
 B.master = async (q, a, who) => {
   const kind = String(a.kind || "").toLowerCase(), f = a.fields && typeof a.fields === "object" ? a.fields : {};
@@ -192,7 +212,7 @@ B.rights = async (q, a, who) => {
       after_saving: `Takes effect the next time ${u.name}'s ERP page syncs (within a minute). Users & rights shows the same ticks.` } };
 };
 
-const KIND_OF = { prepare_po: "po", prepare_invoice: "invoice", prepare_master: "master", prepare_rights: "rights" };
+const KIND_OF = { prepare_po: "po", prepare_invoice: "invoice", prepare_master: "master", prepare_rights: "rights", prepare_capa: "capa" };
 
 // ---------- tools ----------
 const S = (d) => ({ type: "string", description: d });
@@ -209,6 +229,10 @@ export const DO_TOOLS = [
   { name: "prepare_invoice", description: "OWNER ONLY. Build a sales (tax) invoice from the owner's words and show it before saving. confirm_action saves it as a DRAFT only: Accounts open it on Sales > Tax invoices and save it, and only then does the ERP give the invoice number. No e-invoice, nothing sent." + ASK,
     inputSchema: { type: "object", required: ["customer", "plant", "lines"], additionalProperties: false, properties: { customer: S("Customer name or code (from Customers)"), plant: S("P1 (Talawade) or P2 (Jadhavwadi)"), lines: LINES,
       gst: N("GST % for the invoice (default 18)"), date: S("Optional invoice date YYYY-MM-DD (default today)"), custPO: S("Optional customer PO No."), custPODate: S("Optional customer PO date YYYY-MM-DD"), job: S("Optional project No., e.g. ZT2350"), note: S("Optional note for Accounts") } } },
+  { name: "prepare_capa", description: "OWNER ONLY. Raise a customer-complaint CAPA in QC > CAPA when nobody has raised one (check search_records coll capa first). Built from the complaint (email): customer, plant, project, part, problem. Shows it before saving; confirm_action saves it as Open. Never write root cause or actions: QC and the responsible person do that in the ERP." + ASK,
+    inputSchema: { type: "object", required: ["customer", "plant", "problem"], additionalProperties: false, properties: { customer: S("Customer name or code (from Customers)"), plant: S("P1 (Talawade) or P2 (Jadhavwadi)"),
+      problem: S("What the customer reports, in their words (short)"), job: S("Optional project No., e.g. ZT2282"), part: S("Optional part, e.g. CORE PLATE"), date: S("Optional complaint date YYYY-MM-DD (default today)"),
+      due: S("Optional due date YYYY-MM-DD (default 2 days after the complaint)"), dept: S("Optional department responsible (default Quality)"), source: S("Optional where it came from, e.g. 'email from qa@panasonic.com 09-12-2026, subject ...'") } } },
   { name: "prepare_master", description: "OWNER ONLY. Add a new supplier, customer or item to the masters: checks it is not already there (name, GSTIN, code) and shows it before saving. Supplier / customer codes are given by the ERP." + ASK,
     inputSchema: { type: "object", required: ["kind", "fields"], additionalProperties: false, properties: { kind: { type: "string", enum: ["supplier", "customer", "item"] },
       fields: { type: "object", description: "supplier / customer: name, gstin, addr, city, state (2-digit code if no GSTIN), phone, email, contact, terms. item: name, kind (Item / Service), code (default next ITM-), cat, unit, hsn, gst, rate, buy, sell, stock (Yes/No), type" } } } },
@@ -258,7 +282,7 @@ export async function callDo(q, name, a = {}, ctx = {}) {
       const r = await saveRec(q, x, by);
       await q("UPDATE claude_actions SET done_at=NOW(), done_rev=$2, rid=$3, before=$4, after=$5 WHERE id=$1", [row.id, Number(r.rev), x.id, x.userBefore ? JSON.stringify(x.userBefore) : null, x.userAfter ? JSON.stringify(x.userAfter) : null]);
       return { saved: true, action_id: row.id, what: x.preview.what, number: x.coll === "saved" ? x.id : undefined, id: x.id,
-        note: x.coll === "saved" ? `Saved as DRAFT PO ${x.id}. Open it in the ERP PO list to send it for approval.` : x.coll === "cdraft" ? "Saved as an invoice draft. Accounts open it on Sales > Tax invoices (Drafts made by Claude) and save it to get the number." : x.coll === "masters" ? "Rights saved." : "Added to the masters." };
+        note: x.coll === "saved" ? `Saved as DRAFT PO ${x.id}. Open it in the ERP PO list to send it for approval.` : x.coll === "cdraft" ? "Saved as an invoice draft. Accounts open it on Sales > Tax invoices (Drafts made by Claude) and save it to get the number." : x.coll === "masters" ? "Rights saved." : x.coll === "capa" ? `Saved as CAPA-${x.id} (Open) in QC > CAPA. Tell QC to allot it (send_telegram if the owner wants).` : "Added to the masters." };
     }
     if (name === "undo_action") {
       const row = (await q(`SELECT * FROM claude_actions WHERE id=$1 AND by_name=$2`, [String(a.action_id || ""), who]))[0];
