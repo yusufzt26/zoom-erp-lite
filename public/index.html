@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#1d3346">
-<meta name="zt-build" content="878c40126d4c">
+<meta name="zt-build" content="63dc501d095c">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/favicon.png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
@@ -9861,12 +9861,19 @@ const gstRegTot=rows=>{const t=rows.reduce((a,r)=>{a.t+=+r["Taxable value"]||0;a
 /* money columns that get a total at the bottom of a register (not GST %) */
 const gstRegSumCol=h=>/value|CGST|SGST|IGST|total|Difference/i.test(h)&&h!=="GST %";
 const gstRegColTot=(rows,h)=>r2(rows.reduce((a,r)=>a+(+r[h]||0),0));
-async function gstExport(kind,mo){if(!window.XLSX){toast("Excel tools did not load");return}const rows=gstRegRows(kind,mo);
-  if(!rows.length){toast("Nothing in that period");return}const lbl=typeof mo==="string"?mo:mo.from.slice(0,7)+(mo.to.slice(0,7)!==mo.from.slice(0,7)?"-to-"+mo.to.slice(0,7):"");
+/* Search in the Sales / Purchase register (owner 2026-12-10): party, GSTIN, doc No., GRN, PO, IRN or any amount (14,75,000 = 1475000).
+   Every word must match. A document's rows (one per GST rate) stay together, so totals and Excel follow whole documents. */
+const regQT=v=>String(v??"").toLowerCase().replace(/[,₹\s]+/g,"");
+function gstRegFilter(rows,q){const W=String(q||"").toLowerCase().split(/\s+/).map(regQT).filter(Boolean);if(!W.length)return rows;
+  const G=[];let k0=null;rows.forEach(r=>{const k=[r.Type,r["Doc No"],r["Supplier invoice"],r.GRN,r.Customer,r.Supplier].join("|");if(k===k0&&r["Invoice total"]===""||k===k0&&r["Bill total"]==="")G[G.length-1].push(r);else{G.push([r]);k0=k}});
+  return G.filter(D=>{const t=D.map(r=>Object.values(r).map(v=>typeof v==="number"?regQT(v)+" "+regQT(v.toFixed(2)):regQT(v)).join(" ")).join(" ");return W.every(w=>t.includes(w))}).flat()}
+const regQ={sales:"",pur:""};
+async function gstExport(kind,mo,q){if(!window.XLSX){toast("Excel tools did not load");return}const rows=gstRegFilter(gstRegRows(kind,mo),q);
+  if(!rows.length){toast(q?"Nothing matches the search":"Nothing in that period");return}const lbl=(typeof mo==="string"?mo:mo.from.slice(0,7)+(mo.to.slice(0,7)!==mo.from.slice(0,7)?"-to-"+mo.to.slice(0,7):""))+(String(q||"").trim()?"-search":"");
   const H=Object.keys(rows.reduce((a,r)=>Object.assign(a,r),{})),totRow={};H.forEach((h,i)=>{totRow[h]=gstRegSumCol(h)?gstRegColTot(rows,h):i?"":"TOTAL"});
   const ws=XLSX.utils.json_to_sheet(rows.concat([totRow]),{header:H}),wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,kind==="sales"?"Sales register":"Purchase register");
   const tot=gstRegTot(rows);
-  XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet([{Period:lbl,"Taxable value":r2(tot.t),CGST:r2(tot.c),SGST:r2(tot.s),IGST:r2(tot.i),"Total GST":r2(tot.c+tot.s+tot.i),[kind==="sales"?"Invoice total":"Bill total"]:kind==="sales"?tot.g:tot.b}]),"Summary");
+  XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet([{Period:lbl,...(String(q||"").trim()?{Search:String(q).trim()}:{}),"Taxable value":r2(tot.t),CGST:r2(tot.c),SGST:r2(tot.s),IGST:r2(tot.i),"Total GST":r2(tot.c+tot.s+tot.i),[kind==="sales"?"Invoice total":"Bill total"]:kind==="sales"?tot.g:tot.b}]),"Summary");
   const blob=new Blob([XLSX.write(wb,{bookType:"xlsx",type:"array"})],{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"});
   const fn=`${kind==="sales"?"Sales":"Purchase"}-register-${lbl}.xlsx`;if(await deliver(blob,fn))toast(`Saved ${fn}`)}
 /* ---------- Final accounts from Tally: Trial Balance, Profit & Loss, Trading Account, Balance Sheet, closing stock ----------
@@ -10044,20 +10051,24 @@ function gstTds(P){const out=pays.filter(p=>+p.tds&&inR(p.date,P)&&(!curPlant||!
   return{out,inn:inn.sort((a,b)=>a.date.localeCompare(b.date))}}
 const gTbl=(head,rows,foot,minw)=>`<div class="tablebox"><table class="mt" style="min-width:${minw||600}px"><thead><tr>${head.map(h=>`<th${/₹|Qty|No\.|Count|%/.test(h)?' class="num"':""}>${esc(h)}</th>`).join("")}</tr></thead><tbody>${rows.join("")||`<tr><td colspan="${head.length}" class="note">Nothing in this period</td></tr>`}</tbody>${foot?`<tfoot>${foot}</tfoot>`:""}</table></div>`;
 const nc=v=>`<td class="num">${fmt(v)}</td>`;
-function gstRegHTML(k,per){const R=gstRegRows(k,per),T=gstRegTot(R),H=R.length?Object.keys(R.reduce((a,r)=>Object.assign(a,r),{})):[],num=h=>/value|CGST|SGST|IGST|total|Difference|GST %/i.test(h);
-  return{n:R.length,html:`${finCards([["Taxable value",T.t],["CGST",T.c],["SGST",T.s],["IGST",T.i],["Total GST",T.c+T.s+T.i]])}
+function gstRegHTML(k,per,q){const R0=gstRegRows(k,per),R=gstRegFilter(R0,q),T=gstRegTot(R),H=R.length?Object.keys(R.reduce((a,r)=>Object.assign(a,r),{})):[],num=h=>/value|CGST|SGST|IGST|total|Difference|GST %/i.test(h);
+  return{n:R.length,all:R0.length,html:`${finCards([["Taxable value",T.t],["CGST",T.c],["SGST",T.s],["IGST",T.i],["Total GST",T.c+T.s+T.i]])}
      ${R.length?`<div class="tablebox"><table class="mt" style="min-width:${Math.max(900,H.length*95)}px"><thead><tr>${H.map(h=>`<th${num(h)?' class="num"':""}>${esc(h)}</th>`).join("")}</tr></thead><tbody>${R.map(r=>`<tr>${H.map(h=>{const v=r[h];return num(h)&&v!==""&&v!=null&&isFinite(+v)?`<td class="num">${h==="GST %"?esc(v):fmt(v)}</td>`:`<td>${esc(v??"")}</td>`}).join("")}</tr>`).join("")}</tbody>
-       <tfoot><tr>${H.map(h=>`<th${num(h)?' class="num"':""}>${gstRegSumCol(h)?fmt(gstRegColTot(R,h)):h===H[0]?"Total":""}</th>`).join("")}</tr></tfoot></table></div>`:`<div class="note">Nothing in this period.</div>`}`}}
+       <tfoot><tr>${H.map(h=>`<th${num(h)?' class="num"':""}>${gstRegSumCol(h)?fmt(gstRegColTot(R,h)):h===H[0]?"Total":""}</th>`).join("")}</tr></tfoot></table></div>`:`<div class="note">${R0.length?"Nothing matches the search. Clear it to see all rows.":"Nothing in this period."}</div>`}`}}
+/* search box for the Period row; the list below redraws while typing so the box keeps focus */
+const regQBox=(id,k)=>`<input id="${id}" value="${esc(regQ[k])}" placeholder="Search party, GSTIN, doc No., IRN, amount" aria-label="Search the register" style="flex:1 1 150px;max-width:320px;min-width:0">`;
+const regRowsTxt=G=>G.n===G.all?`${fmt0(G.n)} rows`:`${fmt0(G.n)} of ${fmt0(G.all)} rows match the search; tiles, totals and Excel are for these only`;
 /* Sales register under Sales, Purchase register under Purchase: same rows as GST & tax > Registers, shown on screen first */
 const regCan=k=>!!me&&(gstCan()||(k==="sales"?(has("inv.view")||has("cn.view")):(has("po.view")||has("acct.view"))));
 const regUI={sales:"",pur:""};
 function renderReg(k){const P=$(k==="sales"?"#sregPanel":"#pregPanel");if(!P)return;const PS=gstPeriods();let per=PS.find(x=>x.v===regUI[k]);if(!per){per=PS.find(x=>x.v==="m"+today().slice(0,7))||PS.find(x=>x.v[0]==="m");regUI[k]=per.v}
-  const G=gstRegHTML(k,per),id=k==="sales"?"sreg":"preg";
+  const G=gstRegHTML(k,per,regQ[k]),id=k==="sales"?"sreg":"preg";
   const pl=curPlant?`Plant: <b>${esc(plantName(curPlant))}</b> (change it with Plant at the top).`:"All plants.";
   P.innerHTML=`<div class="row"><h2 class="sec">${k==="sales"?"Sales register":"Purchase register"}</h2><span style="flex:1"></span></div>
-   <div class="row" style="gap:12px;flex-wrap:wrap"><label class="f" style="flex-direction:row;align-items:center;gap:8px;max-width:100%;min-width:0">Period<select id="${id}-per" style="width:auto;max-width:100%;min-width:0">${PS.map(p=>`<option value="${p.v}"${p.v===per.v?" selected":""}>${esc(p.l)}</option>`).join("")}</select></label><span style="flex:1"></span><button class="btn" type="button" id="${id}-x"${G.n?"":" disabled"}>Download Excel</button></div>
-   <div class="note">${esc(per.l)}: ${esc(dmy(per.from))} to ${esc(dmy(per.to))}. ${pl} ${k==="sales"?"Tax invoices and credit notes":"Booked GRNs and debit notes"} · ${fmt0(G.n)} rows. The same register is under GST &amp; tax for the CA.</div>${G.html}`;
-  $("#"+id+"-per").onchange=e=>{regUI[k]=e.target.value;renderReg(k)};$("#"+id+"-x").onclick=()=>gstExport(k,per)}
+   <div class="row" style="gap:12px;flex-wrap:wrap"><label class="f" style="flex-direction:row;align-items:center;gap:8px;max-width:100%;min-width:0">Period<select id="${id}-per" style="width:auto;max-width:100%;min-width:0">${PS.map(p=>`<option value="${p.v}"${p.v===per.v?" selected":""}>${esc(p.l)}</option>`).join("")}</select></label>${regQBox(id+"-q",k)}<span style="flex:1"></span><button class="btn" type="button" id="${id}-x"${G.n?"":" disabled"}>Download Excel</button></div>
+   <div class="note">${esc(per.l)}: ${esc(dmy(per.from))} to ${esc(dmy(per.to))}. ${pl} ${k==="sales"?"Tax invoices and credit notes":"Booked GRNs and debit notes"} · <span id="${id}-n">${regRowsTxt(G)}</span>. The same register is under GST &amp; tax for the CA.</div><div id="${id}-body">${G.html}</div>`;
+  $("#"+id+"-per").onchange=e=>{regUI[k]=e.target.value;renderReg(k)};$("#"+id+"-x").onclick=()=>gstExport(k,per,regQ[k]);
+  $("#"+id+"-q").oninput=e=>{regQ[k]=e.target.value;const H=gstRegHTML(k,per,regQ[k]);$("#"+id+"-body").innerHTML=H.html;$("#"+id+"-n").textContent=regRowsTxt(H);$("#"+id+"-x").disabled=!H.n}}
 /* ---------- Supplier invoices (Purchase): every supplier bill in one list, like Sales invoices but for purchases ----------
    Rows: GRNs (booked ones by the supplier's invoice date, g.invDate || GRN date) and debit notes to suppliers.
    Tiles: Billed = booked GRN bill totals less debit notes, the same as the Purchase register's Bill total for that month and plant;
@@ -12611,15 +12622,16 @@ function renderGstr(){const P=$("#gstrPanel");if(!P)return;const per=gstPer(),PS
      ${gTbl(["Date","Customer","Bill","PAN","Received ₹","TDS ₹"],T.inn.map(r=>`<tr><td>${esc(dmy(r.date))}</td><td>${esc(r.party)}</td><td>${esc(r.bill)}</td><td>${esc(r.pan||"-")}</td>${nc(r.amt)}${nc(r.tds)}</tr>`),T.inn.length?`<tr><th colspan="4">Total</th><th class="num">${fmt(T.inn.reduce((a,r)=>a+r.amt,0))}</th><th class="num">${fmt(T.inn.reduce((a,r)=>a+r.tds,0))}</th></tr>`:"",720)}
      <h3 class="rg">TDS ledgers in Tally</h3>${tl?gTbl(["Ledger","Group","Balance now ₹","31 Mar last year ₹"],tl.map(r=>`<tr><td>${esc(r.name)}</td><td>${esc(r.group)}</td><td class="num">${fmt(Math.abs(r.cl))} ${r.cl>0?"Dr":r.cl<0?"Cr":""}</td><td class="num">${r.pcl?fmt(Math.abs(r.pcl))+(r.pcl>0?" Dr":" Cr"):""}</td></tr>`),"",620):`<div class="note">Shown once the Tally sync program 1.2 sends the ledger balances.</div>`}
      <div class="note">Only payments made in the ERP (Accounts > vendor payments and bank statement matching) are counted. The section is worked out from the rate used.</div>`}
-  else{const k=gstUI.reg==="pur"?"pur":"sales",G=gstRegHTML(k,per),R={length:G.n};
-    xl=`<button class="btn" type="button" id="gst-regx"${R.length?"":" disabled"}>Download Excel</button>`;
-    body=`<div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn${k==="sales"?" primary":""}" type="button" data-greg="sales">Sales register</button><button class="btn${k==="pur"?" primary":""}" type="button" data-greg="pur">Purchase register</button><span class="note">${k==="sales"?"Tax invoices and credit notes":"Booked GRNs and debit notes"} · ${fmt0(R.length)} rows</span></div>
-     ${G.html}`}
-  P.innerHTML=`<div class="row"><h2 class="sec">GST &amp; tax reports</h2><span style="flex:1"></span></div>${tabs}<div class="row" style="gap:12px;flex-wrap:wrap">${sel}<span style="flex:1"></span>${xl}</div><div class="note">${esc(per.l)}: ${esc(dmy(per.from))} to ${esc(dmy(per.to))}. ${pl} Worked out from the ERP's tax invoices, credit notes, booked GRNs and debit notes.</div>${body}`;
+  else{const k=gstUI.reg==="pur"?"pur":"sales",G=gstRegHTML(k,per,regQ[k]),R={length:G.n};
+    xl=regQBox("gst-regq",k)+`<span style="flex:1"></span><button class="btn" type="button" id="gst-regx"${R.length?"":" disabled"}>Download Excel</button>`;
+    body=`<div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn${k==="sales"?" primary":""}" type="button" data-greg="sales">Sales register</button><button class="btn${k==="pur"?" primary":""}" type="button" data-greg="pur">Purchase register</button><span class="note">${k==="sales"?"Tax invoices and credit notes":"Booked GRNs and debit notes"} · <span id="gst-regn">${regRowsTxt(G)}</span></span></div>
+     <div id="gst-regbody">${G.html}</div>`}
+  P.innerHTML=`<div class="row"><h2 class="sec">GST &amp; tax reports</h2><span style="flex:1"></span></div>${tabs}<div class="row" style="gap:12px;flex-wrap:wrap">${sel}${xl.startsWith("<input")?"":`<span style="flex:1"></span>`}${xl}</div><div class="note">${esc(per.l)}: ${esc(dmy(per.from))} to ${esc(dmy(per.to))}. ${pl} Worked out from the ERP's tax invoices, credit notes, booked GRNs and debit notes.</div>${body}`;
   P.querySelectorAll("[data-gsttab]").forEach(b=>b.onclick=()=>{gstUI.tab=b.dataset.gsttab;renderGstr()});
   $("#gst-per").onchange=e=>{gstUI.per=e.target.value;renderGstr()};
   P.querySelectorAll("[data-greg]").forEach(b=>b.onclick=()=>{gstUI.reg=b.dataset.greg;renderGstr()});
-  const rx=$("#gst-regx");if(rx)rx.onclick=()=>gstExport(gstUI.reg==="pur"?"pur":"sales",per);
+  const rx=$("#gst-regx");if(rx)rx.onclick=()=>gstExport(gstUI.reg==="pur"?"pur":"sales",per,regQ[gstUI.reg==="pur"?"pur":"sales"]);
+  const rq=$("#gst-regq");if(rq)rq.oninput=e=>{const k=gstUI.reg==="pur"?"pur":"sales";regQ[k]=e.target.value;const H=gstRegHTML(k,per,regQ[k]);$("#gst-regbody").innerHTML=H.html;$("#gst-regn").textContent=regRowsTxt(H);rx.disabled=!H.n};
   P.querySelectorAll("[data-g1sh]").forEach(b=>b.onclick=()=>{gstUI.sh=b.dataset.g1sh;renderGstr()});
   const x1=$("#gst-x1");if(x1)x1.onclick=()=>gst1Export(per)}
 /* GSTR-1 in the GST offline tool's sheet layout, for the CA or the portal's Excel import */
