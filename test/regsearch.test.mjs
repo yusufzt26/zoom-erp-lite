@@ -1,0 +1,26 @@
+// node test/regsearch.test.mjs : search box in the Sales / Purchase register (Accounts + GST & tax copies); tiles, totals and Excel follow it
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+const app = readFileSync(new URL("../app.html", import.meta.url), "utf8");
+const grab = re => { const m = app.match(re); assert.ok(m, "found " + re); return m[0]; };
+const src = grab(/const regQT=[^\n]*\n/) + grab(/function gstRegFilter\(rows,q\)\{[\s\S]*?\.flat\(\)\}/);
+const gstRegFilter = new Function(src + ";return gstRegFilter")();
+const inv = (no, cust, gstin, tot, irn, rates) => rates.map((rt, i) => ({ Plant: "Jadhavwadi", Type: "Invoice", "Doc No": no, Customer: cust, GSTIN: gstin, "Taxable value": 1000, "GST %": rt, CGST: 90, "Invoice total": i ? "" : tot, IRN: i ? "" : irn }));
+const R = [...inv("J0320", "TERMINAL TECHNOLOGIES", "27AAACT1767E1ZF", 1475000, "66295e9050", [18, 28]), ...inv("J0318", "MASTERCRAFT ENGINEERS", "29AABCM4727E1ZJ", 1888000, "00f2587", [18])];
+assert.equal(gstRegFilter(R, "").length, 3, "empty search keeps all");
+assert.equal(gstRegFilter(R, "terminal").length, 2, "party match keeps every GST-rate row of that invoice");
+assert.equal(gstRegFilter(R, "29aabcm").length, 1, "GSTIN");
+assert.equal(gstRegFilter(R, "j0318").length, 1, "doc no");
+assert.equal(gstRegFilter(R, "66295E").length, 2, "IRN, any case");
+assert.equal(gstRegFilter(R, "14,75,000").length, 2, "amount with Indian commas");
+assert.equal(gstRegFilter(R, "₹ 18,88,000").length, 1, "amount with rupee sign");
+assert.equal(gstRegFilter(R, "terminal 29aab").length, 0, "every word must match");
+const P = [{ Type: "Purchase", "Supplier invoice": "HI/0912", Supplier: "Hasco", GRN: 2103, "Bill total": 289100 }, { Type: "Purchase", "Supplier invoice": "HI/0912", Supplier: "Hasco", GRN: 2103, "Bill total": "" }, { Type: "Purchase", "Supplier invoice": "SE-778", Supplier: "Shreeyash", GRN: 2102, "Bill total": 14868 }];
+assert.equal(gstRegFilter(P, "hasco").length, 2, "purchase GRN rows stay together");
+assert.equal(gstRegFilter(P, "2102").length, 1, "GRN number");
+assert.ok(app.includes("function gstRegHTML(k,per,q){const R0=gstRegRows(k,per),R=gstRegFilter(R0,q),T=gstRegTot(R)"), "tiles and footer use filtered rows");
+assert.ok(app.includes("const rows=gstRegFilter(gstRegRows(kind,mo),q);"), "Excel uses filtered rows");
+assert.ok(app.includes("gstExport(k,per,regQ[k])") && app.includes('regQ[gstUI.reg==="pur"?"pur":"sales"]'), "both Download Excel buttons pass the search");
+assert.ok(app.includes('</select></label>${regQBox(id+"-q",k)}<span style="flex:1"></span>'), "search sits on the Period row (no new row)");
+assert.ok(app.includes('xl=regQBox("gst-regq",k)'), "GST & tax register copy has the search on its Period row");
+console.log("regsearch ok");
