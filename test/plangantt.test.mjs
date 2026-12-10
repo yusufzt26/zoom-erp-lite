@@ -23,7 +23,11 @@ const PB = body("function pcgBuild(", "function docPGantt("), PD = body("functio
 assert.ok(PB.includes("cd=pa.cdue||\"\";") && !PB.includes("pb.plan"), "dispatch = the customer dispatch date only, never the internal planned dispatch (owner \"not internal date\")");
 assert.ok(PB.includes('rows.unshift({k:"fin",lbl:"Final data received"') && app.includes('[["Final data received",fn&&fn.ae?dmy(fn.ae):"-"],["Your dispatch date"'), "final data received date on the customer copy");
 assert.ok(PB.includes("proj:v.proj||pa.proj||\"\"") && PB.includes("po:pa.custPO"), "customer project description + PO");
-assert.ok(!/who|mac|hrs/.test(body("function docPGantt(", "const pcgFile")), "no people, machines or hours go to the customer");
+assert.ok(!/\.(who|mac|hrs)\b/.test(body("function docPGantt(", "const pcgFile") + PB), "no people, machines or hours go to the customer");
+// both chart options (owner "gantt chart required for all operations", "or all parts and there progress", "give both option")
+assert.ok(PB.includes('r.kids=cols.map(op=>') && PB.includes('sub:`${o.d}/${o.n}${nx?') && PB.includes('view:"ops"'), "operation rows + part rows with progress, all operations by default");
+assert.ok(app.includes('[["ops","All operations"],["parts","All parts with progress"],["ms","Milestones only"]]'), "switch in the window");
+assert.ok(app.includes("if(CR.length<=10)return") && app.includes("Schedule chart on the next page${") && app.includes("if(u+h>45&&cur.length){PG.push(cur)"), "long chart on the next page(s), cut only between rows");
 assert.ok(app.includes('function pcgOpen(no,pOver){if(!pjCustOk())'), "only users who may see the customer name");
 assert.ok(PD.includes('r[k]=k==="on"?el.checked:el.value') && !/pplPut|savePlans/.test(PD), "sales edits change only the copy, never the plan");
 assert.ok(app.includes('cust:["qt","so","ch","inv","cn","st","pg"]') && app.includes('if(kind==="pg"){const c=pcgCur&&key(pcgCur.no)===key(ref)?pcgCur:pcgBuild(ref)'), "Send by mail / WhatsApp like other documents");
