@@ -22,7 +22,7 @@ for (const id of ["apend-n", "apend-q", "apend-flt", "apend-sup", "apend-due", "
 assert.ok(bar.includes('<h2 class="sec">GRNs to book</h2>'));
 assert.match(app, /R\.slice\(0,limN\("apend",25\)\)\.map\(acctRow\)/);
 assert.match(app, /limMore\("apend",R\.length,25,/, "Show all, and Export expands it first");
-assert.match(app, /#apendPanel>\.xlbar \[data-xlx\]/, "Export button uses the list's own export");
+assert.match(app, /#apendPanel \.xlbar \[data-xlx\]/, "Export button uses the list's own export");
 assert.match(app, /#apend-bar \.perdates\{display:none\}#apend-bar\.apcus \.perdates\{display:inline-flex\}/, "From/To only for From – To dates");
 assert.match(app, /limN\("acctDone",25\)/, "Booked and paid GRNs: newest 25");
 console.log("acctscroll ok");
