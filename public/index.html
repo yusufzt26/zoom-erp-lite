@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#1d3346">
-<meta name="zt-build" content="1800925313dd">
+<meta name="zt-build" content="25b477b1342b">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/favicon.png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
@@ -665,6 +665,10 @@ table.lgt td.act{text-align:right;width:1%}.lgacts{display:inline-flex;gap:6px;f
 .listrow > span:not(.wide):not(.note){white-space:nowrap}
 .listrow .wide{line-height:1.35}
 .xlbar{margin-block:-8px -8px}.xlbar .btn,.ltbar .btn{padding:4px 10px;font-size:12.5px}
+.xlbar.xlin{margin:0 0 0 auto;display:inline-flex}.xlbar.xlin .btn{font-weight:500;line-height:1.2;white-space:nowrap;letter-spacing:0;text-transform:none}
+.xlbar.xlin.xlfl{float:right;margin:0 0 2px 12px}
+.empsortrow>input.cbx,.empsortrow>select:not(.cb-h){flex:1 1 60px!important;min-width:0;width:auto;max-width:none!important}
+@media (max-width:640px){.xlhost.row>input.lq,.xlhost.row>input[type=search]{flex:1 1 100%;max-width:none!important}.xlhost.row>select:not(.cb-h),.xlhost.row>input.cbx{flex:1 1 0;min-width:0;width:auto}}.xlhost:is(h2,h3,.note){display:flow-root}h2.xlhost,h3.xlhost{line-height:26px}.note.xlhost{line-height:1.5}
 /* Masters with less scrolling (owner 2026-12-09): list chips, one tool row, help notes behind (i), budget tables folded, phone cards */
 .tablebox{position:relative}
 .mchips{display:flex;gap:6px;flex-wrap:wrap;align-items:center}.mchips button{border:1px solid var(--line);background:var(--panel);color:inherit;border-radius:999px;padding:5px 11px;font-size:13.5px;cursor:pointer;white-space:nowrap}
@@ -1808,16 +1812,30 @@ document.addEventListener("click",async e=>{const b=e.target.closest("[data-ltx]
     const m=t.match(/^(\d{1,2}) ([A-Z][a-z]{2}) (\d{4})$/);if(m&&MON3.includes(m[2]))return new Date(Date.UTC(+m[3],MON3.indexOf(m[2]),+m[1]));return t==="-"?"":t};
   const aoa=[ths.filter((_,i)=>keep[i]).map(th=>th.textContent.trim()),...[...T.querySelectorAll("tbody tr, tfoot tr")].map(tr=>[...tr.children].filter((_,i)=>keep[i]).map(cell))];
   const ws=XLSX.utils.aoa_to_sheet(aoa,{cellDates:true,dateNF:"dd-mmm-yyyy"});ws["!cols"]=aoa[0].map((h,i)=>({wch:Math.min(40,Math.max(h.length+2,...aoa.slice(1).map(r=>String(r[i] instanceof Date?"00-Mmm-0000":r[i]??"").length+1)))}));
-  const nm=((b.closest(".panel,section")||document).querySelector("h2.sec")?.textContent||"List").trim(),wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,nm.slice(0,31).replace(/[\\/?*[\]:]/g," "));
+  const nm=(xlTxt((b.closest(".panel,section")||document).querySelector("h2.sec"))||"List").trim(),wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,nm.slice(0,31).replace(/[\\/?*[\]:]/g," "));
   const blob=new Blob([XLSX.write(wb,{bookType:"xlsx",type:"array"})],{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"});
   if(await deliver(blob,`${nm.replace(/[^A-Za-z0-9]+/g,"-")}-${today()}.xlsx`))toast(`Saved ${aoa.length-1} row${aoa.length===2?"":"s"} to Excel`)});
 /* Export to Excel on every other list (masters, reports, notes, challans, slips ...): a button is added above each list table or row list as it appears */
 const XL_SKIP='#pplPX,.pplvers,#gdRates,#rightsBox,#pjNewWin,#mntPop,#pmDue,#bioDevs,#bioUm,#view-po,#view-sreg,#view-preg,#view-est,[id$="Form"],[id$="-form"],.ltbar,.tablebox:has(#estBody,#poBody,#poTot,#reqBody,#grnBody,#dl-lines,#v-alloc),.finx';
-const xlName=el=>((el.closest(".panel,section,.stack")||document).querySelector("h2.sec,h2,h3")?.textContent||"List").trim().replace(/\s+/g," ");
+const xlTxt=h=>h?[...h.childNodes].filter(n=>!(n.classList&&n.classList.contains("xlbar"))).map(n=>n.textContent).join(""):"";/* a heading's own words, without an Export button sitting in it */
+const xlName=el=>(xlTxt((el.closest(".panel,section,.stack")||document).querySelector("h2.sec,h2,h3"))||"List").trim().replace(/\s+/g," ");
 function xlTargets(){const T=[];document.querySelectorAll(".tablebox:not(:has(table.lt))").forEach(b=>{const t=b.querySelector("table");if(t&&t.tBodies[0]&&t.tBodies[0].rows.length)T.push(b)});
   new Set([...document.querySelectorAll(".listrow")].map(r=>r.parentElement)).forEach(c=>T.push(c));return T.filter(x=>!x.closest(XL_SKIP))}
-function xlEnsure(){const T=xlTargets(),S=new Set(T);T.forEach(t=>{const pv=t.previousElementSibling;if(pv&&pv.classList.contains("xlbar"))return;t.insertAdjacentHTML("beforebegin",`<div class="ltbar xlbar"><button class="btn" type="button" data-xlx title="Download this list as shown as an Excel file">Export to Excel</button></div>`)});
-  document.querySelectorAll(".xlbar").forEach(b=>{const n=b.nextElementSibling;if(!n||!S.has(n))b.remove()})}
+/* the Export button sits at the right end of the line just above its list (search/filter row, count line or heading) instead of on a row of its
+   own (owner 2026-12-10 "use the spacing correctly"); only where there is no such line does it get its own thin bar above the list */
+const XL_OWNROW='#view-mast :is([data-mp="sups"],[data-mp="custs"],[data-mp="items"])';/* these keep their hidden bar: the Masters tool row's Excel button clicks it */
+function xlHost(t){if(t.closest(XL_OWNROW))return null;let p=t.previousElementSibling,k=0;
+  if(!p&&t.parentElement&&t.parentElement.firstElementChild===t&&!t.parentElement.matches(".panel,section,.stack,.tablebox"))p=t.parentElement.previousElementSibling;
+  while(p&&(p.hidden||p.classList.contains("xlbar")||p.matches("template,script,style"))&&k++<3)p=p.previousElementSibling;
+  if(!p||p.hidden||p.matches("form,table,details,.panel,.tablebox,.cards,.banner,.htabs,[role=tablist],.ltbar,[hidden]")||p.querySelector("table,.tablebox,.listrow,textarea,.panel,.cards,.xlbar"))return null;
+  const d=getComputedStyle(p).display;if(d==="none")return null;
+  if(p.matches("h2,h3,.note"))return[p,"fl"];
+  if(d.endsWith("flex")&&p.querySelector("input,select,button")&&!p.matches(".stack"))return[p,"in"];return null}
+const XL_BTN=`<button class="btn" type="button" data-xlx title="Download this list as shown as an Excel file">Export to Excel</button>`;
+function xlEnsure(){const T=xlTargets(),S=new Set(T);T.forEach(t=>{const pv=t.previousElementSibling;if(pv&&pv.classList.contains("xlbar")&&!pv.classList.contains("xlin"))return;if(t.__xlb&&t.__xlb.isConnected)return;
+  const h=xlHost(t);if(h){const[p,m]=h;p.insertAdjacentHTML(m==="fl"?"afterbegin":"beforeend",`<span class="xlbar xlin xl${m}">${XL_BTN}</span>`);const b=m==="fl"?p.firstElementChild:p.lastElementChild;b.__xlt=t;t.__xlb=b;p.classList.add("xlhost");return}
+  t.insertAdjacentHTML("beforebegin",`<div class="ltbar xlbar">${XL_BTN}</div>`)});
+  document.querySelectorAll(".xlbar").forEach(b=>{const n=b.classList.contains("xlin")?b.__xlt:b.nextElementSibling;if(!n||!S.has(n)||!n.isConnected||(b.classList.contains("xlin")&&n.__xlb!==b))b.remove()})}
 /* a cut-off cell in a list shows its full text on hover */
 document.addEventListener("mouseover",e=>{const c=e.target.closest&&e.target.closest("table.lt td,.listrow .wide");if(c&&!c.title&&c.scrollWidth>c.clientWidth+1)c.title=c.innerText.replace(/\s+/g," ").trim()});
 /* when a list is redrawn its Export bar goes with it: put the bar back at once (before the screen is painted), not 0.12 s later,
@@ -1830,7 +1848,7 @@ const xlCell=el=>{const f=[...el.querySelectorAll("input:not([type=checkbox]):no
   const v=String(t).replace(/\s*\n+\s*/g," · ").trim(),n=v.replace(/[₹,\s]/g,"");if(/^₹?\s?-?[\d,]+(\.\d+)?$/.test(v)&&!isNaN(+n)&&n.length<15&&!/^0\d/.test(n))return+n;
   const m=v.match(/^(\d\d)\/(\d\d)\/(\d{4})$/);if(m)return new Date(Date.UTC(+m[3],+m[2]-1,+m[1]));return v==="-"?"":v};
 const onlyBtn=el=>{if(el.querySelector("input:not([type=checkbox]):not([type=button]):not([type=file]):not(.cbx),select,textarea"))return false;const w=x=>String(x||"").replace(/\s+/g,"");return w(el.textContent)===w([...el.querySelectorAll("button,a.btn,.x")].map(b=>b.textContent).join(""))};
-document.addEventListener("click",async e=>{const b=e.target.closest("[data-xlx]");if(!b)return;let t=b.parentElement.nextElementSibling;if(!t)return;
+document.addEventListener("click",async e=>{const b=e.target.closest("[data-xlx]");if(!b)return;let t=b.parentElement.__xlt||b.parentElement.nextElementSibling;if(!t)return;
   if(!window.XLSX){toast("Excel tools did not load. Check the connection and reload.");return}
   /* a long list showing only its newest rows: show every row first, so the file has them all */
   {const host=t.id?t:t.parentElement,lm=host&&host.querySelector("[data-limall]"),id=lm&&lm.dataset.limall;if(id&&LIMR[id]){LIM[id]=1e9;LIMR[id]();if(!t.isConnected)t=host.querySelector(".tablebox")||host.querySelector("table");if(!t)return}}
@@ -5192,7 +5210,7 @@ function renderEmp(){const B=$("#empList");if(!B)return;const q=key($("#emp-q").
   renderEmpFx(base);renderEmpCols();
   const C=$("#empCount");if(C)C.textContent=`${L.length} of ${base.length} employee${base.length===1?"":"s"} shown${empNarrow()?"":" · click a heading to sort"}`;
   if(L.length&&empNarrow()){const ex=cols.filter(c=>!["code","name","photo"].includes(c[0])),ph=cols.some(c=>c[0]==="photo");
-    B.innerHTML=`<div class="row" style="gap:6px;flex-wrap:wrap;margin-bottom:6px"><span class="note">Sort:</span><select id="emp-sortsel" aria-label="Sort by" style="width:auto;max-width:55%;flex:0 1 auto">${cols.filter(c=>c[3]).map(c=>`<option value="${c[0]}"${c[0]===empSort.k?" selected":""}>${esc(c[1])}</option>`).join("")}</select><button class="btn" type="button" data-empdir>${empSort.d>0?"▲ A-Z":"▼ Z-A"}</button><button class="btn" type="button" data-empxl>Export to Excel</button></div>`+
+    B.innerHTML=`<div class="row empsortrow" style="gap:6px;flex-wrap:wrap;margin-bottom:6px"><span class="note">Sort:</span><select id="emp-sortsel" aria-label="Sort by" style="width:auto;max-width:55%;flex:0 1 auto">${cols.filter(c=>c[3]).map(c=>`<option value="${c[0]}"${c[0]===empSort.k?" selected":""}>${esc(c[1])}</option>`).join("")}</select><button class="btn" type="button" data-empdir>${empSort.d>0?"▲ A-Z":"▼ Z-A"}</button><button class="btn" type="button" data-empxl>Export to Excel</button></div>`+
       L.map(e=>`<div class="empcard" style="display:flex;gap:10px;align-items:flex-start;padding:10px 4px;border-bottom:1px solid var(--line)">${ph?empPic(e,48):""}<div style="flex:1;min-width:0"><div class="row" style="gap:6px;flex-wrap:nowrap;align-items:baseline"><b>${esc(e.code||"")}</b><b style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis">${esc(e.name||"")}</b><button class="btn" type="button" data-empop="${esc(e.id)}">${ed?"Edit":"View"}</button></div>
         <div style="display:flex;flex-wrap:wrap;gap:2px 12px;font-size:13px;margin-top:2px">${ex.map(c=>{const v=c[2](e);return v===""?"":`<span><span class="note">${esc(c[1])}:</span> ${v}</span>`}).join("")}</div></div></div>`).join("");
     renderEmpForm();return}
