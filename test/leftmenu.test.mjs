@@ -13,3 +13,6 @@ console.log("leftmenu ok");
 // 2026-12-10: PC sidebar 30% narrower (236px -> 165px); long labels wrap onto two lines, never cut off
 assert.ok(app.includes(":root{--sbw:165px}"), "sidebar is 165px wide on PC");
 assert.ok(/\.mnav button\{[^}]*overflow-wrap:break-word/.test(app), "menu labels wrap instead of being cut");
+// 2026-12-10: PC button to hide / show the left menu, remembered in this browser
+assert.ok(app.includes('id="sbTog"') && app.includes('const SBOFF_K="zt-sb-off"'), "hide / show button, remembered");
+assert.ok(app.includes("body.has-sb.sb-off:not(.gated){padding-left:0}") && app.includes("body.has-sb.sb-off .mnav{display:none}"), "hidden menu gives the page the full width");
