@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 const app = readFileSync(new URL("../app.html", import.meta.url), "utf8");
-assert.ok(app.includes(':root{--popline:#1f4e8c}html[data-theme="dark"]{--popline:#5b8fd6}'), "dark blue edge, lighter blue in dark mode");
+assert.ok(app.includes(':root{--popline:#ff5f1f}html[data-theme="dark"]{--popline:#5b8fd6}'), "fluorescent orange edge in light mode (owner 2026-12-10), blue in dark mode");
 assert.ok(app.includes(".fpop,#grnForm.gpop,.modal>*,.zask-box,.updcard,.pa-xls-box{border:1px solid var(--popline)}"), "1px edge on every pop-up kind");
 assert.ok(app.includes(".hlpbox{border-left:1px solid var(--popline)}"), "Help side panel edge");
 assert.ok(/max-width:640px\)\{#grnForm\.gpop\{[^}]*border:0\}/.test(app), "full-screen GRN on the phone has no edge");
