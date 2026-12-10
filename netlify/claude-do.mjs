@@ -9,6 +9,15 @@
 import { randomBytes } from "node:crypto";
 import { ledgerView } from "./tally.mjs";
 import { rightsKit } from "./rights.mjs";
+import "../public/hr-calc.js"; // the same salary rules as the ERP and MY ZT (sets globalThis.HRC)
+const HRC = globalThis.HRC;
+// small copies of the helpers in netlify/ess.mjs (that file pulls in web-push; keep them the same)
+const ukeyE = (x) => String(x || "").toUpperCase().replace(/[^A-Z0-9]+/g, " ").trim();
+const attId = (code, m) => ukeyE(code).replace(/ /g, "") + "|" + m;
+function salFor(s, m) { if (!s) return null; const H = (Array.isArray(s.hist) ? s.hist : []).filter((h) => h && +h.rate > 0 && (!h.from || h.from <= m)).sort((a, b) => String(a.from || "").localeCompare(String(b.from || ""))); const h = H[H.length - 1]; return h ? { type: h.type === "Daily" ? "Daily" : "Monthly", rate: +h.rate } : null; }
+const ADJ_F = ["payout", "add1", "add2", "can", "tds", "d1", "d2"], ADJ_N = { can: "ncan", d1: "nd1", d2: "nd2", add1: "na1", add2: "na2" };
+function adjOf(s, m) { const p = s && s.adj && s.adj[m]; if (!p) return null; const o = {}; ADJ_F.forEach((f) => { if (+p[f] > 0) { o[f] = Math.round(+p[f]); const n = ADJ_N[f]; if (n && p[n]) o[n] = String(p[n]).slice(0, 40); } }); return Object.keys(o).length ? o : null; }
+function poutOf(set, rec, eid, m) { if (!set || !set.live || (set.from && m < set.from) || !rec || !rec.ok || !rec.ok.per) return null; const q = rec.ok.per[eid] || { a: 0 }; return { a: Math.max(0, Math.round(+q.a || 0)) }; }
 
 export const doOwner = () => String(process.env.CLAUDE_DO_USER || "YUSUF").trim();
 const HIST = (sql) => `WITH w AS (${sql} RETURNING coll,id,data,deleted,rev,created_rev,updated_by), h AS (INSERT INTO record_history(coll,id,data,deleted,rev,changed_by) SELECT coll,id,data,deleted,rev,updated_by FROM w) SELECT coll,id,rev,created_rev FROM w`;
@@ -249,6 +258,8 @@ export const DO_TOOLS = [
     inputSchema: { type: "object", additionalProperties: false, properties: { limit: N("Max rows, default 20") } } },
   { name: "party_ledger", description: "OWNER ONLY. A customer's or supplier's ledger from the Tally entries (Accounts > Party ledger): opening, every entry with running balance, closing. Then make the PDF or Excel the owner asked for with your own file tools (columns: Date, Voucher No., Type, Particulars, Narration, Debit, Credit, Balance), headed with the company name and period.",
     inputSchema: { type: "object", required: ["party"], additionalProperties: false, properties: { party: S("Customer or supplier name as in Tally (part of the name is enough)"), from: S("Optional from date YYYY-MM-DD"), to: S("Optional to date YYYY-MM-DD") } } },
+  { name: "payslip", description: "OWNER ONLY, read only (owner 2026-12-10: \"give me\" payslips). One employee's salary slip for a month, the same figures as ERP HR > Salary > Payslip and MY ZT: the paid salary HR imported for that month if there is one, else worked out from attendance with the ERP's own rules. Show it only to the owner in this chat; never send it to anyone, never put it in a shared file or message.",
+    inputSchema: { type: "object", required: ["employee", "month"], additionalProperties: false, properties: { employee: S("Employee name or code (from the Employee master)"), month: S("Month YYYY-MM, e.g. 2026-11") } } },
   { name: "bank_details", description: "OWNER ONLY. Our company's bank details, GSTIN, PAN and plant address as kept in Masters > Format settings, as text ready to paste in a message. Claude never sends it; the owner copies it.",
     inputSchema: { type: "object", additionalProperties: false, properties: { plant: S("Optional P1 or P2 for the plant address") } } },
 ];
@@ -327,6 +338,41 @@ export async function callDo(q, name, a = {}, ctx = {}) {
       return { company: COMPANY.name, tally_company: v.co, party: v.name, kind: v.kind === "cust" ? "Customer" : v.kind === "sup" ? "Supplier" : v.kind, period: { from: v.from, to: v.to || todayIST() }, data_from_tally: { from: v.dataFrom, to: v.dataTo },
         opening: dc(v.open), total_debit: inr(v.dr), total_credit: inr(v.cr), closing: dc(v.close), matches_tally_closing: v.adds, entries: R.length, rows: R.slice(0, 3000),
         note: "Balance is Dr when the party owes us. Make the PDF or Excel the owner asked for from these rows." };
+    }
+    if (name === "payslip") {
+      const m = String(a.month || ""); if (!/^\d{4}-\d{2}$/.test(m)) throw bad("Month as YYYY-MM");
+      const E = (await q("SELECT id, data FROM records WHERE coll='emps' AND NOT deleted")).map((r) => ({ ...(r.data || {}), id: r.id }));
+      const k = key(a.employee); let hit = E.filter((x) => key(x.code) === k); if (!hit.length) hit = E.filter((x) => key(x.name) === k);
+      if (!hit.length) hit = E.filter((x) => k.split(" ").every((w) => key([x.name, x.alias, x.code].join(" ")).includes(w)));
+      if (hit.length > 1) { const work = hit.filter((x) => (x.status || "Active") !== "Left"); if (work.length === 1) hit = work; }
+      if (!hit.length) throw bad(`No employee matches "${a.employee}"`);
+      if (hit.length > 1) throw bad(`More than one employee matches: ${hit.slice(0, 8).map((x) => `${x.name} (${x.code || "-"}, ${x.plant || ""}, ${x.status || "Active"})`).join("; ")}. Ask the owner which one.`);
+      const e = hit[0], pl = e.plant || "P1", nx = HRC.addMon(m, 1);
+      const one = async (coll, id) => { const r = (await q("SELECT data FROM records WHERE coll=$1 AND id=$2 AND NOT deleted", [coll, id]))[0]; return r ? r.data : null; };
+      const [set, sal, a1, b1, a2, b2, lv, hl, adv, kz, pset, prec, md] = await Promise.all([one("hrset", "_"), one("sal", String(e.id)), one("att", attId(e.code, m)), one("bio", attId(e.code, m)), one("att", attId(e.code, nx)), one("bio", attId(e.code, nx)),
+        q("SELECT data FROM records WHERE coll='leaves' AND NOT deleted AND data->>'eid'=$1", [String(e.id)]), q("SELECT data->>'date' AS d, data->>'plant' AS p FROM records WHERE coll='hols' AND NOT deleted"),
+        q("SELECT data FROM records WHERE coll='adv' AND NOT deleted AND data->>'eid'=$1", [String(e.id)]), q("SELECT data FROM records WHERE coll='kz' AND NOT deleted AND data->>'eid'=$1", [String(e.id)]),
+        one("pout", "set-" + pl), one("pout", pl + "-" + m), masters(q)]);
+      const S0 = set || {}, s = sal || {}, f = salFor(s, m), paid = (s.paid || {})[m];
+      let sl = null, how = "";
+      if (paid) { sl = HRC.oldSlip(paid, m, { rate: f && f.type !== "Daily" ? f.rate : 0, ctc: s.ctc, set: S0 }); how = "Salary paid, as imported by HR for this month"; }
+      else {
+        if (!f) throw bad(`${e.name} has no salary set in HR > Salary for ${m}`);
+        const R = HRC.month(m, { emp: e, rec: HRC.withBio(a1, b1), next: HRC.withBio(a2, b2), leaves: lv.map((x) => x.data), hols: hl.filter((h) => !h.p || h.p === pl).map((h) => h.d), sal: f, set: S0, upto: todayIST(), now: "23:59" });
+        if (!R || !R.money) throw bad(`No salary figures for ${e.name} in ${m} (attendance not filled?)`);
+        const pa = poutOf(pset, prec, e.id, m); let adj = adjOf(s, m); if (pa) { adj = { ...(adj || {}) }; adj.payout = pa.a; }
+        sl = HRC.slip(R, { advs: adv.map((x) => x.data), pf: !!s.pf, esic: !!s.esic, pt: !!s.pt, pfOut: !!s.pfOut, esiOut: !!s.esiOut, gender: e.gender, ctc: s.ctc, adj,
+          extra: kz.map((x) => x.data).filter((x) => x && x.status === "Approved" && x.fin && x.fin.rm === m && +x.fin.reward > 0).map((x) => ["Kaizen reward KZ-" + x.no, +x.fin.reward]),
+          emp: e, trainee: HRC.isTrainee(e), canYes: HRC.canYes(e), pstate: HRC.poutState(pset, prec, m), final: !!HRC.payDtOf(S0, pl, m) });
+        how = "Worked out from attendance with the ERP's salary rules" + (HRC.payDtOf(S0, pl, m) ? " (month finalised)" : " (month not finalised by HR yet: indicative)");
+      }
+      const P = plantsOf(md).find((x) => x.id === pl) || {}, payDt = HRC.payDtOf(S0, pl, m);
+      const html = HRC.slipDoc([{ sl, emp: e, plant: { name: P.name || "", addr: plantAddr(md, pl) }, payDt }], { co: "Zoom Technologies", print: false });
+      const L = (x) => (x || []).map((r) => [r[0], Math.round(+r[1] || 0)]);
+      return { employee: { name: e.name, code: e.code || "", dept: e.dept || "", desig: e.desig || "", plant: P.name || pl, doj: e.doj || "", status: e.status || "Active" }, month: m, source: how, paid_on: payDt || "",
+        salary: { type: sl.type || (f && f.type) || "", rate: Math.round(+sl.rate || 0) }, days: sl.days || null, earnings: { full_month: Math.round(+sl.full || 0), lost_for_days: Math.round(+sl.lostSum || 0), pay: Math.round(+sl.pay || 0), additions: L(sl.adds), extra: L(sl.extra), gross: Math.round(+sl.gross || 0) },
+        deductions: L(sl.ded), total_deductions: Math.round(+sl.dedSum || 0), net_pay: Math.round(+sl.net || 0), advance_left: Math.round(+sl.advLeft || 0), slip_html: html,
+        note: "Owner's eyes only. To give a PDF, save slip_html as a PDF with your own file tools and send it to the owner in this chat only." };
     }
     if (name === "bank_details") {
       const m = await masters(q), bank = ((m.salesCfg || {}).bank || BANK_DEF).trim(), pl = a.plant ? String(a.plant).toUpperCase() : "";
