@@ -811,6 +811,8 @@ button.btn.remindb{padding:2px 8px;font-size:12px}
 .stgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px}
 /* Party ledger: on a phone the voucher type and number go under Particulars, so Debit, Credit and Balance fit the screen */
 .pledt{min-width:820px}.pledt .pph{display:none}
+#pledPanel td.num{white-space:nowrap}#pledPanel .pledsum{width:auto;min-width:0}@media (max-width:700px){#pledPanel .pledsum{font-size:12px}#pledPanel .pledsum td,#pledPanel .pledsum th{padding:5px 4px}}
+#pledPanel .chip.ok{background:#e3f4ea;color:#17703f}#pledPanel .chip.warn{background:#fff3dc;color:#8a5a00}#pledPanel .chip.bad{background:#fde7e7;color:#b3261e}
 @media (max-width:700px){.pledt{min-width:0;font-size:12.5px}.pledt .pvc,.pledt .pdc{display:none}.pledt .pph{display:block}.pledt th,.pledt td{padding:6px 4px}.pledt td:first-child{white-space:nowrap}}
 /* Light grid lines in list tables (owner 2026-12-10, Sales register): faint 1px column and row lines on read-only lists and registers,
    light and dark. Left out: printed documents (.paper), phone card lists (table.lt and table.danm on phone), tables you type into
@@ -1488,8 +1490,8 @@ document.getElementById("rep-tabs").onclick=e=>{const b=e.target.closest("[data-
 </section>
 <section id="view-pled" class="stack" hidden>
   <div class="panel stack" id="pledPanel">
-    <div class="row" style="gap:8px;flex-wrap:wrap"><h2 class="sec">Party ledger</h2><span class="note" id="pled-st" style="margin:0"></span></div>
-    <div class="note" style="white-space:normal">Every entry of one customer or supplier ledger, as Tally shows it: opening balance, each voucher with the running balance, and closing balance. Read from Tally by the sync program on the accounts PC, about once an hour.</div>
+    <div class="row" style="gap:8px;flex-wrap:wrap;align-items:center"><h2 class="sec">Party ledger</h2><span class="dseg" role="group" aria-label="Which ledger"><button type="button" data-pledmode="tally" aria-pressed="true" title="The ledger as Tally has it">As per Tally</button><button type="button" data-pledmode="erp" aria-pressed="false" title="The ledger built from ERP invoices, GRNs, notes and payments">As per ERP</button><button type="button" data-pledmode="cmp" aria-pressed="false" title="Tally and ERP side by side: only the differences">Compare</button></span><span class="note" id="pled-st" style="margin:0"></span></div>
+    <div class="note" id="pled-note" style="white-space:normal">Every entry of one customer or supplier ledger, as Tally shows it: opening balance, each voucher with the running balance, and closing balance. Read from Tally by the sync program on the accounts PC, about once an hour.</div>
     <div class="row" style="gap:8px;flex-wrap:wrap;align-items:flex-end">
       <label class="f" style="flex:1 1 280px">Customer or supplier<input id="pled-party" list="pled-dl" placeholder="Type a few letters of the name" autocomplete="off"><datalist id="pled-dl"></datalist></label>
       <label class="f" style="flex:0 0 auto">Show<select id="pled-kind" style="width:auto"><option value="">Customers and suppliers</option><option value="cust">Customers only</option><option value="sup">Suppliers only</option></select></label>
@@ -12390,27 +12392,90 @@ $("#btn-pj-imp").onclick=()=>$("#pj-file").click();$("#pj-file").onchange=e=>{co
 views.push("pled");
 {const A=(MNAV.find(s=>s[0]==="Accounts")||[,[]])[1],k=A.findIndex(x=>x[0]==="acct");A.splice(k<0?A.length:k+1,0,["pled","📒","Party ledger"])}
 function pledCan(){return!!me&&(isRole("Admin","Director")||has("acct.view")||has("page.acct")||has("fin.view"))}
-const pled={list:null,status:[],busy:false,sel:"",data:null,err:"",want:""};
+const pled={list:null,status:[],busy:false,sel:"",data:null,err:"",want:"",mode:"",nm:"",show:""};
 const pledDrCr=v=>Math.abs(v)<0.005?"0.00":fmt(Math.abs(v))+(v>0?" Dr":" Cr");
 function pledFy(iso){const y=+iso.slice(0,4),m=+iso.slice(5,7);return m>=4?y:y-1}
 function pledDates(per){const t=today(),fy=pledFy(t),mo=t.slice(0,7),pm=addDays(mo+"-01",-1).slice(0,7),end=x=>addDays(addDays(x+"-28",4).slice(0,7)+"-01",-1);
   return per==="pfy"?[`${fy-1}-04-01`,`${fy}-03-31`]:per==="all"?[`${fy-1}-04-01`,t]:per==="m"?[mo+"-01",t]:per==="pm"?[pm+"-01",end(pm)]:[`${fy}-04-01`,t]}
 function pledFind(name){const L=pled.list||[];if(!name)return null;const k=key(name);return L.find(p=>p.id===name)||L.find(p=>p.name===name)||L.find(p=>key(p.name)===k)||(()=>{try{const o=tlData().LED.find(x=>csSame(x.party,name)||csSame(x.name,name));return o?L.find(p=>p.name===o.name)||null:null}catch(e){return null}})()}
+/* ERP side of the party ledger (owner 2026-12-10: "party ledger as per Tally, as per ERP, and a comparison").
+   One list per party, debit positive like Tally: sales invoices (old ERP ones too), receipts / TDS / short payments recorded on them, credit notes, SO advances,
+   booked GRN bills (supplier bill amount), debit notes, payments and TDS, and old-system opening bills that have no invoice / GRN with the same number. All plants: Tally keeps both plants in one company. */
+const pledErpCache={sig:"",L:[]};
+function pledErpParties(){const sig=[customers.length,suppliers.length,invoices.length,grns.length,obills.length].join("|");if(pledErpCache.sig===sig)return pledErpCache.L;
+  const m=new Map(),put=(n,k)=>{n=String(n||"").trim();if(!n)return;const x=key(n);if(!m.has(x))m.set(x,{name:n,kind:k})};
+  customers.forEach(c=>put(c&&c.name,"cust"));suppliers.forEach(s=>put(s&&s.name,"sup"));invoices.forEach(x=>put(x.cust,"cust"));grns.forEach(g=>put(g.sup,"sup"));obills.forEach(o=>put(o.party,o.kind==="sup"?"sup":"cust"));
+  pledErpCache.sig=sig;pledErpCache.L=[...m.values()].sort((a,b)=>a.name.localeCompare(b.name));return pledErpCache.L}
+/* the ERP name for a typed or Tally name: the master / document name, else the ERP party the Tally ledger is linked to on Tally sync */
+function pledErpName(n){if(!n)return"";const k=key(n),hit=pledErpParties().find(p=>key(p.name)===k);if(hit)return hit.name;
+  try{const o=tlData().LED.find(x=>csSame(x.name,n));if(o&&o.party)return o.party}catch(e){}return n}
+function pledErpEntries(name){const E=[],S=x=>csSame(x,name),add=(d,vt,no,dr,t,refs)=>{dr=r2(dr);if(d&&Math.abs(dr)>=0.005)E.push({d:String(d).slice(0,10),vt,no:no==null?"":String(no),dr,t,refs:(refs||[]).filter(Boolean).map(String)})};
+  const rc=(r,d0,on)=>{if(+r.amt)add(r.date||d0,"Receipt",r.ref||"",-r.amt,`Receipt against ${on}${r.ref?" · "+r.ref:""}`,[r.ref]);if(+r.tds)add(r.date||d0,"TDS",on,-r.tds,`TDS deducted by the customer on ${on}`,[]);if(+r.wo)add(r.date||d0,"Short payment",on,-r.wo,`Short payment adjusted on ${on}`,[])};
+  const invN=new Set(),grnN=new Set(),A=s=>{try{return s()}catch(e){return""}};
+  invoices.filter(x=>!x.cancelled&&S(x.cust)).forEach(x=>{const no=invNo(x),R=[no,A(()=>invStd(x)),A(()=>invLegacy(x))];R.forEach(v=>invN.add(pledKey(v)));add(x.date,"Sales",no,invTot(x),`Invoice ${no}${x.old?" (old ERP)":""}`,R);rcptsOf(x).forEach(r=>rc(r,x.date,no))});
+  cnotes.filter(n=>!n.cancelled&&S(n.party)).forEach(n=>{const no=ntNo("cn",n);add(n.date,"Credit Note",no,-ntCalc("cn",n).grand,`Credit note ${no}${n.reason?" · "+n.reason:""}`,[no])});
+  sorders.filter(s=>S(s.cust)).forEach(s=>(s.adv||[]).forEach(r=>{if(+r.amt)add(r.date,"Receipt",r.ref||"",-r.amt,`Advance against ${soLbl(s.no)}${r.ref?" · "+r.ref:""}`,[r.ref])}));
+  grns.filter(g=>g.status!=="With accounts"&&S(g.sup)).forEach(g=>{const b=String(g.inv||"");if(b)grnN.add(pledKey(b));add(g.invDate||g.date,"Purchase",b||"GRN "+g.no,-grnBill(g),`Bill ${b||"-"} · GRN ${g.no}${g.voucher?" · voucher "+g.voucher:""}${g.old?" (old ERP)":""}`,[b,g.voucher])});
+  dnotes.filter(d=>!d.cancelled&&d.reason!=="Rejected at GRN"&&S(d.party)).forEach(d=>{const no=ntNo("dn",d);add(d.date,"Debit Note",no,ntCalc("dn",d).grand,`Debit note ${no}${d.reason?" · "+d.reason:""}`,[no])});
+  pays.filter(p=>S(p.sup)).forEach(p=>{add(p.date,"Payment",p.ref||String(p.no),p.amount,`Payment ${p.no} · ${[p.mode,p.ref].filter(Boolean).join(" ")}${p.adv?" · advance against PO "+p.po:""}`,[p.ref]);if(+p.tds)add(p.date,"TDS",String(p.no),p.tds,`TDS deducted on payment ${p.no}`,[])});
+  obills.filter(o=>S(o.party)).forEach(o=>{const c=o.kind!=="sup",sg=c?1:-1;
+    if(!(c?invN:grnN).has(pledKey(o.bill))){add(o.date,c?"Sales":"Purchase",o.bill||"",sg*(+o.amt||0),`Opening bill ${o.bill||"(no number)"} (earlier system)`,[o.bill]);if(+o.prior)add(o.date,c?"Receipt":"Payment","",-sg*o.prior,`Paid before the ERP start · bill ${o.bill||""}`,[])}
+    if(c)rcptsOf(o).forEach(r=>rc(r,o.date,"bill "+(o.bill||"")))});
+  return E.sort((a,b)=>a.d.localeCompare(b.d)||b.dr-a.dr)}
+function pledErpView(name,from,to){const E=pledErpEntries(name),rows=[];let open=0;E.forEach(e=>{if(from&&e.d<from){open=r2(open+e.dr);return}if(to&&e.d>to)return;rows.push({...e})});
+  let bal=open;rows.forEach(r=>{bal=r2(bal+r.dr);r.bal=bal});const p=pledErpParties().find(x=>key(x.name)===key(name));
+  return{src:"erp",name,kind:p?p.kind:(rows.some(r=>r.vt==="Purchase")?"sup":"cust"),from,to,open,rows,close:bal,dr:r2(rows.reduce((a,r)=>a+(r.dr>0?r.dr:0),0)),cr:r2(rows.reduce((a,r)=>a+(r.dr<0?-r.dr:0),0)),first:E.length?E[0].d:""}}
+/* PLEDMATCH-START: Tally rows T and ERP rows E of one party, same period. Rules (simple on purpose):
+   1. same side (debit or credit) and the same number: Tally's voucher no. = the ERP number (invoice, credit / debit note, supplier bill, voucher no. typed at GRN booking, UTR),
+      or the ERP number is written in Tally's narration. Numbers are compared without spaces, slashes, leading zeros or the year ("Z1607/26-27" = "Z1607").
+   2. else same side, the same amount (within ₹1) and dates at most 10 days apart (closest date first).
+   Matched by number with amounts ₹1 or more apart = "Amount differs"; dates more than 31 days apart = "Date differs". Left over = only in Tally / only in ERP. */
+function pledKey(s){return String(s==null?"":s).toUpperCase().replace(/\s*\/?\s*\d{2}-\d{2}\s*$/,"").replace(/[^A-Z0-9]/g,"").replace(/(^|[A-Z])0+(?=\d)/g,"$1")}
+function pledMatch(T,E,days=10){const N=s=>String(s==null?"":s).toUpperCase().replace(/[^A-Z0-9]/g,""),dd=(a,b)=>Math.abs((Date.parse(a)-Date.parse(b))/864e5);
+  const t=T.map(r=>({r,k:pledKey(r.no),n:N(r.nar),u:0})),e=E.map(r=>({r,k:[...new Set([r.no,...(r.refs||[])].map(pledKey).filter(x=>x.length>=2))],n:[...new Set([r.no,...(r.refs||[])].map(N).filter(x=>x.length>=4))],u:0}));
+  const side=(a,b)=>(a.r.dr>0)===(b.r.dr>0),out={pairs:[],onlyT:[],onlyE:[]};
+  e.forEach(x=>{if(!x.k.length)return;let best=null,bs=Infinity;t.forEach(y=>{if(y.u||!side(x,y))return;const hit=(y.k.length>=2&&x.k.includes(y.k))||x.n.some(k=>y.n.includes(k));if(!hit)return;const s=Math.abs(x.r.dr-y.r.dr)*1e3+dd(x.r.d,y.r.d);if(s<bs){bs=s;best=y}});if(best){x.u=best.u=1;out.pairs.push({t:best.r,e:x.r,by:"no"})}});
+  e.forEach(x=>{if(x.u)return;let best=null,bs=Infinity;t.forEach(y=>{if(y.u||!side(x,y)||Math.abs(x.r.dr-y.r.dr)>=1)return;const g=dd(x.r.d,y.r.d);if(g<=days&&g<bs){bs=g;best=y}});if(best){x.u=best.u=1;out.pairs.push({t:best.r,e:x.r,by:"amt"})}});
+  out.pairs.forEach(p=>{p.diff=Math.round((p.e.dr-p.t.dr)*100)/100;p.st=Math.abs(p.diff)>=1?"amt":dd(p.e.d,p.t.d)>31?"date":"ok"});
+  out.onlyT=t.filter(y=>!y.u).map(y=>y.r);out.onlyE=e.filter(x=>!x.u).map(x=>x.r);return out}
+/* PLEDMATCH-END */
+const PLED_MONEY=/receipt|payment|contra|tds|journal|short/i;
+function pledWhy(side,r){const v=String(r.vt||""),m=/receipt|payment/i.test(v);
+  if(side==="t")return m?"Money entered in Tally, not in the ERP":/sales/i.test(v)?"Sales voucher in Tally, no ERP invoice with this number or amount":/purchase/i.test(v)?"Bill in Tally, no booked GRN with this bill no. or amount":/credit/i.test(v)?"Credit note in Tally, not in the ERP":/debit/i.test(v)?"Debit note in Tally, not in the ERP":"Entry made only in Tally ("+(v||"voucher")+")";
+  return m?"Money recorded in the ERP, not found in Tally":/sales/i.test(v)?"Invoice not entered in Tally (or a different amount)":/purchase/i.test(v)?"Booked GRN bill not entered in Tally (or a different amount)":"In the ERP, not found in Tally"}
+function pledCmp(D,X){const M=pledMatch(D.rows,X.rows),L=[];
+  M.pairs.filter(p=>p.st!=="ok").forEach(p=>L.push({st:p.st,d:p.t.d,vt:p.t.vt||p.e.vt,no:p.t.no||p.e.no,t:p.t.dr,e:p.e.dr,diff:p.st==="amt"?p.diff:0,why:p.st==="amt"?`Same number, amounts differ (ERP: ${p.e.t})`:`Same entry, dates differ: Tally ${dmy(p.t.d)}, ERP ${dmy(p.e.d)}`}));
+  M.onlyT.forEach(r=>L.push({st:"t",d:r.d,vt:r.vt,no:r.no,t:r.dr,e:null,diff:-r.dr,why:pledWhy("t",r)+(r.nar?` · ${r.nar}`:"")}));
+  M.onlyE.forEach(r=>L.push({st:"e",d:r.d,vt:r.vt,no:r.no,t:null,e:r.dr,diff:r.dr,why:pledWhy("e",r)+` · ${r.t}`}));
+  L.sort((a,b)=>a.d.localeCompare(b.d));const s=k=>r2(L.filter(x=>x.st===k).reduce((a,x)=>a+x.diff,0));
+  return{M,L,ok:M.pairs.filter(p=>p.st==="ok").length,openGap:r2(X.open-D.open),closeGap:r2(X.close-D.close),sumT:s("t"),sumE:s("e"),sumA:s("amt")}}
 async function pledLoad(){if(pled.busy)return;pled.busy=true;pled.err="";renderPled();
   try{if(!CLOUD){pled.list=[];pled.status=[]}else{const j=await api("tally/ledger");pled.list=j.parties||[];pled.status=j.status||[]}}catch(e){pled.err=e.message||"Could not load";pled.list=pled.list||[]}
-  pled.busy=false;if(pled.want){const w=pled.want;pled.want="";const p=pledFind(w);if(p){$("#pled-party").value=p.name;pledOpen(p)}else{$("#pled-party").value=w;pled.err=`"${w}" was not found among the Tally ledgers. Type the name as it is in Tally.`}}renderPled()}
+  pled.busy=false;if(pled.want){const w=pled.want;pled.want="";pledPick(w)}renderPled()}
+/* a party typed or picked: its Tally ledger (if any) loads for As per Tally and Compare; As per ERP needs no loading */
+function pledPick(v){v=String(v||"").trim();const p=pledFind(v);pled.nm=v;$("#pled-party").value=v;if(p&&p.id===pled.sel&&pled.data){renderPled();return}pledOpen(p)}
 async function pledOpen(p){pled.sel=p?p.id:"";pled.data=null;pled.err="";if(!p){renderPled();return}
   const per=$("#pled-per").value;if(per!=="own"){const[a,b]=pledDates(per);$("#pled-from").value=a;$("#pled-to").value=b}
   renderPled();try{const q=`tally/ledger?id=${encodeURIComponent(p.id)}&from=${$("#pled-from").value||""}&to=${$("#pled-to").value||""}`;const j=await api(q);if(pled.sel===p.id)pled.data=j}catch(e){pled.err=e.message||"Could not load"}renderPled()}
-function pledFill(){const dl=$("#pled-dl");if(!dl||!pled.list)return;const k=$("#pled-kind").value,sig=k+"|"+pled.list.length;if(dl.dataset.sig===sig)return;dl.dataset.sig=sig;
-  dl.innerHTML=pled.list.filter(p=>!k||p.kind===k).map(p=>`<option value="${esc(p.name)}">${p.kind==="cust"?"Customer":"Supplier"} · ${esc(pledDrCr(p.cl))}</option>`).join("")}
+function pledFill(){const dl=$("#pled-dl");if(!dl)return;const k=$("#pled-kind").value,T=pled.list||[],E=pledErpParties(),sig=k+"|"+T.length+"|"+pledErpCache.sig;if(dl.dataset.sig===sig)return;dl.dataset.sig=sig;
+  const seen=new Set(T.map(p=>key(p.name)));
+  dl.innerHTML=T.filter(p=>!k||p.kind===k).map(p=>`<option value="${esc(p.name)}">${p.kind==="cust"?"Customer":"Supplier"} · Tally ${esc(pledDrCr(p.cl))}</option>`).join("")+
+    E.filter(p=>(!k||p.kind===k)&&!seen.has(key(p.name))).map(p=>`<option value="${esc(p.name)}">${p.kind==="cust"?"Customer":"Supplier"} · ERP</option>`).join("")}
+const pledMode=()=>pled.mode||(pled.list&&pled.list.length?"tally":"erp");
+const PLED_NOTE={tally:"Every entry of one customer or supplier ledger, as Tally shows it: opening balance, each voucher with the running balance, and closing balance. Read from Tally by the sync program on the accounts PC, about once an hour.",
+  erp:"The same ledger built from ERP documents only: invoices, credit notes, receipts and advances recorded in the ERP, booked GRN bills, debit notes and payments. Both plants together, like Tally.",
+  cmp:"Tally and ERP side by side for the period. Only the differences are listed: entries in one and not the other, the same entry with a different amount, and the gap in the closing balance."};
 function renderPled(){const B=$("#pled-body"),S=$("#pled-st");if(!B)return;pledFill();
   const st=pled.status||[];S.textContent=st.length?"Read from Tally "+st.map(x=>`${x.at?(d=>dmy(`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`)+" "+String(d.getHours()).padStart(2,"0")+":"+String(d.getMinutes()).padStart(2,"0"))(new Date(x.at)):""}${st.length>1?" ("+x.co+")":""}`).join(", "):"";
+  const mode=pledMode();document.querySelectorAll("[data-pledmode]").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.pledmode===mode)));const N=$("#pled-note");if(N)N.textContent=PLED_NOTE[mode];
+  if(mode==="erp"){B.innerHTML=pledErpHtml();return}
   if(pled.busy&&!pled.list){B.innerHTML=`<div class="empty">Loading the list of parties…</div>`;return}
-  if(pled.list&&!pled.list.length&&!pled.err){B.innerHTML=`<div class="empty" style="white-space:normal">No party ledgers from Tally yet. They come from <b>Tally sync 1.3</b> on the accounts PC: download the new ZT-Tally-Sync.exe, open it once on that PC (it replaces the old one), then press <b>Sync now</b>. ${tlCan()?`<button class="linkbtn" type="button" data-pledgo-tally>Open Tally sync</button>`:""}</div>`;return}
+  if(pled.list&&!pled.list.length&&!pled.err){B.innerHTML=`<div class="empty" style="white-space:normal">No party ledgers from Tally yet. They come from <b>Tally sync 1.3</b> on the accounts PC: download the new ZT-Tally-Sync.exe, open it once on that PC (it replaces the old one), then press <b>Sync now</b>. Until then, <button class="linkbtn" type="button" data-pledmode="erp">see the ledger as per ERP</button>. ${tlCan()?`<button class="linkbtn" type="button" data-pledgo-tally>Open Tally sync</button>`:""}</div>`;return}
   const D=pled.data,p=(pled.list||[]).find(x=>x.id===pled.sel);
+  if(!p&&pled.nm&&!pled.err){B.innerHTML=`<div class="banner">"${esc(pled.nm)}" is not among the Tally ledgers. Pick the name from the list as it is in Tally, or link it on Tally sync. <button class="linkbtn" type="button" data-pledmode="erp">See it as per ERP</button></div>`;return}
   if(!p){B.innerHTML=(pled.err?`<div class="banner">${esc(pled.err)}</div>`:"")+(pled.list?`<div class="empty">Pick a customer or supplier above. ${pled.list.length} ledgers from Tally.</div>`:"");return}
   if(!D){B.innerHTML=pled.err?`<div class="banner">${esc(pled.err)}</div>`:`<div class="empty">Loading ${esc(p.name)}…</div>`;return}
+  if(mode==="cmp"){B.innerHTML=pledCmpHtml(D);return}
   const row=r=>`<tr><td>${dmy(r.d)}</td><td>${r.dr>0?"To":"By"} ${esc(r.by||"-")}<div class="pph" style="margin:0"><b>${fmt(Math.abs(r.dr))} ${r.dr>0?"Dr":"Cr"}</b> <span class="note">${esc([r.vt,r.no].filter(Boolean).join(" "))}</span></div>${r.nar?`<div class="note" style="margin:0">${esc(r.nar)}</div>`:""}</td><td class="pvc">${esc(r.vt||"")}</td><td class="pvc">${esc(r.no||"")}</td><td class="num pdc">${r.dr>0?fmt(r.dr):""}</td><td class="num pdc">${r.dr<0?fmt(-r.dr):""}</td><td class="num">${pledDrCr(r.bal)}</td></tr>`;
   B.innerHTML=`<div class="row" style="gap:12px;flex-wrap:wrap;margin-top:6px"><h3 class="rg" style="margin:0">${esc(D.name)}</h3><span class="chip">${D.kind==="cust"?"Customer":"Supplier"}</span><span class="note" style="margin:0">${esc(D.co)} · ${dmy(D.from)} to ${dmy(D.to)}</span></div>
   ${D.from>$("#pled-from").value&&$("#pled-from").value?`<div class="note">Tally sends entries from ${dmy(D.dataFrom)} only, so the ledger starts there.</div>`:""}
@@ -12421,28 +12486,70 @@ function renderPled(){const B=$("#pled-body"),S=$("#pled-st");if(!B)return;pledF
   <tr><td></td><td><b>Total of the period</b><div class="pph note" style="margin:0">Debit ${fmt(D.dr)} · Credit ${fmt(D.cr)}</div></td><td class="pvc"></td><td class="pvc"></td><td class="num pdc"><b>${fmt(D.dr)}</b></td><td class="num pdc"><b>${fmt(D.cr)}</b></td><td></td></tr>
   <tr><td>${dmy(D.to)}</td><td><b>Closing balance</b></td><td class="pvc"></td><td class="pvc"></td><td class="pdc"></td><td class="pdc"></td><td class="num"><b>${pledDrCr(D.close)}</b></td></tr></tbody></table></div>
   <div class="note">${D.rows.length} entr${D.rows.length===1?"y":"ies"}. Dr = ${D.kind==="cust"?"the customer owes us":"we paid ahead (advance)"}, Cr = ${D.kind==="cust"?"they paid ahead (advance)":"we owe the supplier"}. Use <b>Export to Excel</b> above the table for an Excel file.</div>`}
+/* As per ERP: same table as Tally's, particulars = the ERP document */
+function pledErpHtml(){const n=pled.nm;if(!n)return`<div class="empty">Pick a customer or supplier above. ${pledErpParties().length} parties in the ERP.</div>`;
+  const f=$("#pled-from").value,X=pledErpView(pledErpName(n),f,$("#pled-to").value);pled.erp=X;
+  if(!X.rows.length&&Math.abs(X.open)<0.005)return`<div class="empty">No ERP entries for ${esc(X.name)} from ${dmy(X.from)} to ${dmy(X.to)}.</div>`;
+  const row=r=>`<tr><td>${dmy(r.d)}</td><td>${esc(r.t)}<div class="pph" style="margin:0"><b>${fmt(Math.abs(r.dr))} ${r.dr>0?"Dr":"Cr"}</b> <span class="note">${esc(r.vt)}</span></div></td><td class="pvc">${esc(r.vt)}</td><td class="pvc">${esc(r.no)}</td><td class="num pdc">${r.dr>0?fmt(r.dr):""}</td><td class="num pdc">${r.dr<0?fmt(-r.dr):""}</td><td class="num">${pledDrCr(r.bal)}</td></tr>`;
+  return`<div class="row" style="gap:12px;flex-wrap:wrap;margin-top:6px"><h3 class="rg" style="margin:0">${esc(X.name)}</h3><span class="chip">${X.kind==="cust"?"Customer":"Supplier"}</span><span class="note" style="margin:0">As per ERP · ${dmy(X.from)} to ${dmy(X.to)}</span></div>
+  ${X.first&&f&&X.first>f?`<div class="note">The first ERP entry of this party is on ${dmy(X.first)}. Anything before that is only in Tally.</div>`:""}
+  <div class="tablebox"><table class="mt pledt"><thead><tr><th>Date</th><th>Particulars</th><th class="pvc">Type</th><th class="pvc">No.</th><th class="num pdc">Debit ₹</th><th class="num pdc">Credit ₹</th><th class="num">Balance ₹</th></tr></thead><tbody>
+  <tr><td>${dmy(X.from)}</td><td><b>Opening balance</b></td><td class="pvc"></td><td class="pvc"></td><td class="num pdc">${X.open>0?fmt(X.open):""}</td><td class="num pdc">${X.open<0?fmt(-X.open):""}</td><td class="num"><b>${pledDrCr(X.open)}</b></td></tr>
+  ${X.rows.map(row).join("")}
+  <tr><td></td><td><b>Total of the period</b><div class="pph note" style="margin:0">Debit ${fmt(X.dr)} · Credit ${fmt(X.cr)}</div></td><td class="pvc"></td><td class="pvc"></td><td class="num pdc"><b>${fmt(X.dr)}</b></td><td class="num pdc"><b>${fmt(X.cr)}</b></td><td></td></tr>
+  <tr><td>${dmy(X.to)}</td><td><b>Closing balance</b></td><td class="pvc"></td><td class="pvc"></td><td class="pdc"></td><td class="pdc"></td><td class="num"><b>${pledDrCr(X.close)}</b></td></tr></tbody></table></div>
+  <div class="note">${X.rows.length} entr${X.rows.length===1?"y":"ies"} from the ERP. Receipts and payments show only if they were entered in the ERP; most are made in Tally, so use <b>Compare</b> to see what is missing.</div>`}
+const PLED_ST={t:["Only in Tally","warn"],e:["Only in ERP","warn"],amt:["Amount differs","bad"],date:["Date differs",""]};
+const pledBill=vt=>/sales|purchase|credit|debit/i.test(String(vt||""));
+const pledGapTxt=v=>Math.abs(v)<0.5?"0.00":(v>0?"+":"−")+fmt(Math.abs(v));
+/* Compare: balances, counts, and only the entries that differ */
+function pledCmpHtml(D){const X=pledErpView(pledErpName(pled.nm||D.name),D.from,D.to),C=pledCmp(D,X),sh=pled.show;pled.cmp={D,X,C};
+  const L=C.L.filter(r=>!sh||(sh==="bill"?pledBill(r.vt):!pledBill(r.vt))),cnt=k=>C.L.filter(r=>r.st===k).length;
+  const chip=(k,n)=>n?`<span class="chip ${PLED_ST[k][1]}">${n} ${PLED_ST[k][0].toLowerCase()}</span>`:"";
+  return`<div class="row" style="gap:12px;flex-wrap:wrap;margin-top:6px"><h3 class="rg" style="margin:0">${esc(D.name)}</h3><span class="chip">${D.kind==="cust"?"Customer":"Supplier"}</span><span class="note" style="margin:0">Tally vs ERP · ${dmy(D.from)} to ${dmy(D.to)}${csSame(X.name,D.name)?"":" · ERP name "+esc(X.name)}</span></div>
+  <div class="row" style="gap:10px;flex-wrap:wrap;align-items:flex-start">
+  <div style="flex:0 1 auto;max-width:100%;overflow-x:auto"><table class="mt pledsum"><thead><tr><th></th><th class="num">Tally ₹</th><th class="num">ERP ₹</th><th class="num">ERP − Tally</th></tr></thead><tbody>
+  <tr><td>Opening</td><td class="num">${pledDrCr(D.open)}</td><td class="num">${pledDrCr(X.open)}</td><td class="num">${pledGapTxt(C.openGap)}</td></tr>
+  <tr><td><b>Closing</b></td><td class="num"><b>${pledDrCr(D.close)}</b></td><td class="num"><b>${pledDrCr(X.close)}</b></td><td class="num"${Math.abs(C.closeGap)>=0.5?' style="color:var(--danger);font-weight:700"':""}>${pledGapTxt(C.closeGap)}</td></tr></tbody></table></div>
+  <div class="stack" style="gap:6px;flex:1 1 300px"><div class="row" style="gap:6px;flex-wrap:wrap"><span class="chip ok">${C.ok} match</span>${chip("amt",cnt("amt"))}${chip("t",cnt("t"))}${chip("e",cnt("e"))}${chip("date",cnt("date"))}</div>
+  <div class="note" style="margin:0">${Math.abs(C.closeGap)<0.5?"The closing balances agree.":`Closing gap ${pledGapTxt(C.closeGap)} = opening gap ${pledGapTxt(C.openGap)}, only in ERP ${pledGapTxt(C.sumE)}, only in Tally ${pledGapTxt(C.sumT)}, amount differences ${pledGapTxt(C.sumA)}.`}</div></div></div>
+  ${C.L.length?`<div class="row" style="gap:8px;flex-wrap:wrap;align-items:center"><b>Differences</b><select id="pled-cshow" style="width:auto" aria-label="Which differences"><option value=""${!sh?" selected":""}>All (${C.L.length})</option><option value="bill"${sh==="bill"?" selected":""}>Bills and notes (${C.L.filter(r=>pledBill(r.vt)).length})</option><option value="money"${sh==="money"?" selected":""}>Receipts, payments, journals (${C.L.filter(r=>!pledBill(r.vt)).length})</option></select></div>
+  ${L.length?`<div class="tablebox"><table class="mt pledt"><thead><tr><th>Date</th><th>What</th><th class="pvc">Type</th><th class="pvc">No.</th><th class="num pdc">Tally ₹</th><th class="num pdc">ERP ₹</th><th class="num">ERP − Tally</th></tr></thead><tbody>
+  ${L.map(r=>`<tr><td>${dmy(r.d)}</td><td><span class="chip ${PLED_ST[r.st][1]}">${PLED_ST[r.st][0]}</span> ${esc(r.why)}<div class="pph note" style="margin:0">${esc([r.vt,r.no].filter(Boolean).join(" "))} · Tally ${r.t==null?"-":pledDrCr(r.t)} · ERP ${r.e==null?"-":pledDrCr(r.e)}</div></td><td class="pvc">${esc(r.vt||"")}</td><td class="pvc">${esc(r.no||"")}</td><td class="num pdc">${r.t==null?"-":pledDrCr(r.t)}</td><td class="num pdc">${r.e==null?"-":pledDrCr(r.e)}</td><td class="num">${r.st==="date"?"":pledGapTxt(r.diff)}</td></tr>`).join("")}</tbody></table></div>`:`<div class="empty">Nothing of this kind differs.</div>`}`
+  :`<div class="empty">No differences: every entry of the period matches.</div>`}
+  <details class="note"><summary style="cursor:pointer">How entries are matched</summary>An entry matches when it is on the same side (debit or credit) and has <b>the same number</b> (Tally voucher no. = ERP invoice, credit or debit note no., the voucher no. typed when the GRN was booked, or the ERP number or UTR written in Tally's narration; spaces, slashes, leading zeros and the year are ignored, so Z1607/26-27 = Z1607). If no number matches, <b>the same amount</b> (within ₹1) within 10 days matches. The same number with a different amount shows as <b>Amount differs</b>. Anything left is <b>Only in Tally</b> or <b>Only in ERP</b>.</details>`}
+function docPledCmp(P){const{D,X,C}=P;return docHead("LEDGER COMPARISON: TALLY VS ERP")+kvT([[[D.kind==="cust"?"Customer":"Supplier",`<b>${esc(D.name)}</b>`],["Period",`${dmon(D.from)} to ${dmon(D.to)}`],["Printed on",dmon(today())]],[["Closing as per Tally",pledDrCr(D.close)],["Closing as per ERP",pledDrCr(X.close)],["Gap (ERP − Tally)",pledGapTxt(C.closeGap)]]])+
+  `<p class="small" style="margin:8px 0 4px">${C.ok} entries match. Opening gap ${pledGapTxt(C.openGap)}, only in ERP ${pledGapTxt(C.sumE)}, only in Tally ${pledGapTxt(C.sumT)}, amount differences ${pledGapTxt(C.sumA)}.</p>
+  <table><thead><tr><th style="width:11%">Date</th><th style="width:13%">Status</th><th>What</th><th style="width:10%">Type</th><th style="width:11%">No.</th><th class="r" style="width:12%">Tally ₹</th><th class="r" style="width:12%">ERP ₹</th></tr></thead><tbody>
+  ${C.L.map(r=>`<tr><td>${dmon(r.d)}</td><td>${PLED_ST[r.st][0]}</td><td>${esc(r.why)}</td><td>${esc(r.vt||"")}</td><td>${esc(r.no||"")}</td><td class="r">${r.t==null?"-":pledDrCr(r.t)}</td><td class="r">${r.e==null?"-":pledDrCr(r.e)}</td></tr>`).join("")||`<tr><td colspan="7">No differences.</td></tr>`}</tbody></table>`}
 function docPartyLedger(D){const c=D.kind==="cust"?custByName(D.name)||{}:(suppliers||[]).find(x=>csSame(x.name,D.name))||{};
-  return docHead("LEDGER ACCOUNT")+kvT([[[D.kind==="cust"?"Customer":"Supplier",`<b>${esc(D.name)}</b>`],["GSTIN",esc(c.gstin||"-")],["Period",`${dmon(D.from)} to ${dmon(D.to)}`]],[["Address",esc([c.addr,c.city,c.pin].filter(Boolean).join(", "))],["Contact",esc([c.contact,c.phone].filter(Boolean).join(" · ")||"-")],["Printed on",dmon(today())]]])+
+  return docHead(D.src==="erp"?"LEDGER ACCOUNT (AS PER ERP)":"LEDGER ACCOUNT")+kvT([[[D.kind==="cust"?"Customer":"Supplier",`<b>${esc(D.name)}</b>`],["GSTIN",esc(c.gstin||"-")],["Period",`${dmon(D.from)} to ${dmon(D.to)}`]],[["Address",esc([c.addr,c.city,c.pin].filter(Boolean).join(", "))],["Contact",esc([c.contact,c.phone].filter(Boolean).join(" · ")||"-")],["Printed on",dmon(today())]]])+
   `<table><thead><tr><th style="width:11%">Date</th><th>Particulars</th><th style="width:11%">Vch type</th><th style="width:12%">Vch No.</th><th class="r" style="width:12%">Debit ₹</th><th class="r" style="width:12%">Credit ₹</th><th class="r" style="width:14%">Balance ₹</th></tr></thead><tbody>
   <tr><td>${dmon(D.from)}</td><td><b>Opening balance</b></td><td></td><td></td><td class="r">${D.open>0?fmt(D.open):""}</td><td class="r">${D.open<0?fmt(-D.open):""}</td><td class="r"><b>${pledDrCr(D.open)}</b></td></tr>
-  ${D.rows.map(r=>`<tr><td>${dmon(r.d)}</td><td>${r.dr>0?"To":"By"} ${esc(r.by||"")}${r.nar?`<br><span class="small">${esc(r.nar)}</span>`:""}</td><td>${esc(r.vt||"")}</td><td>${esc(r.no||"")}</td><td class="r">${r.dr>0?fmt(r.dr):""}</td><td class="r">${r.dr<0?fmt(-r.dr):""}</td><td class="r">${pledDrCr(r.bal)}</td></tr>`).join("")}
+  ${D.rows.map(r=>`<tr><td>${dmon(r.d)}</td><td>${D.src==="erp"?esc(r.t):`${r.dr>0?"To":"By"} ${esc(r.by||"")}`}${r.nar?`<br><span class="small">${esc(r.nar)}</span>`:""}</td><td>${esc(r.vt||"")}</td><td>${esc(r.no||"")}</td><td class="r">${r.dr>0?fmt(r.dr):""}</td><td class="r">${r.dr<0?fmt(-r.dr):""}</td><td class="r">${pledDrCr(r.bal)}</td></tr>`).join("")}
   <tr><td></td><td><b>Total</b></td><td></td><td></td><td class="r"><b>${fmt(D.dr)}</b></td><td class="r"><b>${fmt(D.cr)}</b></td><td></td></tr>
   <tr><td>${dmon(D.to)}</td><td><b>Closing balance</b></td><td></td><td></td><td></td><td></td><td class="r"><b>${pledDrCr(D.close)}</b></td></tr></tbody></table>
   <p class="small" style="margin-top:12px">Please check this ledger and tell us within 15 days if anything does not match your books.</p>
   <div class="foot small" style="margin-top:40px"><div></div><div style="text-align:right">For ${COMPANY.name}<br><br><br>Accounts</div></div>`}
-const pledFile=D=>pdfName("Ledger",pdfShort(D.name,40),dmy(D.from),"to",dmy(D.to));
+const pledFile=(D,w)=>pdfName(w?"Ledger "+w:"Ledger",pdfShort(D.name,40),dmy(D.from),"to",dmy(D.to));
 /* open the page on a party, from Vendor payments / Customer statements (ERP name: matched to the Tally ledger by name or by the Tally sync link) */
 function pledGo(name){pled.want=name||"";show("pled")}
-{const s0=show;show=function(v){s0(v);if(navCur()==="pled"){if(!pled.list&&!pled.busy)pledLoad();else{if(pled.want){const w=pled.want;pled.want="";const p=pledFind(w);$("#pled-party").value=p?p.name:w;pledOpen(p)}renderPled()}}}}
-$("#pled-party").addEventListener("change",e=>{const p=pledFind(e.target.value.trim());if(p&&p.id===pled.sel)return;if(!p&&e.target.value.trim()){pled.sel="";pled.data=null;pled.err="Not found among the Tally ledgers. Pick a name from the list.";renderPled();return}pledOpen(p)});
-$("#pled-party").addEventListener("input",e=>{const v=e.target.value,p=(pled.list||[]).find(x=>x.name===v);if(p&&p.id!==pled.sel)pledOpen(p)});
+{const s0=show;show=function(v){s0(v);if(navCur()==="pled"){if(!pled.list&&!pled.busy)pledLoad();else{if(pled.want){const w=pled.want;pled.want="";pledPick(w)}renderPled()}}}}
+$("#pled-party").addEventListener("change",e=>pledPick(e.target.value));
+$("#pled-party").addEventListener("input",e=>{const v=e.target.value;if(v&&v!==pled.nm&&((pled.list||[]).some(x=>x.name===v)||pledErpParties().some(x=>x.name===v)))pledPick(v)});
 $("#pled-kind").addEventListener("change",renderPled);
-$("#pled-per").addEventListener("change",()=>{const per=$("#pled-per").value;if(per!=="own"){const[a,b]=pledDates(per);$("#pled-from").value=a;$("#pled-to").value=b}const p=(pled.list||[]).find(x=>x.id===pled.sel);if(p)pledOpen(p)});
-["pled-from","pled-to"].forEach(id=>$("#"+id).addEventListener("change",()=>{$("#pled-per").value="own";const p=(pled.list||[]).find(x=>x.id===pled.sel);if(p)pledOpen(p)}));
+$("#pled-per").addEventListener("change",()=>{const per=$("#pled-per").value;if(per!=="own"){const[a,b]=pledDates(per);$("#pled-from").value=a;$("#pled-to").value=b}const p=(pled.list||[]).find(x=>x.id===pled.sel);if(p)pledOpen(p);else renderPled()});
+["pled-from","pled-to"].forEach(id=>$("#"+id).addEventListener("change",()=>{$("#pled-per").value="own";const p=(pled.list||[]).find(x=>x.id===pled.sel);if(p)pledOpen(p);else renderPled()}));
 {const[a,b]=pledDates("fy");$("#pled-from").value=a;$("#pled-to").value=b}
 $("#pledPanel").addEventListener("click",e=>{const t=e.target.closest("button");if(!t)return;
   if(t.hasAttribute("data-pledgo-tally")){show("tally");return}
-  if(t.id==="pled-prev"||t.id==="pled-pdf"){const D=pled.data;if(!D){toast(pled.sel?"The ledger is still loading, try again in a moment":"Pick a customer or supplier first");return}const doc=docPartyLedger(D),file=pledFile(D);if(t.id==="pled-prev")docPv({title:`ledger · ${D.name}`,doc,file});else savePDF(doc,file)}});
+  if(t.dataset.pledmode){pled.mode=t.dataset.pledmode;if(pled.mode!=="erp"&&!pled.list&&!pled.busy){pledLoad();return}renderPled();return}
+  if(t.id==="pled-prev"||t.id==="pled-pdf"){const m=pledMode();let doc,file,ttl;
+    if(m==="erp"){const X=pled.nm&&pledErpView(pledErpName(pled.nm),$("#pled-from").value,$("#pled-to").value);if(!X){toast("Pick a customer or supplier first");return}doc=docPartyLedger(X);file=pledFile(X,"as per ERP");ttl=`ledger as per ERP · ${X.name}`}
+    else{const D=pled.data;if(!D){toast(pled.sel?"The ledger is still loading, try again in a moment":"Pick a customer or supplier first");return}
+      if(m==="cmp"){const P=pled.cmp&&pled.cmp.D===D?pled.cmp:(pledCmpHtml(D),pled.cmp);doc=docPledCmp(P);file=pledFile(D,"Tally vs ERP");ttl=`Tally vs ERP · ${D.name}`}else{doc=docPartyLedger(D);file=pledFile(D);ttl=`ledger · ${D.name}`}}
+    if(t.id==="pled-prev")docPv({title:ttl,doc,file});else savePDF(doc,file)}});
+$("#pledPanel").addEventListener("change",e=>{if(e.target.id==="pled-cshow"){pled.show=e.target.value;renderPled()}});
 document.addEventListener("click",e=>{const b=e.target.closest("[data-pledgo]");if(!b)return;e.preventDefault();pledGo(b.dataset.pledgo)});
 /* menu order (owner 2026-12-04): sections follow the work, Masters & admin last; inside a section the daily steps first.
    A page not named here (added later) keeps its place after the named ones. */
