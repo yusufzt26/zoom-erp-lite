@@ -11,6 +11,8 @@ assert.ok(app.includes("Minimise</button>${ZX_BTN}`"), "form pop-ups: × after M
 assert.ok(app.includes('id="btn-g-cancel">Cancel</button>${ZX_BTN}</div>'), "GRN pop-up: × after Cancel");
 assert.ok(app.includes("navMback(n);zxAdd(n);new MutationObserver(()=>{navMback(n);zxAdd(n)})"), "every .modal window and the confirm box get the ×");
 assert.ok(app.includes('n.classList.contains("pa-xls")||n.classList.contains("updbox"))zxAdd(n)'), "parameter sheet viewer and update notice too");
-assert.ok(app.includes('!b.hasAttribute("data-zx")&&b.getClientRects().length'), "Back never clicks the × itself (no loop)");
+assert.ok(app.includes('!b.hasAttribute("data-zx")&&(b.getClientRects().length'), "Back never clicks the × itself (no loop)");
 assert.ok(app.includes("if(hit)host.classList.add(\"zxpad\")"), "× never covers a button or title");
 console.log("popframe ok");
+assert.ok(app.includes(".fpop .zxhid,.zxw .zxhid{display:none!important}") && app.includes("if(on)zxHideClose(f);") && app.includes("host.prepend(b);zxHideClose(host);"), "own Close button hidden beside the × (owner 2026-12-10)");
+assert.ok(app.includes('(b.getClientRects().length||(b.classList.contains("zxhid")&&el.contains(b)&&el.getClientRects().length))'), "Back still uses the hidden Close");

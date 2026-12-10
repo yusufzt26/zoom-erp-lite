@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#1d3346">
-<meta name="zt-build" content="3954fc635c8f">
+<meta name="zt-build" content="dd1ed2d580c0">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/favicon.png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
@@ -428,6 +428,8 @@ section.fpop{background:var(--bg)!important;width:min(1320px,96vw)}
 .zx{display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;width:32px;height:32px;padding:0;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:var(--ink);font:inherit;font-size:22px;line-height:1;cursor:pointer}
 .zx:hover,.zx:focus-visible{background:var(--danger);border-color:var(--danger);color:#fff}
 .zxw{position:relative}.zxabs{position:absolute;top:12px;right:12px;z-index:3}.zxw.zxpad{padding-top:52px}
+/* the window's own "Close" button is not needed beside the × (owner 2026-12-10); it stays in the page for Back to use */
+.fpop .zxhid,.zxw .zxhid{display:none!important}
 .zask-box .zxabs{top:10px;right:10px}.zask-box .zask-q{padding-right:36px}
 @media (max-width:760px){#fu-form.fpop,#cu-form.fpop,#pcrForm.fpop,#pcrAcctForm.fpop{width:100%}.fpop,section.fpop{top:0;bottom:0;width:100%;max-height:none;border-radius:0;border:0;padding-top:calc(10px + env(safe-area-inset-top,0px));padding-bottom:calc(16px + env(safe-area-inset-bottom,0px))}
   #pjNewWin.modal{padding:0;align-items:stretch}#pjNewWin .mpbox{max-width:none;max-height:none;height:100%;border-radius:0;border:0;padding-top:calc(10px + env(safe-area-inset-top,0px))}}
@@ -2094,7 +2096,7 @@ function navDirty(){if(!NAV.dirty)return false;const v=navCur(),V=$("#view-"+v);
 const NAV_ASK="You have typed changes here that are not saved yet.\n\nGo back and lose them?";
 function navLeaveOk(){return!navDirty()||confirm(NAV_ASK.replace("Go back","Leave this page"))}
 /* close a window or form the way its own button does (Close, Cancel, Later, Keep it, ✕ ...) */
-function navCloseEl(el){const bs=[...el.querySelectorAll("button")].filter(b=>!b.disabled&&!b.hasAttribute("data-ztback")&&!b.hasAttribute("data-zx")&&b.getClientRects().length);
+function navCloseEl(el){const bs=[...el.querySelectorAll("button")].filter(b=>!b.disabled&&!b.hasAttribute("data-ztback")&&!b.hasAttribute("data-zx")&&(b.getClientRects().length||(b.classList.contains("zxhid")&&el.contains(b)&&el.getClientRects().length)));
   const t=b=>(b.textContent||"").replace(/[←‹✕×]/g,"").trim().toLowerCase();
   const b=bs.find(b=>/^(close|cancel|back|back to correct|later|not now|keep it)$/.test(t(b)))||bs.find(b=>b.dataset.pv==="back"||/(^|-)(x|close|cancel|later|back)$/.test(b.id||"")||/^(close|cancel)/i.test(b.getAttribute("aria-label")||""))||bs.find(b=>/^[✕×xX]$/.test((b.textContent||"").trim()));
   if(b){b.click();return true}return false}
@@ -2152,11 +2154,12 @@ function navMback(d){if(!document.body.contains(d)||d.classList.contains("zask")
 document.addEventListener("click",e=>{if(e.target.closest("[data-ztback]")){e.preventDefault();e.stopPropagation();$("#backBtn").onclick()}},true);
 /* close × at the top right of every pop-up window (owner 2026-12-10, symbol only). Windows Back can close use the shared Back (unsaved warning);
    the parameter sheet viewer and the update notice use their own Close / Later. A window that already has its own ✕ keeps that one. */
+const zxHideClose=el=>el.querySelectorAll("button").forEach(b=>{if(!b.hasAttribute("data-zx")&&/^close$/i.test((b.textContent||"").replace(/[✕×]/g,"").trim()))b.classList.add("zxhid")});
 const ZX_BTN=`<button type="button" class="zx" data-zx data-ztback title="Close" aria-label="Close this window">×</button>`;
 function zxAdd(d){const host=d.firstElementChild;if(!host||!document.body.contains(d)||host.querySelector(":scope>[data-zx]"))return;
   if([...host.querySelectorAll("button")].some(b=>!b.hasAttribute("data-zx")&&/^[✕×]$/.test((b.textContent||"").trim())))return;
   const own=d.classList.contains("pa-xls")||d.classList.contains("updbox"),t=document.createElement("template");
-  t.innerHTML=own?ZX_BTN.replace(" data-ztback",""):ZX_BTN;const b=t.content.firstChild;b.classList.add("zxabs");host.classList.add("zxw");host.prepend(b);
+  t.innerHTML=own?ZX_BTN.replace(" data-ztback",""):ZX_BTN;const b=t.content.firstChild;b.classList.add("zxabs");host.classList.add("zxw");host.prepend(b);zxHideClose(host);
   if(d.classList.contains("zask"))return; /* the question leaves room for it */
   requestAnimationFrame(()=>{if(!b.isConnected)return;const r=b.getBoundingClientRect(),hit=[...host.querySelectorAll("button,input,select,textarea,h2,h3,b,.chip")].some(x=>{if(x===b||!x.getClientRects().length)return false;const q=x.getBoundingClientRect();return q.left<r.right&&q.right>r.left&&q.top<r.bottom&&q.bottom>r.top});
     if(hit)host.classList.add("zxpad")})}
@@ -2173,7 +2176,7 @@ function fpopSync(){let any=false;const ov=FPOP_VIEWS.find(x=>{const e=$("#view-
     const min=on&&!!f.dataset.fpmin;
     if(f._fpH!==false&&!f.hidden)f._opener=fpLast&&Date.now()-fpLast.t<1500?fpLast.k:"";f._fpH=f.hidden; /* remember the button that opened it */
     if(on!==f.classList.contains("fpop")){f.classList.toggle("fpop",on);if(on)f.scrollTop=0}f.classList.toggle("fpmin",min);
-    if(on&&!min)any=true;
+    if(on&&!min)any=true;if(on)zxHideClose(f);
     if(on&&!f.querySelector(":scope>[data-fpback]")){const h=document.createElement("div");h.className="fphead";h.setAttribute("data-fpback","");
       h.innerHTML=`<button type="button" class="mback" data-ztback title="Back (closes this window)">${NAV_MBACK}</button><button type="button" class="mback" data-fpminb title="Keep what you typed, put this window in the bar at the bottom and open another one"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 18h12"/></svg>Minimise</button>${ZX_BTN}`;f.prepend(h)}}
   document.body.classList.toggle("fpop-on",any);let bg=$("#fpopBg");if(any&&!bg){bg=document.createElement("div");bg.id="fpopBg";document.body.appendChild(bg)}if(bg)bg.hidden=!any;fpTray()}
