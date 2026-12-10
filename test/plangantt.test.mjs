@@ -33,3 +33,6 @@ assert.ok(PD.includes('r[k]=k==="on"?el.checked:el.value') && !/pplPut|savePlans
 assert.ok(app.includes('cust:["qt","so","ch","inv","cn","st","pg"]') && app.includes('if(kind==="pg"){const c=pcgCur&&key(pcgCur.no)===key(ref)?pcgCur:pcgBuild(ref)'), "Send by mail / WhatsApp like other documents");
 assert.ok(app.includes('data-pgopen="${esc(j.no)}"') && app.includes('data-pgopen="${esc(p.id)}"'), "button in the project window and the plan window");
 console.log("customer gantt ok");
+// image download (owner 2026-12-10 "give option to download in image format also")
+assert.ok(app.includes('id="pg-img"') && app.includes('if(id==="pg-img"){pcgImg(c);return}') && body("async function pcgImg(c){", "const pcgFile").includes('cv.toBlob(r,"image/png")'), "Download image: same pages as one PNG");
+console.log("customer gantt image ok");
