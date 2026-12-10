@@ -51,3 +51,4 @@ assert.ok(app.includes("function pplFlow(p,ids)") && app.includes("pplFlowShow(d
 assert.ok(app.includes("function pplQueueApply(p)") && app.includes("pplAutoMac(p,v,true);pplQueueApply(p)"), "copy from project: machines picked again, dates from the queue");
 assert.ok(Q.includes("const ready=x=>{if(x.rd)return;x.rd=1;"), "a step is made ready once");
 console.log("live flow ok");
+assert.ok(app.includes("const r=pplAutoMac(p,W.v,true);try{pplQueueApply(p)}"), "Auto machines also sets dates at the free slots");
