@@ -261,7 +261,7 @@ export async function handleRpc(q, msg, ctx = {}) {
     const v = PROTOCOLS.includes(params.protocolVersion) ? params.protocolVersion : PROTOCOLS[0];
     return rpcOk(id, { protocolVersion: v, capabilities: { tools: { listChanged: false } }, serverInfo: { name: "zt-erp-lite", title: "ZT-ERP LITE (Zoom Technologies)", version: "1.2.0" },
       instructions: "ZT-ERP LITE of Zoom Technologies (Pune). Plant P1 = Talawade, P2 = Jadhavwadi. Start with erp_overview; use search_records with q / plant / status / dates, then get_record for details; totals for money sums; attendance_day for who is absent. send_telegram sends a message from the bot, only after the owner approves the text." +
-        (ctx.doer ? " This is the owner's key: prepare_po / prepare_invoice / prepare_master / prepare_rights only PREVIEW a change; show the preview and call confirm_action only after the owner says yes. POs and invoices are saved as drafts only. Never confirm on your own." : " This key is read only.") });
+        (ctx.doer ? " This is the owner's key: prepare_po / prepare_invoice / prepare_master / prepare_rights / prepare_capa only PREVIEW a change; show the preview and call confirm_action only after the owner says yes. POs and invoices are saved as drafts only. Never confirm on your own." : " This key is read only.") });
   }
   if (method === "ping") return rpcOk(id, {});
   if (method === "tools/list") return rpcOk(id, { tools: ctx.doer ? TOOLS.concat(DO_TOOLS) : TOOLS });
