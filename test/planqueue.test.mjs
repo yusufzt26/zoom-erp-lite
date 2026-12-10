@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 const app = readFileSync(new URL("../app.html", import.meta.url), "utf8");
 const body = (name, next) => { const i = app.indexOf(name); assert.ok(i > 0, name); return app.slice(i, app.indexOf(next, i + name.length)); };
-const Q = body("function pplQueue(){", "function pplRequeue(){"), RQ = body("function pplRequeue(){", "function pplLoad("), LD = body("function pplLoad(", "function pplFillSlots(");
+const Q = body("function pplQueue(over){", "function pplRequeue(){"), RQ = body("function pplRequeue(){", "function pplLoad("), LD = body("function pplLoad(", "function pplFillSlots(");
 // one queue per machine, else per person; jobs fill what is left of the shift, then the next shift, then the next working day
 assert.ok(Q.includes('s.mac?"m|"+s.mac:s.who') , "machine queue, else person queue");
 assert.ok(Q.includes("const u0=qq.u.get(d+\"|\"+k)||0,at0=Math.max(u0,o),room=C[k]-at0") && Q.includes("k++;o=0;if(k>=C.length){k=0;d=pplAdd(d,1)}"), "spills into the next shift / day");
@@ -40,3 +40,14 @@ assert.ok(body("function pplFit(p,v){", "/* STEEL").includes('if(s.g==="op"&&+s.
 // end date from start + hours, same day included
 assert.ok(app.includes("function pplEndOf(s,ps,hrs)") && app.includes("const pplAutoEnd=s=>") && app.includes('/^pps-(ps|hrs)$/'), "end date filled from start + hours");
 console.log("planqueue links ok");
+// Quick fill grouped by operation (owner 2026-12-10 "this grouping required based on operation, not based on part"), By plate switch
+assert.ok(app.includes('const qByPl=W.qg==="pl"') && app.includes('data-qg="op"') && app.includes('class="pplqgh"'), "Quick fill grouped by operation by default");
+console.log("quick fill grouping ok");
+// × on each Quick fill row removes a step not needed (owner 2026-12-10), asks first (ZDEL guard on data-pwdel), logged
+assert.ok(app.includes('data-pwdel="1" title="Remove this step (not needed on this plate)"') && app.includes('pplLog(p,"Removed step "+pplStepName(s))') && app.includes("[data-pwdel]"), "remove step × in Quick fill");
+console.log("quick fill remove ok");
+// live re-flow while planning (owner 2026-12-10) and copy from project gets free machine slots
+assert.ok(app.includes("function pplFlow(p,ids)") && app.includes("pplFlowShow(d,pplFlow(p,[s.id]))"), "linked steps move at once after a date / hours change");
+assert.ok(app.includes("function pplQueueApply(p)") && app.includes("pplAutoMac(p,v,true);pplQueueApply(p)"), "copy from project: machines picked again, dates from the queue");
+assert.ok(Q.includes("const ready=x=>{if(x.rd)return;x.rd=1;"), "a step is made ready once");
+console.log("live flow ok");

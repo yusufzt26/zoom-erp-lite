@@ -13,7 +13,7 @@ assert.ok(SET.includes("n.mac0=s.mac||\"\"") && SET.includes('s.mac=""') && SET.
 assert.ok(SET.includes("receive it back first"), "cannot bring back in while it is on a challan");
 assert.ok(app.includes("const pplOutVOk=(p,s)=>") && body("const pplOutVOk=(p,s)=>", "\n").includes("/proj|design/i"), "project / design person may choose the vendor");
 // off the machine / person queue; next step waits until due back; dates use the outside days
-const Q = body("function pplQueue(){", "function pplRequeue(){");
+const Q = body("function pplQueue(over){", "function pplRequeue(){");
 assert.ok(Q.includes('const res=s=>s.out?"":s.mac?"m|"+s.mac:s.who'), "outside steps are on no queue");
 assert.ok(Q.includes("else N.push({p,s,b0,w})") && Q.includes("end.set(s.id,[pe,0,0])"), "the step after waits until it is due back (outside work is a step on no queue)");
 assert.ok(body("function pplFit(p,v){", "/* LINKS").includes("if(s.out)return pplOutDays(s.out)"), "dates from final data use the outside days");
