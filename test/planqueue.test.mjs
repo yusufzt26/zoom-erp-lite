@@ -52,3 +52,7 @@ assert.ok(app.includes("function pplQueueApply(p)") && app.includes("pplAutoMac(
 assert.ok(Q.includes("const ready=x=>{if(x.rd)return;x.rd=1;"), "a step is made ready once");
 console.log("live flow ok");
 assert.ok(app.includes("const r=pplAutoMac(p,W.v,true);try{pplQueueApply(p)}"), "Auto machines also sets dates at the free slots");
+assert.ok(app.includes('class="pplqflt"') && app.includes("function pplQfMatch(s,QF)") && app.includes("pplQfFilterDom(d,p)"), "Quick fill type-to-filter boxes");
+// re-flow on the saved plan during operations (owner 2026-12-10 "if we modify during planning and further during operations")
+assert.ok(app.includes("function pplFlowSaved(p)") && app.includes("try{pplFlowSaved(p)}") && app.includes("pplSigTake(p);") && app.includes("function pplSigInit()"), "saved plans re-flow linked steps after Done / Start / HOD changes");
+console.log("saved flow ok");

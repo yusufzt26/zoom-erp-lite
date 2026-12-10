@@ -10964,7 +10964,9 @@ function pplTTRead(txt){const T={};String(txt||"").split(/\r?\n/).map(l=>l.split
 const pplHas=k=>{const s=rightsOf(me);return s.includes(k)};
 function pplEd(){return!!me&&(isRole("Admin")||pplHas("ppl.create")||pplHas("ppl.edit"))}
 function pplSee(){return!!me&&(pplEd()||isRole("Director")||pplHas("ppl.view")||has("prod.view")||pjCan("b","view"))}
-const pplRec=no=>plans.find(p=>key(p.id)===key(no))||null;
+const pplRec=no=>{pplSigInit();return plans.find(p=>key(p.id)===key(no))||null};
+/* snapshot of every plan's steps before anything is changed here (re-flow on save, PPL_SIG); plans that came in from the server since are added */
+function pplSigInit(){plans.forEach(p=>{if(p&&p.id&&!PPL_SIG.has(key(p.id)))pplSigTake(p)})}
 const pplW1=s=>key(String(s||"").trim().split(/\s+/)[0]);
 /* the step is "mine": my name on it (first name is enough, as the sheet writes only first names) */
 const pplMine=s=>!!me&&!!s.who&&(key(s.who)===key(me.name)||pplW1(s.who)===pplW1(me.name));
@@ -11015,11 +11017,22 @@ function pplProj(p,t,fin){t=t||today();if(!p)return{k:"np",t:"Not planned",c:"pl
 function pplEndOf(s,ps,hrs){const h=+hrs;if(!ps||!(h>0))return"";const T=pplSet(),SH=T.shifts&&T.shifts.length?T.shifts:[["Day","08:00","20:00"]],cap=(s&&s.mac?SH.reduce((a,x)=>a+pplShH(x),0):pplShH(SH[0]))||T.hpd||22;
   return pplWdAdd(ps,Math.max(1,Math.ceil(h/cap-1e-9))-1)}
 const pplAutoEnd=s=>{if(!s||s.out||s.done)return false;const e=pplEndOf(s,s.ps,s.hrs);if(!e||e===s.pe)return false;s.pe=e;return true};
+/* Quick fill column filters (owner 2026-12-10 "add filter here", "i wanted to type option"): type a few letters in a box under a heading;
+   a row shows when every filled box is found in that column (any case; dates match 12 Dec, 12/12, 2026-12-12; "-" = empty; done box: open / done) */
+function pplQfMatch(s,QF){const has=(t,v)=>String(t||"").toLowerCase().includes(v),dt=x=>x?[x,pplD(x),x.split("-").reverse().join("/")].join(" "):"";
+  return Object.keys(QF||{}).every(k=>{const v=String(QF[k]||"").trim().toLowerCase();if(!v)return true;
+    const t=k==="pl"?s.plate:k==="op"?s.op:k==="who"?s.who:k==="mac"?s.mac:k==="hrs"?(s.hrs||""):k==="ps"?dt(s.ps):k==="pe"?dt(s.pe):k==="dn"?(s.done?"done "+dt(s.done):"open"):"";
+    if(v==="-")return!String(t||"").trim();return has(t,v)})}
+/* filter rows in place while typing, so the cursor stays in the box */
+function pplQfFilterDom(d,p){const W=pplW;if(!W)return;const QF=W.qflt||{},by=new Map((p.steps||[]).map(s=>[s.id,s]));let n=0;
+  d.querySelectorAll("[data-qf] tbody tr").forEach(r=>{if(r.dataset.psid){const ok=pplQfMatch(by.get(r.dataset.psid)||{},QF);r.style.display=ok?"":"none";if(ok)n++}});
+  let gh=null,vis=0;const fl=()=>{if(gh){gh.style.display=vis?"":"none";const c=gh.querySelector(".note");if(c)c.textContent=`(${vis})`}};d.querySelectorAll("[data-qf] tbody tr").forEach(r=>{if(r.classList.contains("pplqgh")){fl();gh=r;vis=0}else if(r.style.display!=="none")vis++});fl();
+  const b=d.querySelector("[data-qf] .pplbox b");if(b&&!(W.qsel&&W.qsel.size))b.textContent=`For all ${n} shown:`;const c=d.querySelector("[data-qfreset]");if(c)c.hidden=!Object.values(QF).some(x=>String(x||"").trim())}
 /* LIVE RE-FLOW (owner 2026-12-10 "as we enter any operation date or update, next operation connected should take next date possible as
    immediate as possible and it should happen live during planning"): after a date / hours change, every step linked after it (pplLinks, all the
    way down) moves to the first slot after the last step it waits for, earlier or later. Hours are counted to the part of the day (machine: all
-   shifts, person: first shift), so short jobs follow in the same day; a step with no hours keeps its working days and starts the next working day
-   after a whole-day step. The edited step keeps what was typed; done, started and sent-outside steps stay. Machine capacity is applied on Save (queue).
+   shifts, person: first shift), so short jobs follow in the same day; a step with no hours keeps its working days; after a step with no hours
+   the next one may start the day it ends (same rule as the machine queue). The edited step keeps what was typed; done, started and sent-outside steps stay. Machine capacity is applied on Save (queue).
    Returns the steps moved. */
 function pplFlow(p,ids){const T=pplSet(),LK=pplLinks(p,T),by=new Map((p.steps||[]).map(s=>[s.id,s])),kids=new Map();
   LK.L.forEach((w,id)=>w.forEach(x=>(kids.get(x)||kids.set(x,[]).get(x)).push(id)));
@@ -11029,7 +11042,7 @@ function pplFlow(p,ids){const T=pplSet(),LK=pplLinks(p,T),by=new Map((p.steps||[
     if(h>0&&!s.out&&s.ps&&pplEndOf(s,s.ps,h)===e){const x=h/cap(s),r=x-Math.floor(x);if(r>1e-6)f=r}return[e,f]};
   LK.order.forEach(s=>{if(!D.has(s.id)||s.done||s.st||(s.out&&s.out.rc)||s.hold)return;let d="",f=0;
     (LK.L.get(s.id)||[]).forEach(id=>{const y=by.get(id),e=y&&endOf(y);if(e&&(e[0]>d||(e[0]===d&&e[1]>f))){d=e[0];f=e[1]}});if(!d)return;
-    if(f>=1-1e-6){d=pplWdAdd(d,1);f=0}else d=pplWd(d);const h=+s.hrs;let ps=d,pe,fe=1;
+    /* after a step with no hours (whole days, e.g. Steel receival) the next one can start that same day, as the machine queue does */if(f>=1-1e-6)f=0;d=pplWd(d);const h=+s.hrs;let ps=d,pe,fe=1;
     if(h>0&&!s.out){const x=f+h/cap(s),n=Math.max(1,Math.ceil(x-1e-6));pe=pplWdAdd(ps,n-1);fe=x-(n-1)}
     else{const len=Math.max(1,s.ps&&s.pe?pplDays(s.ps,s.pe).length:s.out?pplOutDays(s.out):1);pe=pplWdAdd(ps,len-1)}
     E.set(s.id,[pe,fe]);if(ps!==s.ps||pe!==s.pe){s.ps=ps;s.pe=pe;delete s.qw;mv.push(s)}});
@@ -11215,7 +11228,15 @@ function pplLinks(p,T){T=T||pplSet();const S=p.steps||[],aft=pplAfterOf(T),pre=S
 /* "starts after" link of a step (Masters > Starts after); null = the step before it in the list */
 const pplAfterOf=T=>{const A=T.after||{},K=new Map(Object.keys(A).map(k=>[key(k),A[k]]));return op=>K.has(key(op))?K.get(key(op)):null};
 const pplLog=(p,what)=>{(p.log||(p.log=[])).push({at:new Date().toISOString(),by:me?me.name:"",what});if(p.log.length>200)p.log=p.log.slice(-200)};
-function pplPut(p){try{pplDbomApply(p);if(p&&!p.hold)pplAutoFill(p)}catch(e){console.error(e)}{const J=jobs.find(x=>key(x.no)===key(p.id));if(J&&J.status==="On hold"){const h=J.hold||{};if(!p.hold)p.hold={from:h.from||"",why:h.why||""};(p.steps||[]).forEach(s=>{if(!s.done)s.hold=1})}}p.at=new Date().toISOString();p.by=me?me.name:"";const i=plans.findIndex(x=>key(x.id)===key(p.id));if(i>=0)plans[i]=p;else plans.unshift(p);savePlans();if(!pplPut.q){pplPut.q=1;queueMicrotask(()=>{pplPut.q=0;try{pplRequeue()}catch(e){console.error(e)}})}}
+/* RE-FLOW ON THE SAVED PLAN TOO (owner 2026-12-10 "next or further connected steps should get automatic reschedule of dates ... if we modify
+   during planning and further during operations"): PPL_SIG keeps each plan's step dates / hours / start / done as last saved here; when a plan
+   is saved (Done or Start marked late or early, HOD changes, step window, Quick fill...) the steps that changed are found and every step linked
+   after them, all the way to dispatch, re-flows (pplFlow), earlier or later. Steps changed themselves keep what was entered. */
+const PPL_SIG=new Map(),pplSig=s=>[s.done,s.st,s.ps,s.pe,s.hrs,s.mac].map(x=>x||"").join("|");
+const pplSigTake=p=>{if(p&&p.id)PPL_SIG.set(key(p.id),new Map((p.steps||[]).map(s=>[s.id,pplSig(s)])))};
+function pplFlowSaved(p){const o=PPL_SIG.get(key(p.id));if(!o||p.hold)return[];const ch=(p.steps||[]).filter(s=>o.has(s.id)&&o.get(s.id)!==pplSig(s)).map(s=>s.id);if(!ch.length)return[];
+  const mv=pplFlow(p,ch);if(mv.length){const by=new Map(p.steps.map(s=>[s.id,s])),c=by.get(ch[0]);pplLog(p,`Linked steps re-dated: ${mv.length} step${mv.length===1?"":"s"} after ${c?pplStepName(c):"the change"} (${pplStepName(mv[0])} now ${pplD(mv[0].ps)})`)}return mv}
+function pplPut(p){try{pplDbomApply(p);if(p&&!p.hold)pplAutoFill(p)}catch(e){console.error(e)}try{pplFlowSaved(p)}catch(e){console.error(e)}{const J=jobs.find(x=>key(x.no)===key(p.id));if(J&&J.status==="On hold"){const h=J.hold||{};if(!p.hold)p.hold={from:h.from||"",why:h.why||""};(p.steps||[]).forEach(s=>{if(!s.done)s.hold=1})}}p.at=new Date().toISOString();p.by=me?me.name:"";const i=plans.findIndex(x=>key(x.id)===key(p.id));if(i>=0)plans[i]=p;else plans.unshift(p);savePlans();pplSigTake(p);if(!pplPut.q){pplPut.q=1;queueMicrotask(()=>{pplPut.q=0;try{pplRequeue()}catch(e){console.error(e)}})}}
 /* Start / Done straight from My tasks or the step window: saved at once on the live record */
 function pplMark(no,id,act,rem){const p=pplRec(no);if(!p)return;const s=(p.steps||[]).find(x=>x.id===id);if(!s)return;if(!pplDoneOk(s)){toast("Only the person named on this step, their HOD or the planner can mark it");return}
   const t=today();if(act==="start"){s.st=s.st||t;pplLog(p,"Started "+pplStepName(s))}else if(act==="done"){s.done=t;s.doneBy=me.name;if(!s.st)s.st=t;pplLog(p,"Done "+pplStepName(s))}else if(act==="undo"){s.done="";s.doneBy="";pplLog(p,"Done taken back on "+pplStepName(s))}
@@ -11229,7 +11250,7 @@ views.push("ppl");
 let pplTab="board",pplQ="",pplF="open",pplWk="",pplDep="";
 /* Machine load Week | Month (owner 2026-12-10 "machine calender, we should have option for month also, along with week") */
 let pplCalV="w",pplMo="";
-function renderPpl(){const B=$("#pplBody");if(!B)return;const SEE=pplSee(),ED=pplEd();
+function renderPpl(){const B=$("#pplBody");if(!B)return;try{pplSigInit()}catch(e){}const SEE=pplSee(),ED=pplEd();
   const T=(SEE?[["board","Board"],["load","Machine load"],["hod","HOD board"],["my","My tasks"],["me","My score"]].concat(pplEffSee()||pplIsHod()?[["eff","People"]]:[],[["chk","Data check"]]):(pplIsHod()?[["hod","HOD board"]]:[]).concat([["my","My tasks"],["me","My score"]],pplIsHod()?[["eff","People"]]:[])).concat(ED?[["mast","Masters"]]:[]);if(!T.some(x=>x[0]===pplTab))pplTab=T[0][0];
   $("#pplTabs").innerHTML=T.map(([k,l])=>`<button type="button" data-pplt="${k}" aria-pressed="${k===pplTab}">${esc(l)}</button>`).join("");
   B.innerHTML=pplTab==="hod"?pplHodHTML():pplTab==="board"?pplBoard():pplTab==="my"?pplMyHTML():pplTab==="load"?pplLoadHTML():pplTab==="eff"?pplEffHTML():pplTab==="me"?pplMeHTML():pplTab==="chk"?pplCheckHTML():pplMastHTML()
@@ -11751,7 +11772,7 @@ function pplRequeue(){if(!me)return 0;const R=pplQueue();let n=0;const ch=new Se
     if(ps===s.ps&&pe===s.pe)return;
     if(ps===o.ps&&pe===o.pe){s.ps=o.ps;s.pe=o.pe;delete s.q0;delete s.qps;delete s.qpe;delete s.qw}else{s.q0=o;s.ps=ps;s.pe=pe;s.qps=ps;s.qpe=pe;if(qw){lk++;if(!ex)ex=`${pplStepName(s)} waits for ${x.by}, which ends ${pplD(x.byE)}`}}c++});
     if(c||z)ch.add(p);if(c){n+=c;if(lk)pplLog(p,`Linked steps: ${lk} step${lk===1?"":"s"} moved later to start after the step${lk===1?"":"s"} before (${ex})`);if(c>lk)pplLog(p,`Machine / person queue: ${c-lk} step${c-lk===1?"":"s"} moved to when the machine or person is free`)}});
-  if(ch.size){savePlans();const W=pplW;if(W&&!W.dirty){const f=plans.find(x=>key(x.id)===key(W.p.id));if(f&&ch.has(f)){W.p=JSON.parse(JSON.stringify(f));try{pplDraw()}catch(e){}}}}return n}
+  if(ch.size){savePlans();ch.forEach(pplSigTake);const W=pplW;if(W&&!W.dirty){const f=plans.find(x=>key(x.id)===key(W.p.id));if(f&&ch.has(f)){W.p=JSON.parse(JSON.stringify(f));try{pplDraw()}catch(e){}}}}return n}
 function pplLoad(wk0,n=7){const days=[...Array(n)].map((_,i)=>pplAdd(wk0,i)),by=new Map(),pl=curPlant,QU=pplQueue(),SH=pplSet().shifts||[];
   plans.forEach(p=>{(p.steps||[]).forEach(s=>{if(!s.mac||!(+s.hrs)||!s.ps||(s.hold&&!s.done))return;if(!pplMacPlOk(s.mac,p,pl))return;
     /* open steps: where the machine queue puts them (one after another, on into the next shift / day); done steps: their own dates */
@@ -12264,7 +12285,9 @@ function pplDraw(){const W=pplW;if(!W)return;pplOpMemo=new Map();if(pplEd()&&ppl
      Enter goes down, ⇣ copies the first row's value down, tick rows and set person / machine / hours / dates / Done in one go */
   const qSeg=ED&&cols.length?`<div class="dseg" style="margin:6px 10px"><button type="button" data-qfv="0" aria-pressed="${!W.qf}">▦ Grid</button><button type="button" data-qfv="1" aria-pressed="${!!W.qf}">⚡ Quick fill</button></div>`:"";
   /* Quick fill rows grouped by operation (owner 2026-12-10 "this grouping required based on operation, not based on part"); "By plate" switch keeps the old order */
-  const qByPl=W.qg==="pl",qfL=()=>rowL("op").filter(s=>!W.qop||s.op===W.qop).sort((a,b)=>{const P=plates.indexOf(a.plate)-plates.indexOf(b.plate),O=cols.indexOf(a.op)-cols.indexOf(b.op);return qByPl?P||O:O||P});
+  /* column filters under the Quick fill header (owner 2026-12-10 "add filter here"): plate, operation, person, machine, hours, start, end, done */
+  const QF=W.qflt||(W.qflt={}),qfOk=s=>pplQfMatch(s,QF);
+  const qByPl=W.qg==="pl",qfL=()=>rowL("op").filter(s=>(!W.qop||s.op===W.qop)&&qfOk(s)).sort((a,b)=>{const P=plates.indexOf(a.plate)-plates.indexOf(b.plate),O=cols.indexOf(a.op)-cols.indexOf(b.op);return qByPl?P||O:O||P});
   const qf=()=>{const L=qfL(),sel=W.qsel||(W.qsel=new Set()),ML=[...new Set(pplMacs(p.plant,"").concat(...T.ops.filter(a=>a[6]&&a[6]!==p.plant).map(a=>pplMacs(a[6],a[3]||"")),rowL("op").map(s=>s.mac).filter(Boolean)))],nS=L.filter(s=>sel.has(s.id)).length;
     const mo=(v)=>`<option value="">–</option>${[...new Set(ML.concat(v?[v]:[]))].map(x=>`<option${x===v?" selected":""}>${esc(x)}</option>`).join("")}`;
     const dn=f=>`<button type="button" class="linkbtn note" data-qfd="${f}" title="Copy the first ${nS?"ticked ":""}row's value down to all ${nS?"ticked":"rows shown"}">⇣</button>`;
@@ -12274,7 +12297,9 @@ function pplDraw(){const W=pplW;if(!W)return;pplOpMemo=new Map();if(pplEd()&&ppl
         <label class="f" style="max-width:80px">Hours<input id="qf-hrs" type="number" min="0" step="0.5"></label><label class="f" style="max-width:150px">Start<input id="qf-ps" type="date"></label><label class="f" style="max-width:150px">End<input id="qf-pe" type="date"></label>
         <button class="btn primary" type="button" data-qfa="set">Set</button><button class="btn" type="button" data-qfa="done">✓ Mark done</button><button class="btn" type="button" data-qfa="undo">Undo done</button><span style="flex:1"></span><button class="btn" type="button" data-qfx="out" title="This plan's plate operations in Excel, to fill hours">⬇ Hours sheet</button><button class="btn" type="button" data-qfx="in" title="Upload the filled hours sheet into this plan (then Save)">⬆ Upload hours</button><input type="file" id="qf-xfile" accept=".xlsx,.xls" hidden></div>
         <div class="note" style="margin-top:4px">Only the boxes you fill are set. Mark done uses the planned end date when it is already past, else today.</div></div>
-      <div class="tablebox" style="max-height:52vh;overflow:auto;margin-top:6px"><table class="mt"><thead><tr><th><input type="checkbox" data-qall="1"${L.length&&nS===L.length?" checked":""} title="Tick all shown"></th>${qByPl?"<th>Plate</th><th>Operation</th>":"<th>Operation</th><th>Plate</th>"}<th>Person ${dn("who")}</th><th>Machine ${dn("mac")}</th><th>Hours ${dn("hrs")}</th><th>Start ${dn("ps")}</th><th>End ${dn("pe")}</th><th>Done</th><th title="Remove a step that is not needed"></th></tr></thead><tbody>${L.map((s,i)=>{const g=qByPl?s.plate:s.op,gh=(!i||(qByPl?L[i-1].plate:L[i-1].op)!==g)?`<tr class="pplqgh"><td colspan="10" style="background:var(--panel2,#eef3f7);font-weight:700;padding:5px 10px">${esc(g)} <span class="note">(${L.filter(x=>(qByPl?x.plate:x.op)===g).length})</span></td></tr>`:"";return gh+`<tr data-psid="${s.id}"${s.done?' style="background:#f1f8f3"':""}><td><input type="checkbox" data-qsel="${s.id}"${sel.has(s.id)?" checked":""}></td>${qByPl?`<td>${esc(s.plate)}</td><td>${esc(s.op)}</td>`:`<td>${esc(s.op)}</td><td>${esc(s.plate)}</td>`}
+      <div class="tablebox" style="max-height:52vh;overflow:auto;margin-top:6px"><table class="mt"><thead><tr><th><input type="checkbox" data-qall="1"${L.length&&nS===L.length?" checked":""} title="Tick all shown"></th>${qByPl?"<th>Plate</th><th>Operation</th>":"<th>Operation</th><th>Plate</th>"}<th>Person ${dn("who")}</th><th>Machine ${dn("mac")}</th><th>Hours ${dn("hrs")}</th><th>Start ${dn("ps")}</th><th>End ${dn("pe")}</th><th>Done</th><th title="Remove a step that is not needed"></th></tr>
+        ${(()=>{const box=(k,lbl,ph)=>`<input data-qflt="${k}" value="${esc(QF[k]||"")}" placeholder="${ph||"type…"}" aria-label="Filter ${lbl}" autocomplete="off" style="width:100%;min-width:60px;font-size:12px;padding:2px 6px">`,fPl=box("pl","plate"),fOp=box("op","operation");
+          return`<tr class="pplqflt"><th><button type="button" class="linkbtn note" data-qfreset="1" title="Clear all filters"${Object.values(QF).some(Boolean)?"":" hidden"}>Clear</button></th>${qByPl?`<th>${fPl}</th><th>${fOp}</th>`:`<th>${fOp}</th><th>${fPl}</th>`}<th>${box("who","person")}</th><th>${box("mac","machine")}</th><th>${box("hrs","hours","")}</th><th>${box("ps","start","12 Dec")}</th><th>${box("pe","end","12 Dec")}</th><th>${box("dn","done","open/done")}</th><th></th></tr>`})()}</thead><tbody>${L.map((s,i)=>{const g=qByPl?s.plate:s.op,gh=(!i||(qByPl?L[i-1].plate:L[i-1].op)!==g)?`<tr class="pplqgh"><td colspan="10" style="background:var(--panel2,#eef3f7);font-weight:700;padding:5px 10px">${esc(g)} <span class="note">(${L.filter(x=>(qByPl?x.plate:x.op)===g).length})</span></td></tr>`:"";return gh+`<tr data-psid="${s.id}"${s.done?' style="background:#f1f8f3"':""}><td><input type="checkbox" data-qsel="${s.id}"${sel.has(s.id)?" checked":""}></td>${qByPl?`<td>${esc(s.plate)}</td><td>${esc(s.op)}</td>`:`<td>${esc(s.op)}</td><td>${esc(s.plate)}</td>`}
         <td><input data-sf="who" list="ppl-names" value="${esc(s.who||"")}" style="width:130px" autocomplete="off"></td><td><span data-nocb><select data-sf="mac" style="width:170px">${mo(s.mac||"")}</select></span></td><td><input data-sf="hrs" type="number" min="0" step="0.5" value="${esc(s.hrs||"")}" style="width:64px"></td>
         <td><input data-sf="ps" type="date" value="${esc(s.ps||"")}"></td><td><input data-sf="pe" type="date" value="${esc(s.pe||"")}"></td><td style="white-space:nowrap">${s.done?`<span class="chip pl-g">✓ ${esc(pplD(s.done))}</span> <button class="linkbtn note" type="button" data-pwm="undo">Undo</button>`:`<button class="btn" type="button" data-pwm="done">✓</button>`}</td><td>${s.done?"":`<button class="linkbtn note" type="button" data-pwdel="1" title="Remove this step (not needed on this plate)" aria-label="Remove ${esc(pplStepName(s))}" style="font-size:16px;color:#b42318">×</button>`}</td></tr>`}).join("")}</tbody></table></div>
       <div class="note" style="margin-top:4px">Type straight into any box; Enter goes to the same box in the next row. Then Save plan.</div></div>`};
@@ -12314,19 +12339,19 @@ function pplHinKeys(d){const go=(el,r,c)=>{const x=d.querySelector(`.pplhin[data
 function pplWire(d){const W=pplW,p=W.p,q=x=>d.querySelector(x),stepOf=el=>{const tr=el.closest("[data-psid]");return tr?(p.steps||[]).find(s=>s.id===tr.dataset.psid):null};pplHinKeys(d);
   const close=()=>{if(W.dirty&&!confirm("Close without saving the plan?"))return;W.dirty=false;NAV.dirty=false;pplW=null;d.remove()};
   d.addEventListener("toggle",e=>{const b=e.target.closest&&e.target.closest("[data-pblk]");if(b)W.open[b.dataset.pblk]=b.open},true);
-  d.addEventListener("input",e=>{const el=e.target;if(!pplEd())return;W.dirty=true;NAV.dirty=true;
+  d.addEventListener("input",e=>{const el=e.target;if(!pplEd())return;if(el.dataset&&el.dataset.qflt!=null){(W.qflt||(W.qflt={}))[el.dataset.qflt]=el.value;if(W.qsel)W.qsel.clear();pplQfFilterDom(d,p);return}W.dirty=true;NAV.dirty=true;
     if(el.id&&el.id.startsWith("ppl1-")){const k=el.id.slice(5);p.s1[k]=el.value;const h=q("#pplsh-"+k);if(h)h.outerHTML=pplSugHint(p,k);return}
     if(el.dataset.sf){const s=stepOf(el);if(s)s[el.dataset.sf]=el.value;return}
     if(el.dataset.plsz!=null){(p.psz||(p.psz={}))[el.dataset.plsz]=el.value.trim();return}
     if(el.dataset.plmt!=null){(p.pmat||(p.pmat={}))[el.dataset.plmt]=el.value.trim();return}
     if(el.dataset.colw!=null){(p.steps||[]).forEach(s=>{if(s.g==="op"&&s.op===el.dataset.colw)s.who=el.value});return}});
-  d.addEventListener("change",e=>{const el=e.target;if(!pplEd())return;
+  d.addEventListener("change",e=>{const el=e.target;if(el.dataset&&el.dataset.qflt!=null)return;if(!pplEd())return;
     {const k=el.id&&el.id.startsWith("ppl1-")?el.id.slice(5):"",st=el.dataset.sf==="who"?stepOf(el):null;if((PPL_CAM_S1.includes(k)||pplProgStep(st))&&el.value.trim()&&!pplCamOk(el.value,p.plant)){toast(`${el.value.trim()} is not in CAM. Programming is for CAM people only: ${pplCamPeople(p.plant).join(", ")||"no CAM person in the Employee master"}`);el.style.outline="2px solid #e5484d"}else el.style.outline=""}
     if(el.id==="ppl1-dod"){p.s1.dod=el.value;W.dirty=true;return}
     if(el.id==="ppl1-prog"){/* program checking must be someone else: a suggested checker equal to the new programmer is re-suggested */const g0=p._sug&&p._sug.pchk;if(g0&&g0.put&&pplSame(p.s1.pchk,p.s1.prog))p.s1.pchk="";pplSugFill(p);pplDraw();return}
     if(el.dataset.colm!=null){(p.steps||[]).forEach(s=>{if(s.g==="op"&&s.op===el.dataset.colm&&!s.out){s.mac=el.value;delete s.mA}});W.dirty=true;return}
     if(el.dataset.qsel!=null){const S=W.qsel||(W.qsel=new Set());el.checked?S.add(el.dataset.qsel):S.delete(el.dataset.qsel);pplDraw();return}
-    if(el.dataset.qall!=null){const S=W.qsel||(W.qsel=new Set());const L=(p.steps||[]).filter(s=>s.g==="op"&&(!W.qop||s.op===W.qop));L.forEach(s=>el.checked?S.add(s.id):S.delete(s.id));pplDraw();return}
+    if(el.dataset.qall!=null){const S=W.qsel||(W.qsel=new Set());const ids=[...d.querySelectorAll("[data-qf] tr[data-psid]")].filter(r=>r.style.display!=="none").map(r=>r.dataset.psid);ids.forEach(id=>el.checked?S.add(id):S.delete(id));pplDraw();return}
     if(el.dataset.sf==="ps"||el.dataset.sf==="hrs"||el.dataset.sf==="mac"){const s=stepOf(el);if(s&&(el.dataset.sf==="mac"?(s.mac=el.value,true):true)&&pplAutoEnd(s)){W.dirty=true;NAV.dirty=true;const tr=el.closest("tr"),pe=tr&&tr.querySelector('[data-sf="pe"]');if(pe)pe.value=s.pe;else if(el.dataset.sf==="hrs"){W.hPend=true;pplHinLater()}}}
     if(el.dataset.sf==="hrs"){const s=stepOf(el);if(s&&s.g==="op"&&!s.mac&&+s.hrs>0){W.dirty=true;W.hPend=true;pplHinLater()}return}
     if(el.dataset.sf==="mac"){const s=stepOf(el);if(s){s.mac=el.value;delete s.mA;W.dirty=true;NAV.dirty=true}return}
@@ -12365,11 +12390,12 @@ async function pplHXInPlan(f){const W=pplW;if(!W||!pplEd())return;const R=await 
 function pplQf(t){const W=pplW;if(!W||!pplEd())return false;const p=W.p,d=$("#pplWin"),q=x=>d&&d.querySelector(x),tt=today(),ch=()=>{W.dirty=true;NAV.dirty=true};
   const hx=t.closest("[data-qfx]");if(hx){if(hx.dataset.qfx==="out")pplHXOut([p],`Plate-hours-${p.id}-${tt}.xlsx`);else{const f=q("#qf-xfile");if(f){f.value="";f.click()}}return true}
   const doneOn=s=>s.pe&&s.pe<tt?s.pe:tt,mark=(L,yes)=>{let n=0;L.forEach(s=>{if(yes&&!s.done){s.done=doneOn(s);s.doneBy=me.name;if(!s.st)s.st=s.ps&&s.ps<=s.done?s.ps:s.done;n++}else if(!yes&&s.done){s.done="";s.doneBy="";n++}});return n};
-  const shown=()=>(p.steps||[]).filter(s=>s.g==="op"&&(!W.qop||s.op===W.qop)),pick=()=>{const L=shown(),S=W.qsel||new Set(),T=L.filter(s=>S.has(s.id));return T.length?T:L};
+  const shown=()=>{const ids=new Set([...d.querySelectorAll("[data-qf] tr[data-psid]")].filter(r=>r.style.display!=="none").map(r=>r.dataset.psid));return(p.steps||[]).filter(s=>s.g==="op"&&ids.has(s.id))},pick=()=>{const L=shown(),S=W.qsel||new Set(),T=L.filter(s=>S.has(s.id));return T.length?T:L};
   const v=t.closest("[data-qfv]");if(v){W.qf=v.dataset.qfv==="1";pplDraw();return true}
   const o=t.closest("[data-qop]");if(o){W.qop=o.dataset.qop;pplDraw();return true}
   const qg=t.closest("[data-qg]");if(qg){W.qg=qg.dataset.qg;pplDraw();return true}
-  const dn=t.closest("[data-qfd]");if(dn){const f=dn.dataset.qfd,L=pick(),ord=[...d.querySelectorAll("[data-qf] tr[data-psid]")].map(r=>r.dataset.psid),Ls=L.slice().sort((a,b)=>ord.indexOf(a.id)-ord.indexOf(b.id)),v0=Ls[0]&&Ls[0][f];
+  if(t.closest("[data-qfreset]")){W.qflt={};pplDraw();return true}
+  const dn=t.closest("[data-qfd]");if(dn){const f=dn.dataset.qfd,L=pick(),ord=[...d.querySelectorAll("[data-qf] tr[data-psid]")].filter(r=>r.style.display!=="none").map(r=>r.dataset.psid),Ls=L.slice().sort((a,b)=>ord.indexOf(a.id)-ord.indexOf(b.id)),v0=Ls[0]&&Ls[0][f];
     if(!v0){toast("Fill the first row first");return true}let n=0;Ls.forEach(s=>{if(s.done&&f!=="who")return;if(s[f]!==v0){s[f]=v0;n++;if(f==="ps"||f==="hrs"||f==="mac")pplAutoEnd(s)}if(s.ps&&s.pe&&s.pe<s.ps)s.pe=s.ps});if(/^(ps|pe|hrs|mac)$/.test(f))pplFlow(p,Ls.map(s=>s.id));ch();pplDraw();toast(`${n} row${n===1?"":"s"} copied. Save plan to keep.`);return true}
   const a=t.closest("[data-qfa]");if(a){const L=pick(),k=a.dataset.qfa;let n=0;
     if(k==="set"){const F={who:q("#qf-who").value.trim(),mac:q("#qf-mac").value,hrs:q("#qf-hrs").value,ps:q("#qf-ps").value,pe:q("#qf-pe").value};const ks=Object.keys(F).filter(x=>F[x]!=="");if(!ks.length){toast("Fill at least one box to set");return true}
@@ -12410,13 +12436,13 @@ function pplStepWin(no,sid,inPlan){$("#pplStep")&&$("#pplStep").remove();const W
   const fix=()=>{const a=q("#pps-st"),b=q("#pps-dn");if(!a||!b)return;const st=a.value,dn=b.value;if(st===(s.st||"")&&dn===(s.done||""))return;if(dn&&st&&dn<st){toast("Done on is before Started on: kept the old dates");return}
     const was=`started ${pplD(s.st)||"-"}, done ${pplD(s.done)||"-"}`;const wd=!!s.done;s.st=st||(dn?dn:"");if(dn!==(s.done||"")){s.done=dn;s.doneBy=dn?(wd&&s.doneBy?s.doneBy:(me?me.name:"")):""}
     pplLog(p,`Corrected ${pplStepName(s)} by ${me?me.name:""}: was ${was}, now started ${pplD(s.st)||"-"}, done ${pplD(s.done)||"-"}`)};
-  const take=()=>{fix();if(ED){s.who=q("#pps-who").value.trim();if(!s.out&&s.mac!==q("#pps-mac").value){s.mac=q("#pps-mac").value;delete s.mA}s.hrs=q("#pps-hrs").value;s.ps=q("#pps-ps").value;s.pe=q("#pps-pe").value;if(s.ps&&s.pe&&s.pe<s.ps)s.pe=s.ps;const mv=pplFlow(p,[s.id]);if(mv.length)toast(`${mv.length} linked step${mv.length===1?"":"s"} moved after it`)}if(ED||OK)s.rem=q("#pps-rem").value.trim();
+  const take=()=>{fix();if(ED){s.who=q("#pps-who").value.trim();if(!s.out&&s.mac!==q("#pps-mac").value){s.mac=q("#pps-mac").value;delete s.mA}s.hrs=q("#pps-hrs").value;s.ps=q("#pps-ps").value;s.pe=q("#pps-pe").value;if(s.ps&&s.pe&&s.pe<s.ps)s.pe=s.ps;if(inPlan&&W&&W.p===p){const mv=pplFlow(p,[s.id]);if(mv.length)toast(`${mv.length} linked step${mv.length===1?"":"s"} moved after it`)}}if(ED||OK)s.rem=q("#pps-rem").value.trim();
     /* not the planner (vendor chosen by the project / design person): saved at once on the live plan */
     if(!ED&&VOK&&s.out){const L=pplRec(p.id),y=L&&(L.steps||[]).find(x=>x.id===s.id);if(y&&oTake(L,y)){pplPut(L);Object.assign(s,{out:y.out,pe:y.pe})}}else if(ED)oTake(p,s)};
   const fin=()=>{d.remove();if(inPlan&&W&&W.p===p){W.dirty=true;pplDraw()}else{pplLog(p,"Changed "+pplStepName(s));pplPut(JSON.parse(JSON.stringify(p)));renderPpl()}};
   d.onclick=e=>{const t=e.target;if(t===d||t.id==="pps-x"){d.remove();return}if(t.id==="pps-hsg"){q("#pps-hrs").value=t.dataset.h;q("#pps-hrs").dispatchEvent(new Event("input",{bubbles:true}));return}if(t.id==="pps-ok"){take();if(!ED&&!OK){d.remove();renderPpl();return}fin();return}
     if(t.id==="pps-orc"){pplOutChallan(p.id,s.id);return}
-    const m=t.closest("[data-ppsm]");if(m){take();const a=m.dataset.ppsm,tt=today();if(a==="start")s.st=s.st||tt;else if(a==="done"){s.done=tt;s.doneBy=me.name;if(!s.st)s.st=tt}else{s.done="";s.doneBy=""}pplLog(p,(a==="done"?"Done ":a==="start"?"Started ":"Done taken back on ")+pplStepName(s));
+    const m=t.closest("[data-ppsm]");if(m){take();const a=m.dataset.ppsm,tt=today();if(a==="start")s.st=s.st||tt;else if(a==="done"){s.done=tt;s.doneBy=me.name;if(!s.st)s.st=tt}else{s.done="";s.doneBy=""}pplLog(p,(a==="done"?"Done ":a==="start"?"Started ":"Done taken back on ")+pplStepName(s));if(inPlan&&W&&W.p===p&&ED)pplFlow(p,[s.id]);
       if(inPlan&&W&&W.p===p&&!ED){/* not the planner: save just this mark on the live plan */const L=pplRec(p.id);if(L){const y=(L.steps||[]).find(x=>x.id===s.id);if(y)Object.assign(y,{st:s.st,done:s.done,doneBy:s.doneBy,rem:s.rem});pplLog(L,(a==="done"?"Done ":"")+pplStepName(s));pplPut(L)}d.remove();pplDraw();return}fin()}}}
 document.addEventListener("click",e=>{const V=e.target.closest("#view-ppl");if(!V)return;const t=e.target;
   const tb=t.closest("[data-pplt]");if(tb){pplTab=tb.dataset.pplt;renderPpl();return}
@@ -12494,7 +12520,7 @@ function pplCheckHTML(){const T=pplSet(),D=pplErpDepts(),P=pplErpProcs(),EB=pplE
     ${sec("Open projects with no planned dispatch",noDisp,"Every open project has a planned dispatch date.","Part B has no planned dispatch, so dates cannot be fitted:")}</div>
     <h3 class="sec" style="margin:4px 0 0">People, machines and gaps in each plan</h3>${per.length?per.map(x=>`<div class="row" style="gap:8px;align-items:flex-start"><button class="btn" type="button" data-pplo="${esc(x.no)}">${esc(x.no)}</button><div style="flex:1">${pplIssueBox(x.L)}</div></div>`).join(""):`<div class="note" style="color:var(--ok)">✓ Every plan's people are in the Employee master, every machine is in Maintenance and no step is missing a person or dates.</div>`}</div>`}
 /* preview only (no server): lets the screenshot script fill demo plans */
-if(!CLOUD)window.zptPpl={x:()=>({store,emps,lvs,renderPpl,pplAdd,wk:pplWk,pplSet,pplOpw,pplOpen,hod:(d,k)=>{pplHodD=d;pplHodK=k},plogs:()=>plogs,jobs:()=>jobs}),pjAll,pplTemplate,pplFit,pplLinks,pplQueue,pplFlow,plans:()=>plans,savePlans,go:(t,o)=>{show("ppl");pplTab=t||"board";if(o){if("dep" in o)pplDep=o.dep;if(o.my)pplMyT=o.my}renderPpl()},today};
+if(!CLOUD)window.zptPpl={x:()=>({store,emps,lvs,renderPpl,pplAdd,wk:pplWk,pplSet,pplOpw,pplOpen,hod:(d,k)=>{pplHodD=d;pplHodK=k},plogs:()=>plogs,jobs:()=>jobs}),pjAll,pplTemplate,pplFit,pplLinks,pplQueue,pplFlow,pplPut,pplStepWin,plans:()=>plans,savePlans,go:(t,o)=>{show("ppl");pplTab=t||"board";if(o){if("dep" in o)pplDep=o.dep;if(o.my)pplMyT=o.my}renderPpl()},today};
 $("#view-pjd").addEventListener("click",e=>{const o=e.target.closest("[data-pjo]");if(o)pjOpen(o.dataset.pjo)});
 $("#pj-q").addEventListener("input",e=>{pjQ=e.target.value;const p=e.target.selectionStart;renderPj();const i=$("#pj-q");i.focus();try{i.setSelectionRange(p,p)}catch(_){}});
 $("#view-pj").addEventListener("click",e=>{const f=e.target.closest("[data-pjf]");if(f){pjF=f.dataset.pjf;renderPj();return}if(e.target.id==="btn-pj-gs"){pjSheetAuto();renderPj();return}
