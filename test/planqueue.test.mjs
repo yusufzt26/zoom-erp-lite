@@ -9,7 +9,7 @@ const Q = body("function pplQueue(over){", "function pplRequeue(){"), RQ = body(
 // one queue per machine, else per person; jobs fill what is left of the shift, then the next shift, then the next working day
 assert.ok(Q.includes('s.mac?"m|"+s.mac:s.who') , "machine queue, else person queue");
 assert.ok(Q.includes("const u0=qq.u.get(d+\"|\"+k)||0,at0=Math.max(u0,o),room=C[k]-at0") && Q.includes("k++;o=0;if(k>=C.length){k=0;d=pplAdd(d,1)}"), "spills into the next shift / day");
-assert.ok(Q.includes("if(pplIsOff(d,O)){d=pplAdd(d,1);k=0;o=0;continue}"), "weekly off and holidays skipped");
+assert.ok(Q.includes("if(pplIsOff(d,O)||(pOff&&pOff(d))){d=pplAdd(d,1);k=0;o=0;continue}"), "weekly off, holidays and the person's own days off skipped");
 assert.ok(Q.includes("qq.cd=d;qq.ck=k"), "next job starts where the last one ended");
 assert.ok(Q.includes("w.forEach(id=>{if(!end.has(id))return;"), "waits for the steps it is linked to");
 // priority only reorders on the same machine: the queue never changes a machine or person

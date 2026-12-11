@@ -62,7 +62,7 @@ assert.ok(JSON.parse(readFileSync(new URL("../public/ppl-sheet.json", import.met
 console.log("planning sheet load ok");
 // Owner's filled planning masters (2026-12-08)
 assert.ok(app.includes("const PPL_TT0=") && app.includes("const PPL_AFTER0=") && app.includes("const PPL_OPTEAM0=") && app.includes("const PPL_PLNO0=") && app.includes("const PPL_ONLY0=") && app.includes("const PPL_MSZ0="), "masters defaults from the filled Excel");
-assert.ok(app.includes("off:s.off!=null&&s.off!==\"\"?+s.off:4") && app.includes("hpd:+s.hpd||22"), "Thursday off, 22 h a day");
+assert.ok(app.includes("off:pplOff0(s),") && app.includes("hpd:+s.hpd||22"), "weekly off from pplOff0 (none by default since 2026-12-11), 22 h a day");
 assert.ok(app.includes("function pplUrgApply(u)") && app.includes("data-urgok") && app.includes("const pplUrgOk="), "urgent job approval");
 assert.ok(app.includes("function pplReWin(kind)") && app.includes('data-pplre="p"'), "reassign person / machine across projects");
 console.log("planning filled masters ok");
