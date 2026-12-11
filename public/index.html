@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#1d3346">
-<meta name="zt-build" content="7b4c5947040c">
+<meta name="zt-build" content="b4499d9e6b83">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/favicon.png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
@@ -429,6 +429,8 @@ section.fpop{background:var(--bg)!important;width:min(1320px,96vw)}
 .zx{display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;width:32px;height:32px;padding:0;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:var(--ink);font:inherit;font-size:22px;line-height:1;cursor:pointer}
 .zx:hover,.zx:focus-visible{background:var(--danger);border-color:var(--danger);color:#fff}
 .zxw{position:relative}.zxabs{position:absolute;top:12px;right:12px;z-index:3}.zxw.zxpad{padding-top:52px}
+.zmin.zxabs{right:50px}.zmin svg{display:block}
+.modal.mmin{visibility:hidden!important;pointer-events:none!important}.modal.mmin *{visibility:hidden!important}
 /* the window's own "Close" button is not needed beside the × (owner 2026-12-10); it stays in the page for Back to use */
 .fpop .zxhid,.zxw .zxhid{display:none!important}
 .zask-box .zxabs{top:10px;right:10px}.zask-box .zask-q{padding-right:36px}
@@ -2147,7 +2149,7 @@ const NAV_FORMVIEWS=["po","est","buy"];
 const navCur=()=>curV()||"";
 function navNote(v){const p=navCur();if(!p||p===v)return;if(!NAV.back){NAV.stack.push(p);if(NAV.stack.length>40)NAV.stack.shift()}NAV.arrive=Date.now();NAV.dirty=false}
 /* pop-up windows open now, top one last */
-const navLayers=()=>[...document.querySelectorAll("body>.modal,body>.helpdlg:not([hidden]),body>.mr-big")].map((el,i)=>[el,+(getComputedStyle(el).zIndex)||0,i]).sort((a,b)=>a[1]-b[1]||a[2]-b[2]).map(x=>x[0]);
+const navLayers=()=>[...document.querySelectorAll("body>.modal:not(.mmin),body>.helpdlg:not([hidden]),body>.mr-big")].map((el,i)=>[el,+(getComputedStyle(el).zIndex)||0,i]).sort((a,b)=>a[1]-b[1]||a[2]-b[2]).map(x=>x[0]);
 /* a form opened on this page after the page itself was opened (a form that came with the page goes back with it) */
 function navForm(){const V=$("#view-"+navCur());if(!V)return null;return NAV_FORMS.map(s=>$(s)).find(f=>f&&!f.hidden&&!f.dataset.fpmin&&V.contains(f)&&((f._ztOpenAt||0)>NAV.arrive+100||f.classList.contains("fpop")))||null}
 function navDirty(){if(!NAV.dirty)return false;const v=navCur(),V=$("#view-"+v);
@@ -2225,7 +2227,25 @@ function zxAdd(d){const host=d.firstElementChild;if(!host||!document.body.contai
     if(hit)host.classList.add("zxpad")})}
 document.addEventListener("click",e=>{const b=e.target.closest&&e.target.closest("[data-zx]:not([data-ztback])");if(!b)return;e.preventDefault();e.stopPropagation();const w=b.closest(".pa-xls,.updbox");if(!w)return;
   const l=w.querySelector('[data-upd="later"]');if(l)l.click();else if(!navCloseEl(w))w.remove()},true);
-new MutationObserver(ms=>{for(const m of ms)for(const n of m.addedNodes){if(n.nodeType!==1)continue;if(n.classList.contains("modal")){navMback(n);zxAdd(n);new MutationObserver(()=>{navMback(n);zxAdd(n)}).observe(n,{childList:true})}else if(n.classList.contains("pa-xls")||n.classList.contains("updbox"))zxAdd(n)}navSync()}).observe(document.body,{childList:true});
+/* minimise "–" beside the × on pop-up windows (owner 2026-12-11: "planning pop up windows are not having minimise option ... multiwindow").
+   The window only hides (everything typed, ticked and scrolled stays); it waits in the same bar at the bottom as minimised forms (#fpTray). */
+const ZMIN_BTN=`<button type="button" class="zx zmin zxabs" data-mminb title="Minimise: keep what you typed, put this window in the bar at the bottom" aria-label="Minimise this window"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M6 17h12"/></svg></button>`;
+const mmOk=d=>!!d.id&&!d.classList.contains("zask")&&!d.classList.contains("pa-xls")&&!d.classList.contains("updbox");
+function mmAdd(d){const host=d.firstElementChild;if(!host||!mmOk(d)||!document.body.contains(d)||host.querySelector("[data-mminb]"))return;
+  const t=document.createElement("template");t.innerHTML=ZMIN_BTN;const b=t.content.firstChild,x=host.querySelector(":scope>[data-zx]");
+  if(!x){const own=[...host.querySelectorAll("button")].find(y=>/^[✕×]$/.test((y.textContent||"").trim()));if(!own)return; /* the window's own ✕ (plan window): – goes just before it, same look */
+    b.className=own.className+" zmin";b.classList.remove("zxabs");b.style.cssText="display:inline-flex;align-items:center;justify-content:center";own.before(b);return}
+  x.before(b);
+  requestAnimationFrame(()=>{if(!b.isConnected)return;const r=b.getBoundingClientRect(),hit=[...host.querySelectorAll("button,input,select,textarea,h2,h3,b,.chip")].some(y=>{if(y===b||y===x||!y.getClientRects().length)return false;const q=y.getBoundingClientRect();return q.left<r.right&&q.right>r.left&&q.top<r.bottom&&q.bottom>r.top});
+    if(hit)host.classList.add("zxpad")})}
+function mmSet(d,on){d.classList.toggle("mmin",on);if(on&&d.contains(document.activeElement))document.activeElement.blur();fpTray();navSync()}
+document.addEventListener("click",e=>{const b=e.target.closest&&e.target.closest("[data-mminb]");if(!b)return;e.preventDefault();e.stopPropagation();const d=b.closest("body>.modal");if(!d)return;
+  mmSet(d,true);toast("Minimised. Open it again from the bar at the bottom.")},true);
+new MutationObserver(ms=>{const gone=new Set();let tr=false;
+  for(const m of ms)for(const n of m.removedNodes)if(n.nodeType===1&&n.classList.contains("modal")){tr=true;if(n.classList.contains("mmin")&&n.id)gone.add(n.id)}
+  for(const m of ms)for(const n of m.addedNodes){if(n.nodeType!==1)continue;if(n.classList.contains("modal")){navMback(n);zxAdd(n);mmAdd(n);if(n.id&&gone.has(n.id)&&n.isConnected){n.classList.add("mmin");tr=true} /* redrawn while minimised: stays minimised */
+    new MutationObserver(()=>{navMback(n);zxAdd(n);mmAdd(n)}).observe(n,{childList:true})}else if(n.classList.contains("pa-xls")||n.classList.contains("updbox"))zxAdd(n)}
+  if(tr)fpTray();navSync()}).observe(document.body,{childList:true});
 /* forms that open as a pop-up window over their list (owner 2026-12-08: "for making quotation or sales order, also make pop window").
    The form stays where it is in the page (same buttons, same Save / Close / Cancel); it only shows on top while its page is open.
    Back at its top, the header Back and the phone Back close it (asking first if something typed is not saved). */
@@ -2242,12 +2262,12 @@ function fpopSync(){let any=false;const ov=FPOP_VIEWS.find(x=>{const e=$("#view-
   document.body.classList.toggle("fpop-on",any);let bg=$("#fpopBg");if(any&&!bg){bg=document.createElement("div");bg.id="fpopBg";document.body.appendChild(bg)}if(bg)bg.hidden=!any;fpTray()}
 /* minimised pop-ups wait in a bar at the bottom (owner 2026-12-08: open several windows, "option 2"); one of each kind at a time */
 let fpLast=null;
-const fpTitle=f=>{const h=f.querySelector("h2.sec,h2,h3");const t=(h?h.textContent:"").replace(/\s+/g," ").trim();if(t)return t.slice(0,48);const v=(f.tagName==="SECTION"?f:f.closest("section")).id.slice(5),b=$("#tab-"+v);return b?b.textContent.trim().slice(0,40):v};
+const fpTitle=f=>{if(f.classList.contains("modal")){const a=f.getAttribute("aria-label"),h=f.querySelector("h2,h3");return((a&&!/^(dialog)$/i.test(a)?a:"")||(h?h.textContent:"")||"Window").replace(/\s+/g," ").trim().slice(0,48)}const h=f.querySelector("h2.sec,h2,h3");const t=(h?h.textContent:"").replace(/\s+/g," ").trim();if(t)return t.slice(0,48);const v=(f.tagName==="SECTION"?f:f.closest("section")).id.slice(5),b=$("#tab-"+v);return b?b.textContent.trim().slice(0,40):v};
 const fpMins=()=>[...FPOP,...FPOP_VIEWS.map(x=>"#view-"+x)].map(s=>$(s)).filter(f=>f&&f.dataset.fpmin);
-function fpTray(){const L=fpMins().filter(f=>f.tagName==="SECTION"||!f.hidden);let T=$("#fpTray");
+function fpTray(){const L=[...fpMins().filter(f=>f.tagName==="SECTION"||!f.hidden),...document.querySelectorAll("body>.modal.mmin[id]")];let T=$("#fpTray");
   if(!L.length){if(T)T.remove();return}if(!T){T=document.createElement("div");T.id="fpTray";T.setAttribute("aria-label","Minimised windows");document.body.appendChild(T)}
   const html=L.map(f=>`<button type="button" data-fptray="${esc(f.id)}" title="Open this window again">▢ <span>${esc(fpTitle(f))}</span></button>`).join("");if(T.innerHTML!==html)T.innerHTML=html}
-function fpRestore(f){const sec=f.tagName==="SECTION"?f:f.closest("section"),v=sec.id.slice(5);delete f.dataset.fpmin;
+function fpRestore(f){if(f.classList.contains("modal")){mmSet(f,false);return}const sec=f.tagName==="SECTION"?f:f.closest("section"),v=sec.id.slice(5);delete f.dataset.fpmin;
   if(sec.hidden||(f.tagName==="SECTION"&&curV()!==v)){if(!navLeaveOk()){f.dataset.fpmin=1;return}show(v)}fpopSync();f.scrollTop=0}
 document.addEventListener("click",e=>{const m=e.target.closest("[data-fpminb]");
   if(m){e.preventDefault();e.stopPropagation();const f=m.closest(".fpop");if(!f)return;f.dataset.fpmin=1;NAV.dirty=false;
@@ -12261,7 +12281,9 @@ function pplMEvent(e){const t=e.target;if(!t.closest||!t.closest("#view-ppl"))re
 
 /* the plan window (pop-up): Stage 1 / Stage 2 / History. Works on a copy; Save writes it. */
 let pplW=null;
-function pplOpen(no,tab){const r=pjAll().find(x=>key(x.no)===key(no));if(!r){toast("Project not found");return}const p0=pplRec(no);
+function pplOpen(no,tab){const r=pjAll().find(x=>key(x.no)===key(no));if(!r){toast("Project not found");return}
+  {const w=$("#pplWin");if(w&&pplW&&w.classList.contains("mmin")){ /* a minimised plan: bring it back instead of losing what was typed */
+    if(key(pplW.p.id)===key(no)){mmSet(w,false);return}if(pplW.dirty){mmSet(w,false);toast(`Plan ${pplW.p.id} was minimised with changes not saved. Save or cancel it first, then open ${String(r.no).toUpperCase()}.`);return}}}const p0=pplRec(no);
   const p=p0?JSON.parse(JSON.stringify(p0)):{id:String(r.no).toUpperCase(),no:String(r.no).toUpperCase(),plant:r.v.plant||defPlant(),s1:{},plates:[],steps:[],log:[]};
   /* empty Stage 1 boxes get the suggested (least busy) person; names already there are never changed */
   pplSugFill(p);
@@ -12416,7 +12438,7 @@ function pplQf(t){const W=pplW;if(!W||!pplEd())return false;const p=W.p,d=$("#pp
     if(!confirm(`Mark ${L.length} open step(s) of ${qc?qc.dataset.qcol:qp.dataset.qpl} done?`))return true;const n=mark(L,true);ch();pplLog(p,`${n} steps of ${qc?qc.dataset.qcol:qp.dataset.qpl} marked done`);pplDraw();toast(`${n} marked done. Save plan to keep.`);return true}
   return false}
 /* one step (grid cell or My tasks Details): the planner changes person, machine, hours, dates; the person / HOD marks Start / Done */
-function pplStepWin(no,sid,inPlan){$("#pplStep")&&$("#pplStep").remove();const W=pplW,p=inPlan&&W&&key(W.p.id)===key(no)?W.p:pplRec(no);if(!p)return;const s=(p.steps||[]).find(x=>x.id===sid);if(!s)return;
+function pplStepWin(no,sid,inPlan){{const o=$("#pplStep");if(o&&o.classList.contains("mmin")){if(o.dataset.k===no+"|"+sid){mmSet(o,false);return}if(o.dataset.ztDirty){mmSet(o,false);toast("This step window was minimised with changes not saved. Save or close it first.");return}}}$("#pplStep")&&$("#pplStep").remove();const W=pplW,p=inPlan&&W&&key(W.p.id)===key(no)?W.p:pplRec(no);if(!p)return;const s=(p.steps||[]).find(x=>x.id===sid);if(!s)return;
   const ED=pplEd(),OK=pplDoneOk(s),VOK=pplOutVOk(p,s),T=pplSet(),mt=(T.ops.find(a=>a[0]===s.op)||[])[3]||"",ML=[...new Set(pplMacs(pplOpPl(s.op,p.plant),mt||"").concat(s.mac?[s.mac]:[]))],k=pplSt(s);
   const OD=s.out||Object.assign({v:"",d:3,t:1},pplOutOf(s.op,T)||{}),oEd=!s.done&&!(s.out&&s.out.rc),oRo=!(ED||VOK)||!oEd?" disabled":"";
   const outH=s.g!=="op"?"":`<div class="mpw" style="border:1px solid ${s.out?"#f0c36d":"var(--line)"};background:${s.out?"#fff8e6":"transparent"};border-radius:8px;padding:8px 10px">
@@ -12426,7 +12448,7 @@ function pplStepWin(no,sid,inPlan){$("#pplStep")&&$("#pplStep").remove();const W
       <div class="note" id="pps-osum">${s.out?esc(pplOutTxt(s)):""}</div><div class="note">Cost: ${esc(pplOutRateTxt(s.op,OD.v))}</div>
       ${s.out&&s.out.v&&!s.out.rc&&!s.done&&has("rgp.manage")?`<button class="btn" type="button" id="pps-orc" style="margin-top:6px">📦 Make returnable challan</button>`:s.out&&s.out.rc?`<div class="note">On returnable challan <b>RC-${esc(s.out.rc)}</b>. Receive back in Store > Returnable challans marks this step done.</div>`:s.out&&!s.out.v?`<div class="note" style="color:#b42318">Choose the vendor before it is sent. The store then makes the returnable challan from here.</div>`:""}</div>
     <div class="note"${s.out?" hidden":""} id="pps-onote">Takes days at the vendor + transport both ways, comes off the machine load and shows in the Outside rows of Machine load.</div></div>${pplSupL()}`;
-  const d=document.createElement("div");d.className="modal";d.id="pplStep";d.style.zIndex=45;
+  const d=document.createElement("div");d.className="modal";d.id="pplStep";d.style.zIndex=45;d.dataset.k=no+"|"+sid;d.setAttribute("role","dialog");d.setAttribute("aria-label",p.id+" · "+pplStepName(s));
   d.innerHTML=`<div class="panel stack mpbox" style="max-width:460px"><div class="row"><h3 class="sec" style="margin:0">${esc(p.id)} · ${esc(pplStepName(s))}</h3><span style="flex:1"></span><span class="chip ${PPL_C[k][0]}">${esc(PPL_C[k][1])}</span></div>
     <div class="note">${esc(s.dept||"")}${s.done?` · done ${esc(pplD(s.done))} by ${esc(s.doneBy||"")}`:s.st?` · started ${esc(pplD(s.st))}`:""}</div>
     <div class="mpgrid"><label class="f">Person<input id="pps-who" list="pps-names" value="${esc(s.who||"")}"${ED?"":" disabled"} autocomplete="off"><datalist id="pps-names">${pplPeople(p.plant).map(n=>`<option value="${esc(n)}">`).join("")}</datalist></label>
