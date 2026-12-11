@@ -21,3 +21,12 @@ macs.forEach(m=>assert.strictEqual(F.pplMacD(m),oldD(m),"display name of "+m.cod
 assert.strictEqual(F.pplMacD({name:"VMC 1",plant:"P1"}),oldD({name:"VMC 1",plant:"P1"}),"a machine not in the list counts every listed machine of that name");
 assert.deepStrictEqual(F.pplMacFind("BFW X (V/1)").map(m=>m.code),["V/1"]);assert.deepStrictEqual(F.pplMacFind("CMM","P2").map(m=>m.code),["CMM/01"]);assert.deepStrictEqual(F.pplMacFind("CMM","P1"),[]);
 console.log("speed1211 ok");
+// part 2: Home figures kept per plant until data / day / user changes; same plan-history line not repeated
+assert.ok(app.includes("function homeData0(")&&app.includes('const g=DGEN+"|"+today()+"|"+(me?me.name:""),k=curPlant||"";if(homeData.g!==g)'),"Home figures kept until data changes");
+assert.ok(app.includes("function briefData0(day)")&&app.includes("briefData.m.set(k,v)"),"Today brief kept until data changes");
+assert.ok(app.includes("let DGEN=0;const dropIdx=coll=>{DGEN++;"),"every save / sync still moves DGEN on");
+{const src=app.slice(app.indexOf("const pplLog=(p,what)=>"),app.indexOf("\n",app.indexOf("const pplLog=(p,what)=>")));let me={name:"DEEPU"};
+ const pplLog=new Function("me",src+";return pplLog")(me),p={log:[{at:"2026-12-11T13:55:04.000Z",by:"DEEPU",what:"x"}]};
+ pplLog(p,"Linked steps: 7");pplLog(p,"Linked steps: 7");pplLog(p,"Linked steps: 7");assert.strictEqual(p.log.length,2,"same line from the same person is kept once");
+ pplLog(p,"Done CMM");assert.strictEqual(p.log.length,3,"a different line is added");}
+console.log("speed1211 part 2 ok");

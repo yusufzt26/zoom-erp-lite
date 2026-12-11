@@ -11391,7 +11391,9 @@ function pplLinks(p,T){T=T||pplSet();pplRenPlan(p);const S=p.steps||[],aft=pplAf
   S.forEach(x=>visit(x));return{L,order,bad,idle}}
 /* "starts after" link of a step (Masters > Starts after); null = the step before it in the list */
 const pplAfterOf=T=>{const A=T.after||{},K=new Map(Object.keys(A).map(k=>[key(k),A[k]]));return op=>K.has(key(op))?K.get(key(op)):null};
-const pplLog=(p,what)=>{(p.log||(p.log=[])).push({at:new Date().toISOString(),by:me?me.name:"",what});if(p.log.length>200)p.log=p.log.slice(-200)};
+/* the same line again from the same person within 10 minutes only moves the last line's time (2026-12-11: each save of ZT2413 re-added
+   "Linked steps: 7 steps moved later ..." – a save re-flows the linked steps and the machine queue then moves the same 7 again – 40 times in 45 s) */
+const pplLog=(p,what)=>{const L=p.log||(p.log=[]),at=new Date().toISOString(),by=me?me.name:"",z=L[L.length-1];if(z&&z.what===what&&z.by===by&&Date.parse(at)-Date.parse(z.at)<6e5){z.at=at;return}L.push({at,by,what});if(L.length>200)p.log=L.slice(-200)};
 /* RE-FLOW ON THE SAVED PLAN TOO (owner 2026-12-10 "next or further connected steps should get automatic reschedule of dates ... if we modify
    during planning and further during operations"): PPL_SIG keeps each plan's step dates / hours / start / done as last saved here; when a plan
    is saved (Done or Start marked late or early, HOD changes, step window, Quick fill...) the steps that changed are found and every step linked
@@ -15776,7 +15778,9 @@ const kpi=(t,n,d,o)=>{o=o||{};const go=o.go&&can(o.go)?o.go:"";return`<${go?`but
 /* small line under a before-GST figure: total with GST and the GST in it */
 const gstTxt=(base,incl)=>`With GST <b>${kpiL(incl)}</b><br>GST amount ${kpiL(incl-base)}`;
 const trendTxt=(a,b)=>{if(!b)return a?`<b class="up">new</b> vs last month`:"nothing last month";const p=Math.round((a-b)/b*100);return`<b class="${p>=0?"up":"down"}">${p>=0?"▲":"▼"} ${Math.abs(p)}%</b> vs last month`};
-function homeData(){const t=today(),cm=t.slice(0,7),pm=prevMon(),fs=fyStart(),MS=last12();
+/* speed (2026-12-11): Home's figures (one set per plant, Home shows each plant) are worked out again only when data, the day or the user changes (DGEN goes up on every save / sync) */
+function homeData(){const g=DGEN+"|"+today()+"|"+(me?me.name:""),k=curPlant||"";if(homeData.g!==g){homeData.g=g;homeData.m=new Map()}let v=homeData.m.get(k);if(!v){v=homeData0();homeData.m.set(k,v)}return v}
+function homeData0(){const t=today(),cm=t.slice(0,7),pm=prevMon(),fs=fyStart(),MS=last12();
   const INV=invoices.filter(x=>inPlant(x)&&!x.cancelled),CN=cnotes.filter(inPlant),GR=grns.filter(g=>inPlant(g)&&g.status!=="With accounts");
   const sOf=x=>invCalc(x).ass,cOf=n=>ntCalc("cn",n).ass,pOf=g=>grnCalc(g).sub,gd=g=>g.bookedAt||g.date;
   const salesIn=f=>sum(INV.filter(x=>f(x.date)).map(sOf))-sum(CN.filter(n=>f(n.date)).map(cOf));
@@ -15859,7 +15863,9 @@ const qtSentDay=d=>{const L=(d.log||[]).find(l=>/(to Quotation sent|\(Quotation 
 /* the part of a vendor payment that belongs to the plant picked: by the plant of the GRNs / old bills / PO it pays (Plant 1 when none) */
 const payIn=p=>{if(!curPlant)return+p.amount||0;const A=p.alloc||[];if(!A.length){const po=p.po&&saved.find(x=>String(x.no)===String(p.po));return inPlant(po||{})?+p.amount||0:0}
   const tot=sum(A.map(a=>+a.amt||0))||1;return sum(A.filter(a=>inPlant((a.grn!=null?grns.find(g=>String(g.no)===String(a.grn)):obills.find(o=>String(o.id??o.no)===String(a.ob)))||{})).map(a=>+a.amt||0))/tot*(+p.amount||0)};
-function briefData(day){const R=[],row=(ty,no,party,amt,by,go,txt)=>R.push({ty,no,party,amt,by,go,txt});
+/* speed (2026-12-11): kept per day and plant until data, the day or the user changes, like homeData */
+function briefData(day){const g=DGEN+"|"+today()+"|"+(me?me.name:""),k=(curPlant||"")+"|"+day;if(briefData.g!==g){briefData.g=g;briefData.m=new Map()}let v=briefData.m.get(k);if(!v){v=briefData0(day);briefData.m.set(k,v)}return v}
+function briefData0(day){const R=[],row=(ty,no,party,amt,by,go,txt)=>R.push({ty,no,party,amt,by,go,txt});
   const INV=invoices.filter(x=>inPlant(x)&&!x.cancelled&&d10(x.date)===day),CN=cnotes.filter(n=>inPlant(n)&&d10(n.date)===day);
   INV.forEach(x=>row("Sales invoice",invNo(x),x.cust,invTot(x),x.by,"inv"));CN.forEach(n=>row("Credit note",ntNo("cn",n),n.party,-ntCalc("cn",n).grand,n.by,"inv"));
   const sales=sum(INV.map(x=>invCalc(x).ass))-sum(CN.map(n=>ntCalc("cn",n).ass)),salesG=sum(INV.map(invTot))-sum(CN.map(n=>ntCalc("cn",n).grand));
