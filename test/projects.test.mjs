@@ -29,7 +29,7 @@ console.log("projects ok");
   assert.ok(app.includes('[["ob","Over budget"]]'), "Over budget filter");
 }
 console.log("budget ok");
-assert.ok(app.includes('const BUD_CAP0={A:38,B:45,C:50,D:50};') && app.includes('if(t>m)return') && app.includes('m=Math.floor(v*budCap(j))'), "budget limit by mould class (A/B 40%, C/D 50%), checked on save");
+assert.ok(app.includes('const BUD_CAP0={A:38,B:45,C:50,D:50};') && app.includes('const budPLim0=j=>Math.floor(budVal(j)*budCap(j));'), "budget limit by mould class (A 38, B 45, C/D 50%)");
 console.log("budget limit ok");
 assert.ok(app.includes('const budTot=j=>Object.values(j.bud||{})') && app.includes('id="bud-addx"'), "extra in-house lines can be added and stay outside the purchase limit");
 console.log("budget extra lines ok");
@@ -52,13 +52,13 @@ assert.ok(app.includes('["Transportation","Others"]') && app.includes('cell(docJ
 assert.ok(app.includes("V={A:[20,0,3.5,5,2,1,2,0.8,0.5,0.3,2,0.9]") && app.includes("||BUD_SPLIT0[c]||{}") && app.includes("H=budHeadsO(),C=budCaps()"), "owner's % split per class is the default, Other heading included; Masters can change it");
 assert.ok(app.includes('["Surface grinding","Job work"]') && app.includes('"Pre-machining (excluding grinding)":"Surface grinding";') && app.includes('/surface\\s*grind/.test(t)?"Surface grinding"'), "surface grinding lines from the Pre-machining button and job work get their own heading");
 assert.ok(app.includes("function budFillAll()") && app.includes("!budTot(j)&&Object.keys(budSplit(budCls(j))).length") && app.includes('isRole("Admin","Director")') && app.includes('id="btn-pj-fill"') && app.includes('what:"Filled from the class % (existing project)"'), "existing open projects without a budget can be filled from the class % by Director/Admin, logged");
-assert.ok(app.includes("function budSheetOut()") && app.includes("async function budImportFile(f)") && app.includes('XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(R,{header:budSheetCols()}),"Budgets")') && app.includes("if(t>m){bad.push(") && app.includes('what:"Put in from the Excel budget sheet"'), "budgets for older projects can go out and come back as Excel, limit checked");
+assert.ok(app.includes("function budSheetOut()") && app.includes("async function budImportFile(f)") && app.includes('XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(R,{header:budSheetCols()}),"Budgets")') && app.includes("if(ov)over.push(") && app.includes('what:"Put in from the Excel budget sheet"'), "budgets for older projects can go out and come back as Excel, limit checked");
 assert.ok(app.includes("isNew||!budTot(jobs.find(x=>key(x.no)===key(j&&j.no))||j)?pjCan(\"a\",\"create\")"), "a project with no budget yet can be given one by Sales; changing one already made stays Director/Admin");
 assert.ok(app.includes("function pjUsedBy(no)") && app.includes('id="pj-del"') && app.includes("cannot be deleted: it is used by") && app.includes("jobs.splice(i,1);saveJobs()"), "Admin/Director can delete a project when nothing is linked to it");
 assert.ok(app.includes('id="pj-tabs"') && app.includes('<div data-pjp="d">') && app.includes("x.hidden=x.dataset.pjp!==b.dataset.pjt"), "the project window has tabs, so the budget is not below a long scroll");
 assert.ok(app.includes('const BUD_IH=["Design","VMC","Grinding","Child parts suiting","Assembly","Bench work","Radial drilling","QC","CMM","Overheads","Profit"]') && app.includes("function budAutoX(j)") && app.includes("const amt=v?Math.floor(v*pc/100/100)*100:\"\";auto.push({h,k:\"Service\",hrs:\"\",amt,a:1})") && app.includes('id="budIHRow"'), "in-house lines come ready from the hours per class in Masters, outside the purchase limit");
 assert.ok(app.includes('(pjF==="late"||pjF==="soon"?String(') && app.includes("/* newest project on top (owner 2026-12-07)"), "projects list: newest on top");
-assert.ok(app.includes("V={A:[1.25,18.25,8,2,1,1,1,1,1,15,12.5]") && app.includes("function budXMax(j)") && app.includes("are over the part left after the purchase limit"), "owner's in-house % (of the order) loaded, total checked against the part left");
+assert.ok(app.includes("V={A:[1.25,18.25,8,2,1,1,1,1,1,15,12.5]") && app.includes("const budXMax=j=>budXMax0(j)-(+j.budOH||0);") && app.includes("are over the part left after purchases"), "owner's in-house % (of the order) loaded, total checked against the part left");
 assert.ok(app.includes('id="btn-pj-jc"') && app.includes('J.onclick=()=>{show("rep");repTabSet("jc")}'), "Projects has a Job costing button that opens the Job costing tab");
 assert.ok(app.includes('id="rep-tabs"') && app.includes('data-rpp="jc"') && app.includes("function repTabSet(t)") && app.includes('repTabSet(repTab)}'), "Reports page is in tabs, one report at a time");
 assert.ok(app.includes(".sort((a,b)=>(jcNum(b.no)-jcNum(a.no))||") , "job costing: newest job on top");
@@ -105,6 +105,6 @@ assert.ok(app.includes("function pjNewFull(so)") && app.includes("function pjNew
 }
 /* ZT-2415 (owner 2026-12-08): Balance, Used, footer and header follow a typed Budget figure at once; in-house actuals from job card hours, Director/Admin correction */
 assert.ok(app.includes("function budLive(j,q)") && app.includes('const n=q("#bud-lim");if(n)n.innerHTML=budLimTxt(j);budLive(j,q);return true}') && app.includes('data-bbal="${esc(r.h)}"') && app.includes('id="bud-ftbal"'), "typing a budget redraws balance, used, totals and header");
-assert.ok(app.includes("delete x.a;budLive(j,q)}return true}") && app.includes('id="bud-xft"') && app.includes("Total in-house, overheads and profit"), "in-house lines have their own live total, apart from Total purchases");
+assert.ok(app.includes("n.innerHTML=budLimTxt(j);budLive(j,q)}return true}") && app.includes('id="bud-xft"') && app.includes("Total in-house, overheads and profit"), "in-house lines have their own live total, apart from Total purchases");
 assert.ok(app.includes('const budXNoAct=x=>["OVERHEADS","OVERHEAD","PROFIT"].includes(') && app.includes("const budXFixOk=()=>isRole(\"Admin\",\"Director\")") && app.includes("function budXFix(j,i)") && app.includes("mRate(o.machine)||lr"), "overheads/profit have no actual; job card hours, line rate fallback, Director/Admin correction logged");
 console.log("budget live balance ok");

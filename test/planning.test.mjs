@@ -14,7 +14,7 @@ assert.ok(app.includes("function pplFit(p,v)") && app.includes("0.6*N/Math.max(1
 assert.ok(app.includes("function pplDoneOk(s){return pplEd()||pplMine(s)||pplHod(s)}"), "Done by the person named, their HOD or the planner");
 assert.ok(app.includes("noCmm&&/^cmm$/i") && app.includes("a[3]&&noChild"), "scope leaves out CMM / child-part steps");
 assert.ok(app.includes("function pplIssues(p,o)") && app.includes("not in the Employee master") && app.includes("not in Maintenance > machines") && app.includes("no such department in the ERP") && app.includes("function pplProcOk(op,P)"), "data check: people, machines, departments, processes");
-assert.ok(app.includes('${W.tab!=="h"?pplIssueBox(pplIssues(p,{v})):""}') && app.includes("do not match the ERP:") && app.includes("Save anyway?"), "check point in the plan window and on Save");
+assert.ok(app.includes('${W.tab!=="h"&&W.tab!=="g"?pplIssueBox(pplIssues(p,{v})):""}') && app.includes("do not match the ERP:") && app.includes("Save anyway?"), "check point in the plan window and on Save");
 assert.ok(app.includes('["chk","Data check"]'), "Data check tab");
 console.log("planning ok");
 // Stage 1 suggestion (owner 2026-12-08 chose "least busy in the role team"; names stay editable for the planner)
@@ -39,7 +39,7 @@ console.log("planning people ok");
 assert.ok(app.includes("function pplMeHTML()") && app.includes("Where to focus") && app.includes('["me","My score"]'), "My score tab for everyone");
 console.log("planning my score ok");
 // HOD view (owner 2026-12-08 "whether user and HOD dashboard is same?"): HOD sees People + My score for own team only
-assert.ok(app.includes("const pplIsHod=()") && app.includes("const pplMyTeam=o=>") && app.includes(':(pplIsHod()?[["hod","HOD board"]]:[]).concat([["my","My tasks"],["me","My score"]],pplIsHod()?[["eff","People"]]:[])') && app.includes('[["board","Board"],["load","Machine load"],["hod","HOD board"],["my","My tasks"],["me","My score"]]'), "HOD team view + tab order (owner 2026-12-09: daily work first)");
+assert.ok(app.includes("const pplIsHod=()") && app.includes("const pplMyTeam=o=>") && app.includes(':(pplIsHod()?[["hod","HOD board"]]:[]).concat([["my","My tasks"],["me","My score"]],pplIsHod()?[["eff","People"]]:[])') && app.includes('[["board","Board"],["gantt","📊 Gantt"],["load","Machine load"],["hod","HOD board"],["my","My tasks"],["me","My score"]]'), "HOD team view + tab order (owner 2026-12-09: daily work first)");
 console.log("planning hod ok");
 // Planner score (owner 2026-12-08 chose the 5-part planner score)
 assert.ok(app.includes('const PPL_PW0=[["d","Dispatch on time"],["m","Plans made on time"],["s","Low slip"],["c","Complete plans"],["b","Machines balanced"],["i","Machines not idle"],["a","Plan accuracy"],["f","Plan vs shop floor"]]') && app.includes('["pln","📅","Planner",[["d","Dispatch on time",25],["m","Plans made on time after final data",10],["s","Low slip (few date moves)",15],["c","Complete plans (no Data-check gaps)",5],["b","Machines not over-loaded",10],["i","Machines not idle",10],["a","Accuracy of plan (done within {d} of planned end)",15,{d:["dn",1]}],["f","Plan vs shop floor (hours within {p}, not moved, right machine, program ready on time)",10,{p:["pc",20]}]]]') && app.includes("function pplFloorLine(F)") && app.includes('if(u==="pc"||u==="pct")return`${v}%`;') && app.includes("function pplPlanners(from,t)") && app.includes('data-mc="s1d"'), "planner score");
@@ -62,7 +62,7 @@ assert.ok(JSON.parse(readFileSync(new URL("../public/ppl-sheet.json", import.met
 console.log("planning sheet load ok");
 // Owner's filled planning masters (2026-12-08)
 assert.ok(app.includes("const PPL_TT0=") && app.includes("const PPL_AFTER0=") && app.includes("const PPL_OPTEAM0=") && app.includes("const PPL_PLNO0=") && app.includes("const PPL_ONLY0=") && app.includes("const PPL_MSZ0="), "masters defaults from the filled Excel");
-assert.ok(app.includes("off:s.off!=null&&s.off!==\"\"?+s.off:4") && app.includes("hpd:+s.hpd||22"), "Thursday off, 22 h a day");
+assert.ok(app.includes("off:pplOff0(s),") && app.includes("hpd:+s.hpd||22"), "weekly off from pplOff0 (none by default since 2026-12-11), 22 h a day");
 assert.ok(app.includes("function pplUrgApply(u)") && app.includes("data-urgok") && app.includes("const pplUrgOk="), "urgent job approval");
 assert.ok(app.includes("function pplReWin(kind)") && app.includes('data-pplre="p"'), "reassign person / machine across projects");
 console.log("planning filled masters ok");

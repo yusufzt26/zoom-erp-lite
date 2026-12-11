@@ -9,7 +9,7 @@ const Q = body("function pplQueue(over){", "function pplRequeue(){"), RQ = body(
 // one queue per machine, else per person; jobs fill what is left of the shift, then the next shift, then the next working day
 assert.ok(Q.includes('s.mac?"m|"+s.mac:s.who') , "machine queue, else person queue");
 assert.ok(Q.includes("const u0=qq.u.get(d+\"|\"+k)||0,at0=Math.max(u0,o),room=C[k]-at0") && Q.includes("k++;o=0;if(k>=C.length){k=0;d=pplAdd(d,1)}"), "spills into the next shift / day");
-assert.ok(Q.includes("if(pplIsOff(d,O)){d=pplAdd(d,1);k=0;o=0;continue}"), "weekly off and holidays skipped");
+assert.ok(Q.includes("if(pplIsOff(d,O)||(pOff&&pOff(d))){d=pplAdd(d,1);k=0;o=0;continue}"), "weekly off, holidays and the person's own days off skipped");
 assert.ok(Q.includes("qq.cd=d;qq.ck=k"), "next job starts where the last one ended");
 assert.ok(Q.includes("w.forEach(id=>{if(!end.has(id))return;"), "waits for the steps it is linked to");
 // priority only reorders on the same machine: the queue never changes a machine or person
@@ -33,7 +33,7 @@ assert.ok(Q.includes("const fin=x=>{x.f=1;(kids.get(x.s.id)||[]).forEach(y=>{if(
 assert.ok(Q.includes("ps=pplWd(w0.d);pe=pplWdAdd(ps,len-1)"), "a step on no queue moves later, keeping its working days");
 assert.ok(RQ.includes("s.qw=qw") && RQ.includes("Linked steps: "), "moved steps are flagged and logged");
 assert.ok(app.includes("const pplQwHTML=s=>") && app.includes("Started before what it waits for: "), "flag on the step + data check");
-assert.ok(LK.includes("const mat=pre.filter(pplMatIn)") && LK.includes('if(/program|cross check/i.test(x.op))return'), "every plate operation except programming waits for Steel receival");
+assert.ok(LK.includes("const mat=pre.filter(pplMatIn)") && LK.includes('if(/program|cross check/i.test(x.op)||rnd.has(x.plate))return'), "every plate operation except programming (and round parts) waits for Steel receival");
 // hourly jobs share a day (CMM, bench work, feature inspection): end kept to the hour, hours win over a day count in dates from final data
 assert.ok(Q.includes("end.set(s.id,[pe,seg[seg.length-1][1],eo])"), "end kept to the hour of the shift");
 assert.ok(body("function pplFit(p,v){", "/* STEEL").includes('if(s.g==="op"&&+s.hrs>0)return +s.hrs/hpd;const t=pplTT('), "plate operation hours before time to close days");

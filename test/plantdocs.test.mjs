@@ -18,5 +18,5 @@ assert.ok(app.includes('jwi:{w:4,tag:"",n:"Job work inward"},jwo:{w:4,tag:"JWO/"
 assert.ok(app.includes('const nextJW=(pl,fy)=>serNext("jwi",pl||defPlant(),fy);'));
 assert.ok(app.includes("c.no=nextJW(c.plant,fyOf(c.date||today()));jwins.unshift(c)"), "inward number is taken on save from its plant");
 assert.equal((app.match(/no:nextJWO\(c,/g) || []).length, 2, "both send-back paths number the challan in the plant series");
-assert.ok(app.includes('const jwoLbl=(c,o)=>o.no?String(o.no):"JWO-"'), "old challans keep JWO-401-1");
+assert.ok(app.includes(':o.no?String(o.no):"JWO-"'), "old challans keep JWO-401-1");
 console.log("plantdocs ok");
