@@ -11215,6 +11215,22 @@ const PPL_CAM_S1=["prog","pchk"];
 function pplCamPeople(pl){const t=today();return[...new Set(emps.filter(e=>e.name&&pplCamDept(e.dept)&&(!pl||!e.plant||e.plant===pl)&&!(e.dol&&e.dol<t)).map(e=>String(e.name).trim()))].sort((a,b)=>a.localeCompare(b))}
 /* true = a CAM person; false = someone else or not in the Employee master; a name shared by several employees counts if one of them is CAM */
 function pplCamOk(n,pl,EB){if(!String(n||"").trim())return true;const r=pplWho(n,pl,EB);if(r.k==="many")return r.L.some(o=>!o.left&&pplCamDept(o.e.dept));return(r.k==="ok"||r.k==="plant")&&pplCamDept(r.e.dept)}
+/* a step's person comes from the step's own department (owner 2026-12-11: "when the responsible department is purchase, purchase persons
+   name should be prefilled by default, further editable"). Step department -> Employee master departments; "Programmer" is left to the CAM
+   rule above (VMC steps carry it too). A department with no one in the Employee master (this plant) is not checked. */
+const pplDeptKeys=d=>{const k=String(d||"").trim();return!k||/program/i.test(k)?null:k};
+/* Employee master department ed is the step department d: the Data check's match (pplDeptIs), plus Projects = Planning */
+const pplInDept=(ed,d)=>pplDeptIs(ed,d)||(/^project|^planning/i.test(String(d).trim())&&/^project|^planning/i.test(String(ed||"").trim()));
+function pplDeptPeople(d,pl){if(!pplDeptKeys(d))return null;const t=today();return[...new Set(emps.filter(e=>e.name&&pplInDept(e.dept,d)&&(!pl||!e.plant||e.plant===pl)&&!(e.dol&&e.dol<t)).map(e=>String(e.name).trim()))].sort((a,b)=>a.localeCompare(b))}
+/* strict (for suggestions): a name not in the Employee master is not suggested for a department that has people.
+   Otherwise false only when the name is a known employee of another department and that department has people; unknown names are the Data check's job */
+function pplInDeptOk(n,d,pl,EB,strict){if(!String(n||"").trim())return true;const L=pplDeptPeople(d,pl);if(!L||!L.length)return true;const r=pplWho(n,pl,EB);
+  if(r.k==="many")return r.L.some(o=>!o.left&&pplInDept(o.e.dept,d));if(r.k==="ok"||r.k==="plant")return pplInDept(r.e.dept,d);return!strict}
+/* the Stage 1 name a step takes: the role's person when that person is in the step's department (and CAM for programming), else "" so the
+   least busy person of the department is filled in (pplOpWho) */
+function pplS1For(s1,r,dept,op,pl,EB){const n=r&&s1?String(s1[r]||"").trim():"";if(!n)return"";if(/program/i.test(op||"")&&!pplCamOk(n,pl,EB))return"";return pplInDeptOk(n,dept,pl,EB)?n:""}
+/* a Stage 1 job belongs to one department when every step it fills has that department (Material order / purchase / receival = Purchase) */
+function pplRoleDept(k){const T=pplSet(),D=[...new Set(T.pre.concat(T.ops,T.post).filter(a=>a[2]===k).map(a=>String(a[1]||"").trim()).filter(Boolean))];return D.length===1&&pplDeptKeys(D[0])?D[0]:""}
 function pplPeople(pl){const t=today(),N=new Set();emps.filter(e=>(!pl||!e.plant||e.plant===pl)&&!(e.dol&&e.dol<t)).forEach(e=>{if(e.name)N.add(String(e.name).trim())});
   plans.forEach(p=>(p.steps||[]).forEach(s=>{if(s.who)N.add(s.who)}));return[...N].sort((a,b)=>a.localeCompare(b))}
 /* the name a machine has in planning: make + model and the asset ID, e.g. "BFW BMV 65+ (VMC/01)". Maintenance names are often only "VMC"
@@ -11232,7 +11248,7 @@ function pplMacs(pl,type){const L=macs.filter(m=>m.status!=="Scrapped"&&(!pl||(m
 /* operation columns in the Masters order (a plate that skips an operation must not push its column to the end) */
 const pplCols=S=>{const O=pplSet().ops.map(a=>key(a[0])),L=[...new Set((S||[]).filter(s=>s.g==="op").map(s=>s.op))],ix=c=>{const i=O.indexOf(key(c));return i<0?999:i};return L.map((c,i)=>[c,i]).sort((a,b)=>ix(a[0])-ix(b[0])||a[1]-b[1]).map(x=>x[0])};
 function pplTemplate(p,v){const T=pplSet(),s1=p.s1||{},pb=(v&&v.pb)||{},no=x=>/^\s*no\b/i.test(String(x||"")),noChild=no(pb.child)&&no(pb.pb),noCmm=no(pb.cmm);
-  const mk=(g,a,plate)=>({id:itId(),g,op:a[0],dept:a[1]||"",who:a[2]?((/program/i.test(a[0])&&!pplCamOk(s1[a[2]],p.plant))?"":(s1[a[2]]||"")):"",plate:plate||"",mac:"",hrs:g==="op"&&a[5]?String(a[5]):"",ps:"",pe:"",st:"",done:"",doneBy:"",rem:""});
+  const mk=(g,a,plate)=>({id:itId(),g,op:a[0],dept:a[1]||"",who:pplS1For(s1,a[2],a[1],a[0],p.plant),plate:plate||"",mac:"",hrs:g==="op"&&a[5]?String(a[5]):"",ps:"",pe:"",st:"",done:"",doneBy:"",rem:""});
   const pre=T.pre.filter(a=>!(a[3]&&noChild)).map(a=>mk("pre",a)),post=T.post.map(a=>mk("post",a));
   const ops=T.ops.filter(a=>!(noCmm&&/^cmm$/i.test(String(a[0]).trim())));const plates=(p.plates&&p.plates.length?p.plates:PPL_PL0).slice();
   const NO=new Map(Object.keys(T.plNo||{}).map(k=>[key(k),(T.plNo[k]||[]).map(key)]));
@@ -11242,7 +11258,8 @@ function pplTemplate(p,v){const T=pplSet(),s1=p.s1||{},pb=(v&&v.pb)||{},no=x=>/^
 /* steps with no Stage 1 person (grinding, inspection, CMM, checking, dispatch ...) get the least busy person of that step's team (Masters > Operation people) */
 function pplOpWho(steps,pl,skipId){const T=pplSet(),Tm=new Map(Object.keys(T.opTeam||{}).map(k=>[key(k),T.opTeam[k]]));const cnt=new Map(),EB=pplEmpBy(),t=today();
   plans.forEach(o=>{if(skipId&&key(o.id)===key(skipId))return;(o.steps||[]).forEach(s=>{if(!s.done&&s.who)cnt.set(pplW1(s.who),(cnt.get(pplW1(s.who))||0)+1)})});
-  steps.forEach(s=>{if(s.who)return;let L=Tm.get(key(s.op));if(pplProgStep(s)){L=(L||[]).filter(n=>pplCamOk(n,pl,EB));if(!L.length)L=pplCamPeople(pl)}if(!L||!L.length)return;const C=L.map((n,i)=>{const w=pplWho(n,pl,EB);return{n:w.e&&w.k==="ok"?String(w.e.name).trim():n,left:w.k==="left",i,c:cnt.get(pplW1(n))||0}}).filter(x=>!x.left);
+  steps.forEach(s=>{if(s.who||s.done)return;let L=Tm.get(key(s.op));if(pplProgStep(s)){L=(L||[]).filter(n=>pplCamOk(n,pl,EB));if(!L.length)L=pplCamPeople(pl)}
+    else{const DP=pplDeptPeople(s.dept,pl);if(DP&&DP.length){L=(L||[]).filter(n=>pplInDeptOk(n,s.dept,pl,EB,1));if(!L.length)L=DP}}if(!L||!L.length)return;const C=L.map((n,i)=>{const w=pplWho(n,pl,EB);return{n:w.e&&w.k==="ok"?String(w.e.name).trim():n,left:w.k==="left",i,c:cnt.get(pplW1(n))||0}}).filter(x=>!x.left);
     if(!C.length)return;C.sort((a,b)=>a.c-b.c||a.i-b.i);s.who=C[0].n;cnt.set(pplW1(C[0].n),C[0].c+1)})}
 /* dates fitted back from the planned dispatch: first 30% of the working days for design / purchase / programming (one after another),
    the middle 60% for the plate operations (one column after another, all plates of a column share its days), the last 10% for
@@ -11636,8 +11653,9 @@ function pplCopyApply(p,src,v){const T=pplSet(),R=new Map();[["pre",T.pre],["op"
   const s1=p.s1||{},keep=(p.steps||[]).filter(x=>x.done);
   p.plates=(src.plates||[]).slice();
   p.steps=(src.steps||[]).map(x=>{const k=keep.find(d=>d.g===x.g&&d.op===x.op&&(d.plate||"")===(x.plate||""));if(k)return k;const r=R.get(x.g+"|"+key(x.op));
-    return{id:itId(),g:x.g,op:x.op,plate:x.plate||"",dept:x.dept||"",who:r&&s1[r]?s1[r]:(x.who||""),mac:x.mac||"",hrs:x.hrs||"",ps:"",pe:"",st:"",done:"",doneBy:"",rem:x.rem||""}});
-  p.copyOf=src.id;const n=pplFit(p,v);if(n>=0){try{pplAutoMac(p,v,true);pplQueueApply(p)}catch(e){console.error(e)}}pplLog(p,"Stage 2 copied from "+src.id+": machines picked again for the first free slot, dates from the machine / person queue");return n}
+    const w1=pplS1For(s1,r,x.dept,x.op,p.plant),w0=pplInDeptOk(x.who,x.dept,p.plant)?(x.who||""):"";
+    return{id:itId(),g:x.g,op:x.op,plate:x.plate||"",dept:x.dept||"",who:w1||(r&&s1[r]?"":w0),mac:x.mac||"",hrs:x.hrs||"",ps:"",pe:"",st:"",done:"",doneBy:"",rem:x.rem||""}});
+  pplOpWho(p.steps,p.plant,p.id);p.copyOf=src.id;const n=pplFit(p,v);if(n>=0){try{pplAutoMac(p,v,true);pplQueueApply(p)}catch(e){console.error(e)}}pplLog(p,"Stage 2 copied from "+src.id+": machines picked again for the first free slot, dates from the machine / person queue");return n}
 function pplCopyWin(){const W=pplW;if(!W||!pplEd())return;$("#pplCopy")&&$("#pplCopy").remove();const p=W.p,CU=pjCustOk();
   const pj=new Map(pjAll().map(r=>[key(r.no),r]));
   const L=plans.filter(x=>key(x.id)!==key(p.id)&&(x.steps||[]).length).map(x=>{const r=pj.get(key(x.id)),v=r?r.v:{pb:{}};return{x,v,n:zNum(x.id)}}).sort((a,b)=>b.n-a.n);
@@ -11951,7 +11969,7 @@ function pplBomApply(p,B,v){const T=pplSet(),s1=p.s1||{},pb=(v&&v.pb)||{},noCmm=
     const want=o.ops||new Map(T.ops.filter(a=>!(noCmm&&/^cmm$/i.test(String(a[0]).trim()))&&!(NO.get(key(ms||pl))||[]).includes(key(a[0]))).map(a=>[a[0],a[5]?String(a[5]):""]));
     if(o.ops){/* operations given: a not-started step of this plate that is not in the BOM goes */p.steps=p.steps.filter(s=>{if(s.g!=="op"||s.plate!==pl||want.has(s.op))return true;if(s.done||s.st){r.keep++;return true}r.del++;return false})}
     want.forEach((h,op)=>{let s=p.steps.find(x=>x.g==="op"&&x.plate===pl&&x.op===op);if(!s){const a=T.ops.find(x=>x[0]===op)||[op],at=p.steps.map(x=>x.g).lastIndexOf("op")+1,f=p.steps.find(x=>x.g==="op"&&x.op===op)||{};
-        s={id:itId(),g:"op",op,dept:a[1]||f.dept||"",who:a[2]?(s1[a[2]]||""):(f.who||""),plate:pl,mac:"",hrs:"",ps:f.ps||"",pe:f.pe||"",st:"",done:"",doneBy:"",rem:""};p.steps.splice(at>0?at:p.steps.filter(x=>x.g==="pre").length,0,s);r.ops++}
+        s={id:itId(),g:"op",op,dept:a[1]||f.dept||"",who:a[2]?pplS1For(s1,a[2],a[1]||f.dept,op,p.plant):(f.who||""),plate:pl,mac:"",hrs:"",ps:f.ps||"",pe:f.pe||"",st:"",done:"",doneBy:"",rem:""};p.steps.splice(at>0?at:p.steps.filter(x=>x.g==="pre").length,0,s);r.ops++}
       if(h&&!s.done&&String(s.hrs)!==h){s.hrs=h;r.hrs++}})});
   pplOpWho(p.steps,p.plant,p.id);return r}
 async function pplBomIn(f){const W=pplW;if(!W||!pplEd())return;if(!(W.v.pb||{}).final){toast("Stage 2 starts when final data is received. Enter the Final data date in the project (Part B) first.");return}
@@ -12151,7 +12169,8 @@ const pplSame=(a,b)=>!!a&&!!b&&(key(a)===key(b)||pplW1(a)===pplW1(b));
 const pplOpenSet=()=>{const pl=curPlant;return new Set(pjAll().filter(r=>!r.v.done&&r.v.st!=="Cancelled"&&(!pl||!r.v.plant||r.v.plant===pl)).map(r=>key(r.no)))};
 function pplBusy(k,skip,open){open=open||pplOpenSet();const c=new Map();plans.forEach(p=>{if(skip&&key(p.id)===key(skip))return;const n=p.s1&&p.s1[k];if(n&&open.has(key(p.id)))c.set(pplW1(n),(c.get(pplW1(n))||0)+1)});return c}
 function pplSug(k,s1,no,pl,C){C=C||{};const T=C.T||pplSet(),EB=C.EB||pplEmpBy(),cam=PPL_CAM_S1.includes(k);let team=(T.team[k]||[]).filter(Boolean);
-  if(cam){team=team.filter(n=>pplCamOk(n,pl,EB));if(!team.length)team=pplCamPeople(pl)}if(!team.length)return null;const B=pplBusy(k,no,C.open);
+  if(cam){team=team.filter(n=>pplCamOk(n,pl,EB));if(!team.length)team=pplCamPeople(pl)}
+  else{/* a job whose steps are all one department (Material order / purchase / receival = Purchase) suggests only that department's people */const rd=pplRoleDept(k),DP=rd&&pplDeptPeople(rd,pl);if(DP&&DP.length){team=team.filter(n=>pplInDeptOk(n,rd,pl,EB,1));if(!team.length)team=DP}}if(!team.length)return null;const B=pplBusy(k,no,C.open);
   const L=team.map((n,i)=>{const w=pplWho(n,pl,EB);/* the full name from the Employee master, so the data check matches */return{n:w.k==="ok"&&w.e.name?String(w.e.name).trim():n,i,c:B.get(pplW1(n))||0,w:w.k}}).filter(o=>o.w!=="left"&&!(k==="pchk"&&pplSame(o.n,s1&&s1.prog)));
   if(!L.length)return null;L.sort((a,b)=>a.c-b.c||a.i-b.i);return{n:L[0].n,c:L[0].c,all:L}}
 function pplSugFill(p){const s={},C={T:pplSet(),EB:pplEmpBy(),open:pplOpenSet()};PPL_S1.forEach(([k])=>{const g=pplSug(k,p.s1,p.id,p.plant,C);if(!g)return;s[k]=g;if(pplEd()&&!String(p.s1[k]||"").trim()){p.s1[k]=g.n;g.put=1}});p._sug=s}
@@ -12480,8 +12499,20 @@ function pplOpen(no,tab){const r=pjAll().find(x=>key(x.no)===key(no));if(!r){toa
   /* empty Stage 1 boxes get the suggested (least busy) person; names already there are never changed */
   pplSugFill(p);
   pplW={p,v:r.v,tab:tab||(p.s1At?"s2":"s1"),dirty:false,open:{pre:false,op:true,post:false}};pplDraw()}
-function pplSugHint(p,k){const g=p._sug&&p._sug[k];if(!g)return`<span id="pplsh-${k}"></span>`;const tip=g.all.map(o=>o.n+": "+o.c+" open").join(" · "),same=pplSame(p.s1[k],g.n);
-  return`<div class="note" id="pplsh-${k}" style="font-size:11px" title="${esc(tip)}">${same?`${g.put?"Suggested":"Least busy"} · ${g.c} open project${g.c===1?"":"s"}`:`Suggested: <a href="#" data-pplsug="${k}">${esc(g.n)}</a> (${g.c} open)`}</div>`}
+/* a picked person's open load (owner 2026-12-11: "if planner still selects some other name, projects open with him also should be displayed"):
+   open projects (not dispatched / cancelled, this plant) where the person holds this Stage 1 job, other Stage 1 jobs, or open Stage 2 steps.
+   Same first-name match as the least-busy count. skip = the plan being edited. */
+function pplLoadOf(n,k,skip,open){const w=pplW1(n);if(!w)return null;open=open||pplOpenSet();const R=[],O=[];let st=0;
+  plans.forEach(p=>{if(skip&&key(p.id)===key(skip))return;if(!open.has(key(p.id)))return;const s1=p.s1||{},ks=PPL_S1.filter(([x])=>s1[x]&&pplW1(s1[x])===w).map(a=>a[1]),
+    ss=(p.steps||[]).filter(s=>!s.done&&s.who&&pplW1(s.who)===w).length;st+=ss;if(k&&s1[k]&&pplW1(s1[k])===w)R.push(p.id);else if(ks.length||ss)O.push({id:p.id,ks,ss})});
+  return{role:R,other:O,steps:st,all:R.length+O.length}}
+const pplIdsTxt=(L,m)=>{m=m||5;return L.slice(0,m).map(esc).join(", ")+(L.length>m?` +${L.length-m} more`:"")};
+function pplLoadHTML(n,k,skip){const L=pplLoadOf(n,k,skip);if(!L)return"";const nm=esc(String(n).trim()),tip=L.other.map(o=>o.id+": "+(o.ks.length?o.ks.join(", "):"")+(o.ss?(o.ks.length?", ":"")+o.ss+" open step"+(o.ss===1?"":"s"):"")).join("\n");
+  if(!L.all)return`<div class="note pplload" style="text-transform:none;font-weight:400;font-size:11px">👤 ${nm} has no open projects now.</div>`;
+  const a=k?`${L.role.length} open as ${esc(PPL_ROLE(k))}${L.role.length?": "+pplIdsTxt(L.role):""}`:"",b=!L.other.length?"":k?`also ${L.other.length} more in other jobs`:`${L.other.length} open project${L.other.length===1?"":"s"}: ${pplIdsTxt(L.other.map(o=>o.id))}`;
+  return`<div class="note pplload" style="text-transform:none;font-weight:400;font-size:11px;color:#9a3412" title="${esc(tip)}">👤 ${nm}: ${[a,b].filter(Boolean).join(" · ")}${L.steps?` · ${L.steps} open step${L.steps===1?"":"s"}`:""}</div>`}
+function pplSugHint(p,k){const g=p._sug&&p._sug[k],v=String(p.s1[k]||"").trim();if(!g)return v?`<div id="pplsh-${k}">${pplLoadHTML(v,k,p.id)}</div>`:`<span id="pplsh-${k}"></span>`;const tip=g.all.map(o=>o.n+": "+o.c+" open").join(" · "),same=pplSame(v,g.n);
+  return`<div id="pplsh-${k}"><div class="note" style="font-size:11px" title="${esc(tip)}">${same?`${g.put?"Suggested":"Least busy"} · ${g.c} open project${g.c===1?"":"s"}`:`Suggested: <a href="#" data-pplsug="${k}">${esc(g.n)}</a> (${g.c} open)`}</div>${!same&&v?pplLoadHTML(v,k,p.id):""}</div>`}
 function pplIn(id,v,o){o=o||{};return`<input id="${id}" value="${esc(v||"")}"${o.list?` list="${o.list}"`:""}${o.type?` type="${o.type}"`:""}${o.ro?" disabled":""}${o.ph?` placeholder="${esc(o.ph)}"`:""} style="${o.w?"width:"+o.w:""}" autocomplete="off">`}
 function pplDraw(){const W=pplW;if(!W)return;pplOpMemo=new Map();if(pplEd()&&pplDbomApply(W.p)){W.dirty=true;NAV.dirty=true}if(pplEd()&&!W.p.hold){const an=pplAutoFill(W.p,W.v);if(an){W.dirty=true;NAV.dirty=true;toast(`⚙ Machine picked for ${an} step${an===1?"":"s"} (free first). Change any if needed, then Save plan.`)}}$("#pplWin")&&$("#pplWin").remove();const p=W.p,v=W.v,pb=v.pb||{},ED=pplEd(),t=today(),S=pplProj(p,t),CU=pjCustOk();
   const d=document.createElement("div");d.className="modal";d.id="pplWin";d.setAttribute("role","dialog");d.setAttribute("aria-label","Plan "+p.id);
@@ -12644,7 +12675,7 @@ function pplStepWin(no,sid,inPlan){$("#pplStep")&&$("#pplStep").remove();const W
   const d=document.createElement("div");d.className="modal";d.id="pplStep";d.style.zIndex=45;
   d.innerHTML=`<div class="panel stack mpbox" style="max-width:460px"><div class="row"><h3 class="sec" style="margin:0">${esc(p.id)} · ${esc(pplStepName(s))}</h3><span style="flex:1"></span><span class="chip ${PPL_C[k][0]}">${esc(PPL_C[k][1])}</span></div>
     <div class="note">${esc(s.dept||"")}${s.done?` · done ${esc(pplD(s.done))} by ${esc(s.doneBy||"")}`:s.st?` · started ${esc(pplD(s.st))}`:""}</div>
-    <div class="mpgrid"><label class="f">Person<input id="pps-who" list="pps-names" value="${esc(s.who||"")}"${ED?"":" disabled"} autocomplete="off"><datalist id="pps-names">${pplPeople(p.plant).map(n=>`<option value="${esc(n)}">`).join("")}</datalist></label>
+    <div class="mpgrid"><label class="f">Person<input id="pps-who" list="pps-names" value="${esc(s.who||"")}"${ED?"":" disabled"} autocomplete="off"><datalist id="pps-names">${pplPeople(p.plant).map(n=>`<option value="${esc(n)}">`).join("")}</datalist><span id="pps-load">${s.who?pplLoadHTML(s.who,"",p.id):""}</span></label>
     <label class="f">Machine${s.mA&&s.mac?` <span class="note" style="text-transform:none">⚙ picked by auto: free first. Change it if needed</span>`:""}${(()=>{const o=pplStepOp(s);return o?` <span class="note" style="text-transform:none">👷 ${esc(o)}</span>`:""})()}<select id="pps-mac"${ED&&!s.out?"":" disabled"}><option value="">–</option>${ML.map(x=>`<option${x===s.mac?" selected":""}>${esc(x)}</option>`).join("")}</select></label>
     ${s.qw&&!s.done&&!s.st?`<div class="note" style="grid-column:1/-1;background:#fff8e6;border:1px solid #f0c36d;border-radius:8px;padding:6px 10px">⏩ ${esc(pplQwTxt(s))}. It goes back to your date by itself if that step moves earlier.</div>`:""}<label class="f">Planned hours${(()=>{const g=pplHrsSug(p,s);return g?` <button type="button" class="linkbtn note" id="pps-hsg" data-h="${g.h}" style="text-transform:none" title="From ${g.n} earlier plate${g.n===1?"":"s"}">≈ ${g.h} h? use</button>`:""})()}<input id="pps-hrs" type="number" min="0" step="0.5" value="${esc(s.hrs||"")}"${ED?"":" disabled"}></label><span></span>
     <label class="f">Planned start<input id="pps-ps" type="date" value="${esc(s.ps||"")}"${ED?"":" disabled"}></label><label class="f">Planned end<input id="pps-pe" type="date" value="${esc(s.pe||"")}"${ED?"":" disabled"}></label>
@@ -12654,7 +12685,7 @@ function pplStepWin(no,sid,inPlan){$("#pplStep")&&$("#pplStep").remove();const W
   document.body.appendChild(d);const q=x=>d.querySelector(x);
   /* outside: tick (planner) shows the vendor + days; vendor and days also for the project / design person responsible */
   const oSum=()=>{const c=q("#pps-out");if(!c)return;q("#pps-outf").hidden=!c.checked;q("#pps-onote").hidden=c.checked;if(!c.checked||(s.out&&s.out.rc))return;const n={d:q("#pps-od").value,t:q("#pps-ot").value},kk=pplOutDays(n),a=q("#pps-ps").value||today();q("#pps-osum").textContent=`${q("#pps-ov").value.trim()||"Vendor not chosen yet"} · out ${kk} working day${kk===1?"":"s"}: back by ${pplD(pplWdAdd(a,kk-1))}`};
-  d.addEventListener("input",e=>{if(/^pps-(ps|hrs)$/.test(e.target.id||"")&&ED){const m=q("#pps-mac"),en=pplEndOf({mac:m?m.value:s.mac},q("#pps-ps").value,q("#pps-hrs").value);if(en&&!(q("#pps-out")||{}).checked)q("#pps-pe").value=en}if(/^pps-o|^pps-ps/.test(e.target.id||""))oSum()});d.addEventListener("change",e=>{if(e.target.id==="pps-out")oSum()});
+  d.addEventListener("input",e=>{if(e.target.id==="pps-who"){const v=e.target.value.trim();q("#pps-load").innerHTML=v?pplLoadHTML(v,"",p.id):""}if(/^pps-(ps|hrs)$/.test(e.target.id||"")&&ED){const m=q("#pps-mac"),en=pplEndOf({mac:m?m.value:s.mac},q("#pps-ps").value,q("#pps-hrs").value);if(en&&!(q("#pps-out")||{}).checked)q("#pps-pe").value=en}if(/^pps-o|^pps-ps/.test(e.target.id||""))oSum()});d.addEventListener("change",e=>{if(e.target.id==="pps-out")oSum()});
   const oTake=(P,y)=>{const c=q("#pps-out");if(!c)return false;const n={v:q("#pps-ov").value,d:q("#pps-od").value,t:q("#pps-ot").value,via:"plan"};
     if(ED&&c.checked&&!y.out)return pplOutSet(P,y,n);if(ED&&!c.checked&&y.out)return pplOutSet(P,y,null);
     if(y.out&&!y.out.rc&&(ED||VOK)&&(String(n.v).trim()!==(y.out.v||"")||Math.max(0,+n.d||0)!==+y.out.d||pplOutT(n)!==pplOutT(y.out)))return pplOutSet(P,y,n);return false};
@@ -12713,6 +12744,8 @@ function pplIssues(p,o){o=o||{};const EB=o.EB||pplEmpBy(),D=o.D||pplErpDepts(),o
   PPL_S1.forEach(([k,l])=>who((p.s1||{})[k],"Stage 1 "+l));if(p.s1At)PPL_S1.slice(0,8).forEach(([k,l])=>{if(!(p.s1||{})[k])add("g",`Stage 1: no one for ${l}`)});
   /* programming given to someone not in CAM */
   {const pr=(n,where)=>{if(String(n||"").trim()&&pplWho(n,pl,EB).k!=="miss"&&!pplCamOk(n,pl,EB))add("p",`${n}: not in CAM, programming is for CAM people only (${where})`)};PPL_CAM_S1.forEach(k=>pr((p.s1||{})[k],"Stage 1 "+((PPL_S1.find(x=>x[0]===k)||[])[1]||k)));(p.steps||[]).forEach(s=>{if(pplProgStep(s)&&!s.done)pr(s.who,s.op)})}
+  /* a step given to someone of another department (owner 2026-12-11: purchase steps get a purchase person) */
+  {const dw=(n,d,where)=>{if(String(n||"").trim()&&pplWho(n,pl,EB).k!=="miss"&&!pplInDeptOk(n,d,pl,EB))add("p",`${n}: not in ${d} (${where})`)};PPL_S1.forEach(([k,l])=>{const rd=pplRoleDept(k);if(rd)dw((p.s1||{})[k],rd,"Stage 1 "+l)});(p.steps||[]).forEach(s=>{if(!s.done&&!pplProgStep(s)&&s.dept)dw(s.who,s.dept,pplStepName(s))})}
   /* "Starts after" links that cannot be used (owner 2026-12-09 "activity connect to other is not taking correctly") */
   if((p.steps||[]).length)pplLinks(p).bad.forEach(([s,why])=>add("g",`Link: ${s?s.op+(s.g==="op"?" "+s.plate:"")+" ":""}${why}`));
   /* owner 2026-12-10 "before and after activities connected": steps moved later for a linked step, and started steps that began before it ended */
