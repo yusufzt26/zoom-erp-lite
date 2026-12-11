@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#1d3346">
-<meta name="zt-build" content="7b4c5947040c">
+<meta name="zt-build" content="3dc61ffe9906">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/favicon.png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
@@ -5891,8 +5891,22 @@ $("#hr-file").onchange=e=>{const f=e.target.files[0];e.target.value="";if(!f)ret
 
 /* ---------- Leave & gate pass (view "lv") ---------- */
 let lvTab="me",lvYear=today().slice(0,4),lvF=null;
-function lvDo(a,as,ok,note){const H=HC();if(!H||!a)return;const at=new Date().toISOString(),was=a.status;
-  if(ok){as.forEach(x=>H.approve(a,x,me.name,at));toast(a.status==="Approved"?`${KINDL[a.kind]} LV-${a.no} approved`:`Approved as ${as.join(" and ")}; now waiting for ${H.waitingOn(a).join(" and ")}`)}
+/* leave for today or tomorrow applied from MY ZT (a.call, owner 2026-12-11): the employee was told to call the HOD first; approving as HOD
+   needs the "Spoke on call" tick, and the tick is kept on hodOk.call and in the log */
+const lvCallNeed=(a,as)=>{const H=HC();return!!(H&&H.needCall&&as&&as.includes("HOD")&&H.needCall(a))};
+const lvCallChip=a=>{const H=HC();return H&&H.needCall&&H.needCall(a)?`<div><span class="chip st-Back" title="Leave for today or tomorrow: the HOD approves only after speaking to the employee on the phone">📞 Short notice: HOD to call</span></div>`:a.call&&a.hodOk&&a.hodOk.call?`<div class="note">📞 Spoke on call</div>`:""};
+function lvCallAsk(a){return new Promise(res=>{const e=empById(a.eid),mob=String((e&&e.mobile)||"").replace(/\D/g,"").slice(-10),d=document.createElement("div");d.className="modal zask lvcall";d.setAttribute("role","dialog");d.setAttribute("aria-modal","true");
+  d.innerHTML=`<div class="zask-box"><div class="zask-q">📞 Approve leave LV-${esc(a.no)} of ${esc(a.name||"")}?</div><div class="zask-n" style="opacity:1">${lvWhat(a)}<br>This leave is for today or tomorrow. Approve it only after you have spoken to ${esc(a.name||"the employee")} on the phone.${mob.length===10?` <a href="tel:+91${mob}">Call ${esc(mob)}</a>`:""}</div>
+    <label style="display:flex;gap:10px;align-items:center;margin-top:14px;font-weight:600;font-size:15px"><input type="checkbox" id="lvcall-ok" style="width:22px;height:22px"> Spoke on call</label>
+    <div class="zask-b"><button type="button" class="btn" data-zno>Cancel</button><button type="button" class="btn primary" data-zyes disabled>✓ Approve</button></div></div>`;
+  document.body.appendChild(d);const y=d.querySelector("[data-zyes]"),c=d.querySelector("#lvcall-ok");c.onchange=()=>{y.disabled=!c.checked};
+  const done=v=>{if(!d.isConnected)return;d.remove();document.removeEventListener("keydown",kd,true);res(v)},kd=ev=>{if(ev.key==="Escape"){ev.preventDefault();ev.stopImmediatePropagation();done(false)}};
+  document.addEventListener("keydown",kd,true);d.addEventListener("click",ev=>{if(ev.target===d||ev.target.closest("[data-zno]"))done(false);else if(ev.target.closest("[data-zyes]")&&c.checked)done(true)});
+  setTimeout(()=>c.focus(),0)})}
+function lvDo(a,as,ok,note,called){const H=HC();if(!H||!a)return;
+  if(ok&&!called&&lvCallNeed(a,as)){lvCallAsk(a).then(y=>{if(!y)return;lvDo(a,lvAs(a),true,note,true);if(typeof renderTodo==="function"&&typeof navCur==="function"&&navCur()==="todo")renderTodo()});return}
+  const at=new Date().toISOString(),was=a.status;
+  if(ok){as.forEach(x=>H.approve(a,x,me.name,at));if(called&&a.hodOk){a.hodOk.call=true;a.log=(a.log||[]).concat([{st:"HOD spoke to the employee on call",by:me.name,at}])}toast(a.status==="Approved"?`${KINDL[a.kind]} LV-${a.no} approved`:`Approved as ${as.join(" and ")}; now waiting for ${H.waitingOn(a).join(" and ")}`)}
   else{a.status="Rejected";a.note=note||"";a.log=(a.log||[]).concat([{st:"Rejected",by:me.name,at,note:note||""}]);toast(`${KINDL[a.kind]} LV-${a.no} rejected`)}
   saveLv();renderLv();renderBadges()}
 function renderLv(){const B=$("#lvBody");if(!B)return;const H=HC();if(!H){B.innerHTML=`<div class="empty">Reload the page.</div>`;return}
@@ -5900,7 +5914,7 @@ function renderLv(){const B=$("#lvBody");if(!B)return;const H=HC();if(!H){B.inne
   const tabs=[["me",`To approve${mine.length?` (${mine.length})`:""}`],["gate",`Gate today${gt.filter(a=>!a.gIn).length?` (${gt.filter(a=>!a.gIn).length})`:""}`],["all","All applications"],["ot",`Overtime check${otWait().length?` (${otWait().length})`:""}`],["co","Comp off balance"],["bal","Leave balances"]].filter(([k])=>k==="ot"||k==="co"?otSees():k!=="bal"||has("lv.view")||hr);
   if(!tabs.some(x=>x[0]===lvTab))lvTab=tabs[0][0];
   $("#lvTabs").innerHTML=tabs.map(([k,l])=>`<button type="button" data-lvt="${k}" aria-pressed="${k===lvTab}">${esc(l)}</button>`).join("");$("#btn-lv-new").hidden=!hr;
-  const row=(a,act)=>{const e=empById(a.eid);return`<tr><td style="white-space:nowrap"><b>LV-${esc(a.no)}</b><div class="note">${esc(KINDL[a.kind]||"")}</div></td><td>${e?empPic(e,34):""}</td><td><b>${esc(a.name||"")}</b> <span class="note">${esc(a.emp||"")}</span><div class="note">${esc(a.dept||"")}${a.hod?" · HOD "+esc(a.hod):""}</div></td><td>${lvWhat(a)}<div class="note">${esc(a.reason||"")}</div>${a.by&&a.by!=="self"?`<div class="note">Entered by ${esc(a.by)}</div>`:""}</td><td>${lvStChip(a)}${a.hodOk?`<div class="note">HOD ✓ ${esc(a.hodOk.by)}</div>`:""}${a.hrOk?`<div class="note">HR ✓ ${esc(a.hrOk.by)}</div>`:""}${a.kind==="ot"&&a.status==="Approved"?`<div class="note">${a.fin?`Final ${HC().dur(a.fin.mins)||"0"} · HR ${esc(a.fin.by)}`:"HR to check against the punch"}</div>`:""}${a.note?`<div class="note">${esc(a.note)}</div>`:""}${a.gOut?`<div class="note">Out ${esc(a.gOut)}${a.gIn?" · in "+esc(a.gIn):""}</div>`:""}</td><td style="white-space:nowrap">${act||""}</td></tr>`};
+  const row=(a,act)=>{const e=empById(a.eid);return`<tr><td style="white-space:nowrap"><b>LV-${esc(a.no)}</b><div class="note">${esc(KINDL[a.kind]||"")}</div></td><td>${e?empPic(e,34):""}</td><td><b>${esc(a.name||"")}</b> <span class="note">${esc(a.emp||"")}</span><div class="note">${esc(a.dept||"")}${a.hod?" · HOD "+esc(a.hod):""}</div></td><td>${lvWhat(a)}<div class="note">${esc(a.reason||"")}</div>${a.by&&a.by!=="self"?`<div class="note">Entered by ${esc(a.by)}</div>`:""}</td><td>${lvStChip(a)}${lvCallChip(a)}${a.hodOk?`<div class="note">HOD ✓ ${esc(a.hodOk.by)}${a.hodOk.call?" · spoke on call":""}</div>`:""}${a.hrOk?`<div class="note">HR ✓ ${esc(a.hrOk.by)}</div>`:""}${a.kind==="ot"&&a.status==="Approved"?`<div class="note">${a.fin?`Final ${HC().dur(a.fin.mins)||"0"} · HR ${esc(a.fin.by)}`:"HR to check against the punch"}</div>`:""}${a.note?`<div class="note">${esc(a.note)}</div>`:""}${a.gOut?`<div class="note">Out ${esc(a.gOut)}${a.gIn?" · in "+esc(a.gIn):""}</div>`:""}</td><td style="white-space:nowrap">${act||""}</td></tr>`};
   const acts=a=>{const as=lvAs(a);let s=as.length?`<button class="btn primary" type="button" data-lvok="${esc(a.no)}">✓ Approve${as.length===1&&a.kind!=="gate"?" as "+as[0]:""}</button> <button class="btn" type="button" data-lvno="${esc(a.no)}">✗ Reject</button>`:"";
     if(a.kind==="gate"&&a.status==="Approved"&&hasIn("gate.edit",a.plant)){if(!a.gOut)s+=`<button class="btn primary" type="button" data-gout="${esc(a.no)}">Went out now</button>`;else if(!a.gIn)s+=`<button class="btn" type="button" data-gin="${esc(a.no)}">Came back now</button>`}
     if(hr&&a.status==="Approved"&&a.from>=today())s+=` <button class="btn" type="button" data-lvcx="${esc(a.no)}">Cancel</button>`;return s};
@@ -10134,7 +10148,7 @@ function todoItems(){if(!me)return[];const T=[],IP=A=>A.filter(inPlant),ds=x=>St
     open:()=>{po=poEdit(s0);store.set("po",po);show("po")}})});
   if(has("po.approve"))IP(ocWaitList()).forEach(g=>T.push({k:"oc",ic:"🚚",kind:"Other charges on GRN",no:"GRN "+g.no,who:esc(g.sup||""),what:esc(ocTxt(g))+`<br><span class="note">Not on PO ${esc(g.poNo)}${g.inv?" · invoice "+esc(g.inv):""} · item rates match the PO</span>`,amt:ocCalc(g).total,d:ds(g.createdAt||g.date),ws:String(g.createdAt||g.date||""),
     ok:()=>ocDecide(g,true),okT:"Approve charges",backT:"Not agreed",back:()=>ocDecide(g,false),open:()=>{acctSel=g.no;show(can("acct")?"acct":"grn")}}));
-  if(typeof lvToMe==="function"&&lvCan())lvToMe().forEach(a=>T.push({k:"lv",ic:a.kind==="ot"?"⏱️":a.kind==="gate"?"🚪":"🌴",kind:KINDL[a.kind]||"Leave",no:"LV-"+a.no,who:esc([a.name,a.dept].filter(Boolean).join(" · ")),what:lvWhat(a)+(a.reason?`<br><span class="note">${esc(a.reason)}</span>`:""),d:ds(a.at||a.from),ws:waitStart("leaves",a),
+  if(typeof lvToMe==="function"&&lvCan())lvToMe().forEach(a=>T.push({k:"lv",ic:a.kind==="ot"?"⏱️":a.kind==="gate"?"🚪":"🌴",kind:KINDL[a.kind]||"Leave",no:"LV-"+a.no,who:esc([a.name,a.dept].filter(Boolean).join(" · ")),what:lvWhat(a)+(a.reason?`<br><span class="note">${esc(a.reason)}</span>`:"")+(lvCallNeed(a,lvAs(a))?`<br><span class="chip st-Back">📞 Short notice: call before approving</span>`:""),d:ds(a.at||a.from),ws:waitStart("leaves",a),
     ok:()=>lvDo(a,lvAs(a),true),okT:lvAs(a).length===1&&a.kind!=="gate"?"Approve as "+lvAs(a)[0]:"Approve",backT:"Reject",back:()=>{const n=askWhy(`Reject ${KINDL[a.kind]} LV-${a.no} of ${a.name}? Reason (the employee sees it):`);if(n!=null)lvDo(a,[],false,n)},open:()=>show("lv")}));
   if(typeof otWait==="function"&&lvCan())otWait().forEach(a=>T.push({k:"lv",ic:"⏱️",kind:"Overtime: final time",no:"LV-"+a.no,who:esc([a.name,a.dept].filter(Boolean).join(" · ")),what:lvWhat(a)+`<br><span class="note">Check against the punch and type the final time</span>`,d:ds(a.from),open:()=>show("lv")}));
   if(typeof advToMe==="function"&&advCan())advToMe().forEach(a=>T.push({k:"adv",ic:"💸",kind:"Salary advance",no:"ADV-"+a.no,who:esc([a.name,a.dept].filter(Boolean).join(" · ")),what:`${a.months} month${a.months>1?"s":""} · ${esc(a.reason||"")}${a.gName?`<br><span class="note">Guarantor: ${esc(a.gName)}</span>`:""}`,amt:+a.amt||0,d:ds(a.at),ws:waitStart("adv",a),

@@ -62,6 +62,12 @@ export function acctIn(u, pl) {
   return R.some((k) => k === "acct.create" || k === "acct.edit" || k === "acct.book");
 }
 // the employee's HOD: "Reports to" on the Employee master if that person is a user, else the department head (Masters > Departments, or a user whose job is department head in that department)
+// the HOD's own mobile number for MY ZT's "Call your HOD" button: the working employee whose name is the HOD's user name
+export function hodTel(list, hod) {
+  const k = ukey(hod); if (!k) return "";
+  const x = (list || []).find((r) => r && ukey(r.name) === k && (r.status || "Active") !== "Left" && mob10(r.mobile).length === 10);
+  return x ? mob10(x.mobile) : "";
+}
 export function hodFor(md, emp) {
   if (!emp) return "";
   if (isUser(md, emp.rep)) return emp.rep;
@@ -292,7 +298,7 @@ export function essApi(ctx) {
     const pl = e.plant || "P1";
     return {
       emp: { id: e.id, code: e.code, name: e.name, dept: e.dept, desig: e.desig, plant: pl, photo: e.photo || "", doj: e.doj || "", dol: e.dol || "", shift: e.shift || "", shiftEnd: e.shiftEnd || "", rules: e.rules || null, otm: e.otm || "", sgrp: e.sgrp || "", etype: e.etype || "", uan: e.uan || "", esic: e.esic || "", pan: e.pan || "" },
-      hod: hodFor(md, e), plantName: ((md?.plants || []).find((p) => p && p.id === pl) || {}).name || "", plantAddr: (() => { const p = (md?.plants || []).find((x) => x && x.id === pl) || {}; return [p.addr1, p.addr2, [p.loc, p.pin].filter(Boolean).join(" ")].filter(Boolean).join(", "); })(),
+      hod: hodFor(md, e), hodTel: hodFor(md, e) ? hodTel(await q("SELECT data->>'name' AS name, data->>'mobile' AS mobile, data->>'status' AS status FROM records WHERE coll='emps' AND NOT deleted AND coalesce(data->>'mobile','')<>''"), hodFor(md, e)) : "", plantName: ((md?.plants || []).find((p) => p && p.id === pl) || {}).name || "", plantAddr: (() => { const p = (md?.plants || []).find((x) => x && x.id === pl) || {}; return [p.addr1, p.addr2, [p.loc, p.pin].filter(Boolean).join(" ")].filter(Boolean).join(", "); })(),
       month: m, today: todayIST(), set: set || {}, att: att || null, attNext: attNext || null, leaves: lv.map((x) => x.data), bal: bal || null,
       hols: hols.map((x) => x.data).filter((h) => h && (!h.plant || h.plant === pl)).sort((a, b) => String(a.date).localeCompare(String(b.date))),
       sal: payOn ? salFor(sal, m) : null, paid: payOn ? paidOf(sal, m) : null, paidList: !payOn ? [] : Object.keys((sal && sal.paid) || {}).filter((k) => /^\d{4}-\d{2}$/.test(k)).sort().reverse().slice(0, 36).map((k) => ({ m: k, ...paidOf(sal, k) })), ded: payOn && sal ? { pf: !!sal.pf, esic: !!sal.esic, pt: !!sal.pt, pfOut: !!sal.pfOut, esiOut: !!sal.esiOut } : null, adj: payOn && adj && Object.keys(adj).length ? adj : null, pout: pv, pest: P.pout ? pestOf(pset, pest, String(e.id), m) : null, poutTab: P.pout, poutOn: P.pout ? { est: !!(pset && pset.est), live: !!(pset && pset.live) } : null, ctc: payOn && sal && +sal.ctc > 0 ? Math.round(+sal.ctc) : 0, gender: e.gender || "",
@@ -371,6 +377,8 @@ export function essApi(ctx) {
       if (clash.length && a.kind === "ot") return json({ error: `You already applied for overtime on that day (LV-${clash[0].data.no}). Cancel it first to change the times.` }, 409);
       const at = new Date().toISOString();
       Object.assign(a, { hod: hodFor(md, e), status: "Pending", at, by: "self", hodOk: null, hrOk: null, log: [{ st: "Applied", by, at }] });
+      // leave for today or tomorrow (owner 2026-12-11): the employee must call the HOD first; the HOD ticks "Spoke on call" to approve
+      if (a.kind === "leave" && a.type !== "CO" && a.hod && HRC.callDue(a.from, todayIST())) a.call = true;
       const saved = await insertNew("leaves", a, by);
       await notify("leaves", null, saved, md, by).catch(() => {});
       return json({ ok: true, app: saved });
