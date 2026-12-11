@@ -87,6 +87,7 @@ assert.deepEqual(r.j.macs.map((m) => m.code), ["M01"]); assert.ok(!JSON.stringif
 pushed.length = 0;
 r = await call(t1, "ess/apply", { kind: "leave", type: "CL", from: "2026-12-07", to: "2026-12-08", reason: "Wedding" });
 assert.equal(r.status, 200); assert.equal(r.j.app.no, 1); assert.equal(r.j.app.days, 2); assert.equal(r.j.app.hod, "Singh"); assert.equal(r.j.app.status, "Pending");
+assert.equal(r.j.app.call, true, "leave dated up to tomorrow (here: already past): the HOD must be called before approving");
 assert.deepEqual(pushed.map((x) => x.to).sort(), ["Priya", "Singh", "Yusuf"], "HOD, HR of plant 1 and Admin; not plant 2 HR");
 assert.equal((await call(t1, "ess/apply", { kind: "leave", type: "SL", from: "2026-12-08", to: "2026-12-08", reason: "Family work" })).status, 409, "overlapping leave");
 const t2 = (await call("", "ess/login", { id: "9822012346", pin: pin2 })).j.token;

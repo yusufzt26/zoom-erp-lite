@@ -352,6 +352,10 @@
     if (a.kind === "leave" && a.type === "CO") return a.hrOk ? [] : ["HR"];
     var w = []; if (a.hod && !a.hodOk) w.push("HOD"); if (!a.hrOk) w.push("HR"); return w;
   }
+  /* same-day leave needs a call (owner 2026-12-11): a leave applied from MY ZT for today or tomorrow is marked "call"; the employee is told
+     to phone their HOD first, and the HOD (or Admin approving as HOD) must tick "Spoke on call" to approve it. Leave further ahead works as before. */
+  function callDue(from, today) { return !!from && !!today && from <= addDays(today, 1); }
+  function needCall(a) { return !!a && a.kind === "leave" && !!a.call && !!a.hod && !a.hodOk && a.status === "Pending"; }
   function approve(a, as, by, at) {
     if (!a || a.status !== "Pending") return a;
     if (as === "HOD") a.hodOk = { by: by, at: at }; else a.hrOk = { by: by, at: at };
@@ -613,7 +617,7 @@
   var KZ_CATS = ["Safety", "Quality", "Productivity", "Cost saving", "5S / workplace", "Machine / tool", "Other"];
   var ST_LABEL = { P: "Present", HD: "Half day", A: "Absent", L: "Leave", LWP: "Unpaid leave", WO: "Weekly off", H: "Holiday", NM: "Not marked", NA: "Not on rolls", coming: "" };
   var KIND_LABEL = { leave: "Leave", short: "Short leave", gate: "Gate pass" };
-  var H = { DEF: DEF, LEAVE_TYPES: LEAVE_TYPES, ST_LABEL: ST_LABEL, KIND_LABEL: KIND_LABEL, settings: settings, forEmp: forEmp, ownRules: ownRules, OWN: OWN, addMon: addMon, advPlan: advPlan, advDue: advDue, slip: slip, oldSlip: oldSlip, coBal: coBal, coDayMins: coDayMins, otRateOf: otRateOf, slipDoc: slipDoc, words: words, kzWaiting: kzWaiting, KZ_CATS: KZ_CATS, shiftOf: shiftOf, pkey: pkey, dur: dur, dim: dim, dow: dow, days: days, addDays: addDays, toMin: toMin, hm: hm, code: code, leaveDays: leaveDays, isOff: isOff, woOn: woOn, month: month, balance: balance, waitingOn: waitingOn, approve: approve };
+  var H = { DEF: DEF, LEAVE_TYPES: LEAVE_TYPES, ST_LABEL: ST_LABEL, KIND_LABEL: KIND_LABEL, settings: settings, forEmp: forEmp, ownRules: ownRules, OWN: OWN, addMon: addMon, advPlan: advPlan, advDue: advDue, slip: slip, oldSlip: oldSlip, coBal: coBal, coDayMins: coDayMins, otRateOf: otRateOf, slipDoc: slipDoc, words: words, kzWaiting: kzWaiting, KZ_CATS: KZ_CATS, shiftOf: shiftOf, pkey: pkey, dur: dur, dim: dim, dow: dow, days: days, addDays: addDays, toMin: toMin, hm: hm, code: code, leaveDays: leaveDays, isOff: isOff, woOn: woOn, month: month, balance: balance, waitingOn: waitingOn, approve: approve, callDue: callDue, needCall: needCall };
   G.HRC = H;
   H.otCheck = otCheck; H.shiftPlan = shiftPlan; H.shiftOn = shiftOn; H.shiftById = shiftById; H.groupOf = groupOf; H.hasPlan = hasPlan; H.pairPunches = pairPunches; H.nightOf = nightOf; H.ampm = function (t) { var m = toMin(t); if (m == null) return ""; var h = Math.floor(m / 60), r = m % 60; return (h % 12 || 12) + ":" + pad(r) + (h < 12 ? " AM" : " PM"); }; H.otApplied = otApplied; H.wbOn = wbOn; H.otMonth = otMonth; H.KIND_LABEL.ot = "Overtime";
 })(typeof window !== "undefined" ? window : globalThis);

@@ -1,0 +1,33 @@
+// node test/plangrinder.test.mjs : grinder by plate size (owner's grinding master 2026-12-11)
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+const app = readFileSync(new URL("../app.html", import.meta.url), "utf8");
+const body = (name, next) => { const i = app.indexOf(name); assert.ok(i > 0, name); return app.slice(i, app.indexOf(next, i + name.length)); };
+assert.ok(app.includes('const PPL_SZR0=[["Rough grinding","SG/01",400,550,""],["Rough grinding","SG/04","",399.9,399.9],["Final grinding","SG/04","",399.9,399.9]];'), "owner's rules: Okamoto for small plates in rough + final, Thomson rough only");
+assert.ok(app.includes('"VMC/10":"Finishing","SG/01":"Roughing"};'), "Thomson only for roughing (owner: thomson is for roughing only)");
+assert.ok(app.includes('Object.assign({},s.only,{"SG/01":"Roughing"})'), "saved masters get Thomson roughing only too");
+assert.ok(app.includes('/FINISH|FINAL/.test(oK)&&/^rou/i.test(o)'), "Final grinding counts as finishing for roughing-only machines");
+assert.ok(app.includes('szr:Array.isArray(s.szr)?s.szr:PPL_SZR0'), "saved masters without rules get the defaults");
+// pplSzRule behaviour
+const src = body("function pplSzRule(T,op,z,pl){", "/* a machine's bed");
+const M = { "SG/01": { code: "SG/01", w: 600, l: 1700 }, "SG/04": { code: "SG/04", w: 400, l: 600 } };
+const key = x => String(x || "").trim().toUpperCase();
+const pplMacFind = c => M[c] ? [M[c]] : [];
+const pplMacFit = (m, z) => z.L <= m.l && z.W <= m.w ? "ok" : "no";
+const pplSet = () => ({ szr: [["Rough grinding", "SG/01", 400, 550, ""], ["Rough grinding", "SG/04", "", 399.9, 399.9], ["Final grinding", "SG/04", "", 399.9, 399.9]] });
+const pplSzRule = new Function("key", "pplMacFind", "pplMacFit", "pplSet", src + ";return pplSzRule")(key, pplMacFind, pplMacFit, pplSet);
+const at = (op, L, W) => { const r = pplSzRule(null, op, { L, W }, "P2"); return r ? r.m.code : ""; };
+assert.equal(at("Rough grinding", 546, 446), "SG/01");
+assert.equal(at("Rough grinding", 800, 400), "SG/01");
+assert.equal(at("Rough grinding", 800, 550), "SG/01");
+assert.equal(at("Rough grinding", 800, 551), "");
+assert.equal(at("Rough grinding", 396, 380), "SG/04");
+assert.equal(at("Rough grinding", 546, 296), "", "under 400 wide but 400+ long: by size");
+assert.equal(at("Final grinding", 546, 446), "", "final grinding never gets Thomson by rule");
+assert.equal(at("Final grinding", 396, 380), "SG/04");
+assert.equal(at("VMC roughing", 546, 446), "", "rules are only for the operations named");
+assert.equal(at("Rough grinding", 1800, 500), "", "plate must fit the rule machine");
+const PK = body("function pplMacPick(p,s,v,busy,free){", "/* Masters");
+assert.ok(PK.indexOf("pplSzRule(T,s.op,z,pl)") < PK.indexOf("const BG=pplBigSet(T)"), "size rule before the usual pick");
+assert.ok(app.includes('["Grinder by plate size","szr",'), "rules in the masters Excel");
+console.log("plangrinder ok");
