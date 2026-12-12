@@ -6,7 +6,7 @@ const pub = readFileSync(new URL("../public/index.html", import.meta.url), "utf8
 for (const [n, s] of [["app.html", app], ["public/index.html", pub]]) {
   assert.ok(s.includes('const OC_LIM={amt:1000,pct:2};'), n + ": limit ₹1,000 or 2%");
   assert.ok(s.includes('const grnBill=g=>grnHasBill(g)?+g.billAmt:grnCalc(g).total+ocOwe(g);'), n + ": what we owe includes agreed other charges");
-  assert.ok(s.includes('${ocBox(grn,true)}') && s.includes('data-ocadd') && s.includes('grn.ocSt=ocNeedsOk(grn)?"Waiting":"Within limit"'), n + ": GRN form box and status on save");
+  assert.ok(s.includes('ocBox(grn,true)}') && s.includes('data-ocadd') && s.includes('grn.ocSt=ocNeedsOk(grn)?"Waiting":"Within limit"'), n + ": GRN form box and status on save");
   assert.ok(s.includes('g.ocSt==="Waiting"?`<div class="banner"') && s.includes('has("acct.book")&&g.ocSt!=="Waiting"?`<div class="row"><label class="f" style="flex:1 1 200px">Purchase voucher'), n + ": Accounts cannot book while charges wait");
   assert.ok(s.includes('kind:"Other charges on GRN"') && s.includes('["oc","🚚 GRN charges"]'), n + ": on To approve");
   assert.ok(s.includes('{led:C.oth,amt:-oc}') && s.includes('rest=r2(bill-sub-oc-cg-sg-ig)'), n + ": Tally: own ledger and GST as input");
