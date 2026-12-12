@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#1d3346">
-<meta name="zt-build" content="0467165e1c92">
+<meta name="zt-build" content="eb892d5a3211">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/favicon.png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
@@ -6427,6 +6427,15 @@ function plogMacOf(pl){const V=plogVmcs(pl).map(m=>{const ws=[m.code,m.name].map
     if(!r)r=one(V.filter(v=>v.w.some(W=>w.every(x=>W.includes(x)))));
     if(!r)r=one(V.filter(v=>v.w.some(W=>w.every(x=>W.some(y=>y===x||plogNear(x,y))))));
     memo.set(K,r);return r}}
+/* what Project planning has on each VMC for a date: jobs (project, plate, operation) per shift, and the machine's operator on that shift
+   (machine operators master, leave / weekly off checked), keyed "<master machine id>|Day" / "|Night" (2026-12-12).
+   A past date takes the steps marked done only: open steps sit in the machine queue from today on, and skipping that queue keeps this quick */
+function plogPlanFor(pl,d){const R=new Map();try{if(typeof pplLoad!=="function"||typeof plans==="undefined"||!plans.length)return R;const MO=plogMacOf(pl),T=pplSet(),SH=T.shifts&&T.shifts.length?T.shifts:[["Day","08:00","20:00"]],{by}=pplLoad(d,1,d<today()),put=(m,sh)=>{const k=m.id+"|"+sh;return R.get(k)||R.set(k,{jobs:[],op:""}).get(k)};
+  by.forEach((o,mac)=>{const m=MO(mac);if(!m)return;((o.j&&o.j[0])||[]).forEach(j=>{if(j.urg)return;const S=SH.find(x=>x[0]===j.sh),sh=S&&pplShNight(S)?"Night":"Day",t=[j.p,j.plate,j.op].filter(Boolean).join(" ");const r=put(m,sh);if(t&&!r.jobs.includes(t))r.jobs.push(t)})});
+  const ML=[...by.keys()].filter(n=>MO(n)),OP=pplShOps([d],ML,SH,T);ML.forEach(n=>{const m=MO(n);((OP.get(n)||[])[0]||[]).forEach((a,k)=>{if(a&&a.n){const r=put(m,pplShNight(SH[k])?"Night":"Day");if(!r.op)r.op=a.n}})})}catch(e){console.warn("plogPlanFor",e)}return R}
+/* Project planning for that date on new VMC lines: its jobs on the machine and shift, and its operator (the plan knows leave) before last month's usual one */
+function plogPlanFill(pl,d,rows){const PF=plogPlanFor(pl,d);if(!PF.size)return 0;const MO=plogMacOf(pl),NB=plogNames(pl);let n=0;
+  rows.forEach(x=>{const m=MO(x.mac),r=m&&PF.get(m.id+"|"+(x.sh||"Day"));if(!r)return;if(r.jobs.length&&!x.job){x.job=r.jobs.join(", ");n++}if(r.op){const id=NB.get(key(r.op));if(id){x.op=id;x.opn=(empById(id)||{}).name||r.op}else if(!x.opn)x.opn=r.op}});return n}
 const macDodOf=pl=>{const by=new Map();macs.filter(m=>(m.plant||"P1")===pl&&+m.dod>0).forEach(m=>[m.code,m.name].forEach(n=>{if(key(n))by.set(key(n),+m.dod)}));return n=>by.get(key(n))||0};
 /* everything the ERP already knows for the month: people with their days and log score, fixed salary (CTC) and the sales and purchases */
 function poutAuto(pl,m){const H=HC(),who=plogWho(pl),SC=H.plogScores(plogs,m,pl,who,macDodOf(pl));let ctc=0,ctcN=0,ctcFull=0,ctcReg=0;
@@ -6614,7 +6623,7 @@ function poutXls(pl){if(!window.XLSX){toast("Excel tools did not load");return}c
 
 /* ---------- Daily production log: the day sheets the payout scores come from (operator name compulsory, owner 2026-12-03) ---------- */
 const PLOG_COLS={gd:[["sh","Shift","sh"],["mac","Machine"],["opn","Operator *","op"],["sup","Supervisor"],["str","Straight","n"],["ang","Angular","n"],["set","No of settings","n"],["sdod","Setting DOD typed (blank = by settings)","n"],["rej","Rejection ₹","n"],["dt1","Down time 1 hrs","n"],["dr1","Reason 1","dr"],["dt2","Down time 2 hrs","n"],["dr2","Reason 2","dr"],["dt3","Down time 3 hrs","n"],["dr3","Reason 3","dr"],["note","Remarks"]],
-  vmc:[["sh","Shift","sh"],["mac","Machine","mac"],["opn","Operator *","op"],["prog","Prog hrs","n"],["sett","Setting hrs","n"],["d2","2D hrs","n"],["dod","Factor (DOD)","n"]],
+  vmc:[["sh","Shift","sh"],["mac","Machine","mac"],["opn","Operator *","op"],["job","Job (from planning)","job"],["prog","Prog hrs","n"],["sett","Setting hrs","n"],["d2","2D hrs","n"],["dod","Factor (DOD)","n"]],
   cam:[["mould","Mould (ZT No.)"],["job","Job"],["opn","Programmer *","op"],["hrs","Hours","n"],["dod","Difficulty 1-4","n"],["note","Remarks"]]};
 let plogKind="",plogDay=today(),plogPl="",plogEd=null,plogPv=null;
 /* Daily production log rights (owner 2026-12-03): one right per log (gundrill / VMC / CAM), given to any user, separately per plant (Users & rights > Rights for > Plant).
@@ -6643,11 +6652,12 @@ function renderPlog(){const B=$("#plogBody");if(!B)return;const H=HC();if(!H||!H
     /* VMC machine: picked from the machine master only (owner 2026-12-12); an old typed name that means a master machine shows as that machine */
     if(t==="mac"&&k==="vmc"){const m=MO(v);if(m)x.mac=m.name||m.code;const cur=m?x.mac:v;return`<td><select data-plf="${f}" data-pli="${i}" style="min-width:170px${cur&&!m?';border-color:var(--bad,#b42318)':""}"><option value="">– pick machine –</option>${cur&&!m?`<option value="${esc(cur)}" selected>⚠ ${esc(cur)} (not in machine master)</option>`:""}${VM.map(z=>{const n=z.name||z.code;return`<option value="${esc(n)}"${n===cur?" selected":""}>${esc(n)}${z.code&&z.name?" · "+esc(z.code):""}</option>`}).join("")}</select></td>`}
     if(t==="sh")return`<td><select data-plf="${f}" data-pli="${i}" style="min-width:90px">${["Day","Night"].map(s=>`<option${s===(v||"Day")?" selected":""}>${s}</option>`).join("")}</select></td>`;
-    return`<td><input data-plf="${f}" data-pli="${i}" value="${esc(v)}"${t==="n"?` type="number" step="any" style="width:${k==="gd"?72:90}px"`:t==="op"?' list="plogOps" style="min-width:160px"':""}></td>`};
+    return`<td><input data-plf="${f}" data-pli="${i}" value="${esc(v)}"${t==="n"?` type="number" step="any" style="width:${k==="gd"?72:90}px"`:t==="op"?' list="plogOps" style="min-width:160px"':t==="job"?' style="min-width:220px"':""}></td>`};
   const pts=x=>H.plogPts(k,x,md(x.mac));
   /* Plant 1 gundrill: the sheet's worked-out columns beside each line (owner 2026-12-06) */
   const KPI_H=["Setting DOD","Running hrs","Avail. %","Prod. %","OEE %"],kpiTd=x=>{if(!plogHas(k,x)&&!x.opn)return KPI_H.map(()=>"<td></td>").join("");const q=H.plogKpi(x);return[q.dod,q.run,q.av,q.pr,q.oee].map(v=>`<td class="num" style="color:var(--ok)">${v}</td>`).join("")};
-  const day=`<div class="tablebox"><table class="mt" style="min-width:${open?900:600}px"><thead><tr>${vcols.map(([f,l,t])=>`<th${t==="n"&&!/^dt\d$/.test(f)?' class="num"':""}>${esc(/^dt\d$/.test(f)?"Down time "+f.slice(2)+" (hrs, reason)":l)}</th>`).join("")}${k==="gd"?KPI_H.map(l=>`<th class="num">${l}</th>`).join(""):""}<th class="num">${k==="gd"?"Total weightage (points)":"Points"}</th>${open?"<th></th>":""}</tr></thead><tbody>${rows.length?rows.map((x,i)=>`<tr>${vcols.map(c=>cell(x,i,c)).join("")}${k==="gd"?kpiTd(x):""}<td class="num"><b>${fmt0(pts(x))}</b></td>${open?`<td><button class="btn" type="button" data-pldel="${i}" aria-label="Remove line">✕</button></td>`:""}</tr>`).join(""):`<tr><td colspan="${vcols.length+1+(k==="gd"?5:0)}" class="note">Nothing entered for ${dmy(plogDay)}.</td></tr>`}</tbody></table></div>
+  const noVmc=k==="vmc"&&!plogVmcs(pl).length?`<div class="note" style="color:var(--bad,#b42318);font-weight:600">${esc(plantName(pl)||pl)} has no VMC in Maintenance > Machine master, so no machine lines can be filled in or picked. Add the VMCs there (Type: VMC, Plant: ${esc(plantName(pl)||pl)}) first.</div>`:"";
+  const day=noVmc+`<div class="tablebox"><table class="mt" style="min-width:${open?900:600}px"><thead><tr>${vcols.map(([f,l,t])=>`<th${t==="n"&&!/^dt\d$/.test(f)?' class="num"':""}>${esc(/^dt\d$/.test(f)?"Down time "+f.slice(2)+" (hrs, reason)":l)}</th>`).join("")}${k==="gd"?KPI_H.map(l=>`<th class="num">${l}</th>`).join(""):""}<th class="num">${k==="gd"?"Total weightage (points)":"Points"}</th>${open?"<th></th>":""}</tr></thead><tbody>${rows.length?rows.map((x,i)=>`<tr>${vcols.map(c=>cell(x,i,c)).join("")}${k==="gd"?kpiTd(x):""}<td class="num"><b>${fmt0(pts(x))}</b></td>${open?`<td><button class="btn" type="button" data-pldel="${i}" aria-label="Remove line">✕</button></td>`:""}</tr>`).join(""):`<tr><td colspan="${vcols.length+1+(k==="gd"?5:0)}" class="note">Nothing entered for ${dmy(plogDay)}.</td></tr>`}</tbody></table></div>
     <datalist id="plogOps">${names.map(n=>`<option value="${esc(n)}">`).join("")}</datalist>
     <div class="row">${ed?open?`<button class="btn" type="button" id="pl-add">+ Add line</button><span style="flex:1"></span><button class="btn primary" type="button" id="pl-save">Save day</button><button class="btn" type="button" id="pl-x">Cancel</button>`:`<button class="btn primary" type="button" id="pl-ed">${rec?"Change this day":"Enter this day"}</button>`:""}${rec&&!open?`<span class="note">Saved by ${esc(rec.by||"")}${rec.file?" from "+esc(rec.file):""}</span>`:""}</div>`;
   const m=plogDay.slice(0,7),who=plogWho(pl),SC=H.plogScores(plogs.filter(x=>x.kind===k),m,pl,who,md),tot=Object.values(SC.by).reduce((a,o)=>a+o[k],0);
@@ -6685,13 +6695,15 @@ function renderPlog(){const B=$("#plogBody");if(!B)return;const H=HC();if(!H||!H
     return L.sort((a,b)=>(a.sh===b.sh?0:a.sh==="Day"?-1:1)||ord(a).localeCompare(ord(b),undefined,{numeric:true})).map(x=>{delete x.mid;return x})};
   const blank=()=>{const L=lastLines();if(L.length){if(k==="gd"){const have=new Set(L.map(x=>x.sh+"|"+x.mac));["Day","Night"].forEach(sh=>gdMacs().forEach(mac=>{if(!have.has(sh+"|"+mac))L.push({sh,mac})}));L.sort((a,b)=>(a.sh===b.sh?0:a.sh==="Day"?-1:1)||String(a.mac).localeCompare(String(b.mac),undefined,{numeric:true}))}return L}
     return k==="gd"?["Day","Night"].flatMap(sh=>gdMacs().map(mac=>({sh,mac}))):[{sh:"Day"}]};
-  if($("#pl-ed"))$("#pl-ed").onclick=()=>{plogEd={k,d:plogDay,pl,rows:rows.length?rows:blank()};renderPlog()};
+  if($("#pl-ed"))$("#pl-ed").onclick=()=>{const E=plogEd={k,d:plogDay,pl,rows:rows.length?rows:blank()};renderPlog();
+    /* VMC new day: the planning jobs come just after the lines are on screen (the plan's machine queue can take a moment on a phone) */
+    if(k==="vmc"&&!rows.length)requestAnimationFrame(()=>setTimeout(()=>{if(plogEd!==E||E.touched)return;if(plogPlanFill(pl,E.d,E.rows))renderPlog()},30))};
   if($("#pl-x"))$("#pl-x").onclick=()=>{plogEd=null;renderPlog()};
-  if($("#pl-add"))$("#pl-add").onclick=()=>{const L=plogEd.rows[plogEd.rows.length-1]||{};plogEd.rows.push({sh:L.sh||"Day"});renderPlog()};
+  if($("#pl-add"))$("#pl-add").onclick=()=>{plogEd.touched=1;const L=plogEd.rows[plogEd.rows.length-1]||{};plogEd.rows.push({sh:L.sh||"Day"});renderPlog()};
   if($("#pl-save"))$("#pl-save").onclick=()=>plogSaveDay(pl,k);
-  B.querySelectorAll("[data-plf]").forEach(el=>el.oninput=el.onchange=()=>{const x=plogEd.rows[+el.dataset.pli],f=el.dataset.plf,t=(cols.find(c=>c[0]===f)||[])[2];x[f]=t==="n"?(el.value===""?"":+el.value):el.value;if(f==="opn")delete x.op;const c=el.closest("tr").lastElementChild.previousElementSibling;if(c)c.innerHTML=`<b>${fmt0(pts(x))}</b>`;
+  B.querySelectorAll("[data-plf]").forEach(el=>el.oninput=el.onchange=()=>{plogEd.touched=1;const x=plogEd.rows[+el.dataset.pli],f=el.dataset.plf,t=(cols.find(c=>c[0]===f)||[])[2];x[f]=t==="n"?(el.value===""?"":+el.value):el.value;if(f==="opn")delete x.op;const c=el.closest("tr").lastElementChild.previousElementSibling;if(c)c.innerHTML=`<b>${fmt0(pts(x))}</b>`;
     if(k==="gd"){const td=[...el.closest("tr").children],n=vcols.length,h=document.createElement("tr");h.innerHTML=kpiTd(x);[...h.children].forEach((y,j)=>{if(td[n+j])td[n+j].innerHTML=y.innerHTML})}});
-  B.querySelectorAll("[data-pldel]").forEach(b=>b.onclick=()=>{plogEd.rows.splice(+b.dataset.pldel,1);renderPlog()});
+  B.querySelectorAll("[data-pldel]").forEach(b=>b.onclick=()=>{plogEd.touched=1;plogEd.rows.splice(+b.dataset.pldel,1);renderPlog()});
   B.querySelectorAll("[data-plink]").forEach(s=>s.onchange=()=>{const e=empById(s.value),n=s.dataset.plink;if(!e)return;const al=String(e.alias||"").split(",").map(x=>x.trim()).filter(Boolean);if(!al.some(x=>key(x)===key(n)))al.push(n);e.alias=al.join(", ");saveEmps();toast(`${n} now counts for ${e.name}`);renderPlog()});
   plogPvBind()}
 const plogHas=(k,x)=>PLOG_COLS[k].some(([f,,t])=>t==="n"&&f!=="dod"&&f!=="sdod"&&!/^dt\d$/.test(f)&&+x[f]);
@@ -12423,8 +12435,8 @@ function pplRequeue(){if(!me)return 0;const R=pplQueue();let n=0;const ch=new Se
     if(ps===o.ps&&pe===o.pe){s.ps=o.ps;s.pe=o.pe;delete s.q0;delete s.qps;delete s.qpe;delete s.qw}else{s.q0=o;s.ps=ps;s.pe=pe;s.qps=ps;s.qpe=pe;if(qw){lk++;if(!ex)ex=`${pplStepName(s)} waits for ${x.by}, which ends ${pplD(x.byE)}`}}c++});
     if(c||z)ch.add(p);if(c){n+=c;if(lk)pplLog(p,`Linked steps: ${lk} step${lk===1?"":"s"} moved later to start after the step${lk===1?"":"s"} before (${ex})`);if(c>lk)pplLog(p,`Machine / person queue: ${c-lk} step${c-lk===1?"":"s"} moved to when the machine or person is free`)}});
   if(ch.size){savePlans();ch.forEach(pplSigTake);const W=pplW;if(W&&!W.dirty){const f=plans.find(x=>key(x.id)===key(W.p.id));if(f&&ch.has(f)){W.p=JSON.parse(JSON.stringify(f));try{pplDraw()}catch(e){}}}}return n}
-function pplLoad(wk0,n=7){const days=[...Array(n)].map((_,i)=>pplAdd(wk0,i)),by=new Map(),pl=curPlant,QU=pplQueue(),SH=pplSet().shifts||[];
-  plans.forEach(p=>{const sh=pplShut(p);(p.steps||[]).forEach(s=>{if(!s.mac||!(+s.hrs)||!s.ps||(s.hold&&!s.done)||(sh&&!s.done))return;if(!pplMacPlOk(s.mac,p,pl))return;
+function pplLoad(wk0,n=7,doneOnly){const days=[...Array(n)].map((_,i)=>pplAdd(wk0,i)),by=new Map(),pl=curPlant,QU=doneOnly?new Map():pplQueue(),SH=pplSet().shifts||[];
+  plans.forEach(p=>{const sh=pplShut(p);(p.steps||[]).forEach(s=>{if(!s.mac||!(+s.hrs)||!s.ps||(s.hold&&!s.done)||(sh&&!s.done)||(doneOnly&&!s.done))return;if(!pplMacPlOk(s.mac,p,pl))return;
     /* open steps: where the machine queue puts them (one after another, on into the next shift / day); done steps: their own dates */
     const qx=!s.done&&QU.get(s.id),D=qx?qx.seg.map(g=>g[0]):pplDays(s.ps,s.pe||s.ps);if(!D.length)return;
     D.forEach((d,gi)=>{const i=days.indexOf(d);if(i<0)return;const h=qx?qx.seg[gi][2]:+s.hrs/D.length,shp=qx&&SH[qx.seg[gi][1]]?SH[qx.seg[gi][1]][0]:s.sh||"";const m=by.get(s.mac)||by.set(s.mac,{h:Array(n).fill(0),w:Array(n).fill(null).map(()=>[])}).get(s.mac);m.h[i]+=h;m.w[i].push(`${p.id} ${pplStepName(s)} ${Math.round(h*10)/10}h`);(m.j||(m.j=Array(n).fill(null).map(()=>[])))[i].push({p:p.id,plate:s.plate||"",op:s.op,h,done:!!s.done,ps:s.ps,sid:s.id,st:s.st||"",prog:!!s.prog,ord:s.ord,sh:shp,act:s.act})})})});
