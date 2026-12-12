@@ -1,0 +1,20 @@
+// node test/pjsocust.test.mjs : a sales order naming another customer's ZT must not change the project's customer (owner 2026-12-12, ZT2421 ARAYMOND vs Teknic SO 0258)
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+const app = readFileSync(new URL("../app.html", import.meta.url), "utf8");
+const grab = (start) => { const i = app.indexOf(start); assert.ok(i >= 0, start); return app.slice(i, app.indexOf("\n", i)); };
+const core = grab("const pjCustCore="), same = grab("function pjCustSame(");
+const custs = { "teknic engineering (i) pvt ltd": { gstin: "27AAECT3171E1ZH" }, "teknic engg": { gstin: "27AAECT3171E1ZH" } };
+const f = new Function("custByName", core + "\n" + same.replace(/\n.*/s, "") + "\n" + app.slice(app.indexOf(same) + same.length + 1).split("\n")[0] + "\nreturn pjCustSame;")((n) => custs[String(n).toLowerCase()]);
+assert.equal(f("ARAYMOND INDIA Pvt. Ltd (“the Company”)", "Teknic Engineering (I) Pvt Ltd"), false, "ZT2421 case");
+assert.equal(f("Teknic Engineering (I) Pvt Ltd", "TEKNIC ELECTRIC (I) PVT LTD"), false, "two Teknic companies are different");
+assert.equal(f("Sahil Enterprises India Private Limited", "SAHIL ENTERPRISES INDIA PVT LTD ( marol)"), true, "same company, branch in brackets");
+assert.equal(f("Vineil Hi Tek Tooling Co.Pvt.Ltd", "Vineil Hi Tek Tooling Co.Pvt.Ltd."), true);
+assert.equal(f("Teknic Engineering (I) Pvt Ltd", "Teknic Engg"), true, "same GSTIN in Customers");
+assert.equal(f("", "Anyone"), true, "no customer yet: nothing to compare");
+assert.ok(app.includes("const m0=SOj.find(x=>pjCustSame(x.s.cust,cust));if(m0)so=m0.s.no;else soX="), "list links an order found by ZT only when it is the same customer's");
+assert.ok(app.includes(".filter(x=>pjCustSame(x.s.cust,j.cust));if(L.length)pjFillSO(j,L[0].s)"), "opening a project never takes another customer's order");
+assert.ok(app.includes('["sox","⚠ Other customer\'s SO"]') && app.includes('id="pa-sox"'), "list filter + window warning");
+assert.ok(app.includes("is ${j.cust}'s project, not ${x.cust}'s."), "sales order save warns on another customer's ZT");
+assert.ok(app.includes("function budVal(j){const own=+((j&&j.pa||{}).value)||0;if(own)return own;"), "budget from the project's own value first");
+console.log("project SO customer ok");
