@@ -769,6 +769,8 @@ export default async (req, context) => {
       return await remindRun(b.coll, b.id, { name: me, admin, hr: !!(R && u && userHas(u, R)) }, me);
     }
     if (path === "kz" && m === "POST") return await ESS().kzNew(me, req);
+    // Dashboard > Employees: MY ZT score and rank of every employee (Admin, Director, eff.all; HOD = own team)
+    if (path === "empranks" && m === "GET") return await ESS().ranks(await profile(me) || { name: me }, await isAdmin(me), url);
     // a kaizen photo for the ERP pages (any logged-in user: kaizens are shown to everyone)
     if (path === "kzimg" && m === "GET") { const id = String(url.searchParams.get("id") || ""); if (!/^\d+\|(a|b)$/.test(id)) return json({ error: "Not found" }, 404); const r = await q("SELECT data FROM records WHERE coll='kzimg' AND id=$1 AND NOT deleted", [id]); return json({ img: r[0] ? r[0].data.img || "" : "" }); }
 
