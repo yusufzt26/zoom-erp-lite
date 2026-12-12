@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#1d3346">
-<meta name="zt-build" content="c3fdce2ff954">
+<meta name="zt-build" content="f2ebe7e07820">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/favicon.png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
@@ -11202,6 +11202,7 @@ const pplDiff=(a,b)=>Math.round((Date.parse(a)-Date.parse(b))/864e5);
 /* weekly off + holidays: Masters > Weekly off (whole plant; default none since 2026-12-11, see pplOff0) and Holidays */
 let pplOffC=null;const pplOffK=()=>{const T=pplSet();return{w:T.off,h:new Set(T.hol)}};
 const pplIsOff=(d,O)=>{O=O||pplOffK();return new Date(d+"T00:00:00Z").getUTCDay()===O.w||O.h.has(d)};
+const pplDays0=(a,b)=>pplDays(a,b);
 function pplDays(a,b){const L=[];if(!a||!b)return L;const O=pplOffK();let d=a;for(let i=0;i<400&&d<=b;i++){if(!pplIsOff(d,O))L.push(d);d=pplAdd(d,1)}return L}
 /* one step: done / running / late / due (its dates have come) / to do */
 function pplSt(s,t){t=t||today();if(s.done)return"done";if(s.hold)return"hold";if(s.pe&&s.pe<t)return"late";if(s.st)return"run";if(s.ps&&s.ps<=t)return"due";return"todo"}
@@ -11535,7 +11536,7 @@ const pplHodL=()=>!me?[]:(M.hods||[]).filter(h=>h&&(key(h.hod)===key(me.name)||k
 const pplIsHod=()=>!!me&&!pplEffSee()&&((isRole("Department head","HOD","Checker")&&!!String(me.dept||"").trim())||pplHodL().length>0);
 /* my team: my department, plus the people the HOD list (Users & rights) puts under me */
 const pplMyTeam=o=>(isRole("Department head","HOD","Checker")&&pplDeptIs(me.dept,o.dept))||pplHodL().some(h=>(h.users||[]).some(u=>key(u)===key(o.nm)||pplW1(u)===pplW1(o.nm)));
-function pplEff(from,t){const EB=pplEmpBy(),pl=curPlant,P=new Map();
+function pplEff(from,t){const EB=pplEmpBy(),pl=curPlant,P=new Map(),DN=new Map(),pplDays=(a,b)=>{const k=a+"|"+b;let n=DN.get(k);if(n==null){n=pplDays0(a,b).length;DN.set(k,n)}return{length:n}};
   plans.forEach(p=>{if(pl&&p.plant&&p.plant!==pl)return;const sh=pplShut(p);(p.steps||[]).forEach(s=>{if(!String(s.who||"").trim())return;const w=pplWho(s.who,p.plant,EB),nm=w.e&&(w.k==="ok"||w.k==="plant"||w.k==="left")?String(w.e.name).trim():String(s.who).trim(),k=key(nm);
     const o=P.get(k)||P.set(k,{nm,dept:(w.e&&w.e.dept)||s.dept||"",done:0,hrs:0,onT:0,withPe:0,lateD:0,lateN:0,sp:0,spN:0,now:0,old:0,proj:new Set()}).get(k);
     if(s.done&&s.done>=from&&s.done<=t){o.done++;o.hrs+=+s.hrs||0;o.proj.add(p.id);if(s.pe){o.withPe++;if(s.done<=s.pe)o.onT++;else{o.lateN++;o.lateD+=pplDiff(s.done,s.pe)}}
@@ -15787,7 +15788,7 @@ function effWire(P){P.onclick=e=>{const x=e.target.closest("[data-effk],[data-ef
      (best in the same kind = 100). Overall = 40% MY ZT score + 60% performance; MY ZT score alone when there is no performance figure.
    - Load = open planning steps now (late now, planned hours in the next 7 days against 48 h) + ERP work waiting on them (profile).
    Admin, Director and "see everyone" (eff.all) see the plant; an HOD (eff.team) sees their own team, ranked within the plant. Not linked to payout. */
-let edK=(()=>{try{return localStorage.getItem("zpo:edK")||"m"}catch(e){return"m"}})(),edOff=0,edWho="",edBack="",edDept="",edQ="",edSort="ov",edBy="ov";const ED={c:{},busy:{}};
+let edK=(()=>{try{return localStorage.getItem("zpo:edK")||"m"}catch(e){return"m"}})(),edOff=0,edWho="",edBack="",edMore=false,edDept="",edQ="",edSort="ov",edBy="ov";const ED={c:{},busy:{}};
 const edAll=()=>!!me&&(isBoss()||has("eff.all"));
 const edSee=()=>!!me&&(edAll()||has("eff.team")||effIsHod(me));
 const edPlants=()=>curPlant?[curPlant]:((M.plants||[]).map(p=>p.id).filter(Boolean).length?(M.plants||[]).map(p=>p.id).filter(Boolean):["P1"]);
@@ -15798,8 +15799,10 @@ const edUser=e=>{const n=String(e&&e.name||"").trim();if(!n)return null;const f=
 const edPer=off=>effPeriod(edK==="y"?"y":"m",off,today());
 const edKey=(pl,P)=>pl+"|"+(edK==="y"?"y"+P.a.slice(0,4):P.a.slice(0,7));
 /* MY ZT ranks from the server, kept for 5 minutes */
-function edFetch(P,cb){const t=Date.now();edPlants().forEach(pl=>{const k=edKey(pl,P),c=ED.c[k];if(c&&t-c.at<3e5||ED.busy[k])return;ED.busy[k]=1;
-  api("empranks?plant="+pl+"&"+(edK==="y"?"y="+P.a.slice(0,4):"m="+P.a.slice(0,7))).then(j=>{ED.c[k]={at:Date.now(),j}}).catch(err=>{ED.c[k]={at:Date.now(),err:err.message||String(err)}}).finally(()=>{delete ED.busy[k];cb&&cb()})})}
+/* lag fix (owner 2026-12-12 "employee dash board is having some lag", PC and phone): one re-render when every plant has answered, not one per plant */
+function edFetch(P,cb,kind){const t=Date.now(),K=kind||edK,yk=K==="y",kk=pl=>pl+"|"+(yk?"y"+P.a.slice(0,4):P.a.slice(0,7)),L=[];edPlants().forEach(pl=>{const k=kk(pl),c=ED.c[k];if(c&&t-c.at<3e5||ED.busy[k])return;ED.busy[k]=1;
+  L.push(api("empranks?plant="+pl+"&"+(yk?"y="+P.a.slice(0,4):"m="+P.a.slice(0,7))).then(j=>{ED.c[k]={at:Date.now(),j}}).catch(err=>{ED.c[k]={at:Date.now(),err:err.message||String(err)}}).finally(()=>{delete ED.busy[k]}))});
+  if(L.length)Promise.all(L).then(()=>{cb&&cb()})}
 const edSrv=P=>{const R=new Map(),err=[];let wait=false;edPlants().forEach(pl=>{const c=ED.c[edKey(pl,P)];if(!c){wait=true;return}if(c.err){err.push(c.err);return}(c.j.rows||[]).forEach(r=>R.set(r.id,Object.assign({pl},r)))});return{R,err,wait}};
 /* open planning steps per employee id (now, not the period) */
 function edLoad(){const t=today(),t7=pplAdd(t,6),EB=pplEmpBy(),O=new Map();
@@ -15816,16 +15819,24 @@ function edProd(P){const H=HC(),O=new Map(),best={gd:0,vmc:0,cam:0};if(!H||!H.pl
 const edLB=(v,w)=>{const c=v>100?"#dc2626":v>85?"#f59e0b":v>=50?"#16a34a":"#3b82f6";return`<span class="effbar"${w?` style="width:${w}px"`:""}><i style="width:${Math.min(100,v||0)}%;background:${c}"></i></span>`};
 const ED_PK={gd:"Gun drilling points",vmc:"VMC machine hours points",cam:"CAM programming points"};
 /* every employee in view with every figure for the period */
-function edData(P){const t=today(),A=P.a,B=P.b>t?t:P.b,S=edSrv(P),C=effCtx(),PE=new Map(pplEff(A,B).map(o=>[key(o.nm),o])),LD=edLoad(),PR=edProd(P);
+/* lag fix: everything worked out from the ERP's own data (efficiency of each user, planning steps, production log, load) is kept until the data
+   changes (DGEN), the day, the plant or the period changes; a click that only changes the view (best/worst, department, sort, search, a person's
+   page and back) reuses it. Year: efficiency + plan steps of 12 months took ~0.6 s on a phone each click. */
+function edLocal(P){const t=today(),k=[DGEN,t,curPlant||"",P.a,P.b,me.name].join("|");ED.loc=ED.loc||new Map();let v=ED.loc.get(k);if(v)return v;
+  const A=P.a,B=P.b>t?t:P.b,C=effCtx();v={k,C,PE:new Map(pplEff(A,B).map(o=>[key(o.nm),o])),LD:edLoad(),PR:edProd(P),EF:new Map()};
+  M.users.forEach(u=>{if(!effBoss(u))v.EF.set(u.name,effOf(C,u,A,P.b))});
+  if(ED.loc.size>5)ED.loc.clear();ED.loc.set(k,v);return v}
+function edData(P){const S=edSrv(P),Lc=edLocal(P),sk=Lc.k+"|"+edPlants().map(pl=>(ED.c[edKey(pl,P)]||{}).at||0).join(",")+"|"+S.wait;if(ED.dk===sk)return ED.dv;
+  const C=Lc.C,PE=Lc.PE,LD=Lc.LD,PR=Lc.PR;
   const L=emps.filter(e=>e&&e.id&&!empLeft(e.status,e.dol)&&(!curPlant||(e.plant||"P1")===curPlant)&&(S.R.has(e.id)||edMine(e)));
-  const rows=L.map(e=>{const s=S.R.get(e.id)||null,u=edUser(e),ef=u&&!effBoss(u)?effOf(C,u,A,P.b):null,pe=PE.get(key(e.name))||null,pr=PR.O.get(e.id)||null,ld=LD.get(e.id)||{n:0,late:0,h7:0,hrs:0,pct:0,L:[]};
+  const rows=L.map(e=>{const s=S.R.get(e.id)||null,u=edUser(e),ef=u&&!effBoss(u)?Lc.EF.get(u.name)||null:null,pe=PE.get(key(e.name))||null,pr=PR.O.get(e.id)||null,ld=LD.get(e.id)||{n:0,late:0,h7:0,hrs:0,pct:0,L:[]};
     const pp=s&&s.parts||{},disc=s?Math.round(((pp.att||0)+(pp.time||0)+(pp.info||0))*100/65):null,parts=[ef&&ef.sc!=null?ef.sc:null,pe&&pe.sc!=null?pe.sc:null,pr&&pr.sc!=null?pr.sc:null].filter(v=>v!=null);
     const perf=parts.length?Math.round(parts.reduce((a,v)=>a+v,0)/parts.length):null,my=s?s.score:null,ov=my!=null&&perf!=null?Math.round(0.4*my+0.6*perf):my!=null?Math.round(my):perf;
     const d=s&&s.d||null;return{e,s,u,ef,pe,pr,ld,disc,perf,my,ov,d,hrs:d?Math.round(d.workMin/60):null,days:d?Math.round((d.atWork||0)*10)/10:null}});
   const rk=(k,dir)=>{const Q=rows.filter(r=>r[k]!=null).sort((a,b)=>dir*(b[k]-a[k]));Q.forEach(r=>{r["r_"+k]=Q.findIndex(x=>x[k]===r[k])+1});return Q.length};
   const nOv=rk("ov",1);rk("hrs",1);rk("days",1);
   rows.forEach(r=>{const D=rows.filter(x=>x.ov!=null&&key(x.e.dept)===key(r.e.dept));r.dRank=r.ov==null?null:D.filter(x=>x.ov>r.ov).length+1;r.dOf=D.length});
-  return{rows,nOv,S,P}}
+  ED.dk=sk;return ED.dv={rows,nOv,S,P}}
 /* the main reason a person is low (for Worst 5) */
 function edWhy(r){const d=r.d,W=[];if(d){if(d.awi)W.push([d.awi*30,`${d.awi} absent without information`]);if(d.late)W.push([d.late*6,`${d.late} late mark${d.late>1?"s":""}`]);const ab=Math.max(0,Math.round((d.days-d.atWork-d.leave)*10)/10);if(ab>0)W.push([ab*10,`${ab} day${ab>1?"s":""} absent`]);if(d.leave)W.push([d.leave*3,`${d.leave} leave day${d.leave>1?"s":""}`])}
   if(r.ld.late)W.push([r.ld.late*8,`${r.ld.late} planning step${r.ld.late>1?"s":""} late now`]);if(r.ef&&r.ef.sc!=null&&r.ef.sc<60)W.push([(60-r.ef.sc)*1.5,`ERP efficiency ${r.ef.sc}`]);if(r.pe&&r.pe.sc!=null&&r.pe.sc<60)W.push([(60-r.pe.sc)*1.5,`plan steps score ${r.pe.sc}`]);
@@ -15833,7 +15844,9 @@ function edWhy(r){const d=r.d,W=[];if(d){if(d.awi)W.push([d.awi*30,`${d.awi} abs
 const ED_BY=[["ov","Overall"],["my","MY ZT score"],["hrs","Hours at work"],["days","Days at work"]];
 const edV=(r,k)=>k==="hrs"?(r.hrs==null?"–":fmt0(r.hrs)+" h"):k==="days"?(r.days==null?"–":r.days+" d"):r[k]==null?"–":r[k];
 function edHTML(){if(!edSee())return`<div class="empty">Only Admin, Director or an HOD can see this.</div>`;const P=edPer(edOff);
-  const S0=edSrv(P);if(S0.wait)edFetch(P,()=>{if(dashTab==="emp"&&$("#view-dash")&&!$("#view-dash").hidden)renderDash()});
+  const S0=edSrv(P),again=()=>{if(dashTab==="emp"&&$("#view-dash")&&!$("#view-dash").hidden)renderDash()};if(S0.wait)edFetch(P,again);
+  else if(edOff===0&&!ED.warm){ED.warm=1;const oK=edK==="y"?"m":"y",oP=effPeriod(oK,0,today()),idle=window.requestIdleCallback||(f=>setTimeout(f,1200));
+    setTimeout(()=>{edFetch(oP,null,oK);idle(()=>{ED.warm=0;if(dashTab==="emp")try{edLocal(oP)}catch(err){}},{timeout:4000})},400)}
   const D=edData(P),t=today();if(edWho){const r=D.rows.find(x=>x.e.id===edWho);if(r)return edProfHTML(D,r);edWho=""}
   const ctl=`<div class="row effctl" style="gap:8px;flex-wrap:wrap;align-items:center"><span class="dseg" role="group" aria-label="Period">${[["m","Month"],["y","Year"]].map(([k,l])=>`<button type="button" data-edk="${k}" aria-pressed="${k===edK}">${l}</button>`).join("")}</span>
     <span class="dseg"><button type="button" data-edo="-1" title="Period before" aria-label="Period before">‹</button><button type="button" data-edo="0" title="Back to this period">${esc(P.lbl)}</button><button type="button" data-edo="1" title="Next period" aria-label="Next period"${edOff>=0?" disabled":""}>›</button></span>
@@ -15857,8 +15870,10 @@ function edHTML(){if(!edSee())return`<div class="empty">Only Admin, Director or 
   let L=R.filter(r=>(!edDept||key(r.e.dept)===key(edDept))&&(!edQ||key(r.e.name+" "+(r.e.code||"")).includes(key(edQ))));
   const SK={ov:r=>r.ov,my:r=>r.my,disc:r=>r.disc,perf:r=>r.perf,hrs:r=>r.hrs,load:r=>r.ld.n,kz:r=>r.s?r.s.kz:null,name:null};
   if(edSort==="name")L.sort((a,b)=>String(a.e.name).localeCompare(String(b.e.name)));else{const f=SK[edSort]||SK.ov;L.sort((a,b)=>(f(b)??-1)-(f(a)??-1))}
+  const nAll=L.length,cut=!edMore&&!edQ&&nAll>60;if(cut)L=L.slice(0,50);
+  const more=cut?`<div class="row" style="justify-content:center;margin-top:8px"><button class="btn" type="button" data-edmore="1">Show all ${nAll} (${nAll-50} more)</button></div>`:"";
   const th=(k,l,tip)=>`<th data-eds="${k}" style="cursor:pointer;white-space:nowrap"${tip?` title="${esc(tip)}"`:""}>${l}${edSort===k?" ▾":""}</th>`;
-  const tbl=`<div class="panel"><div class="row" style="gap:8px;flex-wrap:wrap;align-items:center"><h3 class="sec" style="margin:0">${edAll()?"Everyone":"My team"} <span class="note">${L.length}</span></h3>
+  const tbl=`<div class="panel"><div class="row" style="gap:8px;flex-wrap:wrap;align-items:center"><h3 class="sec" style="margin:0">${edAll()?"Everyone":"My team"} <span class="note">${nAll}</span></h3>
       <input type="search" id="edQ" placeholder="Search name or code" value="${esc(edQ)}" style="width:200px" aria-label="Search employees"><span style="flex:1"></span><button class="btn" type="button" id="edXl">⬇ Export to Excel</button></div>
     ${deps.length>1?`<div class="row" style="gap:6px;flex-wrap:wrap;margin:8px 0"><button type="button" class="chip${edDept?"":" on"}" data-edd="">All departments</button>${deps.map(d=>`<button type="button" class="chip${key(d)===key(edDept)?" on":""}" data-edd="${esc(d)}">${esc(d)} <span class="note">${R.filter(r=>key(r.e.dept)===key(d)).length}</span></button>`).join("")}</div>`:""}
     ${window.innerWidth<700?`<div class="edcards">${L.map(r=>{const d=r.d;return`<div class="edli" data-edu="${esc(r.e.id)}" role="button" tabindex="0"><span class="edn">${r.r_ov||"–"}</span><span style="flex:1;min-width:0"><b>${esc(r.e.name)}</b><span class="note"> · ${esc(r.e.dept||"")}</span>
@@ -15869,7 +15884,7 @@ function edHTML(){if(!edSee())return`<div class="empty">Only Admin, Director or 
       <td>${r.perf==null?"<span class=note>–</span>":`${effChip(r.perf)}<div class="note">${[r.ef&&r.ef.sc!=null?"ERP "+r.ef.sc:"",r.pe&&r.pe.sc!=null?"Plan "+r.pe.sc:"",r.pr&&r.pr.sc!=null?"Prod "+r.pr.sc:""].filter(Boolean).join(" · ")}</div>`}</td>
       <td>${r.hrs==null?"<span class=note>–</span>":`<b>${fmt0(r.hrs)} h</b><div class="note">${r.days} days</div>`}</td>
       <td>${r.ld.n?`${edLB(r.ld.pct,60)} <span class="note">${r.ld.pct}%</span><div class="note">${r.ld.n} open${r.ld.late?` · <b style="color:#b91c1c">${r.ld.late} late</b>`:""}</div>`:"<span class=note>–</span>"}</td>
-      <td>${r.s&&r.s.kz?r.s.kz:"<span class=note>–</span>"}</td></tr>`}).join("")||`<tr><td colspan="9" class="empty">Nobody here.</td></tr>`}</tbody></table></div>`}</div>`;
+      <td>${r.s&&r.s.kz?r.s.kz:"<span class=note>–</span>"}</td></tr>`}).join("")||`<tr><td colspan="9" class="empty">Nobody here.</td></tr>`}</tbody></table></div>`}${more}</div>`;
   return ctl+msg+hero+boxes+tbl+`<div class="note">MY ZT score: attendance 30, on time 20, no absence without information 15, kaizen 15, RCA on time 10, phone steps 5, extra hours 5. ${edK==="y"?"Year = average of the months so far (April to March). ":""}Not linked to payout. Click a name for the full page.</div>`}
 /* one employee on one page */
 function edProfHTML(D,r){const e=r.e,P=D.P,d=r.d,s=r.s,t=today(),first=String(e.name).split(/\s+/)[0];
@@ -15907,8 +15922,9 @@ function edProfHTML(D,r){const e=r.e,P=D.P,d=r.d,s=r.s,t=today(),first=String(e.
 function edXl(){const D=edData(edPer(edOff)),rows=[["Rank","Code","Name","Department","Overall","MY ZT score","MY ZT rank","Discipline","Days at work","Working days","Late marks","Absent without information","Leave days","Hours at work","Extra hours","Performance","ERP efficiency","Planning steps","Production log","Open steps","Late steps","Hours next 7 days","Kaizen this year"]];
   D.rows.slice().sort((a,b)=>(a.r_ov||9e9)-(b.r_ov||9e9)).forEach(r=>{const d=r.d||{};rows.push([r.r_ov||"",r.e.code||"",r.e.name,r.e.dept||"",r.ov??"",r.my??"",r.s?r.s.rank+" of "+r.s.of:"",r.disc??"",r.days??"",d.days??"",d.late??"",d.awi??"",d.leave??"",r.hrs??"",d.otMin!=null?Math.round(d.otMin/60):"",r.perf??"",r.ef&&r.ef.sc!=null?r.ef.sc:"",r.pe&&r.pe.sc!=null?r.pe.sc:"",r.pr&&r.pr.sc!=null?r.pr.sc:"",r.ld.n,r.ld.late,Math.round(r.ld.h7),r.s?r.s.kz:""])});
   const ws=XLSX.utils.aoa_to_sheet(rows),wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,"Employees");XLSX.writeFile(wb,`Employees-${D.P.a}-to-${D.P.b}.xlsx`)}
-function edWire(P){P.onclick=e=>{const x=e.target.closest("[data-edk],[data-edo],[data-edu],[data-edby],[data-edd],[data-eds],[data-edeff],[data-eddash],#edXl");if(!x)return;
-    if(x.dataset.edk){edK=x.dataset.edk;edOff=0;try{localStorage.setItem("zpo:edK",edK)}catch(err){}}
+function edWire(P){P.onclick=e=>{const x=e.target.closest("[data-edk],[data-edo],[data-edu],[data-edby],[data-edd],[data-eds],[data-edeff],[data-eddash],[data-edmore],#edXl");if(!x)return;
+    if(x.dataset.edmore){edMore=true}
+    else if(x.dataset.edk){edK=x.dataset.edk;edOff=0;try{localStorage.setItem("zpo:edK",edK)}catch(err){}}
     else if(x.dataset.edo!=null){const d=+x.dataset.edo;edOff=d===0?0:Math.min(0,edOff+d)}
     else if(x.dataset.edu!=null){edWho=x.dataset.edu;window.scrollTo(0,0)}
     else if(x.dataset.edby)edBy=x.dataset.edby;else if(x.dataset.edd!=null)edDept=x.dataset.edd;else if(x.dataset.eds)edSort=x.dataset.eds;
@@ -15917,7 +15933,8 @@ function edWire(P){P.onclick=e=>{const x=e.target.closest("[data-edk],[data-edo]
     else if(x.id==="edXl"){edXl();return}
     renderDash()};
   P.onkeydown=e=>{if(e.key==="Enter"){const x=e.target.closest(".edli[data-edu]");if(x){edWho=x.dataset.edu;renderDash()}}};
-  const q=P.querySelector("#edQ");if(q)q.oninput=()=>{edQ=q.value;const pos=q.selectionStart;renderDash();const q2=$("#edQ");if(q2){q2.focus();try{q2.setSelectionRange(pos,pos)}catch(err){}}}}
+  const q=P.querySelector("#edQ");if(q)q.oninput=()=>{clearTimeout(ED.qt);ED.qt=setTimeout(()=>edQgo(q),180)}}
+function edQgo(q){{edQ=q.value;const pos=q.selectionStart;renderDash();const q2=$("#edQ");if(q2){q2.focus();try{q2.setSelectionRange(pos,pos)}catch(err){}}}}
 
 /* ---------- Special tasks for HODs (owner 2026-12-09) ----------
    "for all hod i want to allot special tasks for their own department ... that has to be one part in their efficiency calculator";

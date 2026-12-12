@@ -532,34 +532,41 @@ export function essApi(ctx) {
   }
   // MY ZT score of every working employee of one plant for a month (the list the rank is made from): [{ id, dept, score, s: scoreOf(...), e, R }]
   // keep: an employee id kept in the list even with no attendance record (the employee asking for their own rank)
-  async function plantScores(pl, mo, keep) {
-    const end = mo + "-31", start = mo + "-01", y = mo.slice(0, 4), today = todayIST();
+  async function plantScores(pl, mo, keep) { return (await plantScoresMany(pl, [mo], keep))[0]; }
+  // the same for several months with one query per collection (the Employees year view asked 8 queries x 12 months before; owner 2026-12-12 "lag")
+  async function plantScoresMany(pl, ms, keep) {
+    const today = todayIST(), start = ms[0] + "-01", end = ms[ms.length - 1] + "-31", ys = [...new Set(ms.map((m) => m.slice(0, 4)))], like = ms.map((m) => "%|" + m);
     const [emps, att, lv, hols, set, kz, cp, stp] = await Promise.all([
       q("SELECT id,data FROM records WHERE coll='emps' AND NOT deleted AND coalesce(data->>'plant','P1')=$1 AND coalesce(data->>'status','Active')<>'Left'", [pl]),
-      q("SELECT coll,id,data FROM records WHERE coll IN ('att','bio') AND NOT deleted AND id LIKE $1", ["%|" + mo]),
+      q("SELECT coll,id,data FROM records WHERE coll IN ('att','bio') AND NOT deleted AND id LIKE ANY($1)", [like]),
       q("SELECT data FROM records WHERE coll='leaves' AND NOT deleted AND coalesce(data->>'plant','P1')=$1 AND data->>'from'<=$2 AND coalesce(data->>'to',data->>'from')>=$3", [pl, end, start]),
-      q("SELECT data FROM records WHERE coll='hols' AND NOT deleted AND left(data->>'date',7)=$1", [mo]),
+      q("SELECT data FROM records WHERE coll='hols' AND NOT deleted AND left(data->>'date',7)=ANY($1)", [ms]),
       one("hrset", "_"),
-      q("SELECT data->>'eid' AS eid, count(*)::int AS n FROM records WHERE coll='kz' AND NOT deleted AND data->>'status'='Approved' AND left(coalesce(data->'fin'->>'at',data->>'at'),4)=$1 GROUP BY 1", [y]),
+      q("SELECT data->>'eid' AS eid, left(coalesce(data->'fin'->>'at',data->>'at'),4) AS y, count(*)::int AS n FROM records WHERE coll='kz' AND NOT deleted AND data->>'status'='Approved' AND left(coalesce(data->'fin'->>'at',data->>'at'),4)=ANY($1) GROUP BY 1,2", [ys]),
       q("SELECT data FROM records WHERE coll='capa' AND NOT deleted AND coalesce(data->>'rcaEid','')<>'' AND coalesce(data->>'allotAt','')<>''"),
-      q("SELECT id,data FROM records WHERE coll='steps' AND NOT deleted AND id LIKE $1", ["%|" + mo]),
+      q("SELECT id,data FROM records WHERE coll='steps' AND NOT deleted AND id LIKE ANY($1)", [like]),
     ]);
-    const ST = new Map(stp.map((r) => [String(r.id).split("|")[0], r.data]));
     const CP = new Map(); cp.forEach((r) => { const k = String(r.data.rcaEid); if (!CP.has(k)) CP.set(k, []); CP.get(k).push(r.data); });
-    // attendance with the biometric machine's punches under it (HRC.withBio)
-    const BI = new Map(att.filter((r) => r.coll === "bio").map((r) => [r.id.split("|")[0], r.data]));
-    const A = new Map(att.filter((r) => r.coll === "att").map((r) => [r.id.split("|")[0], HRC.withBio(r.data, BI.get(r.id.split("|")[0]))])); BI.forEach((b, k) => { if (!A.has(k)) A.set(k, HRC.withBio(null, b)); });
-    const K = new Map(kz.map((r) => [r.eid, r.n]));
+    const K = new Map(kz.map((r) => [r.eid + "|" + r.y, r.n]));
     const LV = new Map(); lv.forEach((r) => { const k = String(r.data.eid || ""); if (!LV.has(k)) LV.set(k, []); LV.get(k).push(r.data); });
-    const H = hols.map((r) => r.data).filter((h) => h && (!h.plant || h.plant === pl)).map((h) => h.date);
-    const L = [];
-    for (const r of emps) {
-      const x = { ...r.data, id: r.id }; const rec = A.get(ukey(x.code).replace(/ /g, "")); if (!rec && x.id !== keep) continue;
-      const R = HRC.month(mo, { emp: x, rec, leaves: LV.get(String(x.id)) || [], hols: H, set: set || {}, upto: today });
-      const s = scoreOf(R, K.get(String(x.id)) || 0, rcaPart(CP.get(String(x.id)) || [], mo, today), stepsPart(ST.get(String(x.id)), mo, today)); if (!s) continue;
-      L.push({ id: x.id, dept: ukey(x.dept), score: s.score, s, e: x, R });
-    }
-    return L;
+    const E = emps.map((r) => ({ ...r.data, id: r.id }));
+    return ms.map((mo) => {
+      const sfx = "|" + mo, mine = (r) => String(r.id).endsWith(sfx), y = mo.slice(0, 4), mEnd = mo + "-31", mStart = mo + "-01";
+      const ST = new Map(stp.filter(mine).map((r) => [String(r.id).split("|")[0], r.data]));
+      // attendance with the biometric machine's punches under it (HRC.withBio)
+      const AT = att.filter(mine), BI = new Map(AT.filter((r) => r.coll === "bio").map((r) => [r.id.split("|")[0], r.data]));
+      const A = new Map(AT.filter((r) => r.coll === "att").map((r) => [r.id.split("|")[0], HRC.withBio(r.data, BI.get(r.id.split("|")[0]))])); BI.forEach((b, k) => { if (!A.has(k)) A.set(k, HRC.withBio(null, b)); });
+      const H = hols.map((r) => r.data).filter((h) => h && (!h.plant || h.plant === pl) && String(h.date || "").slice(0, 7) === mo).map((h) => h.date);
+      const L = [];
+      for (const x of E) {
+        const rec = A.get(ukey(x.code).replace(/ /g, "")); if (!rec && x.id !== keep) continue;
+        const lvs = (LV.get(String(x.id)) || []).filter((a) => a.from <= mEnd && (a.to || a.from) >= mStart);
+        const R = HRC.month(mo, { emp: x, rec, leaves: lvs, hols: H, set: set || {}, upto: today });
+        const s = scoreOf(R, K.get(String(x.id) + "|" + y) || 0, rcaPart(CP.get(String(x.id)) || [], mo, today), stepsPart(ST.get(String(x.id)), mo, today)); if (!s) continue;
+        L.push({ id: x.id, dept: ukey(x.dept), score: s.score, s, e: x, R });
+      }
+      return L;
+    });
   }
   // ERP Dashboard > Employees (owner 2026-12-12 "current month employee ranking of employee app", "months and years wise"): every employee's MY ZT
   // score and rank as the app works it out, with time at work from the punches. Admin, Director and "see everyone" (eff.all) get the whole plant;
@@ -576,7 +583,7 @@ export function essApi(ctx) {
     const deps = ((M && M.depts) || []).filter((d) => d && ukey(d.hod) === ukey(u.name)).map((d) => ukey(d.name)), hu = new Set(H.flatMap((h) => (h.users || []).map(ukey)));
     if (u && u.dept && /^(Department head|HOD|Checker)$/i.test(String(u.role || ""))) deps.push(ukey(u.dept));
     const mine = (e) => all || ukey(e.rep) === ukey(u.name) || hu.has(ukey(e.name)) || deps.includes(ukey(e.dept));
-    const per = await Promise.all(ms.map((m2) => plantScores(pl, m2, "")));
+    const per = await plantScoresMany(pl, ms, "");
     const by = new Map();
     per.forEach((L, i) => L.forEach((x) => {
       const o = by.get(x.id) || by.set(x.id, { id: x.id, code: String(x.e.code || ""), name: String(x.e.name || ""), dept: String(x.e.dept || ""), desig: String(x.e.desig || ""), mine: mine(x.e), n: 0, sum: 0, parts: {}, d: { days: 0, atWork: 0, came: 0, late: 0, awi: 0, leave: 0, otMin: 0, workMin: 0, punchDays: 0 }, kz: 0, months: {} }).get(x.id), s = x.s;
