@@ -11216,7 +11216,7 @@ function pjdPlan(open,t){const hpd=pplSet().hpd,slip=[],dep=new Map();let planne
   open.forEach(r=>{const p=pplRec(r.no);if(!p||!(p.steps||[]).length)return;planned++;if(p.hold)return;const F=pplFore(p,t,hpd);
     (p.steps||[]).forEach(s=>{if(pplSt(s,t)==="late"){lateSteps++;const d=s.dept||"No department";dep.set(d,(dep.get(d)||0)+1)}});
     const n=F.disp&&r.v.pb.plan?pplDiff(F.disp,r.v.pb.plan):0;if(n>0){const at=(p.steps||[]).filter(s=>!s.done&&pplSt(s,t)==="late").sort((a,b)=>String(a.pe).localeCompare(String(b.pe)))[0]||(p.steps||[]).find(s=>!s.done)||null;slip.push({r,F,n,at})}});
-  slip.sort((a,b)=>b.n-a.n);const x=new Date(t+"T00:00:00Z").getUTCDay(),{by}=pplLoad(pplAdd(t,x===0?-6:1-x));
+  slip.sort((a,b)=>b.n-a.n);const{by}=pplLoad(pplMon(t));
   const mac=[...by].map(([m,o])=>[m,o.h.reduce((a,b)=>a+b,0)]).filter(x=>x[1]>0).sort((a,b)=>b[1]-a[1]).slice(0,10);
   return{slip,planned,lateSteps,dep:[...dep].sort((a,b)=>b[1]-a[1]),mac,cap:hpd}}
 document.addEventListener("click",e=>{const r=e.target.closest&&e.target.closest("#pjdBody [data-pjdpl]");if(r)pplOpen(r.dataset.pjdpl,"s2")});
@@ -11797,7 +11797,7 @@ function pplMeHTML(){const t=today(),HOD=pplIsHod(),ALL=pplEffSee()||HOD;let nm=
   /* on-time streak: steps done in a row on time, newest first */
   const D=L.filter(x=>x.s.done&&x.s.pe).sort((x,y)=>String(y.s.done).localeCompare(String(x.s.done)));let st=0;for(const x of D){if(x.s.done<=x.s.pe)st++;else break}
   /* 8 weeks */
-  const mon=pplAdd(t,-((new Date(t+"T00:00:00Z").getUTCDay()+6)%7)),W=[...Array(8)].map((_,i)=>{const s0=pplAdd(mon,-7*(7-i)),e0=pplAdd(s0,6);let on=0,lt=0;L.forEach(({s})=>{if(s.done&&s.done>=s0&&s.done<=e0){if(s.pe&&s.done>s.pe)lt++;else on++}});return{s0,on,lt}});
+  const mon=pplMon(t),W=[...Array(8)].map((_,i)=>{const s0=pplAdd(mon,-7*(7-i)),e0=pplAdd(s0,6);let on=0,lt=0;L.forEach(({s})=>{if(s.done&&s.done>=s0&&s.done<=e0){if(s.pe&&s.done>s.pe)lt++;else on++}});return{s0,on,lt}});
   const wm=Math.max(1,...W.map(w=>w.on+w.lt)),cw=58,ch=120;
   const chart=`<svg viewBox="0 0 ${8*cw+10} ${ch+42}" width="100%" style="display:block;max-width:560px">${W.map((w,i)=>{const x=10+i*cw+10,bw=cw-20,h1=ch*w.on/wm,h2=ch*w.lt/wm,y=18+ch;const pc=w.on+w.lt?Math.round(w.on*100/(w.on+w.lt)):null;
     return`<g><title>Week of ${esc(pplD(w.s0))}: ${w.on} on time, ${w.lt} late</title>${w.on?`<rect x="${x}" y="${y-h1}" width="${bw}" height="${h1}" rx="4" fill="#1f9d55"/>`:""}${w.lt?`<rect x="${x}" y="${y-h1-h2}" width="${bw}" height="${h2}" rx="4" fill="#d64545"/>`:""}<text x="${x+bw/2}" y="${y-h1-h2-5}" text-anchor="middle" font-size="11" font-weight="700" style="fill:var(--ink)">${pc==null?"":pc+"%"}</text><text x="${x+bw/2}" y="${y+15}" text-anchor="middle" font-size="10" style="fill:${i===7?"var(--accent)":"var(--muted)"}" font-weight="${i===7?700:400}">${i===7?"This wk":esc(pplD(w.s0))}</text></g>`}).join("")}</svg>`;
@@ -12435,7 +12435,7 @@ function pplOutRows(days){const t=today(),pl=curPlant,by=new Map();plans.forEach
   const job=({p,s,e},d)=>{const st=pplOutSt(s),late=!s.done&&s.pe&&s.pe<t,first=d===s.ps||d===days[0],due=d===e;const bg=s.done?"#e3f4e8":late?"#ffe3e3":pplPCol(p.id);
     return`<div class="pplcj" style="background:${bg};${st==="tosend"&&s.ps<=t?"border:1px dashed #b42318;":late?"border:1px solid #e5484d;":""}${s.done?"opacity:.7":""}" data-pplo="${esc(p.id)}" data-pplt2="1" title="${esc(p.id+" · "+pplStepName(s)+" · "+pplOutTxt(s))}">${first?`<b>${esc(p.id)}</b> ${esc(s.plate)}<br>${esc(s.op)}`:`<b>${esc(p.id)}</b> ${esc(s.plate)}`}${first?`<br><span class="note">${st==="tosend"?(s.out.v?"to send":"vendor?"):st==="sent"?"RC-"+esc(s.out.rc):"✓ back"}</span>`:""}${due&&!s.done?`<br><b style="color:${late?"#b42318":"#7a4b00"}">${late?"⚠ late, ":""}due back</b>`:due&&s.done?" ✓":""}</div>`};
   return[...by.entries()].sort((a,b)=>/not chosen/.test(a[0])-/not chosen/.test(b[0])||a[0].localeCompare(b[0])).map(([v,L])=>`<tr class="pplout"><td class="pplcm" style="background:#fff8e6"><b>🚚 Outside</b><div><b>${esc(v)}</b></div><div class="note">${L.length} job${L.length===1?"":"s"} · not on our machines</div></td>${days.map(d=>{const J=L.filter(x=>x.s.ps<=d&&d<=x.e);return`<td style="background:#fffdf5">${J.map(x=>job(x,d)).join("")}</td>`}).join("")}</tr>`).join("")}
-function pplLoadHTML(){if(pplCalV==="m")return pplMonthHTML();if(pplCalV==="d")return pplDayHTML();const t=today(),mon=d=>{const x=new Date(d+"T00:00:00Z").getUTCDay();return pplAdd(d,x===0?-6:1-x)};if(!pplWk)pplWk=mon(t);const{days,by}=pplLoad(pplWk),T=pplSet(),SH=T.shifts,cap=SH.reduce((a,x)=>a+pplShH(x),0)||T.hpd,O=pplOffK(),r1=x=>Math.round(x*10)/10;
+function pplLoadHTML(){if(pplCalV==="m")return pplMonthHTML();if(pplCalV==="d")return pplDayHTML();const t=today();if(!pplWk)pplWk=pplMon(t);const{days,by}=pplLoad(pplWk),T=pplSet(),SH=T.shifts,cap=SH.reduce((a,x)=>a+pplShH(x),0)||T.hpd,O=pplOffK(),r1=x=>Math.round(x*10)/10;
   /* simple week (owner 2026-12-12 picked option A): no shift-time lines and no dashed "free" boxes; empty = free. ☀/🌙 on a job says which shift it is in */
   const ic=sh=>sh&&SH.length>1?`<span class="pplsi">${pplShNight(sh)?"🌙":"☀"}</span>`:"";
   const job=(j,h,sh)=>`<div class="pplcj" style="background:${j.urg?"#ffe3e3":pplPCol(j.p)}${j.done?";opacity:.55":""}"${j.urg?"":` data-pplo="${esc(j.p)}" data-pplt2="1"`} title="${esc((sh?sh[0]+" "+sh[1]+"–"+sh[2]+" · ":"")+j.p+" · "+j.plate+(j.op?" · "+j.op:"")+" · "+r1(h)+"h"+(j.done?" · done":""))}">${ic(sh)}<b>${esc(j.p)}</b> ${esc(j.plate)}${j.op?`<br>${esc(j.op)}`:""} · ${r1(h)}h${j.done?" ✓":""}</div>`;
@@ -12607,7 +12607,8 @@ function pplOpClear(){const days=new Set([...Array(7)].map((_,i)=>pplAdd(pplWk,i
 let pplHodD="",pplHodK=-1,pplHodAll=false,pplHodDep="",pplHodDAll=false;
 const pplHodOk=()=>!!me&&(pplEd()||isRole("Director")||pplIsHod());
 const pplIsVmcOp=(op,T)=>{const a=(T||pplSet()).ops.find(x=>key(x[0])===key(op));return a?key(a[3])==="VMC":/VMC/i.test(op)};
-const pplMon=d=>{const x=new Date(d+"T00:00:00Z").getUTCDay();return pplAdd(d,x===0?-6:1-x)};
+/* planning week = Friday to Thursday (owner 2026-12-12 "our week should start from thursday and end on friday", then picked "Friday to Thursday"): first day of the week holding d. PPL_WS = 0 Sun … 5 Fri */
+const PPL_WS=5,pplMon=d=>pplAdd(d,-((new Date(d+"T00:00:00Z").getUTCDay()-PPL_WS+7)%7));
 function pplHodNow(){const T=pplSet(),SH=T.shifts,hm=nowHM();let d=today(),k=0;if(SH.length>1){const ns=SH[1][1],ne=SH[1][2],ds=SH[0][1];if(pplShNight(SH[1])){if(hm>=ns)k=1;else if(hm<ne||hm<ds){k=1;d=pplAdd(d,-1)}}else if(hm>=ns)k=1}return{d,k}}
 const pplWAdd=(d,n,O)=>{O=O||pplOffK();let x=d,c=0;const st=n<0?-1:1;while(c<Math.abs(n)){x=pplAdd(x,st);if(!pplIsOff(x,O))c++}return x};
 const pplStep=(pid,sid)=>{const p=pplRec(pid);return{p,s:p&&(p.steps||[]).find(x=>x.id===sid)}};
@@ -12937,7 +12938,7 @@ function pplGanttDraw(R,o){o=o||{};const t=o.t||today(),O=pplOffK(),mk=(o.mk||[]
   a=pplAdd(a,-1);b=pplAdd(b,2);const N=Math.min(400,pplDiff(b,a)+1),px=Math.max(4,Math.min(26,Math.floor((o.w||940)/N))),TW=N*px,LW=Math.min(o.lw||250,window.innerWidth<640?150:999),x=d=>pplDiff(d,a)*px,w=(p,q)=>Math.max(px,(pplDiff(q,p)+1)*px);
   let hd="",off="";for(let i=0;i<N;i++){const d=pplAdd(a,i),dt=new Date(d+"T00:00:00Z"),dd=dt.getUTCDate();if(pplIsOff(d,O))off+=`<i style="left:${i*px}px;width:${px}px"></i>`;
     if(!i||dd===1)hd+=`<span class="m" style="left:${i*px+2}px">${["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"][dt.getUTCMonth()]} ${dt.getUTCFullYear()}</span>`;
-    if(px>=16||(px>=7?dt.getUTCDay()===1:dd===1||dd===15))hd+=`<span class="d" style="left:${i*px+(px>=16?Math.max(0,px/2-6):1)}px">${dd}</span>`}
+    if(px>=16||(px>=7?dt.getUTCDay()===PPL_WS:dd===1||dd===15))hd+=`<span class="d" style="left:${i*px+(px>=16?Math.max(0,px/2-6):1)}px">${dd}</span>`}
   const bar=(r,k,c)=>{const v=r[k];if(!v||!v[0]||!v[1])return"";const p=v[0]<=v[1]?v[0]:v[1],q=v[0]<=v[1]?v[1]:v[0];return`<b class="${c}" style="left:${x(p)}px;width:${w(p,q)}px${k==="ac"?";background:"+r.acC:""}"></b>`};
   const row=r=>r.sec?`<div class="gr gs"><div class="gl" style="width:${LW}px">${esc(r.sec)}</div><div class="gt" style="width:${TW}px"></div></div>`
     :`<div class="gr${r.cls?" "+r.cls:""}"${r.attr||""} title="${esc(r.tip||"")}"><div class="gl" style="width:${LW}px"><span class="gn">${r.lbl}</span>${r.vr?`<span class="gv ${r.vr[1]}">${esc(r.vr[0])}</span>`:""}</div><div class="gt" style="width:${TW}px">${bar(r,"pl","gp")}${bar(r,"ac","ga")}${bar(r,"ex","gx")}${(r.mk||[]).map(m=>`<b class="gm" style="left:${x(m.d)+px/2-5}px;background:${m.c}" title="${esc(m.t)}"></b>`).join("")}</div></div>`;
@@ -13305,7 +13306,7 @@ document.addEventListener("click",e=>{const V=e.target.closest("#view-ppl");if(!
   if(t.id==="ppl-shl"){pplShWin();return}
   if(t.id==="ppl-cpbfmt"){pplCPOut([]);return}if(t.id==="ppl-cpbin"){const f=$("#ppl-cpbfile");if(f){f.value="";f.click()}return}
   if(t.id==="ppl-pxfmt"){pplPXOut([],`Plan-upload-format-${today()}.xlsx`);return}if(t.id==="ppl-pxall"){pplPXOut(pplOpenRows().map(x=>x.p).filter(p=>p&&(p.steps||[]).length),`Open-plans-${today()}.xlsx`);return}if(t.id==="ppl-pxin"){const f=$("#ppl-pxfile");if(f){f.value="";f.click()}return}
-  const mv=t.closest("[data-pplmv]");if(mv){const was=pplCalV,mon=d=>{const x=new Date(d+"T00:00:00Z").getUTCDay();return pplAdd(d,x===0?-6:1-x)};pplCalV=mv.dataset.pplmv;
+  const mv=t.closest("[data-pplmv]");if(mv){const was=pplCalV,mon=pplMon;pplCalV=mv.dataset.pplmv;
     if(pplCalV==="m"){pplOpV=false;pplMo=(was==="d"&&pplDay?pplDay:pplWk||today()).slice(0,8)+"01"}
     if(pplCalV==="d"){pplOpV=false;const t0=today();pplDay=was==="m"&&pplMo?(t0.slice(0,8)+"01"===pplMo?t0:pplMo):pplWk&&mon(t0)!==pplWk?pplWk:t0}
     if(pplCalV==="w"&&was==="d"&&pplDay)pplWk=mon(pplDay);renderPpl();return}
@@ -13313,7 +13314,7 @@ document.addEventListener("click",e=>{const V=e.target.closest("#view-ppl");if(!
   const dy=t.closest("[data-ppldy]");if(dy){pplDay=dy.dataset.ppldy;pplCalV="d";pplOpV=false;renderPpl();return}
   const dd=t.closest("[data-pplday]");if(dd){const n=+dd.dataset.pplday;pplDay=n?pplAdd(pplDay||today(),n):today();renderPpl();return}
   const mo=t.closest("[data-pplmo]");if(mo){const n=+mo.dataset.pplmo;if(!n)pplMo="";else{const d=new Date((pplMo||today().slice(0,8)+"01")+"T00:00:00Z");d.setUTCMonth(d.getUTCMonth()+n);pplMo=d.toISOString().slice(0,8)+"01"}renderPpl();return}
-  const md=t.closest("[data-pplmd]");if(md){const d=md.dataset.pplmd,x=new Date(d+"T00:00:00Z").getUTCDay();pplWk=pplAdd(d,x===0?-6:1-x);pplCalV="w";renderPpl();return}
+  const md=t.closest("[data-pplmd]");if(md){const d=md.dataset.pplmd;pplWk=pplMon(d);pplCalV="w";renderPpl();return}
   const wk=t.closest("[data-pplwk]");if(wk){const n=+wk.dataset.pplwk;if(!n)pplWk="";else pplWk=pplAdd(pplWk,n);renderPpl();return}
   if(t.id==="pplm-save"){pplMastSave(false);return}if(t.id==="pplm-def"){pplMastSave(true);return}if(pplMEvent(e))return;
   const o=t.closest("[data-pplo]");if(o){pplOpen(o.dataset.pplo,o.dataset.pplt2?"s2":o.dataset.pplg?"g":"");return}
