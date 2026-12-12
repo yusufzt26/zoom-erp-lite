@@ -4,10 +4,16 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 const app = readFileSync(new URL("../app.html", import.meta.url), "utf8");
 const cut = (a, b) => { const i = app.indexOf(a); assert.ok(i >= 0, a); return app.slice(i, app.indexOf(b, i)); };
-const src = [cut("function obDate(", "const OB_TPL="), cut("function plogNames(", "const plogWho="), cut("const PLOG_COLS=", "let plogKind="), cut("const plogHas=", "function plogSaveDay("), cut("const PLOG_IMP=", "async function plogImport(")].join("\n");
+const src = [cut("function obDate(", "const OB_TPL="), cut("function plogNames(", "const plogWho="), cut("const plogVmcs=", "const macDodOf="), cut("const PLOG_COLS=", "let plogKind="), cut("const plogHas=", "function plogSaveDay("), cut("const PLOG_IMP=", "async function plogImport(")].join("\n");
 const key = (s) => String(s || "").toUpperCase().replace(/[^A-Z0-9]+/g, " ").trim();
 const emps = [{ id: "a", name: "Sandip Kumar", plant: "P2" }, { id: "b", name: "Binay Bala", plant: "P2" }, { id: "c", name: "Sunil Rao", plant: "P2", alias: "Sunny" }, { id: "d", name: "Shiv Natekar", plant: "P1" }, { id: "e", name: "Sunil Pradhan", plant: "P1" }];
-const { plogParse } = new Function("emps", "key", "empById", "MON", `const itNorm=s=>String(s??"").toLowerCase().replace(/[^a-z0-9]+/g,"");${src};return{plogParse}`)(emps, key, (id) => emps.find((e) => e.id === id), {});
+const macs = [{ id: "v1", code: "VMC/06", name: "TAKUMI H12E", type: "VMC", plant: "P2" }, { id: "v2", code: "VMC/07", name: "Macpower", type: "VMC", plant: "P2" }, { id: "v3", code: "VMC/09", name: "BFW CHACKRA", type: "VMC", plant: "P2" }, { id: "v4", code: "VMC/04", name: "BFW BMV PRO 1", type: "VMC", plant: "P2" }, { id: "v5", code: "VMC/05", name: "BFW BMV PRO 2", type: "VMC", plant: "P2" }, { id: "x", code: "ELC/02", name: "OIL COOLER UNIT", type: "Oil cooler / chiller", plant: "P2" }];
+const { plogParse, plogMacOf } = new Function("emps", "key", "empById", "MON", "macs", `const itNorm=s=>String(s??"").toLowerCase().replace(/[^a-z0-9]+/g,"");${src};return{plogParse,plogMacOf}`)(emps, key, (id) => emps.find((e) => e.id === id), {}, macs);
+// VMC machine text in the log -> the machine master's VMC (2026-12-12: "KAFO"/"Kafo" were two lines, machines not in last month were missing)
+const MO = plogMacOf("P2"), nm = (t) => (MO(t) || {}).name || null;
+assert.equal(nm("takumi"), "TAKUMI H12E");assert.equal(nm("MACKPOWER"), "Macpower", "one letter off");assert.equal(nm("Chakra"), "BFW CHACKRA");
+assert.equal(nm("BFW Pro 1"), "BFW BMV PRO 1");assert.equal(nm("BFW PRO 2"), "BFW BMV PRO 2");assert.equal(nm("VMC/04"), "BFW BMV PRO 1");
+assert.equal(nm("BFW"), null, "more than one machine fits: no guess");assert.equal(nm("Oil cooler"), null, "only VMC type");assert.equal(nm("Hwacheon"), null, "not in the master");
 const vmcH = ["Sr. No", "Machine Name", "Shift", "Name of Employee", "Prog Hrs", "Setting Hrs", "2D", "Total Utilization", "Shift Hours", "Efficiency", "Date", "Month", "DOD"];
 const raw = [vmcH, [], [1, "Takumi", "Day", "Sandip Kumar", 7, 1, 2, 8.5, 12, 0.7, new Date(2026, 10, 28), new Date(2026, 10, 30), 0.85], [2, "Mackpower", "Night", "Sunny", 6, 1, 0.5, 7.5, 12, 0.6, new Date(2026, 10, 28), "", 1],
   [3, "Hwacheon", "Day", "Operator", 5, 0, 0, 5, 12, 0.4, new Date(2026, 10, 28), "", 1], [4, "Takumi", "Day", "Ramesh", 2, 0, 0, 2, 12, 0.1, new Date(2026, 10, 27), "", 0.85], [5, "Takumi", "Day", "Sunil", 3, 0, 0, 3, 12, 0.1, new Date(2026, 10, 27), "", 0.85]];
@@ -17,7 +23,7 @@ let P = plogParse([{ sn: "Macro", rows: form }, { sn: "Raw Data", rows: raw }, {
 const day = (k, d) => P.days.find((x) => x.kind === k && x.date === d);
 assert.equal(day("vmc", "2026-11-28").rows.length, 3, "the form's copy of 28 Nov is skipped: Raw Data (more rows) has that day; its 'Operator' line is kept as (no name)");
 assert.equal(day("vmc", "2026-11-28").rows[2].opn, "(no name)", "a line typed just 'Operator' is kept as (no name): counted in the total, paid to no one (owner 2026-12-06)");
-assert.deepEqual(day("vmc", "2026-11-28").rows[0], { sh: "Day", mac: "Takumi", opn: "Sandip Kumar", prog: 7, sett: 1, d2: 2, dod: 0.85, op: "a" });
+assert.deepEqual(day("vmc", "2026-11-28").rows[0], { sh: "Day", mac: "TAKUMI H12E", opn: "Sandip Kumar", prog: 7, sett: 1, d2: 2, dod: 0.85, op: "a" });
 assert.equal(day("vmc", "2026-11-28").rows[1].op, "c", "other name on the Employee master");
 assert.equal(day("vmc", "2026-11-28").rows[1].sh, "Night");
 assert.equal(P.skipped, 1, "lines typed just 'Operator' are counted");
