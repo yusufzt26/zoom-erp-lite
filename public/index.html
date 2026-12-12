@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#1d3346">
-<meta name="zt-build" content="cabb5cfb13a2">
+<meta name="zt-build" content="9865ca2438ae">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/favicon.png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
@@ -3874,6 +3874,7 @@ function acMark(){if(!AC.box)return;AC.box.querySelectorAll(".acopt").forEach((o
 document.addEventListener("focusin",e=>{const el=e.target;if(!(el instanceof HTMLInputElement||el instanceof HTMLTextAreaElement))return;
   if(el.hasAttribute("list")){el.dataset.ac="list:"+el.getAttribute("list");el.removeAttribute("list");el.setAttribute("autocomplete","off")}
   if(!el.dataset.ac){AC.el=null;acHide();return}
+  if(el.dataset.ac.startsWith("list:"))dlFresh(el.dataset.ac.slice(5));
   AC.el=el;AC.src=acSource(el);acHide()});
 document.addEventListener("input",e=>{if(e.target===AC.el&&e.isTrusted!==false)acShow()});
 document.addEventListener("focusout",e=>{if(e.target===AC.el)setTimeout(()=>{if(document.activeElement!==AC.el)acHide()},0)});
@@ -3886,6 +3887,17 @@ document.addEventListener("keydown",e=>{if(!AC.box||AC.box.hidden||e.target!==AC
 document.addEventListener("change",e=>{if(e.target===AC.el)acHide()},true);
 document.addEventListener("mousedown",e=>{if(AC.box&&!AC.box.hidden&&e.target!==AC.el&&!AC.box.contains(e.target))acHide()},true);
 window.addEventListener("scroll",()=>{if(AC.box&&!AC.box.hidden)acShow()},true);window.addEventListener("resize",acHide);
+/* shared pick lists are filled when a box that uses them gets focus (owner 2026-12-12: customer list did not drop down in some forms).
+   They used to be filled only by the page that owns them (customers by Sales / Production / job work), so a form opened from
+   any other page had an empty list. Refilled only when the data changed (DGEN) or the user changed. */
+const DL_FILL={custnames:()=>partyOpts(customers),suppliers:()=>partyOpts(suppliers),
+  projects:()=>M.projects.filter(p=>p.status==="Active"&&isJobNo(p.no)).map(p=>`<option value="${esc(p.no)}">${pjCustOk()?esc(p.desc):""}</option>`).join(""),
+  gradeList:()=>costing.grades.map(g=>`<option value="${esc(g.g)}">`).join(""),
+  jwProcList:()=>jpList().filter(isAct).map(x=>`<option value="${esc(x.name)}">${esc([x.unit,+x.rate>0?"₹ "+fmt(+x.rate):""].filter(Boolean).join(" · "))}</option>`).join(""),
+  opnames:()=>[...new Set([...DEF_ROUTE.map(r=>r[0]),...jobs.flatMap(j=>(j.ops||[]).map(o=>o.op))])].map(o=>`<option value="${esc(o)}">`).join(""),
+  allusers:()=>M.users.map(u=>`<option value="${esc(u.name)}">`).join("")};
+function dlFresh(id){const f=DL_FILL[id],d=f&&document.getElementById(id);if(!d)return;const g=DGEN+"|"+(me&&me.name||"");if(d._g===g&&d.options.length)return;
+  try{d.innerHTML=f();d._g=g}catch(e){console.warn("pick list",id,e)}}
 function fillGradeList(){const d=$("#gradeList");if(d)d.innerHTML=costing.grades.map(g=>`<option value="${esc(g.g)}">`).join("")}
 
 /* home: everything still pending, for the purchaser */
