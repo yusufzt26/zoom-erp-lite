@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#1d3346">
-<meta name="zt-build" content="cabb5cfb13a2">
+<meta name="zt-build" content="6b7473246ba5">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/favicon.png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
@@ -6369,6 +6369,18 @@ const poutAdj=(e,m,adj)=>{const q=poutOnSlip(e,m);if(!q)return adj;const o=Objec
 /* log operator name -> employee of that plant (name or other names on the Employee master) */
 function plogNames(pl){const by=new Map();emps.filter(e=>(e.plant||"P1")===pl).forEach(e=>[e.name,...String(e.alias||"").split(",")].forEach(n=>{const k=key(n);if(k&&!by.has(k))by.set(k,e.id)}));return by}
 const plogWho=pl=>{const by=plogNames(pl);return x=>x.op&&empById(x.op)?x.op:by.get(key(x.opn))||""};
+/* VMC machines of a plant (machine master, type VMC, not scrapped), and the master machine a production log line's machine text means.
+   The log is typed by hand ("KAFO", "Kafo", "BFW Pro 1", "Chakra") while the master says "KAFO BMC 2015", "BFW BMV PRO 1", "BFW CHACKRA":
+   same code or name (case, spaces and dots ignored), one inside the other, all words found, or one letter off in a long word. Only a single match counts. */
+const plogVmcs=pl=>macs.filter(m=>(m.plant||"P1")===pl&&m.status!=="Scrapped"&&/^\s*vmc\b/i.test(m.type||""));
+const plogNear=(a,b)=>{if(Math.abs(a.length-b.length)>1||a.length<5)return false;let i=0,j=0,e=0;while(i<a.length&&j<b.length){if(a[i]===b[j]){i++;j++;continue}if(++e>1)return false;if(a.length>b.length)i++;else if(b.length>a.length)j++;else{i++;j++}}return e+(a.length-i)+(b.length-j)<=1};
+function plogMacOf(pl){const V=plogVmcs(pl).map(m=>{const ws=[m.code,m.name].map(t=>key(t));return{m,c:ws.map(w=>w.replace(/ /g,"")).filter(Boolean),w:ws.map(w=>w.split(" ").filter(Boolean))}}),memo=new Map();
+  const one=A=>A.length===1?A[0].m:null;
+  return t=>{const K=key(t);if(!K)return null;if(memo.has(K))return memo.get(K);const c=K.replace(/ /g,""),w=K.split(" ");let r=one(V.filter(v=>v.c.includes(c)));
+    if(!r&&c.length>=4)r=one(V.filter(v=>v.c.some(x=>x.includes(c)||(x.length>=4&&c.includes(x)))));
+    if(!r)r=one(V.filter(v=>v.w.some(W=>w.every(x=>W.includes(x)))));
+    if(!r)r=one(V.filter(v=>v.w.some(W=>w.every(x=>W.some(y=>y===x||plogNear(x,y))))));
+    memo.set(K,r);return r}}
 const macDodOf=pl=>{const by=new Map();macs.filter(m=>(m.plant||"P1")===pl&&+m.dod>0).forEach(m=>[m.code,m.name].forEach(n=>{if(key(n))by.set(key(n),+m.dod)}));return n=>by.get(key(n))||0};
 /* everything the ERP already knows for the month: people with their days and log score, fixed salary (CTC) and the sales and purchases */
 function poutAuto(pl,m){const H=HC(),who=plogWho(pl),SC=H.plogScores(plogs,m,pl,who,macDodOf(pl));let ctc=0,ctcN=0,ctcFull=0,ctcReg=0;
@@ -6576,18 +6588,21 @@ function renderPlog(){const B=$("#plogBody");if(!B)return;const H=HC();if(!H||!H
   const ps=$("#plog-pl"),PL=me?okPlants(me):["P1"];ps.hidden=!!curPlant||PL.length<2;ps.innerHTML=PL.map(id=>`<option value="${id}"${id===pl?" selected":""}>${esc(plantName(id)||id)}</option>`).join("");
   const rec=plogRec(k,pl,plogDay),rows=plogEd&&plogEd.k===k&&plogEd.d===plogDay&&plogEd.pl===pl?plogEd.rows:(rec?rec.rows:[]).map(x=>Object.assign({},x)),open=!!plogEd&&plogEd.k===k&&plogEd.d===plogDay&&plogEd.pl===pl;
   const names=emps.filter(e=>(e.plant||"P1")===pl&&(e.status||"Active")!=="Left").map(e=>e.name).filter(Boolean).sort();
+  const VM=k==="vmc"&&open?plogVmcs(pl).slice().sort((a,b)=>String(a.code||a.name).localeCompare(String(b.code||b.name),undefined,{numeric:true})):[],MO=k==="vmc"&&open?plogMacOf(pl):()=>null;
   /* down time hours and its reason share one cell (Plant 1 gundrill, owner 2026-12-06) */
   const dtCell=(x,i,f)=>{const r="dr"+f.slice(2),v=x[f]==null?"":String(x[f]),rv=x[r]||"";if(!open)return`<td>${v!==""&&+v?`${esc(v)} h${rv?` · ${esc(rv)}`:""}`:esc(rv)}</td>`;
     return`<td style="white-space:nowrap"><input data-plf="${f}" data-pli="${i}" value="${esc(v)}" type="number" step="any" style="width:56px" aria-label="Down time hours"> <select data-plf="${r}" data-pli="${i}" style="width:auto" aria-label="Reason"><option value="">reason</option>${H.PLOG_DT.concat(rv&&!H.PLOG_DT.includes(rv)?[rv]:[]).map(s=>`<option${s===rv?" selected":""}>${esc(s)}</option>`).join("")}</select></td>`};
   const cell=(x,i,[f,,t])=>{if(/^dt\d$/.test(f))return dtCell(x,i,f);const v=x[f]==null?"":String(x[f]);if(!open)return`<td${t==="n"?' class="num"':""}>${esc(t==="n"&&v!==""?fmt0(v):v)}</td>`;
     if(t==="dr")return`<td><select data-plf="${f}" data-pli="${i}" style="min-width:150px"><option value="">–</option>${H.PLOG_DT.concat(v&&!H.PLOG_DT.includes(v)?[v]:[]).map(s=>`<option${s===v?" selected":""}>${esc(s)}</option>`).join("")}</select></td>`;
+    /* VMC machine: picked from the machine master only (owner 2026-12-12); an old typed name that means a master machine shows as that machine */
+    if(t==="mac"&&k==="vmc"){const m=MO(v);if(m)x.mac=m.name||m.code;const cur=m?x.mac:v;return`<td><select data-plf="${f}" data-pli="${i}" style="min-width:170px${cur&&!m?';border-color:var(--bad,#b42318)':""}"><option value="">– pick machine –</option>${cur&&!m?`<option value="${esc(cur)}" selected>⚠ ${esc(cur)} (not in machine master)</option>`:""}${VM.map(z=>{const n=z.name||z.code;return`<option value="${esc(n)}"${n===cur?" selected":""}>${esc(n)}${z.code&&z.name?" · "+esc(z.code):""}</option>`}).join("")}</select></td>`}
     if(t==="sh")return`<td><select data-plf="${f}" data-pli="${i}" style="min-width:90px">${["Day","Night"].map(s=>`<option${s===(v||"Day")?" selected":""}>${s}</option>`).join("")}</select></td>`;
-    return`<td><input data-plf="${f}" data-pli="${i}" value="${esc(v)}"${t==="n"?` type="number" step="any" style="width:${k==="gd"?72:90}px"`:t==="op"?' list="plogOps" style="min-width:160px"':t==="mac"?' list="plogMacs"':""}></td>`};
+    return`<td><input data-plf="${f}" data-pli="${i}" value="${esc(v)}"${t==="n"?` type="number" step="any" style="width:${k==="gd"?72:90}px"`:t==="op"?' list="plogOps" style="min-width:160px"':""}></td>`};
   const pts=x=>H.plogPts(k,x,md(x.mac));
   /* Plant 1 gundrill: the sheet's worked-out columns beside each line (owner 2026-12-06) */
   const KPI_H=["Setting DOD","Running hrs","Avail. %","Prod. %","OEE %"],kpiTd=x=>{if(!plogHas(k,x)&&!x.opn)return KPI_H.map(()=>"<td></td>").join("");const q=H.plogKpi(x);return[q.dod,q.run,q.av,q.pr,q.oee].map(v=>`<td class="num" style="color:var(--ok)">${v}</td>`).join("")};
   const day=`<div class="tablebox"><table class="mt" style="min-width:${open?900:600}px"><thead><tr>${vcols.map(([f,l,t])=>`<th${t==="n"&&!/^dt\d$/.test(f)?' class="num"':""}>${esc(/^dt\d$/.test(f)?"Down time "+f.slice(2)+" (hrs, reason)":l)}</th>`).join("")}${k==="gd"?KPI_H.map(l=>`<th class="num">${l}</th>`).join(""):""}<th class="num">${k==="gd"?"Total weightage (points)":"Points"}</th>${open?"<th></th>":""}</tr></thead><tbody>${rows.length?rows.map((x,i)=>`<tr>${vcols.map(c=>cell(x,i,c)).join("")}${k==="gd"?kpiTd(x):""}<td class="num"><b>${fmt0(pts(x))}</b></td>${open?`<td><button class="btn" type="button" data-pldel="${i}" aria-label="Remove line">✕</button></td>`:""}</tr>`).join(""):`<tr><td colspan="${vcols.length+1+(k==="gd"?5:0)}" class="note">Nothing entered for ${dmy(plogDay)}.</td></tr>`}</tbody></table></div>
-    <datalist id="plogOps">${names.map(n=>`<option value="${esc(n)}">`).join("")}</datalist><datalist id="plogMacs">${macs.filter(m=>(m.plant||"P1")===pl&&m.status!=="Scrapped").map(m=>`<option value="${esc(m.name||m.code)}">`).join("")}</datalist>
+    <datalist id="plogOps">${names.map(n=>`<option value="${esc(n)}">`).join("")}</datalist>
     <div class="row">${ed?open?`<button class="btn" type="button" id="pl-add">+ Add line</button><span style="flex:1"></span><button class="btn primary" type="button" id="pl-save">Save day</button><button class="btn" type="button" id="pl-x">Cancel</button>`:`<button class="btn primary" type="button" id="pl-ed">${rec?"Change this day":"Enter this day"}</button>`:""}${rec&&!open?`<span class="note">Saved by ${esc(rec.by||"")}${rec.file?" from "+esc(rec.file):""}</span>`:""}</div>`;
   const m=plogDay.slice(0,7),who=plogWho(pl),SC=H.plogScores(plogs.filter(x=>x.kind===k),m,pl,who,md),tot=Object.values(SC.by).reduce((a,o)=>a+o[k],0);
   const GK={};if(k==="gd")plogs.filter(x=>x.kind==="gd"&&(x.plant||"P1")===pl&&String(x.date||"").slice(0,7)===m).forEach(d=>(d.rows||[]).forEach(x=>{const id=who(x);if(!id)return;const q=H.plogKpi(x),g=GK[id]||(GK[id]={rej:0,oee:0,dt:0,n:0});g.rej+=+x.rej||0;g.oee+=q.oee;g.dt+=q.dt;g.n++}));
@@ -6612,10 +6627,16 @@ function renderPlog(){const B=$("#plogBody");if(!B)return;const H=HC();if(!H||!H
   const gdMacs=()=>{const M=macs.filter(m=>(m.plant||"P1")===pl&&m.status!=="Scrapped"&&/gun ?drill/i.test(m.type||"")).map(m=>m.code||m.name).filter(Boolean);return M.length?M:["1","2","3","4","5"]};
   /* a new day comes filled with machine, shift, operator and supervisor from the last month's entries (owner 2026-12-06): for each machine and shift,
      the operator who ran it most often in the 31 days before; everything stays editable and lines left without figures are not saved */
-  const lastLines=()=>{const from=new Date(new Date(plogDay).getTime()-31*864e5).toISOString().slice(0,10),cnt={};
-    plogs.filter(x=>x.kind===k&&(x.plant||"P1")===pl&&x.date<plogDay&&x.date>=from).forEach(d=>(d.rows||[]).forEach(x=>{if(!x.op&&!x.opn)return;const kk=(x.sh||"Day")+"|"+(x.mac||"");const c=cnt[kk]||(cnt[kk]={});const n=(x.op||"")+"|"+(x.opn||"")+"|"+(x.sup||"");c[n]=(c[n]||0)+1}));
-    return Object.entries(cnt).map(([kk,c])=>{const [sh,mac]=kk.split("|"),best=Object.entries(c).sort((a,b)=>b[1]-a[1])[0][0].split("|"),o={sh,mac};if(best[0]&&empById(best[0])){o.op=best[0];o.opn=empById(best[0]).name}else if(best[1]&&best[1]!=="(no name)")o.opn=best[1];if(best[2])o.sup=best[2];return o})
-      .sort((a,b)=>(a.sh===b.sh?0:a.sh==="Day"?-1:1)||String(a.mac).localeCompare(String(b.mac),undefined,{numeric:true}))};
+  const lastLines=()=>{const from=new Date(new Date(plogDay).getTime()-31*864e5).toISOString().slice(0,10),cnt={},M=k==="vmc"?plogMacOf(pl):null,dodL={};
+    /* VMC: lines are counted per machine of the machine master, so "KAFO", "Kafo" and "KAFO BMC 2015" are one machine, not three lines (2026-12-12) */
+    const mk=t=>{if(!M)return String(t||"");const m=M(t);return m?"#"+m.id:"~"+key(t)};
+    plogs.filter(x=>x.kind===k&&(x.plant||"P1")===pl&&x.date<plogDay&&x.date>=from).sort((a,b)=>a.date<b.date?-1:1).forEach(d=>(d.rows||[]).forEach(x=>{const mm=mk(x.mac);if(M&&+x.dod>0)dodL[mm]=+x.dod;if(!x.op&&!x.opn)return;const kk=(x.sh||"Day")+"|"+mm;const c=cnt[kk]||(cnt[kk]={txt:x.mac||""});const n=(x.op||"")+"|"+(x.opn||"")+"|"+(x.sup||"");c[n]=(c[n]||0)+1;if(x.mac)c.txt=x.mac}));
+    const L=Object.entries(cnt).map(([kk,c])=>{const sh=kk.slice(0,kk.indexOf("|")),mm=kk.slice(kk.indexOf("|")+1),txt=c.txt;delete c.txt;const best=Object.entries(c).sort((a,b)=>b[1]-a[1])[0][0].split("|"),m=M&&mm[0]==="#"?macs.find(z=>"#"+z.id===mm):null,o={sh,mac:m?m.name||m.code:txt};if(m)o.mid=m.id;if(best[0]&&empById(best[0])){o.op=best[0];o.opn=empById(best[0]).name}else if(best[1]&&best[1]!=="(no name)")o.opn=best[1];if(best[2])o.sup=best[2];return o});
+    /* VMC: every working VMC of the plant gets a Day and a Night line (12-hour shifts), even if nobody ran it in the last month; the factor (DOD) comes from its last line */
+    if(M){const have=new Set(L.map(x=>x.sh+"|"+(x.mid||"")));plogVmcs(pl).forEach(m=>["Day","Night"].forEach(sh=>{if(!have.has(sh+"|"+m.id))L.push({sh,mac:m.name||m.code,mid:m.id})}));
+      L.forEach(x=>{const d=x.mid?dodL["#"+x.mid]||+(macs.find(z=>z.id===x.mid)||{}).dod||"":dodL["~"+key(x.mac)];if(d)x.dod=d})}
+    const ord=x=>{const m=x.mid&&macs.find(z=>z.id===x.mid);return m?String(m.code||m.name):"~"+x.mac};
+    return L.sort((a,b)=>(a.sh===b.sh?0:a.sh==="Day"?-1:1)||ord(a).localeCompare(ord(b),undefined,{numeric:true})).map(x=>{delete x.mid;return x})};
   const blank=()=>{const L=lastLines();if(L.length){if(k==="gd"){const have=new Set(L.map(x=>x.sh+"|"+x.mac));["Day","Night"].forEach(sh=>gdMacs().forEach(mac=>{if(!have.has(sh+"|"+mac))L.push({sh,mac})}));L.sort((a,b)=>(a.sh===b.sh?0:a.sh==="Day"?-1:1)||String(a.mac).localeCompare(String(b.mac),undefined,{numeric:true}))}return L}
     return k==="gd"?["Day","Night"].flatMap(sh=>gdMacs().map(mac=>({sh,mac}))):[{sh:"Day"}]};
   if($("#pl-ed"))$("#pl-ed").onclick=()=>{plogEd={k,d:plogDay,pl,rows:rows.length?rows:blank()};renderPlog()};
@@ -6628,8 +6649,9 @@ function renderPlog(){const B=$("#plogBody");if(!B)return;const H=HC();if(!H||!H
   B.querySelectorAll("[data-plink]").forEach(s=>s.onchange=()=>{const e=empById(s.value),n=s.dataset.plink;if(!e)return;const al=String(e.alias||"").split(",").map(x=>x.trim()).filter(Boolean);if(!al.some(x=>key(x)===key(n)))al.push(n);e.alias=al.join(", ");saveEmps();toast(`${n} now counts for ${e.name}`);renderPlog()});
   plogPvBind()}
 const plogHas=(k,x)=>PLOG_COLS[k].some(([f,,t])=>t==="n"&&f!=="dod"&&f!=="sdod"&&!/^dt\d$/.test(f)&&+x[f]);
-function plogSaveDay(pl,k){const by=plogNames(pl),L=[];
-  for(const x of plogEd.rows){if(!plogHas(k,x)&&!String(x.opn||"").trim())continue;const id=x.op&&empById(x.op)?x.op:by.get(key(x.opn));
+function plogSaveDay(pl,k){const by=plogNames(pl),L=[],MO=k==="vmc"?plogMacOf(pl):null;
+  for(const x of plogEd.rows){if(!plogHas(k,x)&&!String(x.opn||"").trim())continue;
+    if(MO){const m=MO(x.mac);if(!m){toast(String(x.mac||"").trim()?`${x.mac} is not a VMC in Maintenance > Machine master: pick the machine from the list`:`Pick the machine on every line (${x.sh||"Day"} shift, ${x.opn||"no name"})`);return}x.mac=m.name||m.code}const id=x.op&&empById(x.op)?x.op:by.get(key(x.opn));
     const noNm=!id&&String(x.opn||"").trim()==="(no name)"; // imported line with no name: kept, counted in the total, not paid
     if(!id&&!noNm){toast(String(x.opn||"").trim()?`${x.opn} is not on the Employee master: pick the name from the list`:"Every line needs the operator's name");return}
     const o={};PLOG_COLS[k].forEach(([f,,t])=>{if(x[f]!==""&&x[f]!=null)o[f]=t==="n"?+x[f]:String(x[f]).trim()});if(noNm){delete o.op;o.opn="(no name)"}else{o.op=id;o.opn=(empById(id)||{}).name||x.opn}L.push(o)}
@@ -6640,13 +6662,14 @@ function plogSaveDay(pl,k){const by=plogNames(pl),L=[];
 const PLOG_IMP={gd:{need:["straight","angular","operator"],f:{date:["date"],sh:["shift"],mac:["machine","machineno"],opn:["operator","nameofoperator"],sup:["supervisor"],str:["straight"],ang:["angular"],set:["noofsettings","settings"],sdod:["settingdod"],rej:["rejectioninrs","rejection"],dt1:["downtime1","downtime1inhrs"],dr1:["downtimereason1"],dt2:["downtime2","downtime2inhrs"],dr2:["downtimereason2"],dt3:["downtime3","downtime3inhrs"],dr3:["downtimereason3"],note:["remarks"]}},
   vmc:{need:["proghrs","settinghrs"],f:{date:["date"],sh:["shift"],mac:["machinename","machines","machine"],opn:["nameofemployee","operator","nameoftheemployee"],prog:["proghrs"],sett:["settinghrs"],d2:["2d","2dhrs"],dod:["dod"]}},
   cam:{need:["mouldnumber","noofhours"],f:{date:["date"],mould:["mouldnumber"],job:["jobdescription","job"],opn:["nameoftheemployee","nameofemployee","programmer"],hrs:["noofhours","hours"],dod:["dod"],note:["remarks"]}}};
-function plogParse(sheets,pl){const by=plogNames(pl),first=new Map();emps.filter(e=>(e.plant||"P1")===pl&&(e.status||"Active")!=="Left").forEach(e=>{const f=key(e.name).split(" ")[0];if(f)first.set(f,first.has(f)?null:e.id)});
+function plogParse(sheets,pl){let MO=null;const by=plogNames(pl),first=new Map();emps.filter(e=>(e.plant||"P1")===pl&&(e.status||"Active")!=="Left").forEach(e=>{const f=key(e.name).split(" ")[0];if(f)first.set(f,first.has(f)?null:e.id)});
   const found=[];sheets.forEach(({sn,rows})=>{for(let h=0;h<Math.min(8,rows.length);h++){const H=(rows[h]||[]).map(itNorm);for(const k of Object.keys(PLOG_IMP)){const S=PLOG_IMP[k];if(!S.need.every(n=>H.includes(n)))continue;
     const map={};Object.entries(S.f).forEach(([f,al])=>{const j=al.map(a=>H.indexOf(a)).find(j=>j>=0);if(j!=null&&j>=0)map[f]=j});if(map.date==null||map.opn==null)continue;found.push({k,sn,rows,h,map});return}}});
   found.sort((a,b)=>b.rows.length-a.rows.length);const days={},taken=new Set(),noName={},fname={},matched={};let n=0,skipped=0;
   found.forEach(F=>{const here=new Set();F.rows.slice(F.h+1).forEach(r=>{const g=f=>F.map[f]==null?"":r[F.map[f]],d=obDate(g("date"));if(!d||!/^\d{4}-\d{2}-\d{2}$/.test(d))return;const dk=F.k+"|"+d;if(taken.has(dk))return;
     const x={};Object.keys(F.map).forEach(f=>{if(f==="date")return;const v=g(f);if(v===""||v==null)return;const t=(PLOG_COLS[F.k].find(c=>c[0]===f)||[])[2];x[f]=t==="n"?(isFinite(+v)?+v:0):String(v).trim()});
     if(x.sh)x.sh=/^n/i.test(x.sh)?"Night":"Day";if(!plogHas(F.k,x))return;
+    if(F.k==="vmc"&&x.mac){const m=(MO||(MO=plogMacOf(pl)))(x.mac);if(m)x.mac=m.name||m.code}
     const nm=String(x.opn||"").trim();
     /* a line with no operator's name (or just "Operator") is kept as "(no name)" (owner 2026-12-06, as the sheet): its points count in the month's total, like the sheet's "Operator" row, but no one is paid for them until the name is typed */
     if(!nm||/^operator$/i.test(nm)){noName[F.sn]=(noName[F.sn]||0)+1;skipped++;x.opn="(no name)";here.add(dk);(days[dk]=days[dk]||{kind:F.k,date:d,rows:[],sn:F.sn}).rows.push(x);n++;return}
