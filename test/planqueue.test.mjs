@@ -15,7 +15,7 @@ assert.ok(Q.includes("w.forEach(id=>{if(!end.has(id))return;"), "waits for the s
 // priority only reorders on the same machine: the queue never changes a machine or person
 assert.ok(!/s\.mac=|s\.who=/.test(Q + RQ), "queue never moves a job to another machine or person");
 // the calendar shows the queue; planned dates follow it and the planner's own date is kept to go back to
-assert.ok(LD.includes("QU=pplQueue()") && LD.includes("qx.seg[gi][2]"), "Machine load uses the queue, not hours spread over the days");
+assert.ok(LD.includes("QU=doneOnly?new Map():pplQueue()") && LD.includes("qx.seg[gi][2]"), "Machine load uses the queue, not hours spread over the days");
 assert.ok(RQ.includes("s.q0=o") && RQ.includes("delete s.q0"), "original planned dates kept in s.q0");
 assert.ok(app.includes("queueMicrotask(()=>{pplPut.q=0;try{pplRequeue()}"), "dates re-queued after every plan save");
 // links: one shared rule for dates from final data, expected dates and the queue
@@ -56,3 +56,5 @@ assert.ok(app.includes('class="pplqflt"') && app.includes("function pplQfMatch(s
 // re-flow on the saved plan during operations (owner 2026-12-10 "if we modify during planning and further during operations")
 assert.ok(app.includes("function pplFlowSaved(p)") && app.includes("try{pplFlowSaved(p)}") && app.includes("pplSigTake(p);") && app.includes("function pplSigInit()"), "saved plans re-flow linked steps after Done / Start / HOD changes");
 console.log("saved flow ok");
+// production log (2026-12-12): a past date reads only done steps, so it skips the whole-plant queue; today and later use the queue
+assert.ok(app.includes("pplLoad(d,1,d<today())"), "production log asks the queue only for today and later");
