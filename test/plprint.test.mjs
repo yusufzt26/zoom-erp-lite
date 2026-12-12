@@ -8,9 +8,9 @@ assert.ok(body("function pplDayHTML(){", "/* Printable daily").includes('id="ppl
 const S = body("function pplDaySheet(", "function pplPrintDay(");
 assert.ok(S.includes("pplLoad(d,1)") && S.includes("pplFillSlots(J,SH0)"), "sheet uses the same day data and shift filling as the Day view");
 assert.ok(S.includes('pplMacs(curPlant,"VMC")'), "VMCs by default");
-for (const h of ["Machine<br>Operator", "ZT No.", "Plate / part", "Material", "Operation", "Qty", "Job hrs", "Hrs this day", "Programmer", "Done", "Remark"]) assert.ok(S.includes(h), "column " + h);
+for (const h of ["Time", "ZT No.", "Plate / part", "Grade", "Op.", "Qty", "Job h", "Today", "Programmer", "Done", "Remark"]) assert.ok(S.includes(h), "column " + h);
 assert.ok(S.includes("p.pmat") && S.includes("p.pqty") && S.includes("pplProgStep(s)"), "material, qty, programmer prefilled from the plan");
-assert.ok(S.includes("Total for") && S.includes('class="dpb"'), "total per machine and a blank line for handwritten jobs");
+assert.ok(S.includes('class="dbh"') && S.includes('class="dex"') && S.includes("Free today"), "box per machine with operators + hours, a blank line for handwritten jobs, free machines in one line (owner picked design B)");
 assert.ok(S.includes("break-inside:avoid"), "a machine is not split over two pages");
 /* one Map built per print, never a scan of plans per row */
 assert.equal((S.match(/plans\.(forEach|filter|find|map)/g) || []).length, 1, "plans walked once");
