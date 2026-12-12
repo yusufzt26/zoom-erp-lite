@@ -40,5 +40,5 @@ assert.equal(off("2026-12-18"), false, "leave only applied: planned");
 // operator chips: weekly off no longer gives "No operator (... weekly off)"
 const away = app.slice(app.indexOf("function pplOpAway("), app.indexOf("/* {machine: [day i][shift k]"));
 assert.ok(!away.includes('"weekly off"') && away.includes('return"holiday"') && away.includes('"on leave"'), "operator plan: weekly off is not away");
-assert.ok(app.includes("function pplQueue(over){pplWhoOff.c=null;"), "fresh HR data each queue run");
+assert.ok(app.includes("function pplQueue0(over){pplWhoOff.c=null;"), "fresh HR data each queue run");
 console.log("planthursday ok");

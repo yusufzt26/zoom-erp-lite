@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#1d3346">
-<meta name="zt-build" content="c3fdce2ff954">
+<meta name="zt-build" content="05c6d2342586">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/favicon.png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
@@ -1850,20 +1850,26 @@ document.addEventListener("click",e=>{const b=e.target.closest&&e.target.closest
   const at=[...b.attributes].filter(a=>/^(id|data-)/.test(a.name)).map(a=>`[${a.name}="${CSS.escape(a.value)}"]`).join("");
   zAsk(z[1](b),z[2]).then(ok=>{if(!ok)return;let t=b;if(!t.isConnected&&at)t=document.querySelector(b.tagName.toLowerCase()+at);if(!t)return;
     t._zOk=true;t.dataset.sure="1";try{t.click()}finally{t._zOk=false;if(t.isConnected&&t.dataset.sure==="1")delete t.dataset.sure}})},true);
-const LIM={},LIMR={};const limN=(id,n)=>LIM[id]||n;
+const LIM={},LIMR={};const limN=(id,n)=>LIM[id]||(n>=200&&matchMedia("(max-width:760px)").matches?100:n);/* phone: 100 rows at once (speed 2026-12-12) */
 const limMore=(id,total,n,fn)=>{LIMR[id]=fn;const s=limN(id,n);return total>s?`<div class="row" style="gap:8px;margin-top:6px"><span class="note">Showing the newest ${s} of ${total}. Search or pick a period to narrow it, or</span><button class="btn" type="button" data-limall="${id}">Show all ${total}</button></div>`:""};
 document.addEventListener("click",e=>{const b=e.target.closest&&e.target.closest("[data-limall]");if(!b)return;const id=b.dataset.limall;LIM[id]=1e9;const y=window.scrollY;if(LIMR[id])LIMR[id]();window.scrollTo(0,y)});
 const ltT=(cols0,rows0)=>{const o=ltOrd(cols0),cols=o.map(i=>cols0[i]),rows=rows0.map(r=>Object.assign({},r,{c:o.map(i=>r.c[i])}));return ltT0(cols,rows,ltFoot(cols,rows))};
 /* long tables draw the newest LT_CAP rows at once; the rest wait in a <template> (not drawn) until "Show all" or Export to Excel.
    "Show all" is remembered for that list until the page is reloaded. Totals always count every row. */
-const LT_CAP=200,LTALL=new Set();
+/* speed (2026-12-12): 100 rows at once on a phone (each phone card row costs ~10 ms there), 200 on a PC */
+const LT_CAP0=200,LTALL=new Set();let LT_CAP=LT_CAP0;const ltCapNow=()=>LT_CAP=matchMedia("(max-width:760px)").matches?100:LT_CAP0;
 const LT_GROW=/^(vendor|supplier|customer|party|requested by|description|material|item|name|title|narration)/i;
 const ltT0=(cols,rows,F={})=>{{const g=cols.findIndex(c=>!c[1]&&LT_GROW.test(c[0]));if(g>=0)cols=cols.map((c,i)=>i===g?[c[0],"grow"]:c)}const tr=r=>`<tr${r.a||""}>${r.c.map((x,i)=>`<td data-l="${cols[i][0]}"${cols[i][1]?` class="${cols[i][1]}"`:""}>${x??""}</td>`).join("")}</tr>`;
-  const id=cols.map(c=>c[0]).join("|"),cut=rows.length>LT_CAP+50&&!LTALL.has(id)&&!rows.slice(LT_CAP).some(r=>/aria-selected="true"/.test(r.a||""));
+  ltCapNow();const id=cols.map(c=>c[0]).join("|"),cut=rows.length>LT_CAP+50&&!LTALL.has(id)&&!rows.slice(LT_CAP).some(r=>/aria-selected="true"/.test(r.a||""));
   const head=cut?rows.slice(0,LT_CAP):rows;
-  return`<div class="ltbar">${F.sum||""}<button class="btn" type="button" data-ltx title="Download the rows shown, with the current filters, as an Excel file">Export to Excel</button></div><div class="tablebox"><table class="lt" data-ltid="${esc(id)}"><thead><tr>${cols.map(c=>`<th${c[1]?` class="${c[1]}"`:""}>${c[0]}</th>`).join("")}</tr></thead><tbody>${head.map(tr).join("")}${cut?`<template class="ltmore">${rows.slice(LT_CAP).map(tr).join("")}</template>`:""}</tbody>${F.foot||""}</table>${cut?`<div class="row ltmorebar" style="gap:8px;padding:8px"><span class="note">Showing the newest ${LT_CAP} of ${rows.length}. Search or pick a period to narrow it, or</span><button class="btn" type="button" data-ltall>Show all ${rows.length}</button></div>`:""}</div>`};
+  return`<div class="ltbar">${F.sum||""}<button class="btn" type="button" data-ltx title="Download the rows shown, with the current filters, as an Excel file">Export to Excel</button></div><div class="tablebox"><table class="lt" data-ltid="${esc(id)}"><thead><tr>${cols.map(c=>`<th${c[1]?` class="${c[1]}"`:""}>${c[0]}</th>`).join("")}</tr></thead><tbody>${head.map(tr).join("")}${cut?`<template class="ltmore" data-ltk="${ltKeep(rows.slice(LT_CAP),tr)}"></template>`:""}</tbody>${F.foot||""}</table>${cut?`<div class="row ltmorebar" style="gap:8px;padding:8px"><span class="note">Showing the newest ${LT_CAP} of ${rows.length}. Search or pick a period to narrow it, or</span><button class="btn" type="button" data-ltall>Show all ${rows.length}</button></div>`:""}</div>`};
 /* put the waiting rows of a long table on screen */
-function ltExpand(T){const tp=T&&T.querySelector("tbody > template.ltmore");if(!tp)return;tp.replaceWith(tp.content);const bar=T.parentElement.querySelector(".ltmorebar");if(bar)bar.remove()}
+/* speed (2026-12-12): the waiting rows are kept as data (LTKEEP), not drawn into the template, so a list of 4,000 builds only the 200 rows it shows.
+   The last 60 lists are kept; an older one (long gone from the screen) is drawn again with all its rows instead. */
+const LTKEEP=new Map();let LTK=0;
+function ltKeep(R,tr){const k=++LTK;LTKEEP.set(k,{R,tr});if(LTKEEP.size>60)LTKEEP.delete(LTKEEP.keys().next().value);return k}
+function ltExpand(T){const tp=T&&T.querySelector("tbody > template.ltmore");if(!tp)return;const K=LTKEEP.get(+tp.dataset.ltk);
+  if(K){LTKEEP.delete(+tp.dataset.ltk);tp.insertAdjacentHTML("beforebegin",K.R.map(K.tr).join(""));tp.remove()}else if(tp.dataset.ltk==null)tp.replaceWith(tp.content);else{LTALL.add(T.dataset.ltid||"");const v=curV();if(v)show(v)}const bar=T.parentElement.querySelector(".ltmorebar");if(bar)bar.remove()}
 document.addEventListener("click",e=>{const b=e.target.closest&&e.target.closest("[data-ltall]");if(!b)return;const T=b.closest(".tablebox").querySelector("table.lt");if(!T)return;LTALL.add(T.dataset.ltid||"");b.disabled=true;b.textContent="Showing all…";setTimeout(()=>ltExpand(T),0)});
 /* clicking anywhere on a list row opens that record, the same as the row's View (or Open / Edit) button. Buttons, links, boxes, menus and
    the actions cell inside the row keep working as before; rows that already do something on a click, form line rows with boxes to type in,
@@ -9816,7 +9822,7 @@ const ntId=(t,x)=>t==="dn"?String(x.no):x.fy+"-"+x.no;
 const ntIntra=(t,x)=>t==="cn"?isIntra(x.party):((suppliers.find(s=>key(s.name)===key(x.party))||{}).state||"27")==="27";
 function ntCalc(t,x){const intra=ntIntra(t,x);let ass=0,tx=0;const by={};(x.lines||[]).forEach(l=>{const a=r2(lnAmt(l)),rt=+l.tax||0,v=a*rt/100;ass+=a;tx+=v;const g=by[rt]||(by[rt]={rt,base:0,tax:0});g.base+=a;g.tax+=v});
   const tot=ass+tx,grand=Math.round(tot);return{ass:r2(ass),tax:r2(tx),rnd:r2(grand-tot),grand,intra,groups:Object.values(by).filter(g=>g.rt>0)}}
-const dnAdj=g=>dnotes.filter(d=>String(d.grn)===String(g.no)&&d.reason!=="Rejected at GRN").reduce((a,d)=>a+ntCalc("dn",d).grand,0);
+const dnAdj=g=>(grpBy("dnotes:grn",dnotes,d=>String(d.grn)).get(String(g.no))||[]).filter(d=>d.reason!=="Rejected at GRN").reduce((a,d)=>a+ntCalc("dn",d).grand,0);/* speed 2026-12-12: debit notes looked up by GRN, not scanned per GRN */
 const cnAdj=v=>cnotes.filter(c=>c.inv===ntInvId(v)).reduce((a,c)=>a+ntCalc("cn",c).grand,0);
 const ntInvId=v=>invKey(v);
 /* invoice that no longer bills anything: cancelled, or reversed by a full-value credit note (its order / challan qty can be billed again) */
@@ -11211,7 +11217,10 @@ function pplSt(s,t){t=t||today();if(s.done)return"done";if(s.hold)return"hold";i
    today, every open step gets an Expected start / end and the project an Expected dispatch. Machine load is not counted. */
 const pplWd=d=>{const O=pplOffK();for(let i=0;i<60&&pplIsOff(d,O);i++)d=pplAdd(d,1);return d};
 const pplWdAdd=(d,n)=>{d=pplWd(d);for(let i=0;i<n;i++)d=pplWd(pplAdd(d,1));return d};
-function pplFore(p,t,hpd){t=t||today();hpd=hpd||pplSet().hpd;const S=p&&p.steps||[],E=new Map();if(!S.length)return{E,disp:"",late:0};
+/* speed (2026-12-12): a saved plan's forecast is kept until data changes (DGEN); a plan being edited in a window (a copy) is always worked out fresh */
+const PPL_FC=new WeakMap();
+function pplFore(p,t,hpd){t=t||today();hpd=hpd||pplSet().hpd;if(!p||!plans.includes(p))return pplFore0(p,t,hpd);let c=PPL_FC.get(p);if(!c||c.g!==DGEN){c={g:DGEN,m:new Map()};PPL_FC.set(p,c)}const k=t+"|"+hpd;let v=c.m.get(k);if(!v){v=pplFore0(p,t,hpd);c.m.set(k,v)}return v}
+function pplFore0(p,t,hpd){const S=p&&p.steps||[],E=new Map();if(!S.length)return{E,disp:"",late:0};
   const mx=(...a)=>a.filter(Boolean).sort().pop()||"";
   const one=(s,P)=>{const dur=Math.max(1,(s.ps&&s.pe?pplDays(s.ps,s.pe).length:0)||(s.out?pplOutDays(s.out):Math.ceil((+s.hrs||0)/hpd))||1);let a,b;
     if(s.done){a=s.st||s.ps||s.done;b=s.done}
@@ -12179,7 +12188,9 @@ function pplWhoOff(n){const C=pplWhoOff.c||(pplWhoOff.c={EB:pplEmpBy(),hs:typeof
   if(H&&(w.k==="ok"||w.k==="plant")){const e=w.e,pl=e.plant||curPlant||"P1",hd=C.hd[pl]||(C.hd[pl]=typeof holDates==="function"?holDates(pl):[]),M=new Map(),L=C.lv.filter(a=>a&&a.eid===e.id&&a.kind==="leave"&&!a.half&&a.status==="Approved");
     f=d=>{if(M.has(d))return M.get(d);const v=hd.includes(d)||L.some(a=>a.from<=d&&(a.to||a.from)>=d);M.set(d,v);return v}}
   C.m.set(k,f);return f}
-function pplQueue(over){pplWhoOff.c=null;const PL=(over?plans.filter(x=>key(x.id)!==key(over.id)).concat([over]):plans).filter(x=>x===over||!pplShut(x));const T=pplSet(),SH=T.shifts&&T.shifts.length?T.shifts:[["Day","08:00","20:00"]],CAP=SH.map(pplShH),PCAP=[CAP[0]||T.hpd],O=pplOffK(),Q=new Map(),R=new Map();
+/* speed (2026-12-12): the whole-plant queue (no plan being edited) is kept until data or the day changes */
+function pplQueue(over){if(over)return pplQueue0(over);const k=DGEN+"|"+today();if(pplQueue.k!==k){pplQueue.v=pplQueue0();pplQueue.k=k}return pplQueue.v}
+function pplQueue0(over){pplWhoOff.c=null;const PL=(over?plans.filter(x=>key(x.id)!==key(over.id)).concat([over]):plans).filter(x=>x===over||!pplShut(x));const T=pplSet(),SH=T.shifts&&T.shifts.length?T.shifts:[["Day","08:00","20:00"]],CAP=SH.map(pplShH),PCAP=[CAP[0]||T.hpd],O=pplOffK(),Q=new Map(),R=new Map();
   const res=s=>s.out?"":s.mac?"m|"+s.mac:s.who&&String(s.who).trim()?"w|"+key(s.who):"",capOf=r=>r[0]==="m"?CAP:PCAP;
   const q=r=>Q.get(r)||Q.set(r,{u:new Map(),cd:"",ck:0}).get(r),use=(x,d,k,h)=>x.u.set(d+"|"+k,(x.u.get(d+"|"+k)||0)+h);
   const fixed=(r,d,h)=>{const x=q(r),C=capOf(r);let left=h;for(let k=0;k<C.length&&left>0.01;k++){const room=C[k]-(x.u.get(d+"|"+k)||0);if(room<=0.01)continue;const p=Math.min(room,left);use(x,d,k,p);left-=p}if(left>0.01)use(x,d,C.length-1,left)};
