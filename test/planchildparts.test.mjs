@@ -25,3 +25,10 @@ assert.ok(app.includes('id="ppl-cpbin"') && app.includes('id="ppl-cpin"') && app
 assert.ok(app.includes("grid+cpGrid") && app.includes("🔩 Child parts"), "child parts section in Stage 2");
 assert.ok(readFileSync(new URL("../public/help.js", import.meta.url), "utf8").includes('id: "ppl-child-parts"'), "help answer");
 console.log("planchildparts ok");
+// gang: parts machined in assembled condition together share the "In gang" steps on one gang row; members continue after it
+const RD = body("function pplCPRead(wb,no){", "\nconst pplGangN=");
+assert.ok(RD.includes("gg:LS.c(/^GANG/)") && RD.includes('x.ty="Gang"') && RD.includes("x.ag=1") && RD.includes("drop.add(x)"), "gang split in the file");
+assert.ok(LK.includes("const CG=p.cgang||{}") && LK.includes("l=[GL[GL.length-1].id]"), "gang links");
+assert.ok(app.includes('"plates","cparts","cgang","ctype"') && app.includes("🔗 Gang"), "gang kept in undo + shown");
+assert.ok(R.PPL_CPR0.some(a => a[6] === 1), "default routes mark In gang steps");
+console.log("planchildparts gang ok");
