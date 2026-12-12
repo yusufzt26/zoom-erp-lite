@@ -1,0 +1,27 @@
+// node test/planchildparts.test.mjs : child parts added to a plan from Excel (owner 2026-12-12 "once the planning is put we need addition of child
+// parts planning, by uploading it from excel, like same way we are doing for other plates"; "2 types of child parts, non harden, harden")
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+const app = readFileSync(new URL("../app.html", import.meta.url), "utf8");
+const body = (name, next) => { const i = app.indexOf(name); assert.ok(i > 0, name); return app.slice(i, app.indexOf(next, i + name.length)); };
+// type + routes: hardened gets hardening outside, both have before / process / after
+const key = x => String(x || "").trim().toUpperCase();
+const R = new Function("key", body("const PPL_CPT=", "\nconst PPL_CPST=").replace(/^const /gm, "var ") + ";return{PPL_CPR0,pplCpT}")(key);
+assert.equal(R.pplCpT("hardened"), "Hardened"); assert.equal(R.pplCpT("Non harden"), "Non-hardened"); assert.equal(R.pplCpT("NH"), "Non-hardened");
+const H = R.PPL_CPR0.filter(a => a[0] === "Hardened"), N = R.PPL_CPR0.filter(a => a[0] === "Non-hardened");
+assert.ok(H.some(a => /hardening/i.test(a[2]) && a[4] === "outside") && !N.some(a => /^hardening/i.test(a[2])), "hardened route has hardening offloaded");
+[H, N].forEach(L => assert.deepEqual([...new Set(L.map(a => a[1]))], ["b", "p", "a"], "before, process, after in order"));
+// upload adds: snapshot for undo, plates and other steps kept, part replaced, done kept
+const LD = body("function pplCPLoad(C){", "async function pplCPIn(");
+assert.ok(LD.includes('pplSnap(p,"Child parts from Excel")') && LD.includes("const rest=(p.steps||[]).filter(s=>!old.includes(s))") && LD.includes("old.filter(o=>o.done&&") && LD.includes("pplPut(p)"), "adds without wiping, undo, done stays");
+const CK = body("function pplCPCheck(rows,route){", "function pplCPLoad(");
+["No plan yet", "Already a plate of this plan", "fill the Department", "Machine not in the machine master", "Date not understood"].forEach(m => assert.ok(CK.includes(m), m));
+// links: own chain per part, material wait, suiting waits for child parts; plate loop skips child parts
+const LK = body("function pplLinks(p,T){", "\n}\n");
+assert.ok(LK.includes(".filter(pl=>!cpS.has(pl)).forEach(pl=>") && LK.includes("child part material receiv") && LK.includes("child parts? suiting"), "child part links");
+// wiring + undo field + grid
+assert.ok(app.includes('const PPL_VF=["s1","s1At","s2At","plates","cparts"'), "undo keeps child parts");
+assert.ok(app.includes('id="ppl-cpbin"') && app.includes('id="ppl-cpin"') && app.includes('e.target.id==="ppl-cpbfile"') && app.includes('e.target.id==="ppl-cpfile"'), "Board + plan buttons");
+assert.ok(app.includes("grid+cpGrid") && app.includes("🔩 Child parts"), "child parts section in Stage 2");
+assert.ok(readFileSync(new URL("../public/help.js", import.meta.url), "utf8").includes('id: "ppl-child-parts"'), "help answer");
+console.log("planchildparts ok");

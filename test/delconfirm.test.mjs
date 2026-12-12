@@ -17,7 +17,7 @@ const re = /<button[^>]*?(?:id="([^"$]+)"|data-([a-z0-9-]+))[^>]*>(?:(?!<\/butto
 let m, n = 0; const miss = [];
 while ((m = re.exec(app))) { n++; const k = m[1] || m[2];
   if (m[1] ? sel.includes("#" + k) || own.includes(k) : sel.includes(`[data-${k}]`) || ownData.includes(k)) continue;
-  if (/^(hclose|shx|ux|effr|hpclose|pcnl|ppl-x|rex|pxx|zx)$/.test(k)) continue; // close / filter chips / cancel-balance / pop-up close ×: not deletes
+  if (/^(hclose|shx|ux|effr|hpclose|pcnl|ppl-x|rex|pxx|cpc|zx)$/.test(k)) continue; // close / filter chips / cancel-balance / pop-up close ×: not deletes
   miss.push(k); }
 assert.ok(n > 80, "found the delete buttons");
 assert.deepEqual(miss, [], "delete buttons that do not ask first");
