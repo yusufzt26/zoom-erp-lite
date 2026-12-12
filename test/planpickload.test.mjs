@@ -4,8 +4,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 const app = readFileSync(new URL("../app.html", import.meta.url), "utf8");
 // 1. open load of a picked person
-assert.ok(app.includes("function pplLoadOf(n,k,skip,open){") && app.includes("function pplLoadHTML(n,k,skip){"), "load helpers");
-assert.ok(app.includes("${!same&&v?pplLoadHTML(v,k,p.id):\"\"}"), "Stage 1: a name other than the suggested one shows its open projects");
+assert.ok(app.includes("function pplLoadOf(n,k,skip,open){") && app.includes("function pplPersonLoadHTML(n,k,skip){"), "load helpers");
+assert.ok(app.includes("${!same&&v?pplPersonLoadHTML(v,k,p.id):\"\"}"), "Stage 1: a name other than the suggested one shows its open projects");
 assert.ok(app.includes('<span id="pps-load">') && app.includes('if(e.target.id==="pps-who")'), "step window: person's open projects, live while typing");
 assert.ok(app.includes("if(skip&&key(p.id)===key(skip))return;if(!open.has(key(p.id)))return;"), "only other open projects counted");
 // 2. department rule
