@@ -12,7 +12,7 @@ assert.ok(R.includes("const t=today(),F=p.hold?{E:new Map()}:pplFore(p,t)") && R
 assert.ok(R.includes('data-pcell="${s.id}"'), "a step row opens the step window");
 assert.ok(S.includes("dn?D[D.length-1]:(t>S[0]?t:S[0])"), "plate / project bar runs to today until all done");
 // where it shows: plan window tab + Planning > Gantt board for every running project
-assert.ok(app.includes('["s2","Stage 2 · Steps and dates"],["g","📊 Gantt"],["h","History"]'), "plan window tab");
+assert.ok(app.includes('["s2","Stage 2 · Steps and dates"],') && app.includes('["g","📊 Gantt"],["h","History"]'), "plan window tab");
 assert.ok(app.includes('W.tab==="g"?pplGanttWin(p,v):hist'), "tab draws the chart from the window copy (unsaved changes show too)");
 assert.ok(app.includes('[["board","Board"],["gantt","📊 Gantt"]') && app.includes('pplTab==="gantt"?pplGanttBoard():'), "Planning > Gantt tab");
 assert.ok(body("function pplGanttBoard(){", "/* the plan window").includes("pplOpenRows().filter(x=>x.p&&(x.p.steps||[]).length)"), "running projects with Stage 2 steps");

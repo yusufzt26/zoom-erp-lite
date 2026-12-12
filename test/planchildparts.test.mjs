@@ -24,7 +24,11 @@ assert.ok(LK.includes(".filter(pl=>!cpS.has(pl)).forEach(pl=>") && LK.includes("
 // wiring + undo field + grid
 assert.ok(app.includes('const PPL_VF=["s1","s1At","s2At","plates","cparts"'), "undo keeps child parts");
 assert.ok(app.includes('id="ppl-cpbin"') && app.includes('id="ppl-cpin"') && app.includes('e.target.id==="ppl-cpbfile"') && app.includes('e.target.id==="ppl-cpfile"'), "Board + plan buttons");
-assert.ok(app.includes("grid+cpGrid") && app.includes("🔩 Child parts"), "child parts section in Stage 2");
+assert.ok(app.includes('["cp","🔩 VMC child parts"') && app.includes('W.tab==="cp"?cpBar+(CPL.length?qSeg+(W.qf&&ED?qf():grid):cpEmpty)') && !app.includes("cpGrid"), "child parts planned in their own tab, same grid and Quick fill as plates");
+assert.ok(app.includes('const B=[["b","VMC child parts material order","Purchase",""],["b","VMC child parts material receival","Purchase",""]]'), "both routes start with VMC child parts material order + receival (Purchase)");
+assert.ok(app.includes("const pplInV=") && app.includes("&&pplInV(W,s))s.who") && app.includes("&&pplInV(pplW,s):s.plate"), "column person / machine / done all stay inside the tab shown");
+assert.ok(app.includes('id="ppl-cpadd"') && app.includes('pplCLWin(p.id,[{},{},{},{},{}])') && app.includes('id="cl-row"'), "+ Add child parts: type lines straight in");
+assert.ok(app.includes('XLSX.utils.book_append_sheet(wb,ws,"VMC child parts")') && !app.includes('"Routes",[14,6'), "one simple Excel sheet");
 assert.ok(readFileSync(new URL("../public/help.js", import.meta.url), "utf8").includes('id: "ppl-child-parts"'), "help answer");
 console.log("planchildparts ok");
 // gang: parts machined in assembled condition together share the "In gang" steps on one gang row; members continue after it
