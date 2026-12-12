@@ -52,3 +52,6 @@ assert.ok(!/cust|value/.test(ess.slice(ess.indexOf("async function wkdFor"), ess
 console.log("wkd ok");
 // owner 2026-12-12 "only for planner (sarvesh) it is 40% of weightage"
 { const W = JSON.parse(app.match(/const EFF_WD0=(\{[^}]+\})/)[1].replace(/(\w+):/g, '"$1":')); assert.deepEqual(W, { pln: 40 }, "only the planner is scored on it, 40%") }
+// owner 2026-12-12: "or auto hide after scrolling down", then "minimise is not required": folds by itself when scrolled down, opens at the top, no button
+assert.ok(app.includes("if(wkdAuto)return") && /addEventListener\("scroll",[^]*?window\.scrollY<=4[^]*?wkdAuto=true[^]*?\{passive:true\}/.test(app), "folds when scrolled past, opens back at the top");
+assert.ok(!app.includes("data-wkdmin") && !my.includes("wkdMin"), "no minimise button");
