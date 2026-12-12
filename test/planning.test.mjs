@@ -14,7 +14,7 @@ assert.ok(app.includes("function pplFit(p,v)") && app.includes("0.6*N/Math.max(1
 assert.ok(app.includes("function pplDoneOk(s){return pplEd()||pplMine(s)||pplHod(s)}"), "Done by the person named, their HOD or the planner");
 assert.ok(app.includes("noCmm&&/^cmm$/i") && app.includes("a[3]&&noChild"), "scope leaves out CMM / child-part steps");
 assert.ok(app.includes("function pplIssues(p,o)") && app.includes("not in the Employee master") && app.includes("not in Maintenance > machines") && app.includes("no such department in the ERP") && app.includes("function pplProcOk(op,P)"), "data check: people, machines, departments, processes");
-assert.ok(app.includes('${W.tab!=="h"&&W.tab!=="g"?pplIssueBox(pplIssues(p,{v})):""}') && app.includes("do not match the ERP:") && app.includes("Save anyway?"), "check point in the plan window and on Save");
+assert.ok(app.includes('${W.tab!=="h"&&W.tab!=="g"&&!SW?pplIssueBox(pplIssues(p,{v})):""}') && app.includes("do not match the ERP:") && app.includes("Save anyway?"), "check point in the plan window and on Save");
 assert.ok(app.includes('["chk","Data check"]'), "Data check tab");
 console.log("planning ok");
 // Stage 1 suggestion (owner 2026-12-08 chose "least busy in the role team"; names stay editable for the planner)
