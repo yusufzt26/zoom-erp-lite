@@ -6,6 +6,7 @@
 import { newsItems, newsDiff } from "./essnews.mjs";
 import { pushService } from "./pushsend.mjs";
 import { subOk, deviceName } from "./push.mjs";
+import { userHas } from "./telegram.mjs";
 import "../public/hr-calc.js"; // the same attendance rules as the ERP and the phone (sets globalThis.HRC)
 const HRC = globalThis.HRC;
 
@@ -524,7 +525,15 @@ export function essApi(ctx) {
 
   // score of every working employee of the same plant for a month, worked out on the server; only this employee's own rank and parts go back
   async function rankFor(e, mo) {
-    const pl = e.plant || "P1", end = mo + "-31", start = mo + "-01", y = mo.slice(0, 4), today = todayIST();
+    const L = await plantScores(e.plant || "P1", mo, String(e.id)), mine = (L.find((x) => x.id === String(e.id)) || {}).s;
+    if (!mine) return null;
+    const all = rankIn(L, String(e.id)), D = L.filter((x) => x.dept === ukey(e.dept)), dr = D.length >= 3 ? rankIn(D, String(e.id)) : null;
+    return { ...mine, ...all, dept: dr && { rank: dr.rank, of: dr.of, name: e.dept || "" } };
+  }
+  // MY ZT score of every working employee of one plant for a month (the list the rank is made from): [{ id, dept, score, s: scoreOf(...), e, R }]
+  // keep: an employee id kept in the list even with no attendance record (the employee asking for their own rank)
+  async function plantScores(pl, mo, keep) {
+    const end = mo + "-31", start = mo + "-01", y = mo.slice(0, 4), today = todayIST();
     const [emps, att, lv, hols, set, kz, cp, stp] = await Promise.all([
       q("SELECT id,data FROM records WHERE coll='emps' AND NOT deleted AND coalesce(data->>'plant','P1')=$1 AND coalesce(data->>'status','Active')<>'Left'", [pl]),
       q("SELECT coll,id,data FROM records WHERE coll IN ('att','bio') AND NOT deleted AND id LIKE $1", ["%|" + mo]),
@@ -543,18 +552,43 @@ export function essApi(ctx) {
     const K = new Map(kz.map((r) => [r.eid, r.n]));
     const LV = new Map(); lv.forEach((r) => { const k = String(r.data.eid || ""); if (!LV.has(k)) LV.set(k, []); LV.get(k).push(r.data); });
     const H = hols.map((r) => r.data).filter((h) => h && (!h.plant || h.plant === pl)).map((h) => h.date);
-    let mine = null; const L = [];
+    const L = [];
     for (const r of emps) {
-      const x = { ...r.data, id: r.id }; const rec = A.get(ukey(x.code).replace(/ /g, "")); if (!rec && x.id !== String(e.id)) continue;
+      const x = { ...r.data, id: r.id }; const rec = A.get(ukey(x.code).replace(/ /g, "")); if (!rec && x.id !== keep) continue;
       const R = HRC.month(mo, { emp: x, rec, leaves: LV.get(String(x.id)) || [], hols: H, set: set || {}, upto: today });
       const s = scoreOf(R, K.get(String(x.id)) || 0, rcaPart(CP.get(String(x.id)) || [], mo, today), stepsPart(ST.get(String(x.id)), mo, today)); if (!s) continue;
-      L.push({ id: x.id, dept: ukey(x.dept), score: s.score }); if (x.id === String(e.id)) mine = s;
+      L.push({ id: x.id, dept: ukey(x.dept), score: s.score, s, e: x, R });
     }
-    if (!mine) return null;
-    const all = rankIn(L, String(e.id)), D = L.filter((x) => x.dept === ukey(e.dept)), dr = D.length >= 3 ? rankIn(D, String(e.id)) : null;
-    return { ...mine, ...all, dept: dr && { rank: dr.rank, of: dr.of, name: e.dept || "" } };
+    return L;
   }
-
+  // ERP Dashboard > Employees (owner 2026-12-12 "current month employee ranking of employee app", "months and years wise"): every employee's MY ZT
+  // score and rank as the app works it out, with time at work from the punches. Admin, Director and "see everyone" (eff.all) get the whole plant;
+  // an HOD (eff.team) gets only their own team, ranked within the whole plant. y = first year of an April-March year: the months so far averaged.
+  async function ranks(u, admin, url) {
+    const all = admin || /^(Admin|Director)$/i.test(String(u && u.role || "")) || userHas(u, "eff.all"), team = !all && (userHas(u, "eff.team") || /^(Department head|HOD|Checker)$/i.test(String(u && u.role || "")));
+    if (!all && !team) return json({ error: "Only Admin, Director or an HOD can see employee ranks" }, 403);
+    const pl = ["P1", "P2"].includes(url.searchParams.get("plant")) ? url.searchParams.get("plant") : "P1", t = todayIST();
+    let ms = [], y = url.searchParams.get("y"), mo = url.searchParams.get("m");
+    if (/^\d{4}$/.test(y || "")) { for (let i = 0; i < 12; i++) { const m2 = HRC.addMon(y + "-04", i); if (m2 > t.slice(0, 7)) break; ms.push(m2); } }
+    else { if (!/^\d{4}-\d{2}$/.test(mo || "")) mo = t.slice(0, 7); ms = [mo]; y = ""; }
+    if (!ms.length) return json({ plant: pl, months: [], rows: [] });
+    const M = await mastersDoc(), H = ((M && M.hods) || []).filter((h) => h && (ukey(h.hod) === ukey(u.name) || ukey(h.backup) === ukey(u.name)));
+    const deps = ((M && M.depts) || []).filter((d) => d && ukey(d.hod) === ukey(u.name)).map((d) => ukey(d.name)), hu = new Set(H.flatMap((h) => (h.users || []).map(ukey)));
+    if (u && u.dept && /^(Department head|HOD|Checker)$/i.test(String(u.role || ""))) deps.push(ukey(u.dept));
+    const mine = (e) => all || ukey(e.rep) === ukey(u.name) || hu.has(ukey(e.name)) || deps.includes(ukey(e.dept));
+    const per = await Promise.all(ms.map((m2) => plantScores(pl, m2, "")));
+    const by = new Map();
+    per.forEach((L, i) => L.forEach((x) => {
+      const o = by.get(x.id) || by.set(x.id, { id: x.id, code: String(x.e.code || ""), name: String(x.e.name || ""), dept: String(x.e.dept || ""), desig: String(x.e.desig || ""), mine: mine(x.e), n: 0, sum: 0, parts: {}, d: { days: 0, atWork: 0, came: 0, late: 0, awi: 0, leave: 0, otMin: 0, workMin: 0, punchDays: 0 }, kz: 0, months: {} }).get(x.id), s = x.s;
+      o.n++; o.sum += s.score; s.parts.forEach((p) => { o.parts[p.k] = (o.parts[p.k] || 0) + p.pts; });
+      ["days", "atWork", "came", "late", "awi", "leave", "otMin"].forEach((k) => { o.d[k] += +s[k] || 0; });
+      const w = workedOf(x.R); o.d.workMin += w.min; o.d.punchDays += w.punch; o.kz = Math.max(o.kz, s.kz); o.months[ms[i]] = s.score;
+    }));
+    const rows = [...by.values()].map((o) => { const P = {}; Object.keys(o.parts).forEach((k) => { P[k] = Math.round(o.parts[k] / o.n * 10) / 10; }); return { ...o, score: Math.round(o.sum / o.n * 10) / 10, parts: P, sum: undefined }; });
+    const L = rows.map((r) => ({ id: r.id, dept: ukey(r.dept), score: r.score }));
+    rows.forEach((r) => { const a = rankIn(L, r.id), D = L.filter((x) => x.dept === ukey(r.dept)), b = rankIn(D, r.id); r.rank = a.rank; r.of = a.of; r.drank = b.rank; r.dof = b.of; });
+    return json({ plant: pl, y, months: ms, parts: SCORE_PARTS, rows: rows.filter((r) => r.mine).map((r) => ({ ...r, mine: undefined })), all });
+  }
   // kaizen board for every employee: approved kaizens (no photos here; each photo is fetched by itself), counts by month, department and person
   async function kzDash(e) {
     const y = todayIST().slice(0, 4);
@@ -634,7 +668,7 @@ export function essApi(ctx) {
     }
     return { emps: by.size, sent };
   }
-  return { emp, logins, kzNew, newsRun };
+  return { emp, logins, kzNew, newsRun, ranks };
 }
 
 // ---------- MY ZT steps walked: typed by the employee, or read from Health Connect by the MY ZT Android app ----------
@@ -681,6 +715,15 @@ export function stepsPart(rec, mo, today) {
   const ph = (rec && rec.ph) || {}, d = (rec && rec.d) || {}; let cr = 0, days = 0, goal = 0;
   for (const k of Object.keys(ph)) { if (+k > so) continue; const n = +d[k] || 0; if (!(n > 0)) continue; days++; if (n >= STEP_GOAL) goal++; cr += Math.min(1, n / STEP_GOAL); }
   return { pts: so ? Math.min(5, 5 * cr / so) : 0, days, goal, so };
+}
+// time at work in a month from HRC.month(): minutes between in and out punches; a day at work with no in or out time counts the shift length
+// (x half for a half day). punch = days with both punches
+export function workedOf(R) {
+  let min = 0, punch = 0; if (!R || !R.days) return { min, punch };
+  const sl = (a, b) => { const i = HRC.toMin(a), o = HRC.toMin(b); if (i == null || o == null) return 0; return o > i ? o - i : o + 1440 - i; };
+  const def = sl(R.shift && R.shift.s, R.shift && R.shift.e) || 480;
+  for (const x of R.days) { if (!(x.pres > 0)) continue; const w = sl(x.in, x.out); if (w > 0 && w < 1440) { min += w; punch++; } else min += ((x.sh && sl(x.sh.s, x.sh.e)) || def) * Math.min(1, x.pres); }
+  return { min, punch };
 }
 export function scoreOf(R, kzN, rca, stp) {
   const S = R && R.sum; if (!S) return null;
