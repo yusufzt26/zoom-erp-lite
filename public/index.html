@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#1d3346">
-<meta name="zt-build" content="46ef805ee49a">
+<meta name="zt-build" content="5c1bff6449a4">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/favicon.png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
@@ -12512,7 +12512,11 @@ let pplPrSh="",pplPrAll=0;
 const pplOpShort=op=>{const o=String(op||"");return/roughing$/i.test(o)&&/vmc/i.test(o)?"ROUGH":/finishing$/i.test(o)&&/vmc/i.test(o)?"FINISH":/angular/i.test(o)?"ANGULAR":o.toUpperCase()};
 function pplDaySheet(d,shSel,all){const t=today(),LD=pplLoad(d,8),by=LD.by,T=pplSet(),SH0=T.shifts||[],O=pplOffK(),off=pplIsOff(d,O),r1=x=>Math.round(x*10)/10,
     WD=["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"],m0=x=>{const[a,b]=String(x||"0:0").split(":").map(Number);return(a||0)*60+(b||0)};
-  const SB=new Map(),PG=new Map();plans.forEach(p=>(p.steps||[]).forEach(s=>{if(s.id!=null)SB.set(s.id,{p,s});if(pplProgStep(s)&&s.who&&!/cross/i.test(s.op))PG.set(p.id+"|"+(s.plate||"")+"|"+(/rough/i.test(s.op)?"r":"f"),s.who)}));
+  const SB=new Map(),PG=new Map(),PD=new Set();plans.forEach(p=>(p.steps||[]).forEach(s=>{if(s.id!=null)SB.set(s.id,{p,s});if(pplProgStep(s)&&!/cross/i.test(s.op)){const kk=p.id+"|"+(s.plate||"")+"|"+(/rough/i.test(s.op)?"r":"f");if(s.who)PG.set(kk,s.who);if(s.done)PD.add(kk)}}));
+  /* only jobs whose program is ready go on the sheet (owner 2026-12-12 "jobs for daily plan be modified or updated only if the program is ready"):
+     a VMC job counts as ready when the HOD ticked ✓ Program ready (s.prog), its Roughing / Finishing programming step is done, or it is already started / done.
+     The ready jobs fill the shifts from the shift start (so the next ready job moves up); the others are listed under the box as "PROGRAM NOT READY", highlighted (owner: "if programmer has not clicked program readiness, it should be highlighted"). */
+  const rdy=j=>{if(j.urg||j.done||j.st||j.prog||!/vmc/i.test(j.op||""))return true;const x=j.sid!=null&&SB.get(j.sid);return!!(x&&PD.has(x.p.id+"|"+(j.plate||"")+"|"+(/rough/i.test(j.op)?"r":"f")))};
   /* VMCs only by default, like the owner's sheet; "All machines" adds grinders, drills, CMM ... that have jobs */
   const VM=new Set(pplMacs(curPlant,"VMC")),DW=["Sun","Mon","Tue","Wed","Thu","Fri","Sat"],dw=x=>DW[new Date(x+"T00:00:00Z").getUTCDay()];
   /* 36 hours (owner 2026-12-12 "todays plan should have next 36 hours of plan", "means the back plan in each row is next 12 hours plan"): the day's working
@@ -12525,10 +12529,10 @@ function pplDaySheet(d,shSel,all){const t=today(),LD=pplLoad(d,8),by=LD.by,T=ppl
   /* owner 2026-12-12 picked design B of 4 sober mock-ups: one box per machine (grey heading with operators and hours), light lines only, tick box; free machines in one line at the top */
   /* backup plan (owner 2026-12-12 "backup plan also should be given so that if some job doubt occurs, operator can select next job"): the next 2 jobs
      in each machine's queue after this day (same machine queue, next 7 days), one pplLoad for the whole sheet */
-  let nJob=0,hAll=0;const free=[],two=W.length+BW.length>1,tc=x=>String(x||"").replace(/\S+/g,w=>/[a-z]/.test(w)||/\d/.test(w)?w:w.charAt(0)+w.slice(1).toLowerCase()),nm=m=>{const x=String(m).match(/^(.*?)\s*\(([^)]*)\)\s*$/);return x?[x[1],x[2]]:[m,""]};
+  let nJob=0,hAll=0,nWt=0;const free=[],two=W.length+BW.length>1,tc=x=>String(x||"").replace(/\S+/g,w=>/[a-z]/.test(w)||/\d/.test(w)?w:w.charAt(0)+w.slice(1).toLowerCase()),nm=m=>{const x=String(m).match(/^(.*?)\s*\(([^)]*)\)\s*$/);return x?[x[1],x[2]]:[m,""]};
   const cg=`<colgroup>${two?'<col style="width:60px">':""}<col style="width:80px"><col style="width:54px"><col><col style="width:46px"><col style="width:48px"><col style="width:30px"><col style="width:38px"><col style="width:42px"><col style="width:112px"><col style="width:36px"><col style="width:${two?70:110}px"></colgroup>`;
   const th=`<tr class="dth">${two?"<td>Shift</td>":""}<td>Time</td><td>ZT No.</td><td>Plate / part</td><td>Grade</td><td>Op.</td><td class="c">Qty</td><td class="r">Job h</td><td class="r">Hrs</td><td>Programmer</td><td class="c">Done</td><td>Remark</td></tr>`;
-  const body=ent.map(([m,o])=>{const FS=LD.days.map((x,di)=>pplFillSlots((o.j&&o.j[di])||[],SH0).slots),R=[],seen=new Set();let tot=0;
+  const body=ent.map(([m,o])=>{const WT=new Map(),FS=LD.days.map((x,di)=>pplFillSlots(((o.j&&o.j[di])||[]).filter(j=>{if(rdy(j))return true;if((W.some(w=>w.di===di)||BW.some(w=>w.di===di))&&j.sid!=null&&!WT.has(j.sid))WT.set(j.sid,j);return false}),SH0).slots),R=[],seen=new Set();let tot=0;
     let pw=null;W.forEach(w=>{const sl=FS[w.di][w.k];let a=m0(sl.sh[1]);sl.L.forEach(([j,h,ov])=>{if(j.sid!=null)seen.add(j.sid);const x=j.sid!=null?SB.get(j.sid):null,p=x&&x.p,s=x&&x.s,pl=j.plate||"";
       const red=j.urg||ov,prg=p&&/vmc/i.test(j.op||"")?PG.get(p.id+"|"+pl+"|"+(/rough/i.test(j.op)?"r":"f"))||"":"";
       const tm=ov?"—":pplHM(a)+"–"+pplHM(a+h*60);if(!ov)a+=h*60;tot+=h;nJob++;
@@ -12538,10 +12542,11 @@ function pplDaySheet(d,shSel,all){const t=today(),LD=pplLoad(d,8),by=LD.by,T=ppl
       const tm=ov?"—":pplHM(a)+"–"+pplHM(a+h*60);if(!ov)a+=h*60;const nw=pb&&w!==pb;pb=w;
       return`<tr class="dbr${nw?" dns":""}">${two?`<td>${esc(w.lbl)}</td>`:""}<td>${tm}</td><td><b>${esc(j.urg?"Urgent":j.p)}</b></td><td>${esc(tc(pl))}</td><td>${esc(p&&pl?(p.pmat||{})[pl]||"":"")}</td><td>${esc(j.urg?"":tc(pplOpShort(j.op)))}</td><td class="c">${esc(p&&pl?(p.pqty||{})[pl]||"1":"")}</td><td class="r">${s&&+s.hrs?r1(+s.hrs):""}</td><td class="r">${r1(h)}</td><td>${esc(prg)}</td><td class="c"><span class="dbx"></span></td><td></td></tr>`}).join("")}).join("");
     const BKH=BR?`<tr class="dbkh"><td colspan="${two?12:11}">Backup: next 12 hours (${esc(BW.map(w=>w.lbl).join(" + "))}). If a job above cannot run (material, program, fixture not ready), start one of these and write why in Remark</td></tr>${BR}`:"";
+    const WTL=WT.size?`<tr class="dwp"><td colspan="${two?12:11}"><b>⚠ PROGRAM NOT READY</b> (programmer has not marked it ready, so not planned above): ${[...WT.values()].map(j=>{const pg=PG.get(j.p+"|"+(j.plate||"")+"|"+(/rough/i.test(j.op)?"r":"f"));return`<b>${esc(j.p)}</b> ${esc(tc(j.plate||""))} (${esc(tc(pplOpShort(j.op)))}${pg?" · "+esc(pg):""})`}).join(" · ")}</td></tr>`:"";nWt+=WT.size;
     if(!R.length&&!BR){free.push(n1);return""}
     if(!R.length)R.push(`<tr class="dnj"><td colspan="${two?12:11}">No job planned in these shifts</td></tr>`),free.push(n1);
     const cap=W.reduce((a,w)=>a+pplShH(SH0[w.k]),0),ops=W.map(w=>{const r=OP.get(m)[w.di][w.k];return`${esc(w.lbl)}: <b>${r&&r.n?esc(r.n):"—"}</b>`}).join("&nbsp;&nbsp; ");
-    return`<div class="dblk"><div class="dbh"><span class="dmn">${esc(n1)}</span>${n2?`<span class="dcd">${esc(n2)}</span>`:""}<span class="dop">${ops}</span><span class="dhr">${r1(tot)} of ${r1(cap)} h${tot>cap+0.05?` · ${r1(tot-cap)} h over`:""}</span></div><table>${cg}<tbody>${th}${R.join("")}<tr class="dex">${'<td></td>'.repeat(two?12:11)}</tr>${BKH}</tbody></table></div>`}).join("");
+    return`<div class="dblk"><div class="dbh"><span class="dmn">${esc(n1)}</span>${n2?`<span class="dcd">${esc(n2)}</span>`:""}<span class="dop">${ops}</span><span class="dhr">${r1(tot)} of ${r1(cap)} h${tot>cap+0.05?` · ${r1(tot-cap)} h over`:""}</span></div><table>${cg}<tbody>${th}${R.join("")}<tr class="dex">${'<td></td>'.repeat(two?12:11)}</tr>${BKH}${WTL}</tbody></table></div>`}).join("");
   const shTxt=W.length?`${W.map(w=>esc(w.lbl)).join(" + ")} (${SH0[W[0].k][1]}–${SH0[W[W.length-1].k][2]})${BW.length?` · backup ${BW.map(w=>esc(w.lbl)).join(" + ")}`:""}`:"—";
   const now=new Date(),nowT=dmy(t)+" "+String(now.getHours()).padStart(2,"0")+":"+String(now.getMinutes()).padStart(2,"0");
   return`<style>.dps{font-size:10.5px;color:#111;font-family:Arial,Helvetica,sans-serif}.dps .dph{display:flex;justify-content:space-between;align-items:flex-end;border-bottom:2px solid #222;padding-bottom:6px}
@@ -12550,15 +12555,15 @@ function pplDaySheet(d,shSel,all){const t=today(),LD=pplLoad(d,8),by=LD.by,T=ppl
 .dps .dmn{font-size:12.5px;font-weight:700;letter-spacing:.04em;text-transform:uppercase}.dps .dcd{color:#666;font-size:9.5px}.dps .dop{flex:1;font-size:10px;color:#333}.dps .dhr{font-size:10px;font-weight:700}
 .dps table{width:100%;border-collapse:collapse;table-layout:fixed;margin:0}.dps td{border:none;border-bottom:1px solid #e0e0e0;padding:4px 6px;font-size:10px;line-height:1.25;vertical-align:middle;overflow:hidden}.dps td.c{text-align:center}.dps td.r{text-align:right}
 .dps tr.dth td{white-space:nowrap;font-size:8.5px;color:#666;text-transform:uppercase;letter-spacing:.03em;padding:3px 6px;border-bottom:1px solid #bbb}.dps tr.dex td{height:18px;border-bottom:none}
-.dps tr.dbkh td{font-size:8.5px;color:#444;background:#f6f6f6;border-top:1px dashed #999;padding:3px 6px;letter-spacing:.02em;-webkit-print-color-adjust:exact;print-color-adjust:exact}.dps tr.dbr td{color:#444;font-style:italic}.dps tr.dbr td b{font-style:normal}.dps tr.dnj td{color:#666;font-style:italic}.dps tr.dns td{border-top:1px solid #aaa}.dps tr td:first-child{white-space:nowrap}
+.dps tr.dbkh td{font-size:8.5px;color:#444;background:#f6f6f6;border-top:1px dashed #999;padding:3px 6px;letter-spacing:.02em;-webkit-print-color-adjust:exact;print-color-adjust:exact}.dps tr.dbr td{color:#444;font-style:italic}.dps tr.dbr td b{font-style:normal}.dps tr.dnj td{color:#666;font-style:italic}.dps tr.dns td{border-top:1px solid #aaa}.dps tr.dwp td{font-size:9.5px;color:#8b1a1a;background:#fdf1f1;border-top:1.5px solid #8b1a1a;white-space:normal;-webkit-print-color-adjust:exact;print-color-adjust:exact}.dps tr td:first-child{white-space:nowrap}.dps tr.dwp td:first-child,.dps tr.dbkh td:first-child{white-space:normal}
 .dps tr.dpr td{color:#8b1a1a;font-weight:700}.dps tr.dpd td{color:#777}.dps .dpt{font-size:8px;border:1px solid #8b1a1a;border-radius:2px;padding:0 3px;margin-left:4px;color:#8b1a1a;font-weight:700}
 .dps .dbx{display:inline-block;width:11px;height:11px;border:1px solid #555;vertical-align:middle}.dps .dnt{margin-top:7px;font-size:9px;color:#555}
 .dps .dsg{display:grid;grid-template-columns:repeat(3,1fr);gap:30px;margin-top:30px;font-size:10px}.dps .dsg div{border-top:1px solid #333;padding-top:4px;text-align:center;color:#333}
 .dps [contenteditable]:hover{background:#fffbe6}.dps [contenteditable]:focus{outline:2px solid #f5a524;outline-offset:-2px;background:#fffbe6}</style>
 <div class="dps"><div class="dph"><div><div class="dtt">DAILY MACHINE PLAN</div><div class="dco">${esc(COMPANY.name)}${curPlant?" · "+esc(plantName(curPlant)||curPlant):""}</div></div><div class="dmt"><div>Date <b>${WD[new Date(d+"T00:00:00Z").getUTCDay()]} ${dmy(d)}</b></div><div>Shift <b>${shTxt}</b></div><div>Form ZT_VPS/51 · printed ${esc(nowT)}${me?" · "+esc(me.name):""}</div></div></div>
-<div class="dsum">${!W.length&&!BW.length?`<b>${O.h.has(d)?"Holiday":"Weekly off"}: no shifts planned.</b> `:off?`<b>${O.h.has(d)?"Holiday":"Weekly off"} on ${dmy(d)}: the plan starts on the next working day.</b> `:""}${nJob} job${nJob===1?"":"s"} on ${ent.length-free.length} of ${ent.length} machines · ${r1(hAll)} h planned · Free machines: ${free.length?esc(free.join(", ")):"none"}</div>
+<div class="dsum">${!W.length&&!BW.length?`<b>${O.h.has(d)?"Holiday":"Weekly off"}: no shifts planned.</b> `:off?`<b>${O.h.has(d)?"Holiday":"Weekly off"} on ${dmy(d)}: the plan starts on the next working day.</b> `:""}${nJob} job${nJob===1?"":"s"} on ${ent.length-free.length} of ${ent.length} machines · ${r1(hAll)} h planned · Free machines: ${free.length?esc(free.join(", ")):"none"}${nWt?` · <b style="color:#8b1a1a">⚠ ${nWt} VMC job${nWt===1?"":"s"} not planned: program not ready</b>`:""}</div>
 ${body||`<div class="dsum" style="padding:20px 0">No jobs planned on this day.</div>`}
-<div class="dnt"><b style="color:#8b1a1a">Dark red</b> = urgent job or more than the shift holds: do these first. Job h = whole job; Hrs = hours booked in that shift. Backup = the plan of the next 12 hours, to start early when a job of these shifts cannot run. Write any change in Remark; tick Done when the job is finished.</div>
+<div class="dnt"><b style="color:#8b1a1a">Dark red</b> = urgent job or more than the shift holds: do these first. Job h = whole job; Hrs = hours booked in that shift. Backup = the plan of the next 12 hours, to start early when a job of these shifts cannot run. Only VMC jobs whose program is marked ready are planned here; the others are shown in red under each machine as PROGRAM NOT READY. Write any change in Remark; tick Done when the job is finished.</div>
 <div class="dsg"><div>Prepared by (Planning)</div><div>VMC / Programming HOD</div><div>Shift in-charge</div></div></div>`}
 function pplPrintDay(sh,all){if(sh!=null)pplPrSh=sh;if(all!=null)pplPrAll=all;const d=pplDay||today(),SH=pplSet().shifts||[];if(pplPrSh&&!SH.some(x=>x[0]===pplPrSh))pplPrSh="";
   const old=document.getElementById("pplPrPv");if(old)old.remove();

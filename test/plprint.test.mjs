@@ -6,7 +6,7 @@ const app = readFileSync(new URL("../app.html", import.meta.url), "utf8");
 const body = (name, next) => { const i = app.indexOf(name); assert.ok(i > 0, name); return app.slice(i, app.indexOf(next, i + name.length)); };
 assert.ok(body("function pplDayHTML(){", "/* Printable daily").includes('id="ppl-dprint"'), "Day view has the Print plan sheet button");
 const S = body("function pplDaySheet(", "function pplPrintDay(");
-assert.ok(S.includes("pplLoad(d,8)") && S.includes("pplFillSlots((o.j&&o.j[di])||[],SH0)"), "sheet uses the same day data and shift filling as the Day view");
+assert.ok(S.includes("pplLoad(d,8)") && S.includes("pplFillSlots(((o.j&&o.j[di])||[]).filter("), "sheet uses the same day data and shift filling as the Day view");
 assert.ok(S.includes('pplMacs(curPlant,"VMC")'), "VMCs by default");
 for (const h of ["Time", "ZT No.", "Plate / part", "Grade", "Op.", "Qty", "Job h", "Hrs", "Programmer", "Done", "Remark"]) assert.ok(S.includes(h), "column " + h);
 assert.ok(S.includes("p.pmat") && S.includes("p.pqty") && S.includes("pplProgStep(s)"), "material, qty, programmer prefilled from the plan");
@@ -20,3 +20,5 @@ assert.ok(P.includes("data-pplprs") && P.includes("data-pplpra"), "shift and mac
 /* owner 2026-12-12: "todays plan should have next 36 hours of plan" + backup plan, picked option 1 (backup rows in each machine box) */
 assert.ok(S.includes("hh<10") && S.includes("pplIsOff(LD.days[di],O)"), "day shifts on top + next ~12 h as backup = 36 h");
 assert.ok(S.includes('class="dbkh"') && S.includes('class="dbr${') && S.includes("BW.map(w=>"), "backup rows in each machine box");
+/* owner 2026-12-12: "jobs for daily plan be modified or updated, only if the program is ready" */
+assert.ok(S.includes("const rdy=j=>") && S.includes("j.prog") && S.includes("PD.has(") && S.includes("PROGRAM NOT READY"), "only program-ready VMC jobs fill the sheet; the rest listed as waiting");
