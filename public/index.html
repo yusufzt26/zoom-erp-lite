@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#1d3346">
-<meta name="zt-build" content="d8aab0c57dcd">
+<meta name="zt-build" content="cabb5cfb13a2">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/favicon.png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
@@ -13871,7 +13871,8 @@ function tlxHTML(q){const C=tlxCfg(),ed=tlEdit(),start=tlxKind==="s"?C.fromS:C.f
   const pick=R.filter(d=>tlxPick.has(d.id)),bad=pick.filter(d=>d.pok===false),cnt={};A.forEach(d=>cnt[d.st]=(cnt[d.st]||0)+1);
   const sentW=d=>d.mark?`<span class="chip calc">${d.mark.man?"Marked in Tally":"Sent"}</span> <span class="note">${esc(dmy(d.mark.at))} · ${esc(d.mark.by||"")}</span>`:"";
   const how=`<div class="note"><b>How it works.</b> Tick the ${tlxKind==="s"?"invoices":"bills"}, press <b>Make Tally file</b>, and import the file in Tally: <b>TallyPrime</b>: Gateway of Tally &gt; <b>Import</b> (Alt+O) &gt; <b>Transactions</b>, give the file's path, press Enter. <b>Tally.ERP 9</b>: Gateway of Tally &gt; Import of Data &gt; Vouchers.
-    <b>No double entries:</b> every voucher carries its own fixed ERP id, so importing the same ${tlxKind==="s"?"invoice":"bill"} again updates that voucher in Tally instead of adding a second one; the ERP also marks what was sent and does not tick it again.${tlxKind==="s"?" In Tally, set the Sales voucher type's numbering to <b>Manual</b> with <b>Prevent duplicates = Yes</b>, so the ERP invoice numbers are kept and a number can never be used twice.":""}</div>`;
+    <b>No double entries:</b> every voucher carries its own fixed ERP id, so importing the same ${tlxKind==="s"?"invoice":"bill"} again updates that voucher in Tally instead of adding a second one; the ERP also marks what was sent and does not tick it again.${tlxKind==="s"?" In Tally, set the Sales voucher type's numbering to <b>Manual</b> with <b>Prevent duplicates = Yes</b>, so the ERP invoice numbers are kept and a number can never be used twice.":""}</div>
+    <div class="banner" style="display:block;border-color:var(--warn);border-left-width:4px"><b>Save the file in a folder with no spaces in its path</b>, such as <b>C:\\TallyImport</b> (make the folder once; the Save box remembers it). In Tally type <b>C:\\TallyImport\\</b> and the file name. Tally.ERP 9 cannot open a path with a space, such as E:\\ACCOUNTS USER DATA\\Downloads: it shows <b>File not found</b> with <b>%20</b> in the path.</div>`;
   const cfg=`<details class="panel stack"${!start||tlxSet?" open":""} id="tlx-cfg"><summary><b>Tally names and start dates</b>${start?` <span class="note">${tlxKind==="s"?"Sales":"Purchases"} from ${esc(dmy(start))}</span>`:` <span class="chip st-Back">Set a start date first</span>`}</summary>
     <div class="note">Start date: ${tlxKind==="s"?"invoices":"bills"} dated before it are taken as already entered in Tally by hand and are never offered. Ledger and voucher type names must be exactly as in Tally (Tally rejects a voucher whose ledger does not exist). Party ledgers come from <b>Linked ledgers</b>, or the Tally ledger with the same name.</div>
     <div class="grid-fields"><label class="f">Sales from (invoice date)<input type="date" data-tlxs="fromS" value="${esc(C.fromS)}"${ed?"":" disabled"}></label><label class="f">Purchases from (supplier bill date)<input type="date" data-tlxs="fromP" value="${esc(C.fromP)}"${ed?"":" disabled"}></label>
@@ -13890,8 +13891,14 @@ function tlxHTML(q){const C=tlxCfg(),ed=tlEdit(),start=tlxKind==="s"?C.fromS:C.f
   return how+cfg+cxw+bar+act+tbl}
 async function tlxMake(){const T=tlxDocs(tlxKind,tlxFrom,tlxTo).filter(d=>tlxPick&&tlxPick.has(d.id)),A=T.filter(d=>d.pok!==false),skip=T.length-A.length;if(!A.length){toast(skip?"The ticked parties have no Tally ledger yet. Create the ledgers in Tally first.":"Tick at least one");return}
   const fn=`Tally-${tlxKind==="s"?"sales":"purchases"}${tlxPl()?"-"+plantName(tlxPl()).replace(/[^A-Za-z0-9]+/g,"-"):""}-${tlxFrom}-to-${tlxTo}.xml`;
-  if(!await deliver(new Blob([tlxXML(A)],{type:"application/xml"}),fn))return;
-  const M=Object.assign({},tlxMarks()),at=today();A.forEach(d=>M[d.id]={at,by:me?me.name:"",h:d.h,no:d.no,file:fn});store.set("tallyout",M);tlxPick=null;toast(`Saved ${fn}: ${A.length} voucher${A.length>1?"s":""}. Import it in Tally now.${skip?` ${skip} left out: no Tally ledger yet.`:""}`);renderTally()}
+  if(!await tlxSave(new Blob([tlxXML(A)],{type:"application/xml"}),fn))return;
+  const M=Object.assign({},tlxMarks()),at=today();A.forEach(d=>M[d.id]={at,by:me?me.name:"",h:d.h,no:d.no,file:fn});store.set("tallyout",M);tlxPick=null;toast(`Saved ${fn}: ${A.length} voucher${A.length>1?"s":""}. In Tally type its full path, e.g. ${TLX_DIR}\\${fn}${skip?` ${skip} left out: no Tally ledger yet.`:""}`);renderTally()}
+/* Tally.ERP 9 cannot open a file whose path has a space (it shows "File not found" with %20), and Downloads folders often have one.
+   So the Tally file is saved with a Save as box that remembers its own folder (Chrome/Edge), and the steps say to use C:\TallyImport. */
+const TLX_DIR="C:\\TallyImport";
+async function tlxSave(blob,fn){if(!inFrame&&window.showSaveFilePicker){let h;try{h=await window.showSaveFilePicker({id:"ztally",startIn:"downloads",suggestedName:fn,types:[{description:"Tally XML file",accept:{"application/xml":[".xml"]}}]})}catch(e){if(e&&e.name==="AbortError")return false;h=null}
+    if(h){try{const w=await h.createWritable();await w.write(blob);await w.close();return true}catch(e){toast("Could not save the file: "+(e&&e.message||e));return false}}}
+  return deliver(blob,fn)}
 function tlxMark(on){const A=tlxDocs(tlxKind,tlxFrom,tlxTo).filter(d=>tlxPick&&tlxPick.has(d.id));if(!A.length){toast("Tick at least one");return}
   const M=Object.assign({},tlxMarks()),at=today();A.forEach(d=>{if(on)M[d.id]={at,by:me?me.name:"",h:d.h,no:d.no,man:true};else delete M[d.id]});store.set("tallyout",M);tlxPick=null;
   toast(on?`${A.length} marked as already in Tally`:`Sent mark cleared on ${A.length}`);renderTally()}
