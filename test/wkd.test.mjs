@@ -51,4 +51,4 @@ assert.ok(!/\bcust\b|\.pa\b|pa\.value|budSum|fmt0|₹/.test(mod), "no customer o
 assert.ok(!/cust|value/.test(ess.slice(ess.indexOf("async function wkdFor"), ess.indexOf("async function me("))), "MY ZT gets project numbers only");
 console.log("wkd ok");
 // owner 2026-12-12 "only for planner (sarvesh) it is 40% of weightage"
-{ const W = JSON.parse(app.match(/const EFF_WD0=(\{[^}]+\})/)[1].replace(/(\w+):/g, '"$1":')); assert.equal(W.pln, 40); assert.ok(Object.entries(W).every(([k, v]) => k === "pln" || v < 40), "only the planner gets 40") }
+{ const W = JSON.parse(app.match(/const EFF_WD0=(\{[^}]+\})/)[1].replace(/(\w+):/g, '"$1":')); assert.deepEqual(W, { pln: 40 }, "only the planner is scored on it, 40%") }

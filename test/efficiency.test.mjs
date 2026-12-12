@@ -11,7 +11,7 @@ const mk = M => new Function("M", "pplDays", "pplAdd", "dayOf", code + "return{E
 const F = mk({});
 // owner's sheet: every role adds to 100
 F.EFF_R.forEach(R => assert.equal(R[3].filter((m) => m[0] !== "wd").reduce((a, m) => a + m[2], 0), 100, R[2] + " weights add to 100"));
-F.EFF_R.forEach(R => assert.ok(R[3][0][0] === "wd" && R[3][0][2] >= 25, R[2] + " starts with the week's dispatch share"));
+F.EFF_R.forEach(R => assert.equal(R[3].some((m) => m[0] === "wd"), R[0] === "pln", R[2] + ": week's dispatch only for the planner (owner 2026-12-12)"));
 assert.deepEqual(F.EFF_R.map(r => r[2]), ["Purchaser", "Store", "HR", "Project person", "Planner", "Sales", "HOD", "QC"]);
 const lbl = (r, k, M) => { const f = M ? mk(M) : F, R = f.EFF_R.find(x => x[0] === r); return f.effLbl(r, R[3].find(m => m[0] === k)) };
 assert.equal(lbl("pur", "rq"), "Request to PO sent the same day");
