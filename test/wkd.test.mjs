@@ -55,3 +55,29 @@ console.log("wkd ok");
 // owner 2026-12-12: "or auto hide after scrolling down", then "minimise is not required": folds by itself when scrolled down, opens at the top, no button
 assert.ok(app.includes("if(wkdAuto)return") && /addEventListener\("scroll",[^]*?window\.scrollY<=4[^]*?wkdAuto=true[^]*?\{passive:true\}/.test(app), "folds when scrolled past, opens back at the top");
 assert.ok(!app.includes("data-wkdmin") && !my.includes("wkdMin"), "no minimise button");
+// why missed = the ERP's finding (owner 2026-12-12 option A); a Director/Admin correction shows the same way, with no name
+{
+  const cc = app.slice(app.indexOf("const WKD_CK="), app.indexOf("function wkdLog("));
+  const plans = {}, pj = {}, st = {};
+  const F2 = new Function("wkdSt", "wkdPj", "pplRec", "pplDiff", "dmy", "pplStepName", "DGEN", "key", "wkdInPl", "wkdRec", "esc", "pplFore", "pplIssues", "today",
+    cc + "return{wkdCause0,wkdSteps,wkdCkL,wkdCkChip}")((it) => st[it.no] || "late", (no) => pj[no] || { no, act: "" }, (no) => plans[no] || null, pplDiff, (d) => d,
+    (s) => s.plate ? s.op + " · " + s.plate : s.op, 1, (x) => String(x).toLowerCase(), () => true, () => null, (x) => String(x), () => ({}), () => [], () => t);
+  const r = { id: "2026-12-04", a: "2026-12-04", lock: { at: "2026-12-04T05:00:00Z" } };
+  plans.A = { steps: [{ id: "s1", op: "Raw steel received", dept: "Purchase", pe: "2026-11-20", done: "2026-11-20" }, { id: "s2", op: "Final grinding", plate: "Core", dept: "Grinding", who: "Vijay", pe: "2026-12-05", done: "2026-12-08" }, { id: "s3", op: "Bench work", dept: "Tool Room", pe: "2026-12-06", done: "2026-12-09" }] };
+  let c = F2.wkdCause0({ no: "A", day: "2026-12-07" }, r, t);
+  assert.equal(c.k, "dep"); assert.equal(c.dept, "Grinding", "first step over its plan decides"); assert.equal(c.over, 3);
+  c = F2.wkdCause0({ no: "A", day: "2026-12-07", lk: { sd: { s2: "2026-12-08" }, fd: "2026-12-07", gaps: [] } }, r, t);
+  assert.equal(c.dept, "Tool Room", "dates saved at the lock are used");
+  assert.equal(F2.wkdCause0({ no: "A", day: "2026-12-07", lk: { fd: "2026-12-09", gaps: [] } }, r, t).k, "pl", "plan at lock already after the day = planning mistake");
+  assert.equal(F2.wkdCause0({ no: "A", day: "2026-12-07", lk: { gaps: ["Stage 1: no one for Planning"] } }, r, t).k, "pl");
+  plans.B = { steps: [{ id: "b1", op: "BOP receival", dept: "Purchase", pe: "2026-12-03", done: "2026-12-09" }] };
+  assert.equal(F2.wkdCause0({ no: "B", day: "2026-12-07" }, r, t).k, "pv");
+  pj.C = { no: "C", act: "", fin: "2026-12-06" }; assert.equal(F2.wkdCause0({ no: "C", day: "2026-12-08" }, r, t).k, "cu", "final data after the lock = customer");
+  pj.D = { no: "D", act: "", oh: "2026-12-05" }; assert.equal(F2.wkdCause0({ no: "D", day: "2026-12-08" }, r, t).k, "cu");
+  assert.equal(F2.wkdCause0({ no: "Z", day: "2026-12-08" }, r, t).k, "pl", "no plan at all = planning");
+  const fx = F2.wkdCause0({ no: "A", day: "2026-12-07", cfix: { k: "dep", dept: "VMC", by: "Boss", why: "" } }, r, t);
+  assert.equal(fx.k, "dep"); assert.equal(fx.dept, "VMC"); assert.ok(!F2.wkdCkChip(fx).includes("Boss"), "a correction shows like an ERP finding, no name");
+  st.E = "ok"; assert.equal(F2.wkdCause0({ no: "E", day: "2026-12-07" }, r, t), null, "only missed projects get a cause");
+  assert.ok(!/it\.cfix\.by|cfix\.by/.test(app.slice(app.indexOf("function wkdHTML"), app.indexOf("function wkdXl("))), "who corrected is never shown");
+}
+console.log("wkd cause ok");
