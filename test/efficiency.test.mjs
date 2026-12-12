@@ -10,7 +10,8 @@ const dayOf = v => String(v).slice(0, 10);
 const mk = M => new Function("M", "pplDays", "pplAdd", "dayOf", code + "return{EFF_R,effW,effL,effLbl,effBand,effPeriod,effWd,effHrs,effWh,effCfg}")(M, pplDays, pplAdd, dayOf);
 const F = mk({});
 // owner's sheet: every role adds to 100
-F.EFF_R.forEach(R => assert.equal(R[3].reduce((a, m) => a + m[2], 0), 100, R[2] + " weights add to 100"));
+F.EFF_R.forEach(R => assert.equal(R[3].filter((m) => m[0] !== "wd").reduce((a, m) => a + m[2], 0), 100, R[2] + " weights add to 100"));
+F.EFF_R.forEach(R => assert.equal(R[3].some((m) => m[0] === "wd"), R[0] === "pln", R[2] + ": week's dispatch only for the planner (owner 2026-12-12)"));
 assert.deepEqual(F.EFF_R.map(r => r[2]), ["Purchaser", "Store", "HR", "Project person", "Planner", "Sales", "HOD", "QC"]);
 const lbl = (r, k, M) => { const f = M ? mk(M) : F, R = f.EFF_R.find(x => x[0] === r); return f.effLbl(r, R[3].find(m => m[0] === k)) };
 assert.equal(lbl("pur", "rq"), "Request to PO sent the same day");
@@ -19,7 +20,7 @@ assert.equal(lbl("hr", "lv"), "Leave and gate pass in 4 hours, advance the same 
 assert.equal(lbl("hod", "req"), "Purchase requests approved within 2 working hours");
 assert.equal(lbl("qc", "rca"), "RCA approved within 3 working days");
 assert.equal(lbl("pur", "rq", { eff: { l: { "pur.rq.d": 2 } } }), "Request to PO sent within 2 working days", "limits from settings change the wording");
-{ const G = mk({ eff: { w: { "sal.win": 35, "sal.lost": 0 } } }), R = G.EFF_R.find(x => x[0] === "sal"); assert.equal(G.effW("sal", R[3][1]), 35); assert.equal(G.effW("sal", R[3][4]), 0) }
+{ const G = mk({ eff: { w: { "sal.win": 35, "sal.lost": 0 } } }), R = G.EFF_R.find(x => x[0] === "sal"); assert.equal(G.effW("sal", R[3].find(m => m[0] === "win")), 35); assert.equal(G.effW("sal", R[3].find(m => m[0] === "lost")), 0) }
 // periods
 assert.deepEqual([F.effPeriod("w", 0, "2026-12-08").a, F.effPeriod("w", 0, "2026-12-08").b], ["2026-12-07", "2026-12-13"], "week Monday to Sunday");
 assert.deepEqual([F.effPeriod("m", -1, "2026-12-08").a, F.effPeriod("m", -1, "2026-12-08").b], ["2026-11-01", "2026-11-30"]);

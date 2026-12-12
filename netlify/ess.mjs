@@ -270,6 +270,30 @@ export function essApi(ctx) {
     throw new Error("Could not number it. Try again.");
   }
 
+  // Week's dispatch (owner 2026-12-12): this week's list fixed in the Friday meeting, for the MY ZT card. Project numbers only, never customer or value.
+  // Week = Friday to Thursday (record id = the Friday). Each project: committed day, Part B actual dispatch, the step holding it, whether this employee has an open step on it.
+  async function wkdFor(e) {
+    const t = todayIST(), d = new Date(t + "T00:00:00Z"); d.setUTCDate(d.getUTCDate() - (d.getUTCDay() + 2) % 7); const a = d.toISOString().slice(0, 10);
+    const w = await one("wkd", a); if (!w || !Array.isArray(w.items) || !w.items.length) return null;
+    const nos = w.items.map((it) => String(it.no || "").toUpperCase()), pl = e.plant || "P1", w1 = (n) => String(n || "").trim().split(/\s+/)[0].toLowerCase().replace(/[^a-z0-9]/g, "");
+    const [J, P] = await Promise.all([
+      q("SELECT upper(id) AS id, data->'pb' AS pb, data->>'plant' AS plant FROM records WHERE coll='jobs' AND NOT deleted AND upper(id)=ANY($1)", [nos]),
+      q("SELECT upper(id) AS id, data->'steps' AS steps, data->'shut' AS shut FROM records WHERE coll='plans' AND NOT deleted AND upper(id)=ANY($1)", [nos]),
+    ]);
+    const JB = new Map(J.map((r) => [r.id, r])), PB = new Map(P.map((r) => [r.id, r])), my = w1(e.name);
+    const items = [];
+    w.items.forEach((it) => {
+      const no = String(it.no || "").toUpperCase(), j = JB.get(no), p = PB.get(no);
+      if (j && j.plant && j.plant !== pl) return;
+      let hold = "", mine = false, best = null;
+      if (p && !p.shut) (p.steps || []).forEach((s) => { if (!s || s.done || s.hold) return; if (my && w1(s.who) === my) mine = true; if (!best || (s.pe || "9") < (best.pe || "9")) best = s; });
+      if (best) hold = best.op || "";
+      const act = String((j && j.pb && j.pb.actual) || "").slice(0, 10);
+      items.push({ no, day: it.day, act, hold, mine, add: !!it.add, rm: it.rm ? (it.rm.kind === "Customer hold" && it.rm.boss ? "ex" : "rm") : "" });
+    });
+    return items.length ? { a, b: w.b, lock: !!w.lock, items } : null;
+  }
+
   async function me(e, m) {
     const md = await mastersDoc(); const y = m.slice(0, 4);
     const [set, att, lv, bal, hols, sal, macs, mr, adv, kz, gadv, ntc, stp, cp, attNext, pset, prec, pest] = await Promise.all([
@@ -291,6 +315,7 @@ export function essApi(ctx) {
       one("pout", "set-" + (e.plant || "P1")), one("pout", (e.plant || "P1") + "-" + m),
       one("pout", "est-" + (e.plant || "P1") + "-" + m),
     ]);
+    const wkd = await wkdFor(e).catch(() => null);
     const co = coFor(e, set, (await q(CO_SQL, [String(e.id)])).map((x) => x.data));
     const P = HRC.myPages(e), payOn = P.pay;
     // the approved payout is part of the pay, so it goes on the employee's slip even while their MY ZT Payout page (score, estimate) is off (owner 2026-12-06)
@@ -312,6 +337,7 @@ export function essApi(ctx) {
       capas: cp.map((x) => capaForEmp(x.data)),
       mreqs: P.mnt ? mr.map((x) => x.data).map(mrForEmp) : [],
       co, // comp-off balance (PR #290)
+      wkd, // this week's dispatch list (Friday meeting)
     };
   }
 
