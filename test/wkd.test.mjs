@@ -1,5 +1,5 @@
 // node test/wkd.test.mjs : Week's dispatch (owner 2026-12-12): list fixed in the Friday 9:30 meeting, week Friday to Thursday,
-// met = Part B actual dispatch on or before the committed day, extras count only when met, taken off = missed unless the Director's customer hold
+// met = mould base ready (Ready for dispatch step done, or dispatched) on or before the committed day, extras count only when met, taken off = missed unless the Director's customer hold
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 const app = readFileSync(new URL("../app.html", import.meta.url), "utf8");
@@ -81,3 +81,15 @@ assert.ok(!app.includes("data-wkdmin") && !my.includes("wkdMin"), "no minimise b
   assert.ok(!/it\.cfix\.by|cfix\.by/.test(app.slice(app.indexOf("function wkdHTML"), app.indexOf("function wkdXl("))), "who corrected is never shown");
 }
 console.log("wkd cause ok");
+// owner 2026-12-12 ("every mould base will be decided a particular day to make the mould base ready"): met = READY by the day
+{
+  const re = /const WKD_RDY=(\/[^\n]+\/i);/.exec(app); assert.ok(re, "WKD_RDY");
+  const R = eval(re[1]);
+  assert.ok(R.test("Ready for dispatch") && R.test("Dispatched") && R.test("Delivered to customer") && !R.test("Pre assembly") && !R.test("Core assembly"));
+  assert.match(app, /WKD_RDY\.test\(s\.op\|\|""\)/, "ERP reads the Ready for dispatch step");
+  assert.match(app, /if\(out&&\(!rdy\|\|out<rdy\)\)rdy=out/, "Part B actual dispatch also counts as ready");
+  assert.match(app, /<th>Ready on<\/th>/); assert.doesNotMatch(app, /<th>Actual dispatch<\/th><th>Result/);
+  assert.match(ess, /ready for dispatch\|dispatched\|delivered/, "MY ZT reads the Ready for dispatch step");
+  assert.match(my, /"Ready "\+dw\(it\.act\)/);
+}
+console.log("wkd ready ok");
