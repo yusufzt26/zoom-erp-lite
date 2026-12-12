@@ -13,6 +13,7 @@ assert.deepEqual(workedOf(null), { min: 0, punch: 0 });
 const app = readFileSync(new URL("../app.html", import.meta.url), "utf8");
 assert.match(app, /data-dtab="emp"/, "Dashboard tab Employees");
 assert.match(app, /api\("empranks\?/, "the tab asks the server for the MY ZT ranks");
+assert.ok(app.includes("b.hidden=!myD||(boss&&edD)") && app.includes("data-eddash"), "People tab moved into Employees for Admin/Director (owner 2026-12-12): ERP work box + full view with Back");
 if (!process.env.ZPO_DB_URL) { console.log("empranks: pure parts ok; API skipped (set ZPO_DB_URL to a test database)"); process.exit(0); }
 const db = new pg.Pool({ connectionString: process.env.ZPO_DB_URL });
 const sql = (t, p) => db.query(t, p).then((r) => r.rows);
