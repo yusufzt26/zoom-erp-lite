@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#1d3346">
-<meta name="zt-build" content="c63b25daaac4">
+<meta name="zt-build" content="72e3d9052635">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/favicon.png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
@@ -11077,8 +11077,8 @@ let plans=store.get("plans",[]);const savePlans=()=>store.set("plans",plans);
 const PPL_SHIFTS0=[["Day","08:00","19:00"],["Night","19:00","06:00"]];
 const pplShH=sh=>{const m=x=>{const[a,b]=String(x||"0:0").split(":").map(Number);return(a||0)*60+(b||0)};let d=m(sh[2])-m(sh[1]);if(d<=0)d+=1440;return d/60};
 /* Weekly off for planning (owner 2026-12-11 "include thursday also in planning and allot people and department and machines"):
-   -1 = none, the plant plans all 7 days (default). Machines run every day except holidays; each PERSON keeps their own weekly off
-   from HR (plant weekly off, own weekly off, shift group) in the person queue, and the operator plan already shows who is away.
+   -1 = none, the plant plans all 7 days (default). Machines and people run every day except holidays (owner 2026-12-12: people are
+   planned on their HR weekly off too, only holidays and approved leave are skipped; see pplWhoOff, pplOpAway).
    A Thursday saved before this change (plset.offV missing) is read as none; a day picked in Masters after it is kept (offV 2). */
 const pplOff0=s=>{const v=s.off!=null&&s.off!==""?+s.off:-1;return v>=0&&v<=6&&(s.offV===2||v!==4)?v:-1};
 /* owner 2026-12-10: "Steel receival" is now "Material received (after pre-machining)", the last of 3 steel steps (Raw steel received > Pre-machining (vendor) >
@@ -11886,12 +11886,13 @@ function pplAutoMac(p,v,force){const busy=new Map(),T=pplSet(),pl=p.plant,F=pplF
    HOD order, department priority, project, plate order. A step never starts before its planned start or before the previous operation of the
    steps it waits for end (Masters "Starts after", previous operation of the plate). Priority only reorders on the same machine / person; it never moves a job to another machine.
    pplQueue() = Map step id -> {seg:[[date,shift,hours]],ps,pe,r}; pplRequeue() writes the queued dates into the plans (original kept in s.q0). */
-/* a person's own days away for the person queue: HR weekly off (plant / own / changes by date), plant holidays, approved full-day leave.
-   Name not found in Employee master = never away (as before). Cached for one queue run (pplWhoOff.c). */
+/* a person's own days away for the person queue: plant holidays and approved full-day leave. The HR weekly off is NOT skipped
+   (owner 2026-12-12 "THURSDAY FOR PEOPLE ALSO NO SKIPPING ... IN PROJECT PLAN", "YES HOLIDAY WILL BE SKIPPED"): people are planned on
+   their weekly off like machines. Name not found in Employee master = never away (as before). Cached for one queue run (pplWhoOff.c). */
 function pplWhoOff(n){const C=pplWhoOff.c||(pplWhoOff.c={EB:pplEmpBy(),hs:typeof hrSet==="function"?hrSet():{},hd:{},lv:typeof lvs!=="undefined"&&Array.isArray(lvs)?lvs:[],m:new Map()});
   const k=key(n);if(C.m.has(k))return C.m.get(k);const H=HC(),w=pplWho(n,curPlant,C.EB);let f=null;
-  if(H&&(w.k==="ok"||w.k==="plant")){const e=w.e,pl=e.plant||curPlant||"P1",S=H.forEmp(C.hs,e),hd=C.hd[pl]||(C.hd[pl]=typeof holDates==="function"?holDates(pl):[]),M=new Map(),L=C.lv.filter(a=>a&&a.eid===e.id&&a.kind==="leave"&&!a.half&&a.status==="Approved");
-    f=d=>{if(M.has(d))return M.get(d);const v=hd.includes(d)||H.isOff(d,S,[],pl)||L.some(a=>a.from<=d&&(a.to||a.from)>=d);M.set(d,v);return v}}
+  if(H&&(w.k==="ok"||w.k==="plant")){const e=w.e,pl=e.plant||curPlant||"P1",hd=C.hd[pl]||(C.hd[pl]=typeof holDates==="function"?holDates(pl):[]),M=new Map(),L=C.lv.filter(a=>a&&a.eid===e.id&&a.kind==="leave"&&!a.half&&a.status==="Approved");
+    f=d=>{if(M.has(d))return M.get(d);const v=hd.includes(d)||L.some(a=>a.from<=d&&(a.to||a.from)>=d);M.set(d,v);return v}}
   C.m.set(k,f);return f}
 function pplQueue(over){pplWhoOff.c=null;const PL=over?plans.filter(x=>key(x.id)!==key(over.id)).concat([over]):plans;const T=pplSet(),SH=T.shifts&&T.shifts.length?T.shifts:[["Day","08:00","20:00"]],CAP=SH.map(pplShH),PCAP=[CAP[0]||T.hpd],O=pplOffK(),Q=new Map(),R=new Map();
   const res=s=>s.out?"":s.mac?"m|"+s.mac:s.who&&String(s.who).trim()?"w|"+key(s.who):"",capOf=r=>r[0]==="m"?CAP:PCAP;
@@ -12094,13 +12095,13 @@ async function pplHXInAll(f){if(!pplEd())return;const R=await pplHXRows(f);if(!R
 /* Tentative shift operators (owner 2026-12-09 "add a tentative operator who will arrive in that shift based on weekly plan of shift operators",
    chose "Masters default + weekly plan"): plset.mop {machine: [usual operators]} (Masters > Machines); plset.opw {"date|machine|shift": name, "-" = nobody}
    = changes made in the weekly operator plan. Who comes: a change for that date; else the usual operator whose HR shift on that date
-   (HR > Attendance > Shifts rotation) is that shift (night or day) and who is not on weekly off, holiday or leave. Someone with no HR shift plan
+   (HR > Attendance > Shifts rotation) is that shift (night or day) and who is not on holiday or leave (HR weekly off does not count in planning, owner 2026-12-12). Someone with no HR shift plan
    takes the shifts in list order (1st = first shift, 2nd = second). One person may show on 2 machines (one operator runs 2 machines). */
 const pplOpw=()=>(store.get("plset",null)||{}).opw||{};
 const pplOpwSave=O=>{const x=Object.assign({},store.get("plset",null)||{}),cut=pplAdd(today(),-60),y={};Object.keys(O).forEach(k=>{if(k.slice(0,10)>=cut)y[k]=O[k]});x.opw=y;store.set("plset",x)};
 const pplShNight=sh=>{const m=t=>{const a=String(t||"").split(":");return(+a[0]||0)*60+(+a[1]||0)};return m(sh[2])<=m(sh[1])};
 function pplMopOf(mac,T){const M=(T||pplSet()).mop||{};if(M[mac])return M[mac];const f=pplMacFind(mac);if(f.length!==1)return[];const k=Object.keys(M).find(x=>{const g=pplMacFind(x);return g.length===1&&g[0]===f[0]});return k?M[k]:[]}
-function pplOpAway(e,d,C){const H=HC();if(!H)return"";const pl=e.plant||"P1",hd=C.hd(pl);if(hd.includes(d))return"holiday";if(H.isOff(d,H.forEmp(C.hs,e),[],pl))return"weekly off";
+function pplOpAway(e,d,C){const H=HC();if(!H)return"";const pl=e.plant||"P1",hd=C.hd(pl);if(hd.includes(d))return"holiday";
   const L=C.lv.find(a=>a&&a.eid===e.id&&a.kind==="leave"&&!a.half&&(a.status==="Approved"||a.status==="Pending")&&a.from<=d&&(a.to||a.from)>=d);return L?(L.status==="Approved"?"on leave":"leave applied"):""}
 /* {machine: [day i][shift k] = {n, chg, auto, why, two, none}} */
 function pplShOps(days,mlist,SH,T){T=T||pplSet();const H=HC(),EB=pplEmpBy(),pl=curPlant,O=pplOpw(),hc={},C={hs:typeof hrSet==="function"?hrSet():{},hd:p=>hc[p]||(hc[p]=typeof holDates==="function"?holDates(p):[]),lv:typeof lvs!=="undefined"&&Array.isArray(lvs)?lvs:[]},res=new Map(),cnt=new Map();
@@ -12117,7 +12118,7 @@ let pplOpV=false;
 function pplOpPlanHTML(days,mlist,SH,OP,O){const ED=pplEd(),T=pplSet(),PE=pplPeople(curPlant);
   const rows=mlist.map(m=>{const U=pplMopOf(m,T);return SH.map((sh,k)=>`<tr>${k?"":`<td class="pplcm" rowspan="${SH.length}"><b>${esc(m)}</b><div class="note">${U.length?"Usual: "+esc(U.join(", ")):"No usual operators (Masters > Machines)"}</div></td>`}<td>${esc(sh[0])}<div class="note">${esc(sh[1])}–${esc(sh[2])}</div></td>${days.map((d,i)=>{if(pplIsOff(d,O))return`<td class="pploff"></td>`;const r=OP.get(m)[i][k],v=r.n||"";
       return`<td>${ED?`<input list="pplopl" data-pplopw="${esc(d+"|"+m+"|"+sh[0])}" data-auto="${esc(r.chg?r.auto||"":v)}" value="${esc(v)}" placeholder="${r.why?"⚠ nobody":"–"}" style="width:100%;min-width:90px;box-sizing:border-box${r.chg?";border-color:#1b6fd1;background:#eef5ff":!v&&!r.none?";border-color:#e5484d;background:#fff4f4":""}" title="${esc(r.chg?"Changed"+(r.auto?" (usual: "+r.auto+")":" (usual: nobody)"):r.why||"From usual operators + HR shift")}" autocomplete="off">`:pplOpChip(r,sh)}</td>`}).join("")}</tr>`).join("")}).join("");
-  return`<div class="note">Pre-filled from the usual operators (Masters > Machines) and each person's HR shift rotation, leave and weekly off. Type or pick a name to change a shift for that day only; clear the box for nobody. Blue = changed, red = nobody.</div>
+  return`<div class="note">Pre-filled from the usual operators (Masters > Machines) and each person's HR shift rotation and leave (weekly off is planned as a working day; holidays skipped). Type or pick a name to change a shift for that day only; clear the box for nobody. Blue = changed, red = nobody.</div>
     ${ED?`<div class="row" style="gap:8px"><button class="btn" type="button" id="ppl-opcp" title="Last week's changes again on the same machine, shift and weekday">⧉ Repeat last week's changes</button><button class="btn" type="button" id="ppl-opclr">↺ Undo this week's changes</button></div>`:""}
     <datalist id="pplopl">${PE.map(n=>`<option value="${esc(n)}">`).join("")}</datalist>
     <div class="tablebox"><table class="mt pplcal"><thead><tr><th class="pplcm">Machine</th><th style="width:90px">Shift</th>${days.map(d=>`<th>${["Sun","Mon","Tue","Wed","Thu","Fri","Sat"][new Date(d+"T00:00:00Z").getUTCDay()]} ${new Date(d+"T00:00:00Z").getUTCDate()}${pplIsOff(d,O)?" (off)":""}</th>`).join("")}</tr></thead><tbody>${rows}</tbody></table></div>`}
@@ -12387,7 +12388,7 @@ function pplMastHTML(){if(!pplMW)pplMW=pplMFrom(pplSet());const W=pplMW,C=pplMCt
     :pplMTab==="mac"?`<div class="note">Machines that do only finishing or only roughing, and table sizes for machines that have none in Maintenance (used to check a plate fits). Pick the machine from Maintenance.</div>
       <h3 class="sec" style="margin:0">Only finishing / only roughing</h3>${pplMTbl("only",[{f:"m",l:"Machine",t:"sel",o:()=>macsC,bad:C.badCode},{f:"k",l:"Only",t:"sel",o:()=>["Finishing","Roughing"]}],{add:"machine"})}
       <h3 class="sec" style="margin:12px 0 0">Grinder by plate size</h3><div class="note">From your grinding master: auto picks the machine of the first row whose operation and plate size match (width = smaller side, length = longer side; from / up to included; blank = no limit), if the plate fits it. Other plates go by plate size and the least loaded machine. The planner can change any machine.</div>${pplMTbl("szr",[{f:"op",l:"Operation",t:"sel",o:()=>C.ops,bad:v=>v&&!C.ops.includes(v)?"Not a plate operation":""},{f:"m",l:"Machine",t:"sel",o:()=>macsC,bad:C.badCode},{f:"w0",l:"Width from mm",t:"num"},{f:"w1",l:"Width up to mm",t:"num"},{f:"l1",l:"Length up to mm",t:"num"}],{add:"rule"})}
-      <h3 class="sec" style="margin:12px 0 0">Usual operators (Machine load shift calendar)</h3><div class="note">Who usually runs each machine. Machine load shows each one on the shift their HR shift rotation puts them on (HR > Attendance > Shifts), and nobody when they are on leave or weekly off. People with no HR shift group take the shifts in this order (1st = Day, 2nd = Night). One person may be on 2 machines. Change a day in Machine load > 👷 Weekly operator plan.</div>${pplMTbl("mop",[{f:"m",l:"Machine",t:"sel",o:()=>macsN,bad:x=>C.badMac(x)},{f:"names",l:"Usual operators",t:"chips",o:()=>C.people,bad:C.badWho}],{add:"machine"})}
+      <h3 class="sec" style="margin:12px 0 0">Usual operators (Machine load shift calendar)</h3><div class="note">Who usually runs each machine. Machine load shows each one on the shift their HR shift rotation puts them on (HR > Attendance > Shifts), and nobody when they are on leave or a holiday (weekly off is planned as a working day). People with no HR shift group take the shifts in this order (1st = Day, 2nd = Night). One person may be on 2 machines. Change a day in Machine load > 👷 Weekly operator plan.</div>${pplMTbl("mop",[{f:"m",l:"Machine",t:"sel",o:()=>macsN,bad:x=>C.badMac(x)},{f:"names",l:"Usual operators",t:"chips",o:()=>C.people,bad:C.badWho}],{add:"machine"})}
       <h3 class="sec" style="margin:12px 0 0">Table sizes</h3>${pplMTbl("msz",[{f:"m",l:"Machine",t:"sel",o:()=>macsC,bad:C.badCode},{f:"L",l:"Length mm",t:"num"},{f:"W",l:"Width mm",t:"num"},{f:"kg",l:"Max load kg",t:"num"},{f:"X",l:"Travel X",t:"num"},{f:"Y",l:"Travel Y",t:"num"},{f:"Z",l:"Travel Z",t:"num"}],{add:"machine"})}`
     :pplMTab==="out"?`<div class="note">Plate operations that can go to a vendor. A planner ticks 🚚 Outside on a step (or a HOD sends it from the HOD board) and the usual vendor and days fill in. Vendor can stay blank: the project / design person chooses it later. Always outside = every new plan has this operation outside. An outside step takes days at the vendor + transport both ways, is not on our machine load, and shows in the Outside rows of Machine load. Rates come from Outside job work processes.</div>
       ${pplMTbl("out",[{f:"op",l:"Plate operation",t:"sel",o:()=>C.ops,bad:v=>v&&!C.ops.includes(v)?"Not a plate operation":""},{f:"v",l:"Usual vendor (blank = choose later)",t:"txt",w:"230px",list:"ppl-sups",bad:v=>v&&!suppliers.some(x=>key(x.name)===key(v))?"Not in the supplier master":""},{f:"d",l:"Days at vendor",t:"num"},{f:"t",l:"Transport days each way",t:"num"},{f:"al",l:"Always outside",t:"chk"}],{add:"operation"})}${pplSupL()}`
