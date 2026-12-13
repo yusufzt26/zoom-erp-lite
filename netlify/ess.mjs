@@ -286,11 +286,12 @@ export function essApi(ctx) {
       const no = String(it.no || "").toUpperCase(), j = JB.get(no), p = PB.get(no);
       if (j && j.plant && j.plant !== pl) return;
       let hold = "", mine = false, best = null;
-      if (p && !p.shut) (p.steps || []).forEach((s) => { if (!s || s.done || s.hold) return; if (my && w1(s.who) === my) mine = true; if (!best || (s.pe || "9") < (best.pe || "9")) best = s; });
+      if (p) (p.steps || []).forEach((s) => { if (!s || s.done || s.hold || !s.pe) return; if (my && w1(s.who) === my) mine = true; if (!best || s.pe < best.pe) best = s; });
       if (best) hold = best.op || "";
       /* owner 2026-12-12: met = mould base READY by its day: "Ready for dispatch" (or Dispatched / Delivered) step done, or Part B actual dispatch; earliest */
-      let act = String((j && j.pb && j.pb.actual) || "").slice(0, 10);
-      if (p) (p.steps || []).forEach((s) => { if (s && s.done && /^(ready for dispatch|dispatched|delivered)/i.test(s.op || "")) { const d = String(s.done).slice(0, 10); if (!act || d < act) act = d; } });
+      let act = ""; /* owner 2026-12-13: only "Ready for dispatch" ticked by a person counts */
+      if (p) (p.steps || []).forEach((s) => { if (s && s.done && s.doneBy !== "Sheet import" && /^ready for dispatch/i.test(s.op || "")) { const d = String(s.done).slice(0, 10); if (!act || d < act) act = d; } });
+      if (!act && !hold) hold = "Ready for dispatch not ticked";
       items.push({ no, day: it.day, act, hold, mine, add: !!it.add, rm: it.rm ? (it.rm.kind === "Customer hold" && it.rm.boss ? "ex" : "rm") : "" });
     });
     return items.length ? { a, b: w.b, lock: !!w.lock, items } : null;
