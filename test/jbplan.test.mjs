@@ -8,7 +8,7 @@ assert.ok(src.length > 500);
 
 const JOB_ST = ["Planned", "Handed over to planning and project", "In progress", "Trial", "On hold", "Completed", "Cancelled"];
 const run = (jobs, plans) => new Function("jobs", "plans", "JOB_ST", `let DGEN=1,curPlant="";const today=()=>"2026-12-13",key=x=>String(x||"").toUpperCase().trim(),
-  dmy=d=>d?d.slice(8,10)+"/"+d.slice(5,7)+"/"+d.slice(0,4):"",pplStepName=s=>s.plate?s.op+" · "+s.plate:s.op,pplLive=()=>plans.filter(p=>!p.shut);
+  dmy=d=>d?d.slice(8,10)+"/"+d.slice(5,7)+"/"+d.slice(0,4):"",pplStepName=s=>s.plate?s.op+" · "+s.plate:s.op,pplStepDept=s=>s.dept||"",pplLive=()=>plans.filter(p=>!p.shut);
   ${src};return{A:jbAuto(),st:j=>jbSt(j),R:jbRun()}`)(jobs, plans, JOB_ST);
 
 const S = (op, o) => Object.assign({ op, g: "op", ps: "", pe: "", st: "", done: "", doneBy: "" }, o);
