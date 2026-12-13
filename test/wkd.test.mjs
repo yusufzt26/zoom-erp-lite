@@ -116,3 +116,7 @@ assert.match(app, /if\(s\.done\|\|s\.hold\|\|!s\.pe\)return;/, "steps with no da
 assert.match(app, /const wkdDD=d=>wkdDay\(d\)\+" "\+dmy\(d\)\.slice\(0,5\)/); assert.match(app, /"was "\+wkdDD\(it\.day\)/);
 assert.match(my, /dd=d=>dw\(d\)\+" "\+d\.slice\(8,10\)/);
 console.log("wkd live fix ok");
+// owner 2026-12-13: "after the lock" in the Cause column read as a wrong result: finding shown before the lock too (marked not counted), Correct for Admin/Director
+assert.doesNotMatch(app, /<span class="note">after the lock<\/span>/);
+assert.match(app, /const c=miss\?wkdCause\(it,r,t\):null;if\(!c\)return"";/); assert.match(app, /\(list not locked yet: not counted\)/);
+console.log("wkd cause before lock ok");
