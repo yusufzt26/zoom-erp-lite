@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#1d3346">
-<meta name="zt-build" content="fa6c472e9898">
+<meta name="zt-build" content="f280cd95adc1">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/favicon.png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
@@ -11422,7 +11422,9 @@ const pjdDay=iso=>{if(!iso)return"-";const d=new Date(iso+"T00:00:00Z");return i
 function pjdBars(L,o){/* horizontal bars as HTML rows (labels cut cleanly): [label, value, colour?, tip?] */o=o||{};const mx=Math.max(1,...L.map(r=>r[1])),f=v=>o.fmt?o.fmt(v):String(v);
   return`<div class="pjdbars" style="--lw:${o.lw||118}px">${L.map(([t,v,c,tip])=>`<div class="pjdbr" title="${esc(tip||t+": "+f(v))}"${o.at?` ${o.at(t)}`:""}><em>${esc(t)}</em><span><i style="width:${Math.max(1.5,v*100/mx)}%${c?";background:"+c:""}"></i></span><b${c===PJD_CRIT?` style="color:${PJD_CRIT}"`:""}>${esc(f(v))}</b></div>`).join("")}</div>`}
 let pjdMT="b",pjdC={k:""};/* pjdC: purchase budget figures + warm planning forecasts, kept per DGEN/day/plant/user; the first open draws the page first and fills them 30 ms later *//* Money box view: b budget, m margin, c customers */
-function renderPjd(){const P=$("#pjdBody");if(!P||$("#view-pjd").hidden)return;const A=pjCan("a","view"),CU=pjCustOk(),BS=budSee(),t=today();
+/* money on the Projects dashboard (order value, budget used, margin, customer totals): only Sales, Accounts, Admin, Director (owner 2026-12-13), even when a shopfloor login has Part A view */
+const pjdMoneyOk=()=>{if(!me)return false;if(isBoss())return true;const J=[me.role,me.dept].map(x=>String(x||"").trim().toLowerCase());return J.some(x=>/^(sales|accounts?)\b/.test(x))};
+function renderPjd(){const P=$("#pjdBody");if(!P||$("#view-pjd").hidden)return;const A=pjCan("a","view"),M=A&&pjdMoneyOk(),CU=pjCustOk(),BS=M&&budSee(),t=today();
   {const pe=$("#per-pjd"),sh=A&&pjdMT==="m";/* the period only drives the margin view (Part A) */[pe,pe.previousElementSibling].forEach(x=>{if(x)x.hidden=!sh});const pd=pe.parentNode.querySelector(".perdates");if(pd)pd.hidden=!sh||pe.value!=="cus"}
   {const u=$("#pjd-upd");if(u){const d=new Date();u.textContent="Live · updated "+String(d.getHours()).padStart(2,"0")+":"+String(d.getMinutes()).padStart(2,"0")}}
   const all=pjAll().filter(r=>!r.v.plant||inPlant(r.v)).map(r=>Object.assign(r,{s:pjState(r.v,A)}));
@@ -11444,8 +11446,8 @@ function renderPjd(){const P=$("#pjdBody");if(!P||$("#view-pjd").hidden)return;c
   const K=[tile(open.length,"Open projects",`A ${byC("A")} · B ${byC("B")} · C ${byC("C")} · D ${byC("D")}${byC("-")?` · ? ${byC("-")}`:""}`),
     tile(late.length,"Late now",late.length?`Oldest ${oldest} day${oldest===1?"":"s"}`:"Nothing late",late.length?"r":"g"),
     tile(soon.length,"Dispatch in 7 days",soon.length?soon.slice(0,3).map(r=>esc(r.no)).join(", ")+(soon.length>3?" …":""):"None this week",soon.length?"o":""),
-    tile(dispM.length,"Dispatched this month",`On time ${onT} of ${dispM.length}${A?" · "+pjdL(dispM.reduce((a,r)=>a+val(r),0)):""}`,dispM.length?"g":""),
-    ...(A?[tile(pjdL(open.reduce((a,r)=>a+val(r),0)),"Open order value",`${open.filter(r=>val(r)).length} of ${open.length} have a value`)]:[]),
+    tile(dispM.length,"Dispatched this month",`On time ${onT} of ${dispM.length}${M?" · "+pjdL(dispM.reduce((a,r)=>a+val(r),0)):""}`,dispM.length?"g":""),
+    ...(M?[tile(pjdL(open.reduce((a,r)=>a+val(r),0)),"Open order value",`${open.filter(r=>val(r)).length} of ${open.length} have a value`)]:[]),
     ...(BS&&wait?[tile("…","Purchase budget used","Working out…")]:[]),...(BC?[tile(bu?Math.round(ap*100/bu)+"%":"-","Purchase budget used",bu?(ovN?`${ovN} project${ovN===1?"":"s"} over`:"None over"):"No budgets yet",ovN?"r":bu&&ap/bu>=.9?"o":"")]:[]),
     ...(PW&&wait?[tile("…","Planned","Working out…")]:[]),...(PL?[tile(`${PL.planned}/${open.length}`,PL.slip.length?`Planned · ${PL.slip.length} slipping`:"Planned",PL.slip.length?`Worst ${esc(PL.slip[0].r.no)} +${PL.slip[0].n} day${PL.slip[0].n===1?"":"s"}`:`${open.length-PL.planned} not planned yet`,PL.slip.length?"r":open.length-PL.planned?"o":"g")]:[])];
   /* dispatch plan: late + next 8 weeks from this Monday */
@@ -11463,9 +11465,9 @@ function renderPjd(){const P=$("#pjdBody");if(!P||$("#view-pjd").hidden)return;c
   const NA=open.map(r=>{const w=[];if(r.s.k==="late")w.push([3,"st-Back","▲ "+r.s.t]);else if(r.s.soon)w.push([1,"st-Draft","● "+r.s.t]);const sp=SLP.get(key(r.no));if(sp)w.push([2,"st-Back",`Plan +${sp} day${sp===1?"":"s"}`]);const b=bs(r);if(b&&b.ov.length)w.push([2,"st-Back",`Budget ${b.pct}% · ${b.ov.length} over`]);else if(b&&b.pct>=90)w.push([1,"st-Draft",`Budget ${b.pct}%`]);
     if(A&&!r.v.so)w.push([1,"calc","No SO yet"]);return{r,w,sc:w.reduce((a,x)=>a+x[0],0)}}).filter(x=>x.w.length&&x.sc>1||x.w.some(w=>w[0]>=1&&w[1]!=="calc")).sort((a,b)=>b.sc-a.sc||String(due(a.r)||"9").localeCompare(String(due(b.r)||"9")));
   const NAN=mPhone()?6:10;
-  const naT=NA.length?`<div class="tablebox"><table class="mt"><thead><tr><th>Project</th>${CU?"<th>Customer</th>":""}<th>Class</th><th>Now at</th><th>Planned</th>${A?`<th>Customer date</th><th class="num">Value ₹</th>`:""}<th>Why</th></tr></thead><tbody>${NA.slice(0,NAN).map(({r,w})=>{const v=r.v,c=cls(r);return`<tr data-pjo="${esc(r.no)}" style="cursor:pointer"><td><b>${esc(r.no)}</b></td>${CU?`<td>${esc(v.cust||"-")}</td>`:""}<td>${c!=="-"?`<span class="pjdcls" style="background:${PJD_C[c]};color:${c==="A"?"#fff":"rgb(20,32,42)"}">${c}</span>`:"-"}</td><td>${esc(stg(r))}</td><td>${pjdDay(v.pb.plan)}</td>${A?`<td>${pjdDay(v.pa.cdue)}</td><td class="num">${val(r)?fmt0(val(r)):"-"}</td>`:""}<td>${w.map(x=>`<span class="chip ${x[1]}">${esc(x[2])}</span>`).join(" ")}</td></tr>`}).join("")}</tbody></table></div>${NA.length>NAN?`<div class="note">${NA.length-NAN} more: see Projects &gt; Late / Due in 7 days${BS?" / Over budget":""}.</div>`:""}`:`<div class="empty">Nothing needs attention. 🎉</div>`;
+  const naT=NA.length?`<div class="tablebox"><table class="mt"><thead><tr><th>Project</th>${CU?"<th>Customer</th>":""}<th>Class</th><th>Now at</th><th>Planned</th>${A?`<th>Customer date</th>`:""}${M?`<th class="num">Value ₹</th>`:""}<th>Why</th></tr></thead><tbody>${NA.slice(0,NAN).map(({r,w})=>{const v=r.v,c=cls(r);return`<tr data-pjo="${esc(r.no)}" style="cursor:pointer"><td><b>${esc(r.no)}</b></td>${CU?`<td>${esc(v.cust||"-")}</td>`:""}<td>${c!=="-"?`<span class="pjdcls" style="background:${PJD_C[c]};color:${c==="A"?"#fff":"rgb(20,32,42)"}">${c}</span>`:"-"}</td><td>${esc(stg(r))}</td><td>${pjdDay(v.pb.plan)}</td>${A?`<td>${pjdDay(v.pa.cdue)}</td>`:""}${M?`<td class="num">${val(r)?fmt0(val(r)):"-"}</td>`:""}<td>${w.map(x=>`<span class="chip ${x[1]}">${esc(x[2])}</span>`).join(" ")}</td></tr>`}).join("")}</tbody></table></div>${NA.length>NAN?`<div class="note">${NA.length-NAN} more: see Projects &gt; Late / Due in 7 days${BS?" / Over budget":""}.</div>`:""}`:`<div class="empty">Nothing needs attention. 🎉</div>`;
   /* money box (Part A): Budget | Margin | Customers, plus class mix strip */
-  let money="";if(A||BS){const mt=!BS&&pjdMT==="b"?"m":!A&&pjdMT!=="b"?"b":pjdMT,sw=[...(BS?[["b","Budget"]]:[]),...(A?[["m","Margin"],["c","Customers"]]:[])];let body="";
+  let money="";if(M){const mt=!BS&&pjdMT==="b"?"m":pjdMT,sw=[...(BS?[["b","Budget"]]:[]),["m","Margin"],["c","Customers"]];let body="";
     if(mt==="b"&&!BC)body=WT;else if(mt==="b"){const HL=[...H].filter(([,x])=>x.bu>0.5).sort((a,b)=>b[1].ap/b[1].bu-a[1].ap/a[1].bu).slice(0,4);
       body=HL.length?pjdBars(HL.map(([h,x])=>{const p=x.bu?Math.round(x.ap*100/x.bu):null;return[h,p==null?0:p,x.ap>x.bu+0.5?PJD_CRIT:PJD_BAR,`${h}: spent ${pjdL(x.ap)} of ${pjdL(x.bu)} budget`]}),{fmt:v=>v+"%",lw:118}):`<div class="empty">No budgets on open projects yet.</div>`}
     else if(mt==="m"){const JC=new Map();try{jobCosting().forEach(c=>JC.set(key(c.no),c))}catch(e){}
