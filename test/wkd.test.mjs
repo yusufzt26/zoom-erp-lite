@@ -120,3 +120,5 @@ console.log("wkd live fix ok");
 assert.doesNotMatch(app, /<span class="note">after the lock<\/span>/);
 assert.match(app, /const c=miss\?wkdCause\(it,r,t\):null;if\(!c\)return"";/); assert.match(app, /\(list not locked yet: not counted\)/);
 console.log("wkd cause before lock ok");
+assert.match(app, /if\(!L\.length&&hasP&&!P\.act\)\{const rs=\(pplRec\(it\.no\)\.steps\|\|\[\]\)\.find\(x=>WKD_RDY\.test/, "Ready not ticked -> that step's department");
+console.log("wkd ready cause ok");
