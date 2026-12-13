@@ -98,3 +98,9 @@ assert.match(app, /data-wkdaddd="\$\{esc\(x\.no\)\}"/, "day picker beside each p
 assert.match(app, /day:\(sd&&sd\.value\)\|\|a/, "Add ticked uses the picked day");
 assert.match(app, /x\.dataset\.wkdaddd\)\{const c=x\.closest\("\.wkda"\)\.querySelector\("\[data-wkdadd\]"\);if\(c\)c\.checked=true/, "picking a day ticks the project");
 console.log("wkd add day ok");
+// owner 2026-12-13: Home strip opens full even with no list yet; one line only after scrolling away
+{ const f = app.slice(app.indexOf("function wkdStripHTML"), app.indexOf("/* Planning > 🚚 Week's dispatch */"));
+  assert.match(f, /if\(!wkdAuto\)return`<div class="wkdban"><div class="wkdt"><b class="wkdbig">🚚 This week's dispatch/, "empty week opens full");
+  assert.match(f, /No list made for this week yet[\s\S]*return`<div class="wkdban wkd0 wkdmin">/, "one line only when folded");
+  assert.match(app, /if\(window\.scrollY<=4\)wkdAuto=false;try\{h=wkdStripHTML\(\)\}/, "back at top on opening Home = open"); }
+console.log("wkd open strip ok");
