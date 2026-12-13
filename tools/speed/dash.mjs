@@ -1,0 +1,36 @@
+// time Dashboard > Efficiency and Employees clicks (as Director); args url throttle [phone]
+import {createRequire} from "node:module";const {chromium}=createRequire(import.meta.url)("playwright");
+const [url,thr,phone]=[process.argv[2],+process.argv[3]||1,process.argv[4]==="phone"];
+const b=await chromium.launch();const ctx=await b.newContext(phone?{viewport:{width:390,height:800},isMobile:true,hasTouch:true}:{viewport:{width:1400,height:900}});const pg=await ctx.newPage();
+await pg.route(/cdn|cloudflare|googleapis|gstatic/,r=>r.fulfill({status:200,contentType:"text/javascript",body:""}));
+pg.on("dialog",d=>d.accept());const errs=[];pg.on("pageerror",e=>errs.push(String(e).slice(0,160)));
+await pg.addInitScript(()=>{localStorage.setItem("zpo:token","t");localStorage.removeItem("zpo:effK");localStorage.removeItem("zpo:edK")});
+const cdp=await ctx.newCDPSession(pg);
+await pg.goto(url);await pg.waitForFunction(()=>document.body.classList.contains("ready"),null,{timeout:300000});await new Promise(r=>setTimeout(r,4000));
+await cdp.send("Emulation.setCPUThrottlingRate",{rate:thr});
+const out=[];const time=async(l,src,settle)=>{const r=await Promise.race([pg.evaluate(async s=>{const t=performance.now();window.__ev(s);await new Promise(r=>requestAnimationFrame(()=>setTimeout(r,0)));return performance.now()-t},src),new Promise(r=>setTimeout(()=>r(-1),120000))]);const ms=r===-1?120000:Math.round(r);console.log(l.padEnd(34),ms);out.push([l,ms]);await new Promise(r=>setTimeout(r,settle||400));return r};
+const clk=sel=>`document.querySelector(${JSON.stringify(sel)}).click()`;
+if(process.env.FIRST==="emp"){await time("Employees tab first (cold)",`dashTab="emp";edK="m";edOff=0;show("dash")`,3000);await time("Employees: redraw after ranks",`renderDash()`);await time("Employees: Year (cold)",`document.querySelector('[data-edk="y"]').click()`,3000);await time("Employees: one person (cold)",`document.querySelector('[data-edu]:not([data-edu=""])').click()`,1500);console.log("TOTAL",out.reduce((a,x)=>a+x[1],0));if(process.env.OUT)(await import("node:fs")).writeFileSync(process.env.OUT,JSON.stringify(out));await b.close();process.exit(0)}
+await time("Efficiency tab (month, everyone)",`dashTab="eff";effK="m";effOff=0;effWho="*";show("dash")`);
+await time("Efficiency: Year",clk('[data-effk="y"]'));
+await time("Efficiency: Quarter",clk('[data-effk="q"]'));
+await time("Efficiency: Week",clk('[data-effk="w"]'));
+await time("Efficiency: Month",clk('[data-effk="m"]'));
+await time("Efficiency: period before",clk('[data-effo="-1"]'));
+await time("Efficiency: back to this month",clk('[data-effo="0"]'));
+await time("Efficiency: role tile",clk('[data-effr="pur"]'));
+await time("Efficiency: one person",`effWho="BUY AK";renderDash()`);
+await time("Efficiency: everyone again",`effWho="*";renderDash()`);
+await time("Employees tab (month)",`document.querySelector('[data-dtab="emp"]').click()`,2500);
+await time("Employees: redraw after ranks",`renderDash()`);
+await time("Employees: Year",clk('[data-edk="y"]'),2500);
+await time("Employees: Year after ranks",`renderDash()`);
+await time("Employees: Month",clk('[data-edk="m"]'));
+await time("Employees: one person",`document.querySelector('[data-edu]:not([data-edu=""])').click()`,1500);
+await time("Employees: back to all",clk('[data-edu=""]'));
+await time("Employees: sort by hours",`edSort="hrs";renderDash()`);
+await time("Efficiency tab again",`document.querySelector('[data-dtab="eff"]').click()`);
+await time("Employees tab again",`document.querySelector('[data-dtab="emp"]').click()`);
+console.log("TOTAL",out.reduce((a,x)=>a+x[1],0));console.log("errors",JSON.stringify(errs.slice(0,5)));
+if(process.env.OUT)(await import("node:fs")).writeFileSync(process.env.OUT,JSON.stringify(out));
+await b.close();process.exit(0);

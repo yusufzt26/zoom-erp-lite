@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#1d3346">
-<meta name="zt-build" content="e473c32eea6a">
+<meta name="zt-build" content="fed2dbc673ba">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/favicon.png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
@@ -16112,11 +16112,17 @@ function effPeriod(kind,off,t){const y=+t.slice(0,4),m=+t.slice(5,7),z=n=>String
   if(kind==="q"){const fq=Math.floor(((m+8)%12)/3);/* 0 = Apr-Jun */const fy=m>=4?y:y-1;let q=fq+off,Y=fy;while(q<0){q+=4;Y--}while(q>3){q-=4;Y++}
     const d=new Date(Date.UTC(Y,3+3*q,1)),e=new Date(Date.UTC(Y,6+3*q,0));return{a:iso(d),b:iso(e),lbl:`Q${q+1} ${Y}-${z((Y+1)%100)} (${effMon(iso(d))}–${effMon(iso(e))})`,sh:`Q${q+1} ${z(Y%100)}`}}
   const fy=(m>=4?y:y-1)+off;return{a:`${fy}-04-01`,b:`${fy+1}-03-31`,lbl:`Year ${fy}-${z((fy+1)%100)} (Apr–Mar)`,sh:`${fy}-${z((fy+1)%100)}`}}
-const effMon=(d,long)=>new Date(d.slice(0,7)+"-01T00:00:00Z").toLocaleString("en-IN",{month:long?"long":"short",timeZone:"UTC"});
+const EFF_MON=new Map(),effMon=(d,long)=>{const k=d.slice(5,7)+(long?"L":"");let v=EFF_MON.get(k);if(v==null){v=new Date(d.slice(0,7)+"-01T00:00:00Z").toLocaleString("en-IN",{month:long?"long":"short",timeZone:"UTC"});EFF_MON.set(k,v)}return v};
 
 /* time helpers */
 const effDay=v=>!v?"":String(v).length>10?dayOf(v):String(v).slice(0,10);
-const effWd=(a,b)=>{a=effDay(a);b=effDay(b);if(!a||!b)return null;if(b<=a)return 0;return pplDays(pplAdd(a,1),b).length};
+/* speed (owner 2026-12-13 "efficiency tab ... very much lag"): working days in (a, b] from a running count of working days kept per data version,
+   instead of walking day by day for every item (was most of a click). Same answer as pplDays(pplAdd(a,1),b).length, 400-day cap included. */
+let EFF_WDC=null;const effDn=d=>Math.round(Date.parse(d+"T00:00:00Z")/864e5);
+function effWdC(){if(EFF_WDC&&EFF_WDC.g===DGEN)return EFF_WDC;const O=pplOffK(),b0=effDn("2015-01-01"),n=8800,H=new Set([...O.h].map(effDn)),cum=new Int32Array(n+1);
+  for(let i=1;i<=n;i++){const dn=b0+i,wd=(dn+4)%7;cum[i]=cum[i-1]+(wd===O.w||H.has(dn)?0:1)}return EFF_WDC={g:DGEN,b0,n,cum}}
+const effWd=(a,b)=>{a=effDay(a);b=effDay(b);if(!a||!b)return null;if(b<=a)return 0;const W=effWdC(),x=effDn(a)-W.b0,y=Math.min(effDn(b),effDn(a)+400)-W.b0;
+  if(!(x>=0&&y<=W.n))return pplDays(pplAdd(a,1),b).length;return W.cum[y]-W.cum[x]};
 const effHrs=(a,b)=>{const x=Date.parse(a),y=Date.parse(b);return isNaN(x)||isNaN(y)?null:Math.max(0,(y-x)/36e5)};
 /* working hours between two times (India time), inside the M.eff.wh window, Sundays off */
 function effWh(a,b){const x=Date.parse(a),y=Date.parse(b);if(isNaN(x)||isNaN(y))return null;if(y<=x)return 0;const W=effCfg().wh,mm=s=>{const p=String(s||"").split(":");return(+p[0]||0)*60+(+p[1]||0)};
@@ -16129,10 +16135,20 @@ const effPjp=u=>{if(!u)return false;const c=effCfg().pjp;if(c)return String(c).s
 const effBoss=u=>!!u&&/^(Admin|Director)$/i.test(u.role||"");
 
 /* the data walked once per screen: trackRows, planner scores and plan-step scores for each period */
-function effCtx(){const t=today(),C={t,now:new Date().toISOString(),T:trackRows(),pp:new Map(),pe:new Map(),R:null,so:null};
+/* speed: the whole context (and its memo of every person x period) is kept until data, day, plant, user or weights change, or 5 minutes pass,
+   so switching Week/Month/Quarter/Year, periods, role tiles or tabs reuses what was already worked out */
+let EFF_CC=null;
+function effCtx(){const k=[DGEN,today(),curPlant||"",me&&me.name,JSON.stringify((typeof M!=="undefined"&&M&&M.eff)||{}),Math.floor(Date.now()/3e5)].join("|");if(EFF_CC&&EFF_CC.k===k)return EFF_CC.C;
+  const C=effCtx0();EFF_CC={k,C};return C}
+function effCtx0(){EFF_WDC=null;const t=today(),C={t,now:new Date().toISOString(),T:trackRows(),pp:new Map(),pe:new Map(),R:null,so:null};
   C.Rp=()=>C.R||(C.R=new Map(pjAll().map(r=>[key(r.no),r])));C.SO=()=>C.so||(C.so=pjSoIdx());
   C.planners=(a,b)=>{const k=a+b;if(!C.pp.has(k))C.pp.set(k,pplPlanners(a,b>t?t:b));return C.pp.get(k)};
   C.eff=(a,b)=>{const k=a+b;if(!C.pe.has(k))C.pe.set(k,pplEff(a,b>t?t:b));return C.pe.get(k)};
+  /* first job work request / PO date per project, and job-work POs, worked out once (were walked per project per person per period) */
+  C.jwF=()=>C.jf||(C.jf=(()=>{const F=new Map(),put=(z,d)=>{if(!d)return;const k=key(z),o=F.get(k);if(!o||d<o)F.set(k,d)};
+    reqs.forEach(q=>{if(isJwReq(q)&&q.status!=="Draft"&&q.status!=="Cancelled")put(q.job||"",effDay(q.subTs)||q.subAt||q.date)});
+    saved.forEach(p=>{if(p.status!=="Draft"&&p.date&&C.isJw(p))docJobs(p).forEach(z=>put(z,p.date))});return F})());
+  C.jw=new WeakMap();C.isJw=p=>{let v=C.jw.get(p);if(v==null){v=effPoJw(p);C.jw.set(p,v)}return v};
   C.wd=new Map();C.wkd=(a,b)=>{const k=a+b;if(!C.wd.has(k))C.wd.set(k,typeof wkdPeriod==="function"?wkdPeriod(a,b,t):{n:0});return C.wd.get(k)};return C}
 
 /* one role for one person: {k:{ok,n,v?,bad:[]}} per measure */
@@ -16144,7 +16160,7 @@ function effRole(C,rk,u,A,B){const U=u.name,t=C.t,inR=d=>!!d&&d>=A&&d<=B,cur=B>=
       if(x.need&&!x.noGrn){if(!x.open&&inR(x.end))add("otd",x.delay<=0,`${no}: material ${x.delay} day(s) late`);else if(x.open&&x.need<t&&inR(x.need))add("otd",false,`${no}: material not in yet, ${dd(x.need,t)} day(s) past the required date`)}
       if(inR(x.sent))add("ft",!(p.history||[]).some(h=>/sent back/i.test(h.action||"")),`${no}: sent back by the approver`);
       if(p.status==="Approved"&&inR(x.appr)){const s=effDay(p.sentAt),n=s?effWd(x.appr,s):effWd(x.appr,t);if(s||n>L("snd","d"))add("snd",!!s&&n<=L("snd","d"),`${no}: ${s?"sent to vendor "+n+" working day(s) after approval":"approved, not sent to vendor yet"}`)}});
-    if(cur&&!boss&&hasU(u,"po.create")){const S=new Set();pendToOrder().forEach(x=>{const r=x.r;if(S.has(r.no)||!inPlant(r)||!r.apprAt)return;S.add(r.no);const n=effWd(r.apprAt,t);if(n>L("rqw","d"))add("rqw",false,`Request ${r.no}: waiting ${n} working day(s) for a PO`)})}}
+    if(cur&&!boss&&hasU(u,"po.create")){const S=new Set();(C.pto||(C.pto=pendToOrder())).forEach(x=>{const r=x.r;if(S.has(r.no)||!inPlant(r)||!r.apprAt)return;S.add(r.no);const n=effWd(r.apprAt,t);if(n>L("rqw","d"))add("rqw",false,`Request ${r.no}: waiting ${n} working day(s) for a PO`)})}}
   if(rk==="sto"){grns.forEach(g=>{if(!inPlant(g)||g.old||!me_(g.by,U)||!g.createdAt)return;const c=effDay(g.createdAt);if(!inR(c))return;const n=effWd(g.date,c);add("grn",n<=L("grn","d"),`GRN ${g.no}: entered ${n} working day(s) after the material came`)});
     reqs.forEach(r=>{if(r.status==="Cancelled"||!inPlant(r))return;(r.lines||[]).forEach((l,i)=>{const s=l.store;if(!s||!s.at)return;const sd=effDay(s.at),lab=`Request ${r.no} line ${i+1}`;
       if(me_(s.by,U)&&inR(sd)){const st=r.apprAt||effDay(r.subTs)||r.subAt||r.date,n=effWd(st,sd);add("sreq",n<=L("sreq","d"),`${lab}: answered ${n} working day(s) after approval`)}
@@ -16169,9 +16185,8 @@ function effRole(C,rk,u,A,B){const U=u.name,t=C.t,inR=d=>!!d&&d>=A&&d<=B,cur=B>=
     Rp.forEach(r=>{const v=r.v||{},pb=v.pb||{},j=r.j,no=r.no;if(pl&&j&&j.plant&&j.plant!==pl)return;
       const act=effDay(pb.actual);if(act&&pb.plan&&inR(act))add("disp",act<=pb.plan,`${no}: dispatched ${pplDiff(act,pb.plan)} day(s) after plan`);else if(!act&&!v.done&&pb.plan&&pb.plan<t&&inR(pb.plan)&&v.st!=="Cancelled"&&v.st!=="On hold")add("disp",false,`${no}: not dispatched, plan was ${dmy(pb.plan)}`);
       if(pb.final&&inR(pb.final)&&pb.finAt){const n=effWd(pb.final,pb.finAt);add("fin",n<=L("fin","d"),`${no}: final data date entered ${n} working day(s) late`)}
-      if(j){const cr=effDay(j.createdAt)||j.date;if(cr){const J=key(no);let first="";reqs.forEach(q=>{if(isJwReq(q)&&q.status!=="Draft"&&q.status!=="Cancelled"&&key(q.job||"")===J){const d=effDay(q.subTs)||q.subAt||q.date;if(d&&(!first||d<first))first=d}});
-        saved.forEach(p=>{if(p.status!=="Draft"&&effPoJw(p)&&docJobs(p).some(z=>key(z)===J)&&p.date&&(!first||p.date<first))first=p.date});if(first&&inR(first)){const n=effWd(cr,first);add("off",n<=L("off","d"),`${no}: first job work decided ${n} working day(s) after the project was made`)}}}});
-    C.T.forEach(x=>{const p=x.p;if(!inPlant(p)||p.old||!effPoJw(p)||!docJobs(p).length)return;const no="PO-"+p.no;if(x.need&&!x.noGrn){if(!x.open&&inR(x.end))add("jwt",x.delay<=0,`${no} (${docJobs(p)[0]}): back ${x.delay} day(s) late`);else if(x.open&&x.need<t&&inR(x.need))add("jwt",false,`${no} (${docJobs(p)[0]}): not back, due ${dmy(x.need)}`)}
+      if(j){const cr=effDay(j.createdAt)||j.date;if(cr){const first=C.jwF().get(key(no))||"";if(first&&inR(first)){const n=effWd(cr,first);add("off",n<=L("off","d"),`${no}: first job work decided ${n} working day(s) after the project was made`)}}}});
+    C.T.forEach(x=>{const p=x.p;if(!inPlant(p)||p.old||!C.isJw(p)||!docJobs(p).length)return;const no="PO-"+p.no;if(x.need&&!x.noGrn){if(!x.open&&inR(x.end))add("jwt",x.delay<=0,`${no} (${docJobs(p)[0]}): back ${x.delay} day(s) late`);else if(x.open&&x.need<t&&inR(x.need))add("jwt",false,`${no} (${docJobs(p)[0]}): not back, due ${dmy(x.need)}`)}
       grnsOfPO(p.no).forEach(g=>{if(!inR(g.date)||g.old)return;const rj=(g.lines||[]).filter(l=>+l.rej>0);add("rew",!rj.length,`GRN ${g.no} (${no}): ${rj.length} line(s) rejected`)})});
     plans.forEach(p=>{if(pl&&p.plant&&p.plant!==pl)return;const sh=pplShut(p);(p.steps||[]).forEach(s=>{if(s.g!=="pre"||!/colou?r\s*cod|design/i.test(s.op||"")||!s.pe||!inR(s.pe)||s.pe>t||(sh&&!s.done))return;add("ccd",!!s.done&&s.done<=s.pe,`${p.id} ${s.op}: ${s.done?"done "+pplDiff(s.done,s.pe)+" day(s) late":"not done, due "+dmy(s.pe)}`)})})}
   if(rk==="pln"){const o=C.planners(A,B).find(x=>pplW1(x.nm)===pplW1(U)&&(key(x.nm)===key(U)||String(x.nm).trim().split(/\s+/).length===1||String(U).trim().split(/\s+/).length===1));
@@ -16186,7 +16201,7 @@ function effRole(C,rk,u,A,B){const U=u.name,t=C.t,inR=d=>!!d&&d>=A&&d<=B,cur=B>=
     invoices.forEach(x=>{if(!inPlant(x)||x.cancelled||!me_(x.by,U)||!x.date)return;const c=typeof custByName==="function"?custByName(x.cust||x.party||""):null,dy=parseInt((c&&c.terms)||"60",10)||60,due=pplAdd(d10(x.date),dy);
       if(!inR(due)||due>t)return;add("pay",invDue(x)<0.5,`Invoice ${x.no}: ₹ ${fmt0(invDue(x))} not paid, due ${dmy(due)}`)});
     const SO=C.SO(),Rp=C.Rp();SO.forEach((L2,z)=>{if(!L2.some(e=>me_(e.s.by,U)))return;const r=Rp.get(key(z));if(!r||!r.j)return;const j=r.j,pb=(r.v||{}).pb||{},act=effDay(pb.actual);
-      if(!(act?inR(act):cur&&!(r.v||{}).done))return;const s=budSum(j);if(!s)return;const bad=budBad(j)||budOverTxt(j);add("bud",!bad&&!s.ov.length,`${r.no}: ${bad||s.ov.map(x=>x.h+" over by ₹ "+fmt0(x.ap-x.bu)).join(", ")}`)})}
+      if(!(act?inR(act):cur&&!(r.v||{}).done))return;C.bs=C.bs||new Map();let bz=C.bs.get(j);if(!bz){const s0=budSum(j);bz={s:s0,bad:s0?budBad(j)||budOverTxt(j):""};C.bs.set(j,bz)}const s=bz.s;if(!s)return;const bad=bz.bad;add("bud",!bad&&!s.ov.length,`${r.no}: ${bad||s.ov.map(x=>x.h+" over by ₹ "+fmt0(x.ap-x.bu)).join(", ")}`)})}
   if(rk==="hod"&&effIsHod(u)){const H=(M.hods||[]).filter(h=>h&&(key(h.hod)===key(U)||key(h.backup)===key(U))),team=new Set(H.flatMap(h=>(h.users||[]).map(x=>key(x)))),dep=u.dept||"";
     reqs.forEach(r=>{if(!inPlant(r)||!r.subTs)return;const by=String(r.chkBy||r.apprBy||"");if(r.chkTs&&sameName(by,U)&&inR(effDay(r.chkTs))){const h=effWh(r.subTs,r.chkTs);add("req",h<=L("req","wh"),`Request ${r.no}: approved after ${Math.round(h*10)/10} working hour(s)`)}
       else if(cur&&r.status==="Submitted"&&(team.has(key(r.by))||(dep&&pplDeptIs(r.dept,dep)))){const h=effWh(r.subTs,C.now);if(h>L("req","wh"))add("req",false,`Request ${r.no}: waiting ${Math.round(h*10)/10} working hour(s)`)}});
@@ -16233,6 +16248,15 @@ function effCand(C){if(C.cand)return C.cand;const S={};EFF_R.forEach(r=>S[r[0]]=
 function effOf(C,u,A,B){const k=u.name+"|"+A+"|"+B;C.memo=C.memo||new Map();if(C.memo.has(k))return C.memo.get(k);const S=effCand(C),kk=key(u.name);
   let o;try{EFF_R_SKIP=r=>r==="pln"?!C.plw.has(pplW1(u.name)):!S[r].has(kk);o=effPerson(C,u,A,B)}finally{EFF_R_SKIP=null}C.memo.set(k,o);return o}
 let EFF_R_SKIP=null;
+/* Last 6 sparkline: periods, whether a person's figure is ready, its HTML; not ready ones are filled a few people at a time after the list shows */
+const effSpP=C=>{const k=effK+effOff;C.sp=C.sp||new Map();let L=C.sp.get(k);if(L)return L;L=[];for(let i=-5;i<=0;i++){const p=effPeriod(effK,effOff+i,C.t);if(p.a<=C.t)L.push(p)}C.sp.set(k,L);return L};
+const effHas=(C,u,p)=>!!C.memo&&C.memo.has(u.name+"|"+p.a+"|"+p.b);
+const effSpH=(C,u,L)=>`<span class="effsp">${L.map(p=>{const v=effOf(C,u,p.a,p.b).sc;return`<i title="${esc(p.lbl)}: ${v==null?"–":v}" style="height:${v==null?2:Math.max(3,v*.26)}px;background:${v==null?"#c3ccd5":effCol(v)}"></i>`}).join("")}</span>`;
+function effSpLater(C){const run=++effSpRun;requestAnimationFrame(()=>setTimeout(function step(){if(run!==effSpRun||dashTab!=="eff")return;const B=$("#dashBody");if(!B)return;
+  const E=[...B.querySelectorAll("[data-effsp]")];if(!E.length)return;const L=effSpP(C),t0=performance.now();
+  for(const el of E){const u=M.users.find(x=>x.name===el.dataset.effsp);if(u)el.outerHTML=effSpH(C,u,L);else el.removeAttribute("data-effsp");if(performance.now()-t0>40)break}
+  setTimeout(step,0)},30))}
+let effSpRun=0;
 const effCol=v=>effBand(v)[1];
 function effRing(v,size,lab){const r=size/2-9,c=2*Math.PI*r,f=v==null?0:Math.max(0,Math.min(100,v))/100,col=effCol(v);
   return`<svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" role="img" aria-label="${esc(lab)} ${v==null?"none":v}"><circle cx="${size/2}" cy="${size/2}" r="${r}" fill="none" stroke="rgba(127,140,155,.25)" stroke-width="12"/><circle cx="${size/2}" cy="${size/2}" r="${r}" fill="none" stroke="${col}" stroke-width="12" stroke-linecap="round" stroke-dasharray="${c*f} ${c}" transform="rotate(-90 ${size/2} ${size/2})"/><text x="50%" y="48%" text-anchor="middle" dominant-baseline="middle" font-size="${size/3.6}" font-weight="700" fill="currentColor">${v==null?"–":v}</text><text x="50%" y="70%" text-anchor="middle" font-size="12" fill="currentColor" opacity=".8">${esc(lab)}</text></svg>`}
@@ -16268,7 +16292,7 @@ function effListHTML(C,P,users,all){const t0=Date.now(),U=users.filter((u,i,a)=>
     return{r,n:L.length,sc:L.length?Math.round(L.reduce((a,x)=>a+x.sc,0)/L.length):null,pv:Lp.length?Math.round(Lp.reduce((a,v)=>a+v,0)/Lp.length):null}});
   const vs=(a,b)=>a==null||b==null?"":`<span class="note">${a>=b?"+":""}${a-b} vs before</span>`;
   const L=R.filter(o=>!effRoleF||o.roles.some(x=>x.k===effRoleF)).sort((a,b)=>(a.sc??999)-(b.sc??999));
-  const sp=u=>{const h=[];for(let i=-5;i<=0;i++){const p=effPeriod(effK,effOff+i,C.t);if(p.a>C.t)continue;const v=effOf(C,u,p.a,p.b).sc;h.push(`<i title="${esc(p.lbl)}: ${v==null?"–":v}" style="height:${v==null?2:Math.max(3,v*.26)}px;background:${v==null?"#c3ccd5":effCol(v)}"></i>`)}return`<span class="effsp">${h.join("")}</span>`};
+  const sp=u=>{const L=effSpP(C);if(L.some(p=>!effHas(C,u,p)))return`<span class="effsp" data-effsp="${esc(u.name)}"></span>`;return effSpH(C,u,L)};effSpLater(C);
   return`<div class="effco"><div class="panel effcoR">${effRing(co,130,all?"Company":"Team")}<div><b style="font-size:17px">${all?"Company":"Team"} efficiency</b><div class="note">${esc(P.lbl)} · ${R.length} people scored${curPlant?" · "+esc(plantName(curPlant)):""}<br>${cop==null?"":(co>=cop?"↑ ":"↓ ")+Math.abs(co-cop)+" from the period before"}</div></div></div>
     <div class="effroles">${byR.map(x=>`<button type="button" class="panel effrt${effRoleF===x.r[0]?" on":""}" data-effr="${x.r[0]}" title="Show only ${esc(x.r[2])}"><span class="note">${x.r[1]} ${esc(x.r[2])} · ${x.n}</span><b style="color:${effCol(x.sc)}">${x.sc==null?"–":x.sc}</b>${vs(x.sc,x.pv)}${effBar(x.sc)}</button>`).join("")}</div></div>
     <div class="panel"><div class="row" style="gap:8px;flex-wrap:wrap;align-items:center"><h3 class="sec" style="margin:0">${all?"Everyone":"My team"}</h3>${effRoleF?`<button type="button" class="chip" data-effr="">${esc(EFF_R.find(r=>r[0]===effRoleF)[2])} only ✕</button>`:""}<span style="flex:1"></span><span class="note">Lowest first · tap a row to open</span><button class="btn" type="button" id="effXl">Excel</button></div>
