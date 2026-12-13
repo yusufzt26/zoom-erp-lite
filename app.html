@@ -8436,13 +8436,12 @@ function workItems(){
   {const SW=storeWait();if(SW.length&&has("stock.issue"))add(SW.length,"Items to hand over from store","Request lines given from store: hand over, then click Handed over","stock",true);
     else if(SW.length&&has("po.create"))add(SW.length,"Diverted to store, not handed over","Request lines given from store, the store has not handed them over yet","req");
     const mw=SW.filter(x=>x.r.by===me.name).length;if(mw&&!has("stock.issue"))add(mw,"My items to collect from store","Given from our own store for your requests","req",true)}
-  if(has("stock.issue")){const I=stockItems();W.push({n:I.filter(i=>i.bal>0.0001).length,t:"Items in stock",d:"Issue material against a Job No.",v:"stock"});W.push({n:"₹"+fmt0(Math.round(I.reduce((a,i)=>a+i.value,0))),t:"Stock value",d:"At average purchase rate",v:"stock"});const lo=lowStock().length;W.push({n:lo,t:"Below minimum stock",d:"Raise a purchase request",v:"stock",warn:true})}
-  if(has("acct.book")||has("page.acct")){const vs=vendSummary();
+  if(has("stock.issue")){const I=stockItems();W.push({n:I.filter(i=>i.bal>0.0001).length,t:"Items in stock",d:"Issue material against a Job No.",v:"stock"});if(homeSee("stock"))W.push({n:"₹"+fmt0(Math.round(I.reduce((a,i)=>a+i.value,0))),t:"Stock value",d:"At average purchase rate",v:"stock"});const lo=lowStock().length;W.push({n:lo,t:"Below minimum stock",d:"Raise a purchase request",v:"stock",warn:true})}
+  if(has("acct.book")||has("page.acct")){
     add(IP(grns).filter(g=>g.status==="With accounts").length,"GRNs to book","Enter voucher number","acct",true);
-    const od=vs.reduce((a,v)=>a+v.overdue,0),d7=vs.reduce((a,v)=>a+v.due7,0),out=vs.reduce((a,v)=>a+v.booked-v.paid,0);
-    W.push({n:"₹"+fmt0(Math.round(od)),t:"Overdue to vendors",d:"Past payment terms",v:"acct",warn:od>0,zero:od<=0});
+    if(homeSee("pay")){const vs=vendSummary(),od=vs.reduce((a,v)=>a+v.overdue,0),d7=vs.reduce((a,v)=>a+v.due7,0),out=vs.reduce((a,v)=>a+v.booked-v.paid,0);W.push({n:"₹"+fmt0(Math.round(od)),t:"Overdue to vendors",d:"Past payment terms",v:"acct",warn:od>0,zero:od<=0});
     W.push({n:"₹"+fmt0(Math.round(d7)),t:"Due in next 7 days",d:"Plan payments",v:"acct",zero:d7<=0});
-    W.push({n:"₹"+fmt0(Math.round(out)),t:"Total outstanding",d:"Booked, not yet paid",v:"acct",zero:out<=0})}
+    W.push({n:"₹"+fmt0(Math.round(out)),t:"Total outstanding",d:"Booked, not yet paid",v:"acct",zero:out<=0})}}
   {const mine=capaToMe().length;if(mine)add(mine,"CAPA RCA to write","Allotted to you by QC: write the root cause and actions","qc",true);
    if(has("qc.edit")){const P=capa.filter(capaInPl);add(P.filter(c=>(c.status||"Open")==="Open").length,"CAPAs to allot","Raised, give each to the person responsible for RCA","qc",true);add(P.filter(c=>c.status==="RCA given").length,"CAPA RCAs to approve","Correct the wording, approve and close","qc",true)}}
   try{if(budSee()){const n=budAlerts().filter(a=>!a.seen).length;add(n,"Project budget alerts","Headings that reached 90% or went over budget","pj",true)}}catch(e){}
@@ -17289,6 +17288,11 @@ const HQA=[["inv","🧾","New sales invoice","From a customer order","inv"],["pr
   ["att","🕘","Today's attendance","Who is in, who is absent"],["lv","🌴","Approve leave","Leave, gate pass, overtime","",()=>lvCan()],["pay","💰","This month's salary","Salary, slips, deductions"],
   ["hr","💵","Petty cash","Ask for cash, cash book","pcr",()=>has("hr.create")],["adv","💸","Salary advances","Requests and payments"],["plog","📓","Production log","What was made today"],
   ["qc","🔍","Raise CAPA","Customer complaint or rework","capa",()=>has("qc.create")],["mnt","🛠️","Report breakdown","Machine stopped or a problem","mr"]];
+/* money and stock tiles on Home (owner 2026-12-13: "not required in dashboard of planner or any other shopfloor person"; Production this week stays).
+   A planner or HOD may hold acct.view / stock.view for their work, so the right alone is not enough: the job (role) or department must fit.
+   pay = To pay; pur = purchase totals + purchase chart; stock = Stock alerts, Stock value, Items to reorder. Director / Admin (isBoss) see all. */
+const homeSee=k=>{if(!me)return false;if(isBoss())return true;const J=[me.role,me.dept].map(x=>String(x||"").trim().toLowerCase()),is=x=>J.includes(x);
+  return k==="pay"?is("accounts"):k==="pur"?is("accounts")||is("purchase"):k==="stock"?is("accounts")||is("purchase")||is("store"):true};
 function renderHome(){
   renderBackup();renderPend();
   $("#homeHello").textContent=`Welcome, ${me.name}`;$("#homeDate").textContent=`${me.role}${me.dept?" · "+me.dept:""} · ${dmy(today())}`;
@@ -17306,14 +17310,14 @@ function renderHome(){
   const K=[];
   if(can("inv")){K.push(kpi("Sales this month",kpiL(D.salesM),trendTxt(D.salesM,D.salesPM),{go:"inv",gst:gstTxt(D.salesM,D.salesMG),split:hSplit("salesM")}));K.push(kpi("Sales this year (FY)",kpiL(D.salesFY),`${dmy(D.fs)} to today, before GST`,{go:"inv",gst:gstTxt(D.salesFY,D.salesFYG),split:hSplit("salesFY")}));
     K.push(kpi("To collect",kpiL(D.recv),D.old>0.5?`${kpiL(D.old)} older than 60 days${D.TL?" · "+tlHint():""}`:obHint("cust",D)||"from customers",{go:obGo("cust",D)||"inv",tone:D.recv>0.5?"warn":"",split:hSplit("recvP",D.recv)}))}
-  if(can("acct"))K.push(kpi("To pay",kpiL(D.payb),obHint("sup",D)||"to vendors",{go:obGo("sup",D)||"acct",split:hSplit("paybP",D.payb)}));
-  if(can("acct")||can("saved"))K.push(kpi("Purchases this year",kpiL(D.purFY),tlPurFrom()?"from Tally, before GST":"before GST",{go:can("acct")?"acct":"saved",gst:gstTxt(D.purFY,D.purFYG),split:hSplit("purFY")}));
-  if(can("stock"))K.push(kpi("Stock alerts",fmt0(D.alerts),"items at zero or below minimum",{go:"stock",tone:D.alerts?"warn":""}));
+  if(can("acct")&&homeSee("pay"))K.push(kpi("To pay",kpiL(D.payb),obHint("sup",D)||"to vendors",{go:obGo("sup",D)||"acct",split:hSplit("paybP",D.payb)}));
+  if((can("acct")||can("saved"))&&homeSee("pur"))K.push(kpi("Purchases this year",kpiL(D.purFY),tlPurFrom()?"from Tally, before GST":"before GST",{go:can("acct")?"acct":"saved",gst:gstTxt(D.purFY,D.purFYG),split:hSplit("purFY")}));
+  if(can("stock")&&homeSee("stock"))K.push(kpi("Stock alerts",fmt0(D.alerts),"items at zero or below minimum",{go:"stock",tone:D.alerts?"warn":""}));
   if(can("prod"))K.push(kpi("Production this week",D.ops.length?fmt0(Math.round(D.hrs*10)/10)+" h":"—",D.ops.length?`${D.ops.length} operation${D.ops.length>1?"s":""} done · ${D.J.length} jobs open`:D.J.length?`${D.J.length} jobs open, nothing logged yet`:"no job cards yet",{go:"prod",tone:D.late.length?"warn":""}));
   $("#homeKpi").innerHTML=K.join("");$("#homeKpi").hidden=!K.length;
   {const q=hqmHtml(false);$("#homeHqm").innerHTML=q?`<h2 class="sec dsec">HR, Maintenance and QC right now</h2>${q}`:"";$("#homeHqm").hidden=!q}
-  const showChart=can("inv")||can("acct");$("#homeChart").hidden=!showChart;
-  if(showChart){const ser=X=>{const S=[];if(can("inv"))S.push({name:"Sales",c:"var(--s1)",vals:X.sales12});if(can("acct")||can("saved"))S.push({name:"Purchases",c:"var(--s4)",vals:X.purch12});return S};
+  const showChart=can("inv")||(can("acct")&&homeSee("pur"));$("#homeChart").hidden=!showChart;
+  if(showChart){const ser=X=>{const S=[];if(can("inv"))S.push({name:"Sales",c:"var(--s1)",vals:X.sales12});if((can("acct")||can("saved"))&&homeSee("pur"))S.push({name:"Purchases",c:"var(--s4)",vals:X.purch12});return S};
     const S=ser(D),ttl=`${S.length>1?"Sales vs purchases":S[0].name}, last 12 months`,nt=`Before GST. Sales are invoices less credit notes; purchases are ${tlPurFrom()?"Tally purchases less debit notes":"booked GRNs"}.`;
     if(HP){const mx=niceMax(Math.max(1000,...HP.flatMap(x=>ser(x.D).flatMap(s=>s.vals))));
       $("#homeChart").innerHTML=`<h3>${ttl}, by plant</h3><div class="note">${nt} Both plants on the same scale.</div><div class="hpcharts">${HP.map(x=>`<div class="hpchart"><b>${esc(x.p.name)}</b>${vBars(D.MS,ser(x.D),{money:true,max:mx})}</div>`).join("")}</div>`}
@@ -17496,19 +17500,19 @@ function homeTabHtml(k,D){const t=today(),K=[];let h="";
     K.push(kpi("Requests waiting",fmt0(st("Submitted")+st("Checked")),"with department head or approver",{go:"req"}),kpi("Lines to buy",fmt0(pendToOrder().length),"approved, not on a PO yet",{go:can("buy")?"buy":"req",tone:pendToOrder().length?"warn":""}),
       kpi("POs for approval",fmt0(P.filter(p=>p.status==="Pending approval").length),"waiting to be signed",{go:can("appr")?"appr":"saved"}),kpi("Material due",fmt0(P.filter(p=>p.status==="Approved"&&!p.closed).length),"approved POs still open",{go:"saved"}),
       kpi("Late from supplier",fmt0(P.filter(p=>!p.closed&&p.needBy&&p.needBy<t&&p.status==="Approved").length),"past the required date",{go:"saved",tone:P.some(p=>!p.closed&&p.needBy&&p.needBy<t&&p.status==="Approved")?"warn":""}));
-    if(can("acct")||can("saved"))K.push(kpi("Purchases this month",kpiL(D.purM),purSrc()+", before GST",{go:can("acct")?"acct":"saved",gst:gstTxt(D.purM,D.purMG),split:hSplit("purM")}),kpi("Purchases this year",kpiL(D.purFY),tlPurFrom()?"from Tally, before GST":"before GST",{go:can("acct")?"acct":"saved",gst:gstTxt(D.purFY,D.purFYG),split:hSplit("purFY")}));
+    if((can("acct")||can("saved"))&&homeSee("pur"))K.push(kpi("Purchases this month",kpiL(D.purM),purSrc()+", before GST",{go:can("acct")?"acct":"saved",gst:gstTxt(D.purM,D.purMG),split:hSplit("purM")}),kpi("Purchases this year",kpiL(D.purFY),tlPurFrom()?"from Tally, before GST":"before GST",{go:can("acct")?"acct":"saved",gst:gstTxt(D.purFY,D.purFYG),split:hSplit("purFY")}));
     h+=`<div class="kpis">${K.join("")}</div>`;
-    if(can("acct")||can("saved"))h+=`<div class="panel dchart"><h3>Purchases, last 12 months</h3><div class="note">${purSrc()}, before GST</div>${hBars12("purch12","Purchases","var(--s4)",D)}</div>`;
+    if((can("acct")||can("saved"))&&homeSee("pur"))h+=`<div class="panel dchart"><h3>Purchases, last 12 months</h3><div class="note">${purSrc()}, before GST</div>${hBars12("purch12","Purchases","var(--s4)",D)}</div>`;
     h+=homeList("POs waiting for approval",[["PO"],["Supplier"],["Date","dt"],["Value","num"]],P.filter(p=>p.status==="Pending approval").slice(0,8).map(p=>[esc(p.no),esc(p.sup||""),dmy(p.date),fmt0(Math.round(+p.total||0))]),"Nothing is waiting for approval.",can("appr")?"appr":"saved")}
   if(k==="store"){const due=saved.filter(p=>inPlant(p)&&p.status==="Approved"&&!p.closed&&pendingLines(p).length),G=grns.filter(inPlant),L=lowStock();
     K.push(kpi("POs waiting for material",fmt0(due.length),"create a GRN when it arrives",{go:"grn"}),kpi("GRNs this month",fmt0(G.filter(g=>m7(g.date)===D.cm).length),`${G.filter(g=>g.date===t).length} today`,{go:"grn"}),kpi("GRNs with accounts",fmt0(G.filter(g=>g.status==="With accounts").length),"not yet booked",{go:"grn"}));
-    if(can("stock"))K.push(kpi("Stock value",kpiL(D.stv),"at average purchase rate",{go:"stock"}),kpi("Stock alerts",fmt0(D.alerts),"items at zero or below minimum",{go:"stock",tone:D.alerts?"warn":""}));
+    if(can("stock")&&homeSee("stock"))K.push(kpi("Stock value",kpiL(D.stv),"at average purchase rate",{go:"stock"}),kpi("Stock alerts",fmt0(D.alerts),"items at zero or below minimum",{go:"stock",tone:D.alerts?"warn":""}));
     if(has("rgp.manage"))K.push(kpi("Returnable challans out",fmt0(rgps.filter(c=>c.status!=="Closed").length),`${rgps.filter(c=>c.status!=="Closed"&&c.expected&&c.expected<t).length} overdue`,{go:"grn"}));
     h+=`<div class="kpis">${K.join("")}</div>`;
     h+=homeList("POs waiting for material",[["PO"],["Supplier"],["Required by","dt"],["Lines pending","num"]],due.slice(0,8).map(p=>[esc(p.no),esc(p.sup||""),p.needBy?dmy(p.needBy):"-",pendingLines(p).length]),"No material is due.","grn");
     if(has("rgp.manage")||has("rgp.view")){const O=rgps.filter(c=>inPlant(c)&&c.status!=="Closed");h+=`<div class="row" style="gap:8px">${has("rgp.manage")?`<button type="button" class="btn primary" data-go="grn" data-new="rgp">+ New returnable challan</button>`:""}<span class="note">Material going out to a vendor for job work, repair or trial.</span></div>`;
       h+=homeList("Returnable challans still out",[["Challan"],["Sent to"],["Purpose"],["Return by","dt"],["Pending","num"]],byNew(O).slice(0,8).map(c=>[`${esc(rcLbl(c))}`,esc(c.party||""),esc(c.purpose||""),c.expected?`<span${c.expected<t?' style="color:var(--danger);font-weight:600"':""}>${dmy(c.expected)}</span>`:"-",fmt0(rgpPend(c))]),"No material is out on returnable challans.","grn")}
-    if(can("stock"))h+=homeList("Items to reorder",[["Item"],["In stock","num"],["Minimum","num"],["Order","num"]],L.slice(0,10).map(r=>[esc(r.it.name),fmt0(r.bal),fmt0(r.min),fmt0(r.order)]),"No item is below its minimum stock.","stock")}
+    if(can("stock")&&homeSee("stock"))h+=homeList("Items to reorder",[["Item"],["In stock","num"],["Minimum","num"],["Order","num"]],L.slice(0,10).map(r=>[esc(r.it.name),fmt0(r.bal),fmt0(r.min),fmt0(r.order)]),"No item is below its minimum stock.","stock")}
   if(k==="prod"){h+=`<div class="kpis">${prodTiles().map(w=>kpi(w.t,esc(String(w.n)),esc(w.d),{go:"prod",tone:w.warn?"warn":""})).join("")}${kpi("Logged this week",D.ops.length?fmt0(Math.round(D.hrs*10)/10)+" h":"—",D.ops.length+" operations done",{go:"prod"})}</div>`;
     h+=homeList("Open jobs by due date",[["Job"],["Customer"],["Status"],["Due","dt"],["Done","num"]],D.J.slice().sort((a,b)=>(a.due||"9").localeCompare(b.due||"9")).slice(0,10).map(j=>[esc(j.no),esc(j.cust||""),stChip(j.status),j.due?`<span${j.due<t?' style="color:var(--danger);font-weight:600"':""}>${dmy(j.due)}</span>`:"-",jobPct(j)+"%"]),"No open job cards.","prod")}
   return h}
