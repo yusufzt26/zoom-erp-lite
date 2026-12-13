@@ -7,7 +7,7 @@ assert.ok(app.includes(".fpop,#grnForm.gpop,.modal>*,.zask-box,.updcard,.pa-xls-
 assert.ok(app.includes(".hlpbox{border-left:1px solid var(--popline)}"), "Help side panel edge");
 assert.ok(/max-width:640px\)\{#grnForm\.gpop\{[^}]*border:0\}/.test(app), "full-screen GRN on the phone has no edge");
 assert.ok(app.includes('const ZX_BTN=`<button type="button" class="zx" data-zx data-ztback title="Close" aria-label="Close this window">×</button>`'), "× only, closes through the shared Back (unsaved warning)");
-assert.ok(app.includes("Minimise</button>${ZX_BTN}`"), "form pop-ups: × after Minimise");
+assert.ok(app.includes("⧉ New tab</button>${ZX_BTN}`"), "form pop-ups: × after Minimise");
 assert.ok(app.includes('id="btn-g-cancel">Cancel</button>${ZX_BTN}</div>'), "GRN pop-up: × after Cancel");
 assert.ok(app.includes("navMback(n);zxAdd(n);mmAdd(n);") && app.includes("new MutationObserver(()=>{navMback(n);zxAdd(n);mmAdd(n)})"), "every .modal window and the confirm box get the ×");
 assert.ok(app.includes('n.classList.contains("pa-xls")||n.classList.contains("updbox"))zxAdd(n)'), "parameter sheet viewer and update notice too");
