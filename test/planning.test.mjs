@@ -55,7 +55,7 @@ assert.ok(app.includes("function pplTT(op,who,T,cls)") && app.includes('pplMTbl(
 console.log("planning time to close ok");
 assert.ok(app.includes('A(on,"Plan steps to close","ppl",M,s=>s.ps)') && app.includes('if(g.dataset.dgo==="ppl")pplTab="my"'), "plan steps on every user's My dashboard");
 console.log("planning dashboard tasks ok");
-assert.ok(app.includes("function pplCopyApply(p,src,v)") && app.includes('id="ppl-copy"') && app.includes("data-pcopy"), "copy plan from a previous project");
+assert.ok(app.includes("function pplCopyApply(p,src,v)") && !app.includes('id="ppl-copy"') && !app.includes('id="ppl-fit"') && !app.includes('id="ppl-bomout"'), "copy plan code kept, Copy / Dates from final data / BOM sheet buttons removed (owner 2026-12-13)");
 console.log("planning copy ok");
 assert.ok(app.includes("function pplShLoad(C,doneOld)") && app.includes('fetch("/ppl-sheet.json"') && app.includes('id="ppl-shl"'), "Project Plan sheet load for open projects");
 assert.ok(JSON.parse(readFileSync(new URL("../public/ppl-sheet.json", import.meta.url), "utf8")).s2.ZT2398.steps.length > 50, "sheet data shipped");
