@@ -93,3 +93,8 @@ console.log("wkd cause ok");
   assert.match(my, /"Ready "\+dw\(it\.act\)/);
 }
 console.log("wkd ready ok");
+// owner 2026-12-13: pick the day (Fri to Thu, day + date) for each project while adding
+assert.match(app, /data-wkdaddd="\$\{esc\(x\.no\)\}"/, "day picker beside each project in Add projects");
+assert.match(app, /day:\(sd&&sd\.value\)\|\|a/, "Add ticked uses the picked day");
+assert.match(app, /x\.dataset\.wkdaddd\)\{const c=x\.closest\("\.wkda"\)\.querySelector\("\[data-wkdadd\]"\);if\(c\)c\.checked=true/, "picking a day ticks the project");
+console.log("wkd add day ok");
