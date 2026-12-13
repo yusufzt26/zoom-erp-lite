@@ -127,3 +127,9 @@ assert.match(app, /const WKD_DT_TILL="2026-12-17",WKD_DT_OPS=\["Ready for dispat
 assert.match(app, /function wkdDtOk\(\)\{return wkdBoss\(\)&&today\(\)<=WKD_DT_TILL\}/);
 assert.match(app, /if\(v\)\{y\.done=v;y\.doneBy=me\.name;/, "a date saved by Admin counts as a person's tick");
 console.log("wkd admin dates ok");
+// owner 2026-12-13: Ready for dispatch -> Dispatched same day or max next day (setting dsp, default 1); dispatch steps not on the person queue
+assert.match(app, /dsp:s\.dsp!=null&&s\.dsp!==""\?Math\.max\(0,\+s\.dsp\):1,/);
+assert.match(app, /if\(r&&\+s\.hrs&&!pplDspStep\(s\)\)E\.push/, "Dispatched / Delivered never queue behind the stores person's hours");
+assert.match(app, /if\(pplIsDsp\(s\)\)\{ps=pplWdAdd\(d,T\.dsp\);pe=ps\}/, "linked re-dating uses the gap");
+assert.match(app, /data-mc="dsp"/, "editable in Masters > Calendar & rules");
+console.log("ready->dispatched gap ok");
