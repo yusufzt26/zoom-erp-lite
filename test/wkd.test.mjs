@@ -104,3 +104,8 @@ console.log("wkd add day ok");
   assert.match(f, /No list made for this week yet[\s\S]*return`<div class="wkdban wkd0 wkdmin">/, "one line only when folded");
   assert.match(app, /if\(window\.scrollY<=4\)wkdAuto=false;try\{h=wkdStripHTML\(\)\}/, "back at top on opening Home = open"); }
 console.log("wkd open strip ok");
+// owner 2026-12-13: add any project by hand: passed dates, all open, earlier (dispatched) ones; search looks at every project
+assert.match(app, /data-wkdaddf="\$\{k\}"/); assert.match(app, /\["open","All open projects"\],\["all","All projects \(incl\. dispatched\)"\]/);
+assert.match(app, /const F=q\?"all":wkdAddF,src=F==="all"\?wkdAllRows\(\):pplOpenRows\(\)/, "search covers every project");
+assert.match(app, /function wkdAllRows\(\)\{const g=DGEN\+"\|"\+curPlant;/, "all projects cached per data change");
+console.log("wkd add any ok");
