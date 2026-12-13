@@ -22,7 +22,7 @@ console.log("plangantt ok");
 {const GB=body("function pplGanttBoard(){", "/* CUSTOMER GANTT"),G1=body("function pplGB1(", "function pplGanttBoard(");
 assert.ok(G1.includes("exp=p.hold?\"\":dn?") && G1.includes("late=plan&&exp&&exp>plan?pplDiff(exp,plan):0,k=p.hold?\"h\":late>7?\"r\":late>0?\"a\":\"g\""), "one status per project from new expected vs planned dispatch: >7 d red, 1-7 orange, on time green, hold grey");
 assert.ok(GB.includes("<span class=\"pgbpl\"><i>Planned dispatch </i>") && GB.includes("<i>New expected </i>") && GB.includes("🚚 ${esc(pplGd(g.exp))}"), "planned and new expected dispatch shown on every row and at the bar end");
-assert.ok(GB.includes("sort((a,b)=>b.late-a.late") && GB.includes('data-pglf="${k}"') && app.includes('if(gf){pplGF=gf.dataset.pglf;renderPpl();return}'), "most late first, filter chips by status");
+assert.ok(GB.includes("sort((a,b)=>b.late-a.late") && GB.includes('data-pglf="${k}"') && app.includes('if(gtf){pplGtF=gtf.dataset.pglf;renderPpl();return}'), "most late first, filter chips by status");
 assert.ok(!GB.includes("pplGanttDraw(") && !GB.includes("pplGLegend()"), "board no longer uses the two-bar step chart");
 assert.ok(app.includes("@media (max-width:640px){.pgbr{grid-template-columns:1fr auto"), "phone: one card per project");}
 console.log("gantt board simple ok");
