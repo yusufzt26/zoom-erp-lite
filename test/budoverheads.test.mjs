@@ -43,5 +43,5 @@ j = mk(); j.budX.splice(1, 1); j.bud["Raw material"] = 34000; B.budShift(j);
 assert.equal(j.budOH, undefined); assert.ok(/over the set limit ₹ 45000 by ₹ 4000$/.test(B.budOverTxt(j)));
 // class / value still needed before Save
 assert.ok(app.includes('if(!budCls(j))return"Pick the mould class first') && app.includes('return"Link the sales order or fill the value of mould base before the budget";return""}'));
-assert.ok(app.includes('const bad=budBad(j)||budOverTxt(j);add("bud"'), "efficiency still counts an over-limit budget");
+assert.ok(app.includes('bad:s0?budBad(j)||budOverTxt(j):""}') && app.includes('const bad=bz.bad;add("bud"'), "efficiency still counts an over-limit budget");
 console.log("budget overheads ok");

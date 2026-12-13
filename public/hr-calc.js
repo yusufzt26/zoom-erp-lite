@@ -743,7 +743,7 @@
     var av = Math.round(100 * (11 - dt) / 11), pr = Math.round(100 * run * dod / 11), w = (num(x.str) * 1.2 + num(x.ang) * 4) * dod;
     return { dod: dod, dt: dt, run: Math.round(run * 100) / 100, av: av, pr: pr, oee: w ? Math.round(100 * (w / (w + num(x.rej))) * (av * pr / 10000)) : 0, w: w };
   }
-  var PLOG_DT = ["Machine Breakdown", "No Manpower", "No Material", "No Orders", "Power Shutdown"];
+  var PLOG_DT = ["Machine Breakdown", "No Manpower", "No Material", "No Orders", "Power Shutdown", "Program issue"]; // Program issue added (owner 2026-12-13)
   var PLOG_KINDS = { gd: "Gundrill production", vmc: "VMC machine hours", cam: "CAM programming" };
   /* month score per operator from the day sheets: days [{ kind, plant, date, rows: [{ op, opn, ... }] }], who(row) → employee id or "" */
   function plogScores(days, m, plant, who, macDod) {
