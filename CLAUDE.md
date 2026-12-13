@@ -41,3 +41,11 @@ node tools/speed/boot.mjs http://localhost:8124/ 6 phone        # first and next
 ```
 Run the same on a build of `origin/develop` (port 8123) and show both in the before/after image. A new page over 1 s on the phone run needs a reason in the PR.
 `test/speedrules.test.mjs` fails on the patterns above that can be found in the source.
+
+## Light / dark colours (owner, 2026-12-13: text unreadable after switching modes)
+
+Use theme colours: `var(--ink)`, `var(--muted)`, `var(--tint)`, `var(--sugg-bg)`, `var(--danger)`, `var(--ok)`… White text only on
+`var(--accent-solid)` / `var(--danger-solid)` / `var(--ok-solid)` (plain `--accent`/`--danger` turn light in dark mode).
+A hard-coded light background or dark text colour must be written `var(--b-e4f4ea,#e4f4ea)` / `var(--t-8a4500,#8a4500)`:
+`node tools/theme/fix.mjs && sh build.sh` does that and writes the dark partners. `test/darkmode.test.mjs` fails otherwise.
+A colour that must stay the same in both modes (e.g. dark letters on a fixed bright chip): write it as `rgb(...)`.
