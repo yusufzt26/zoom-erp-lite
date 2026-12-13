@@ -204,7 +204,7 @@ table.lt td.dt{white-space:nowrap}table.lt td.upd{color:var(--muted);font-size:1
 table.lt .chip{text-transform:none;letter-spacing:0;font-size:12.5px;padding:4px 10px 4px 9px;margin:1px 0}table.lt .chip::before{content:"";display:inline-block;width:6px;height:6px;border-radius:50%;background:currentColor;margin-right:6px;vertical-align:2px}
 table.lt td.act{text-align:right}table.lt td.act .acts{display:inline-flex;flex-direction:column;gap:6px;align-items:stretch}table.lt td.act .btn{white-space:nowrap}
 table.lt th.sel,table.lt td.sel{text-align:left;width:36px}table.lt .btn.pdf{background:#2e6b45;border-color:#2e6b45;color:#fff}
-[data-rowck="1"]{cursor:pointer}table.lt tr[data-rowck="1"]:hover td,.listrow[data-rowck="1"]:hover{background:color-mix(in srgb,var(--accent) 6%,transparent)}table.lt tr[data-ri]{cursor:pointer}table.lt tr[aria-selected="true"] td{background:var(--sugg-bg)}
+button.ropen{display:none!important}[data-rowck="1"]{cursor:pointer}table.lt tr[data-rowck="1"]:hover td,.listrow[data-rowck="1"]:hover{background:color-mix(in srgb,var(--accent) 6%,transparent)}table.lt tr[data-ri]{cursor:pointer}table.lt tr[aria-selected="true"] td{background:var(--sugg-bg)}
 @media (max-width:640px){table.lt thead{display:none}table.lt,table.lt tbody{display:block}table.lt tr{display:grid;grid-template-columns:1fr 1fr;gap:4px 12px;padding:12px 0;border-bottom:1px solid var(--line)}
 table.lt td{display:block;padding:0;border:0}table.lt td[data-l]::before{content:attr(data-l);display:block;font-family:"IBM Plex Sans",system-ui,sans-serif;font-weight:600;font-size:10.5px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}
 table.lt td.num{text-align:left}table.lt td.act{grid-column:1/-1;text-align:left}table.lt td.act .acts{flex-direction:row}table.lt td.act::before{display:none}}
@@ -1891,10 +1891,20 @@ document.addEventListener("click",e=>{const b=e.target.closest&&e.target.closest
    the actions cell inside the row keep working as before; rows that already do something on a click, form line rows with boxes to type in,
    and a click that ends a text selection (copying a number) are left alone. Works the same on phone cards. */
 const ROW_SKIP="a,button,input,select,textarea,label,summary,[contenteditable],[role=button],[role=menu],[role=menuitem],.acts,.jwacts,td.act,td.sel,[data-ri],tr[data-h],tr.bgrp,tr.gdrow,.reqrow";
-function rowOf(el){const r=el&&el.closest&&el.closest("tr,.listrow");if(!r||r.closest("thead,tfoot"))return null;if(rowOwnOpen(r))return r;if(r.querySelector("input:not([type=checkbox]):not([disabled]),select,textarea"))return null;return r}
+const ROW_EL="tr,.listrow,.fu,.empcard,[data-rowbox]";
+function rowOf(el){const r=el&&el.closest&&el.closest(ROW_EL);if(!r||r.closest("thead,tfoot"))return null;if(rowOwnOpen(r))return r;if(r.querySelector("input:not([type=checkbox]):not([disabled]),select,textarea"))return null;return r}
 /* a button marked data-rowopen is what a click on its row opens (owner 2026-12-10: lists that opened nothing now open their window); such rows open even with type-in boxes */
-function rowOwnOpen(r){const b=[...r.querySelectorAll("[data-rowopen]")].find(b=>!b.disabled&&b.closest("tr,.listrow")===r);return b||null}
-function rowOpenBtn(r){const bs=[...r.querySelectorAll("button")].filter(b=>!b.disabled&&b.closest("tr,.listrow")===r&&(b.getClientRects().length||b.closest(".am-menu"))),f=t=>bs.find(b=>b.textContent.trim()===t);return rowOwnOpen(r)||f("View")||f("Open")||f("Review")||f("Edit")||null}
+function rowOwnOpen(r){const b=[...r.querySelectorAll("[data-rowopen]")].find(b=>!b.disabled&&b.closest(ROW_EL)===r);return b||null}
+function rowOpenBtn(r){const bs=[...r.querySelectorAll("button")].filter(b=>!b.disabled&&b.closest(ROW_EL)===r&&(b.getClientRects().length||b.closest(".am-menu")||b.classList.contains("ropen"))),f=t=>bs.find(b=>b.textContent.trim()===t);return rowOwnOpen(r)||f("View")||f("Open")||f("Review")||f("Edit")||null}
+/* owner 2026-12-13 "remove this Open button for every list, click the line to open, like the Projects list": a list row's own
+   Open / View button is hidden (class ropen) when a click on the row already opens the same thing; the button stays in the page so the
+   row click (rowOpenBtn) still uses it. Rows where a click would not open it (rows with type-in boxes, rows with their own other click)
+   keep the button. Runs on the new rows only, from the same redraw watcher as the More menu (amScan). */
+const ROP_TXT=new Set(["Open","View"]),ROP_OWN="tr[data-h],tr.bgrp,tr.gdrow,.reqrow";
+function ropScan(R){for(const n of R){if(!n.isConnected||!n.querySelectorAll)continue;for(const b of n.querySelectorAll("button:not(.ropen):not(.linkbtn)")){
+  if(b.disabled||!ROP_TXT.has(b.textContent.trim()))continue;const r=rowOf(b);if(!r||r.matches(ROP_OWN)||r.closest(".modal form,[data-norop]"))continue;
+  const own=rowOwnOpen(r);if(own&&own!==b)continue;if(r.matches("[data-ri],tr[data-ppl]")||ropPick(r)===b)b.classList.add("ropen")}}}
+function ropPick(r){const bs=[...r.querySelectorAll("button")].filter(b=>!b.disabled&&b.closest(ROW_EL)===r),f=t=>bs.find(b=>b.textContent.trim()===t);return f("View")||f("Open")||null}
 document.addEventListener("click",e=>{if(e.defaultPrevented||e.button!==0||e.ctrlKey||e.metaKey||e.shiftKey||e.altKey)return;const t=e.target;if(!t||!t.closest||t.closest(ROW_SKIP))return;
   const sel=window.getSelection&&String(window.getSelection()||"");if(sel.trim())return;const r=rowOf(t),b=r&&rowOpenBtn(r);if(b)b.click()});
 document.addEventListener("pointerover",e=>{const t=e.target;if(!t||!t.closest||t.closest(ROW_SKIP))return;const r=rowOf(t);if(r&&!r.dataset.rowck)r.dataset.rowck=rowOpenBtn(r)?"1":"0"});
@@ -1971,7 +1981,7 @@ const ltActs=(...b)=>`<span class="acts">${b.filter(Boolean).join("")}</span>`;
 /* Row actions drop-down (owner asked 2026-11-28 "make this as drop down menu to reduce page width", for every list).
    In any list row whose actions have 3 or more buttons, the primary button (else the first) stays and the rest move,
    as the same elements, into a "More ▾" menu, so every click handler keeps working. Runs after each list redraw. */
-const amVis=b=>!b.hidden&&b.style.display!=="none";
+const amVis=b=>!b.hidden&&b.style.display!=="none"&&!b.classList.contains("ropen");
 function amPack(box){box.dataset.am="1";const B=[...box.children].filter(b=>b.matches("button,a.btn")&&!b.classList.contains("am-tog"));
   const V=B.filter(amVis);if(V.length<3)return;const keep=V.find(b=>b.classList.contains("primary"))||V[0];
   const w=document.createElement("span");w.className="am";
@@ -2007,7 +2017,7 @@ addEventListener("resize",amClose);
 document.addEventListener("keydown",e=>{if(!amOpen)return;if(e.key==="Escape"){const t=amOpen.previousElementSibling;amClose();t&&t.focus();return}
   if(KB_KEYS.includes(e.key)||e.key==="Home"||e.key==="End"){const B=[...amOpen.querySelectorAll("button")].filter(amVis),i=B.indexOf(document.activeElement);const t=kbNav(e.key,i,B.length,kbPer(amOpen,"button"));if(t!=null){e.preventDefault();B[t].focus()}}});
 {let amT=0,amR=new Set();new MutationObserver(M=>{for(const r of M)for(const n of r.addedNodes)if(n.nodeType===1)amR.add(n);
-  if(!amT&&amR.size)amT=requestAnimationFrame(()=>{amT=0;const R=amR;amR=new Set();const R1=[...R].filter(n=>!(n.parentElement&&R.has(n.parentElement)));amScan(R.size>400?null:R1);pgScan(R1)})}).observe(document.body,{childList:true,subtree:true})}
+  if(!amT&&amR.size)amT=requestAnimationFrame(()=>{amT=0;const R=amR;amR=new Set();const R1=[...R].filter(n=>!(n.parentElement&&R.has(n.parentElement)));ropScan(R1);amScan(R.size>400?null:R1);pgScan(R1)})}).observe(document.body,{childList:true,subtree:true})}
 const poBy=s=>((s.history||[]).find(h=>h.action==="Sent for approval")||(s.history||[])[0]||{}).by||s.by||"";
 const poUpd=s=>s.savedAt||((s.history||[]).slice(-1)[0]||{}).at||s.approvedAt||s.date;
 const PO_COLS=[["PO number","no"],["Project"],["Vendor"],["PO date","dt"],["Amount","num"],["Purchaser"],["Status"],["Updated","upd"],["Actions","act"]];
@@ -9479,7 +9489,7 @@ let cdrafts=store.get("cdraft",[]);const saveCd=()=>store.set("cdraft",cdrafts);
 const cdOpenInv=()=>cdrafts.filter(x=>x&&x.kind==="inv"&&x.status==="Open"&&inPlant(x));
 function cdRender(){const B=$("#inv-cdrafts");if(!B)return;const L=cdOpenInv();B.hidden=!L.length;if(!L.length){B.innerHTML="";return}const can=has("inv.create");
   B.innerHTML=`<div class="panel stack cdraft" style="background:#f5f8ff;border:1px dashed #7a9cc6;margin:6px 0;padding:10px"><div class="row" style="gap:8px"><b>Drafts made by Claude</b><span class="chip sugg">${L.length}</span><span class="note" style="margin:0">Asked for by ${esc([...new Set(L.map(x=>x.by||""))].filter(Boolean).join(", ")||"the owner")}. No invoice number yet: open one, check it and save it to give it the number.</span></div>
-  ${L.map(x=>`<div class="row" style="gap:6px 12px;flex-wrap:wrap;align-items:center;border-top:1px solid var(--line,#dde3ea);padding-top:8px"><span style="flex:1 1 260px;min-width:0"><b>${esc(x.cust)}</b> <span class="note" style="margin:0">${esc(plantName(x.plant))} · ${ltD(x.date)}</span><br><span class="small">${esc((x.lines||[]).map(l=>`${l.desc} × ${l.qty} ${l.unit||""}`).join("; ").slice(0,160))}</span>${x.note?`<br><span class="note" style="margin:0">${esc(x.note)}</span>`:""}</span><b style="font-family:var(--mono)">₹ ${fmt(x.grand||0)}</b><span class="note" style="margin:0">with GST</span>${can?`<span style="white-space:nowrap"><button class="btn primary" type="button" data-cdopen="${esc(x.id)}">Open</button> <button class="btn" type="button" data-cddel="${esc(x.id)}" aria-label="Remove draft">Remove</button></span>`:""}</div>`).join("")}</div>`}
+  ${L.map(x=>`<div class="row" data-rowbox style="gap:6px 12px;flex-wrap:wrap;align-items:center;border-top:1px solid var(--line,#dde3ea);padding-top:8px"><span style="flex:1 1 260px;min-width:0"><b>${esc(x.cust)}</b> <span class="note" style="margin:0">${esc(plantName(x.plant))} · ${ltD(x.date)}</span><br><span class="small">${esc((x.lines||[]).map(l=>`${l.desc} × ${l.qty} ${l.unit||""}`).join("; ").slice(0,160))}</span>${x.note?`<br><span class="note" style="margin:0">${esc(x.note)}</span>`:""}</span><b style="font-family:var(--mono)">₹ ${fmt(x.grand||0)}</b><span class="note" style="margin:0">with GST</span>${can?`<span style="white-space:nowrap"><button class="btn primary" type="button" data-cdopen="${esc(x.id)}">Open</button> <button class="btn" type="button" data-cddel="${esc(x.id)}" aria-label="Remove draft">Remove</button></span>`:""}</div>`).join("")}</div>`}
 $("#inv-cdrafts").addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;
   if(b.dataset.cdopen){const x=cdrafts.find(r=>r.id===b.dataset.cdopen);if(!x||!has("inv.create"))return;
     sdOpen("inv",sdNew("inv",{plant:x.plant||defPlant(),date:x.date||today(),cust:x.cust,custPO:x.custPO||"",custPODate:x.custPODate||"",job:x.job||"",gst:+x.gst||18,cdraft:x.id,lines:(x.lines||[]).map(l=>({desc:l.desc,hsn:l.hsn||"",qty:+l.qty||1,unit:l.unit||"NOS",rate:+l.rate||"",...(l.tax!=null?{tax:+l.tax}:{})}))}),true);
