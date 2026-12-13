@@ -96,7 +96,7 @@ assert.ok(app.includes("function pjNewFull(so)") && app.includes("function pjNew
 }
 /* job cards follow the customer-name setting too (owner 2026-12-08 "Yes should be hidden") */
 {
-  assert.ok(app.includes('<b>${esc(j.no)}${CU?" · "+esc(j.cust||""):""}</b>${CU?`<span class="m">${esc(j.desc||"")}</span>`:""}'), "job card board hides customer and part");
+  assert.ok(app.includes('<b>${esc(j.no)}</b>${CU&&j.cust?" · "+esc(j.cust):""}') && app.includes('<span>${CU?esc(j.desc||""):""}</span>') && app.includes('[j.no,CU?j.cust:"",CU?j.desc:""'), "job card board hides customer and part (card + hover text)");
   assert.ok(app.includes('${pjCustOk()?`<label class="f">Customer<input id="jb-cust"'), "job card form hides customer and part");
   assert.equal(app.split('${pjCustOk()?`<br><b>Customer:</b>').length - 1, 1, "printed job card");
   assert.ok(app.includes('REPORT")+`<div class="two"><div>${pjCustOk()?`<b>Customer:</b>'), "printed QC report");
