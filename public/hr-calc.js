@@ -758,7 +758,7 @@
      A key not set follows the default: every page on, except Payout, which stays off until it is turned on for someone
      (owner 2026-12-03: payout ERP-only until the back-tests are agreed). Home (attendance) and More always show. */
   var MYPG = [["pay", "Salary", "💰"], ["pout", "Payout", "🎯"], ["leave", "Leave and short leave", "🌴"], ["gate", "Gate pass", "🚪"], ["ot", "Overtime", "⏱️"],
-    ["adv", "Advance", "💵"], ["kz", "Kaizen", "💡"], ["mnt", "Machine problems", "🛠️"], ["fb", "Feedback", "✉️"], ["rank", "Rank and score", "🏆"], ["steps", "Steps", "👟"]];
+    ["adv", "Advance", "💵"], ["kz", "Kaizen", "💡"], ["mnt", "Machine problems", "🛠️"], ["fb", "Feedback", "✉️"], ["rank", "Rank and score", "🏆"], ["steps", "Steps", "👟"], ["mjob", "My machine jobs", "⚙️"]];
   var MYPG_OFF = { pout: 1 };
   function myPgDef(k) { return !MYPG_OFF[k]; }
   function myPgOn(emp, k) { var v = emp && emp.mypg && typeof emp.mypg === "object" ? emp.mypg[k] : undefined; return v === 1 || v === true || v === "1" ? true : v === 0 || v === false || v === "0" ? false : myPgDef(k); }
