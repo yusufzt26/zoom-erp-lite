@@ -90,7 +90,7 @@ console.log("wkd cause ok");
   assert.match(app, /if\(out&&\(!rdy\|\|out<rdy\)\)rdy=out/, "Part B actual dispatch also counts as ready");
   assert.match(app, /<th>Ready on<\/th>/); assert.doesNotMatch(app, /<th>Actual dispatch<\/th><th>Result/);
   assert.match(ess, /ready for dispatch\|dispatched\|delivered/, "MY ZT reads the Ready for dispatch step");
-  assert.match(my, /"Ready "\+dw\(it\.act\)/);
+  assert.match(my, /"Ready "\+dd\(it\.act\)/);
 }
 console.log("wkd ready ok");
 // owner 2026-12-13: pick the day (Fri to Thu, day + date) for each project while adding
@@ -109,3 +109,10 @@ assert.match(app, /data-wkdaddf="\$\{k\}"/); assert.match(app, /\["open","All op
 assert.match(app, /const F=q\?"all":wkdAddF,src=F==="all"\?wkdAllRows\(\):pplOpenRows\(\)/, "search covers every project");
 assert.match(app, /function wkdAllRows\(\)\{const g=DGEN\+"\|"\+curPlant;/, "all projects cached per data change");
 console.log("wkd add any ok");
+// owner 2026-12-13 (live strip: passed dates shown on time, wrong steps): sheet-import ticks are not "ready"; dated open steps only; day + date on chips
+assert.match(app, /s\.done&&s\.doneBy!=="Sheet import"&&WKD_RDY\.test/, "sheet import tick is not ready");
+assert.match(ess, /s\.done && s\.doneBy !== "Sheet import" &&/, "MY ZT: sheet import tick is not ready");
+assert.match(app, /if\(s\.done\|\|s\.hold\|\|!s\.pe\)return;/, "steps with no date are not the holding step");
+assert.match(app, /const wkdDD=d=>wkdDay\(d\)\+" "\+dmy\(d\)\.slice\(0,5\)/); assert.match(app, /"was "\+wkdDD\(it\.day\)/);
+assert.match(my, /dd=d=>dw\(d\)\+" "\+d\.slice\(8,10\)/);
+console.log("wkd live fix ok");
