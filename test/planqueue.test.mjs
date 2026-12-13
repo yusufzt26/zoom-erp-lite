@@ -28,7 +28,7 @@ assert.ok(body("function pplFit(p,v){", "/* LINKS").includes("const LK=pplLinks(
 assert.ok(app.includes('pplLinks(p).bad.forEach(([s,why])=>add("g",`Link: '), "unusable links show in the plan's data check");
 console.log("planqueue ok");
 // owner 2026-12-10: "material receival date is put as 11th, and ERP planning for VMC on 8th" - steps on no queue (Steel receival, no hours) still hold back what waits for them
-assert.ok(Q.includes("if(r&&+s.hrs)E.push(") && Q.includes("else N.push({p,s,b0,w})"), "steps on no queue are part of the chain");
+assert.ok(Q.includes("if(r&&+s.hrs&&!pplDspStep(s))E.push(") && Q.includes("else N.push({p,s,b0,w})"), "steps on no queue are part of the chain");
 assert.ok(Q.includes("const fin=x=>{x.f=1;(kids.get(x.s.id)||[]).forEach(y=>{if(--y.n===0)ready(y)})}"), "a step is laid only after every step it waits for");
 assert.ok(Q.includes("ps=pplWd(w0.d);pe=pplWdAdd(ps,len-1)"), "a step on no queue moves later, keeping its working days");
 assert.ok(RQ.includes("s.qw=qw") && RQ.includes("Linked steps: "), "moved steps are flagged and logged");

@@ -85,12 +85,12 @@ console.log("wkd cause ok");
 {
   const re = /const WKD_RDY=(\/[^\n]+\/i);/.exec(app); assert.ok(re, "WKD_RDY");
   const R = eval(re[1]);
-  assert.ok(R.test("Ready for dispatch") && R.test("Dispatched") && R.test("Delivered to customer") && !R.test("Pre assembly") && !R.test("Core assembly"));
+  assert.ok(R.test("Ready for dispatch") && !R.test("Dispatched") && !R.test("Delivered to customer") && !R.test("Pre assembly") && !R.test("Core assembly"), "only Ready for dispatch counts (owner 2026-12-13)");
   assert.match(app, /WKD_RDY\.test\(s\.op\|\|""\)/, "ERP reads the Ready for dispatch step");
-  assert.match(app, /if\(out&&\(!rdy\|\|out<rdy\)\)rdy=out/, "Part B actual dispatch also counts as ready");
+  assert.doesNotMatch(app, /if\(out&&\(!rdy\|\|out<rdy\)\)rdy=out/, "Part B actual dispatch alone is not ready (owner 2026-12-13)"); assert.match(app, /if\(!rdy&&!hold\)hold="Ready for dispatch not ticked"/);
   assert.match(app, /<th>Ready on<\/th>/); assert.doesNotMatch(app, /<th>Actual dispatch<\/th><th>Result/);
-  assert.match(ess, /ready for dispatch\|dispatched\|delivered/, "MY ZT reads the Ready for dispatch step");
-  assert.match(my, /"Ready "\+dw\(it\.act\)/);
+  assert.match(ess, /\/\^ready for dispatch\/i\.test\(s\.op/, "MY ZT reads the Ready for dispatch step"); assert.match(ess, /let act = "";/);
+  assert.match(my, /"Ready "\+dd\(it\.act\)/);
 }
 console.log("wkd ready ok");
 // owner 2026-12-13: pick the day (Fri to Thu, day + date) for each project while adding
@@ -109,3 +109,27 @@ assert.match(app, /data-wkdaddf="\$\{k\}"/); assert.match(app, /\["open","All op
 assert.match(app, /const F=q\?"all":wkdAddF,src=F==="all"\?wkdAllRows\(\):pplOpenRows\(\)/, "search covers every project");
 assert.match(app, /function wkdAllRows\(\)\{const g=DGEN\+"\|"\+curPlant;/, "all projects cached per data change");
 console.log("wkd add any ok");
+// owner 2026-12-13 (live strip: passed dates shown on time, wrong steps): sheet-import ticks are not "ready"; dated open steps only; day + date on chips
+assert.match(app, /s\.done&&s\.doneBy!=="Sheet import"&&WKD_RDY\.test/, "sheet import tick is not ready");
+assert.match(ess, /s\.done && s\.doneBy !== "Sheet import" &&/, "MY ZT: sheet import tick is not ready");
+assert.match(app, /if\(s\.done\|\|s\.hold\|\|!s\.pe\)return;/, "steps with no date are not the holding step");
+assert.match(app, /const wkdDD=d=>wkdDay\(d\)\+" "\+dmy\(d\)\.slice\(0,5\)/); assert.match(app, /"was "\+wkdDD\(it\.day\)/);
+assert.match(my, /dd=d=>dw\(d\)\+" "\+d\.slice\(8,10\)/);
+console.log("wkd live fix ok");
+// owner 2026-12-13: "after the lock" in the Cause column read as a wrong result: finding shown before the lock too (marked not counted), Correct for Admin/Director
+assert.doesNotMatch(app, /<span class="note">after the lock<\/span>/);
+assert.match(app, /const c=miss\?wkdCause\(it,r,t\):null;if\(!c\)return"";/); assert.match(app, /\(list not locked yet: not counted\)/);
+console.log("wkd cause before lock ok");
+assert.match(app, /if\(!L\.length&&hasP&&!P\.act\)\{const rs=\(pplRec\(it\.no\)\.steps\|\|\[\]\)\.find\(x=>WKD_RDY\.test/, "Ready not ticked -> that step's department");
+console.log("wkd ready cause ok");
+// owner 2026-12-13: Admin corrects Ready / Dispatched / Delivered dates, first 5 days only (13-17 Dec 2026)
+assert.match(app, /const WKD_DT_TILL="2026-12-17",WKD_DT_OPS=\["Ready for dispatch","Dispatched","Delivered to customer"\]/);
+assert.match(app, /function wkdDtOk\(\)\{return wkdBoss\(\)&&today\(\)<=WKD_DT_TILL\}/);
+assert.match(app, /if\(v\)\{y\.done=v;y\.doneBy=me\.name;/, "a date saved by Admin counts as a person's tick");
+console.log("wkd admin dates ok");
+// owner 2026-12-13: Ready for dispatch -> Dispatched same day or max next day (setting dsp, default 1); dispatch steps not on the person queue
+assert.match(app, /dsp:s\.dsp!=null&&s\.dsp!==""\?Math\.max\(0,\+s\.dsp\):1,/);
+assert.match(app, /if\(r&&\+s\.hrs&&!pplDspStep\(s\)\)E\.push/, "Dispatched / Delivered never queue behind the stores person's hours");
+assert.match(app, /if\(pplIsDsp\(s\)\)\{ps=pplWdAdd\(d,T\.dsp\);pe=ps\}/, "linked re-dating uses the gap");
+assert.match(app, /data-mc="dsp"/, "editable in Masters > Calendar & rules");
+console.log("ready->dispatched gap ok");
