@@ -64,7 +64,7 @@ assert.ok(app.includes('id="rep-tabs"') && app.includes('data-rpp="jc"') && app.
 assert.ok(app.includes(".sort((a,b)=>(jcNum(b.no)-jcNum(a.no))||") , "job costing: newest job on top");
 assert.ok(app.includes("function repFilt()") && app.includes('id="rep-q"') && app.includes('id="per-rep"') && app.includes('id="rep-st"') && app.includes('id="rep-show"') && app.includes('id="rep-cust"') && app.includes('T0=trackRows(),T=T0.filter(t=>inPer(t.p.date,"rep"))') && app.includes("PER_RENDER.rep="), "Reports have search and filters (period, status, loss/no order/not billed, customer)");
 assert.ok(app.includes('views.push("pjd")') && app.includes('<section id="view-pjd"') && app.includes('<button id="tab-pjd" data-view="pjd">') && app.includes("function renderPjd()") && app.includes('["pjdP","📊","Projects dashboard"]'), "Projects dashboard page is registered (Sales, and Production for Part-B-only people)");
-assert.ok(app.includes("...(A?[card(pjdL(open.reduce((a,r)=>a+val(r),0)),\"Open order value\"") && app.includes("...(BS?[`<div class=\"panel stack\"><h2 class=\"sec\">Purchase budget vs spent") && app.includes("const due=r=>(A&&r.v.pa.cdue)||r.v.pb.plan"), "dashboard: values, budget and customer dates only for Part A / budget viewers");
+assert.ok(app.includes("...(A?[tile(pjdL(open.reduce((a,r)=>a+val(r),0)),\"Open order value\"") && app.includes("...(BC?[tile(") && app.includes("if(A||BS){const mt=") && app.includes("const due=r=>(A&&r.v.pa.cdue)||r.v.pb.plan"), "dashboard: values, budget and customer dates only for Part A / budget viewers");
 assert.ok(app.includes("const sp=P=>P.flatMap(r=>{const J=gsJobs(r.job);return J.length>1?J.map(j=>({job:j,amt:r.amt/J.length})):[r]})"), "job costing: a line naming two jobs is split equally");
 assert.ok(app.includes('const jcFixOk=()=>isRole("Admin","Director")') && app.includes("function jcFix(no)") && app.includes("(x.d.jobLog=x.d.jobLog||[]).push(") && app.includes('data-jcfix="${esc(r.no)}"'), "Job costing: Admin/Director can move a sales order / invoice line to the right ZT, logged");
 assert.ok(!/const PA_F=[^\n]*"mode"/.test(app) && app.includes('["actual","Actual dispatch","date"],["mode","Delivery mode"]') && app.includes("if(!pb.mode&&pa.mode)pb.mode=pa.mode;"), "Delivery mode is in Part B; old projects read it from Part A");
@@ -96,7 +96,7 @@ assert.ok(app.includes("function pjNewFull(so)") && app.includes("function pjNew
 }
 /* job cards follow the customer-name setting too (owner 2026-12-08 "Yes should be hidden") */
 {
-  assert.ok(app.includes('<b>${esc(j.no)}${CU?" · "+esc(j.cust||""):""}</b>${CU?`<span class="m">${esc(j.desc||"")}</span>`:""}'), "job card board hides customer and part");
+  assert.ok(app.includes('<b>${esc(j.no)}</b>${CU&&j.cust?" · "+esc(j.cust):""}') && app.includes('<span>${CU?esc(j.desc||""):""}</span>') && app.includes('[j.no,CU?j.cust:"",CU?j.desc:""'), "job card board hides customer and part (card + hover text)");
   assert.ok(app.includes('${pjCustOk()?`<label class="f">Customer<input id="jb-cust"'), "job card form hides customer and part");
   assert.equal(app.split('${pjCustOk()?`<br><b>Customer:</b>').length - 1, 1, "printed job card");
   assert.ok(app.includes('REPORT")+`<div class="two"><div>${pjCustOk()?`<b>Customer:</b>'), "printed QC report");
@@ -108,3 +108,7 @@ assert.ok(app.includes("function budLive(j,q)") && app.includes('const n=q("#bud
 assert.ok(app.includes("n.innerHTML=budLimTxt(j);budLive(j,q)}return true}") && app.includes('id="bud-xft"') && app.includes("Total in-house, overheads and profit"), "in-house lines have their own live total, apart from Total purchases");
 assert.ok(app.includes('const budXNoAct=x=>["OVERHEADS","OVERHEAD","PROFIT"].includes(') && app.includes("const budXFixOk=()=>isRole(\"Admin\",\"Director\")") && app.includes("function budXFix(j,i)") && app.includes("mRate(o.machine)||lr"), "overheads/profit have no actual; job card hours, line rate fallback, Director/Admin correction logged");
 console.log("budget live balance ok");
+// Projects dashboard redesign (owner 2026-12-13 picked "B · Neat grid"): one row of tiles, equal boxes, top 5 each, live stage from the plan
+assert.ok(app.includes('<div class="pjdks">') && app.includes('<div class="pjdg">') && app.includes(".pjdbox{height:262px") && app.includes('if(!P||$("#view-pjd").hidden)return'), "projects dashboard: tile row + equal box grid, drawn only when shown");
+assert.ok(app.includes("cur.set(key(r.no),o.cur)") && app.includes("const stg=r=>{const c=PL&&PL.cur.get(key(r.no));") && app.includes('id="pjd-upd"'), "projects dashboard: stage from the live planning step, updated time shown");
+console.log("projects dashboard B ok");

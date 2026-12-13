@@ -19,7 +19,7 @@ const CK = body("function pplPXCheck(rows){", "function pplPXLoad(");
 assert.ok(body("function pplPXWin(C){", "function pplShBanner(){").includes('${c.ok&&!c.has?" checked":""}'), "existing plans are replaced only when ticked");
 const LD = body("function pplPXLoad(C){", "async function pplPXIn(");
 assert.ok(LD.includes('pplSnap(p,"Excel plan upload")') && LD.includes("pplOutSet(") && LD.includes("pplPut(p)"), "upload keeps an undo version, outside vendor, saves");
-assert.ok(app.includes('if(e.target.id==="ppl-pxfile"') && app.includes('id="ppl-pxin"') && app.includes('id="ppl-pxfmt"'), "Board buttons wired");
+assert.ok(app.includes('if(e.target.id==="ppl-pxfile"') && app.includes('id="ppl-pxin"') && app.includes('class="am pplxl"') && !app.includes('id="ppl-pxfmt"') && !app.includes('id="ppl-pxall"'), "Board upload in Excel menu, format / open plans buttons removed (owner 2026-12-13)");
 // undo: last 5 versions, Undo itself undoable
 assert.ok(body("function pplSnap(p,why,src){", "function pplUndo(").includes(".slice(-5)"), "last 5 versions");
 assert.ok(body("function pplUndo(no,i){", "/* PLAN EXCEL").includes("Undo of"), "undo keeps the current plan as a version");

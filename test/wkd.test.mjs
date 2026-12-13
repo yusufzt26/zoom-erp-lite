@@ -1,5 +1,5 @@
 // node test/wkd.test.mjs : Week's dispatch (owner 2026-12-12): list fixed in the Friday 9:30 meeting, week Friday to Thursday,
-// met = Part B actual dispatch on or before the committed day, extras count only when met, taken off = missed unless the Director's customer hold
+// met = mould base ready (Ready for dispatch step done, or dispatched) on or before the committed day, extras count only when met, taken off = missed unless the Director's customer hold
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 const app = readFileSync(new URL("../app.html", import.meta.url), "utf8");
@@ -81,3 +81,26 @@ assert.ok(!app.includes("data-wkdmin") && !my.includes("wkdMin"), "no minimise b
   assert.ok(!/it\.cfix\.by|cfix\.by/.test(app.slice(app.indexOf("function wkdHTML"), app.indexOf("function wkdXl("))), "who corrected is never shown");
 }
 console.log("wkd cause ok");
+// owner 2026-12-12 ("every mould base will be decided a particular day to make the mould base ready"): met = READY by the day
+{
+  const re = /const WKD_RDY=(\/[^\n]+\/i);/.exec(app); assert.ok(re, "WKD_RDY");
+  const R = eval(re[1]);
+  assert.ok(R.test("Ready for dispatch") && R.test("Dispatched") && R.test("Delivered to customer") && !R.test("Pre assembly") && !R.test("Core assembly"));
+  assert.match(app, /WKD_RDY\.test\(s\.op\|\|""\)/, "ERP reads the Ready for dispatch step");
+  assert.match(app, /if\(out&&\(!rdy\|\|out<rdy\)\)rdy=out/, "Part B actual dispatch also counts as ready");
+  assert.match(app, /<th>Ready on<\/th>/); assert.doesNotMatch(app, /<th>Actual dispatch<\/th><th>Result/);
+  assert.match(ess, /ready for dispatch\|dispatched\|delivered/, "MY ZT reads the Ready for dispatch step");
+  assert.match(my, /"Ready "\+dw\(it\.act\)/);
+}
+console.log("wkd ready ok");
+// owner 2026-12-13: pick the day (Fri to Thu, day + date) for each project while adding
+assert.match(app, /data-wkdaddd="\$\{esc\(x\.no\)\}"/, "day picker beside each project in Add projects");
+assert.match(app, /day:\(sd&&sd\.value\)\|\|a/, "Add ticked uses the picked day");
+assert.match(app, /x\.dataset\.wkdaddd\)\{const c=x\.closest\("\.wkda"\)\.querySelector\("\[data-wkdadd\]"\);if\(c\)c\.checked=true/, "picking a day ticks the project");
+console.log("wkd add day ok");
+// owner 2026-12-13: Home strip opens full even with no list yet; one line only after scrolling away
+{ const f = app.slice(app.indexOf("function wkdStripHTML"), app.indexOf("/* Planning > 🚚 Week's dispatch */"));
+  assert.match(f, /if\(!wkdAuto\)return`<div class="wkdban"><div class="wkdt"><b class="wkdbig">🚚 This week's dispatch/, "empty week opens full");
+  assert.match(f, /No list made for this week yet[\s\S]*return`<div class="wkdban wkd0 wkdmin">/, "one line only when folded");
+  assert.match(app, /if\(window\.scrollY<=4\)wkdAuto=false;try\{h=wkdStripHTML\(\)\}/, "back at top on opening Home = open"); }
+console.log("wkd open strip ok");

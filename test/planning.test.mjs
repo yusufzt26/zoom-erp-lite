@@ -30,7 +30,7 @@ assert.ok(app.includes('id="ppl-move"') && app.includes("Plan moved to expected 
 assert.ok(app.includes('<th title="From the linked steps">Expected dispatch</th>'), "board shows expected dispatch");
 console.log("planning linked ok");
 // Projects dashboard planning panels (owner 2026-12-08 "make a dash board for projects")
-assert.ok(app.includes("function pjdPlan(open,t)") && app.includes("Planned vs expected dispatch") && app.includes("Late steps by department") && app.includes("Machine hours this week"), "planning figures on the Projects dashboard");
+assert.ok(app.includes("function pjdPlan(open,t,G)") && app.includes("box(\"Planned vs expected\"") && app.includes("Late steps by department") && app.includes("Machine hours this week"), "planning figures on the Projects dashboard");
 console.log("planning dashboard ok");
 // People efficiency (owner 2026-12-08): planner/Admin/Director only, score formula shown on screen
 assert.ok(app.includes("const pplEffSee=()=>!!me&&(pplEd()||isRole(\"Director\"))") && app.includes("function pplEff(from,t)") && app.includes("0.6*(on??sp)+0.4*(sp??on)-5*o.now"), "people efficiency tab and score");
@@ -42,7 +42,7 @@ console.log("planning my score ok");
 assert.ok(app.includes("const pplIsHod=()") && app.includes("const pplMyTeam=o=>") && app.includes(':(pplIsHod()?[["hod","HOD board"]]:[]).concat([["my","My tasks"],["me","My score"]],pplIsHod()?[["eff","People"]]:[])') && app.includes('[["board","Board"],["gantt","📊 Gantt"],["load","Machine load"],["hod","HOD board"],["my","My tasks"],["me","My score"]]'), "HOD team view + tab order (owner 2026-12-09: daily work first)");
 console.log("planning hod ok");
 // Planner score (owner 2026-12-08 chose the 5-part planner score)
-assert.ok(app.includes('const PPL_PW0=[["d","Dispatch on time"],["m","Plans made on time"],["s","Low slip"],["c","Complete plans"],["b","Machines balanced"],["i","Machines not idle"],["a","Plan accuracy"],["f","Plan vs shop floor"]]') && app.includes('["pln","📅","Planner",[["d","Dispatch on time",25],["m","Plans made on time after final data",10],["s","Low slip (few date moves)",15],["c","Complete plans (no Data-check gaps)",5],["b","Machines not over-loaded",10],["i","Machines not idle",10],["a","Accuracy of plan (done within {d} of planned end)",15,{d:["dn",1]}],["f","Plan vs shop floor (hours within {p}, not moved, right machine, program ready on time)",10,{p:["pc",20]}]]]') && app.includes("function pplFloorLine(F)") && app.includes('if(u==="pc"||u==="pct")return`${v}%`;') && app.includes("function pplPlanners(from,t)") && app.includes('data-mc="s1d"'), "planner score");
+assert.ok(app.includes('const PPL_PW0=[["d","Dispatch on time"],["m","Plans made on time"],["s","Low slip"],["c","Complete plans"],["b","Machines balanced"],["i","Machines not idle"],["a","Plan accuracy"],["f","Plan vs shop floor"]]') && app.includes('["pln","📅","Planner",[["d","Dispatch on time",25],["m","Plans made on time (Stage 1 from allotment, Stage 2 + child parts from final data)",10],["s","Low slip (few date moves)",15],["c","Complete plans (no Data-check gaps)",5],["b","Machines not over-loaded",10],["i","Machines not idle",10],["a","Accuracy of plan (done within {d} of planned end)",15,{d:["dn",1]}],["f","Plan vs shop floor (hours within {p}, not moved, right machine, program ready on time)",10,{p:["pc",20]}]]]') && app.includes("function pplFloorLine(F)") && app.includes('if(u==="pc"||u==="pct")return`${v}%`;') && app.includes("function pplPlanners(from,t)") && app.includes('data-mc="s1d"'), "planner score");
 console.log("planning planner ok");
 // Urgent job (owner 2026-12-08: "select only machine, and only that machine plan should get rescheduled")
 assert.ok(app.includes("function pplUrgCalc(mac,hrs,from)") && app.includes('id="ppl-urg"') && app.includes("store.set(\"plset\",Object.assign({urg:pplUrg(),opw:pplOpw()},x,"), "urgent job reschedules one machine, kept through masters save");
@@ -55,7 +55,7 @@ assert.ok(app.includes("function pplTT(op,who,T,cls)") && app.includes('pplMTbl(
 console.log("planning time to close ok");
 assert.ok(app.includes('A(on,"Plan steps to close","ppl",M,s=>s.ps)') && app.includes('if(g.dataset.dgo==="ppl")pplTab="my"'), "plan steps on every user's My dashboard");
 console.log("planning dashboard tasks ok");
-assert.ok(app.includes("function pplCopyApply(p,src,v)") && app.includes('id="ppl-copy"') && app.includes("data-pcopy"), "copy plan from a previous project");
+assert.ok(app.includes("function pplCopyApply(p,src,v)") && !app.includes('id="ppl-copy"') && !app.includes('id="ppl-fit"') && !app.includes('id="ppl-bomout"'), "copy plan code kept, Copy / Dates from final data / BOM sheet buttons removed (owner 2026-12-13)");
 console.log("planning copy ok");
 assert.ok(app.includes("function pplShLoad(C,doneOld)") && app.includes('fetch("/ppl-sheet.json"') && app.includes('id="ppl-shl"'), "Project Plan sheet load for open projects");
 assert.ok(JSON.parse(readFileSync(new URL("../public/ppl-sheet.json", import.meta.url), "utf8")).s2.ZT2398.steps.length > 50, "sheet data shipped");
