@@ -7,7 +7,8 @@ const code = cut("const EFF_R=[", "const effPoJw=");
 const pplAdd = (d, n) => new Date(Date.parse(d + "T00:00:00Z") + n * 864e5).toISOString().slice(0, 10);
 const pplDays = (a, b) => { const L = []; let d = a; for (let i = 0; i < 400 && d <= b; i++) { if (new Date(d + "T00:00:00Z").getUTCDay() !== 0) L.push(d); d = pplAdd(d, 1) } return L };
 const dayOf = v => String(v).slice(0, 10);
-const mk = M => new Function("M", "pplDays", "pplAdd", "dayOf", code + "return{EFF_R,effW,effL,effLbl,effBand,effPeriod,effWd,effHrs,effWh,effCfg}")(M, pplDays, pplAdd, dayOf);
+const pplOffK = () => ({ w: 0, h: new Set(["2026-01-26"]) }), DGEN = 0;
+const mk = M => new Function("M", "pplDays", "pplAdd", "dayOf", "pplOffK", "DGEN", code + "return{EFF_R,effW,effL,effLbl,effBand,effPeriod,effWd,effHrs,effWh,effCfg}")(M, pplDays, pplAdd, dayOf, pplOffK, DGEN);
 const F = mk({});
 // owner's sheet: every role adds to 100
 F.EFF_R.forEach(R => assert.equal(R[3].filter((m) => m[0] !== "wd").reduce((a, m) => a + m[2], 0), 100, R[2] + " weights add to 100"));
@@ -51,3 +52,8 @@ assert.ok(app.includes('u.rights.includes("v3")?u.rights.filter(k=>ALL_KEYS.incl
 assert.ok(app.includes('(v==="dash"&&(isBoss()||has("mydash.view")||has("eff.view")))'), "Dashboard page needs one of the rights");
 assert.ok(app.includes('const effSeeAll=()=>!!me&&has("eff.all")') && app.includes('const effCanEd=()=>!!me&&has("eff.edit")'), "levels come from rights");
 console.log("efficiency rights ok");
+// speed 2026-12-13: effWd counts from a running total of working days; same answer as walking day by day (Sunday off, holiday, 400-day cap)
+{ const H = new Set(["2026-01-26"]), walk = (a, b) => { const L = []; let d = pplAdd(a, 1); for (let i = 0; i < 400 && d <= b; i++) { const w = new Date(d + "T00:00:00Z").getUTCDay(); if (w !== 0 && !H.has(d)) L.push(d); d = pplAdd(d, 1) } return L.length };
+  let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647, day = () => new Date(Date.UTC(2016, 0, 1) + Math.floor(rnd() * 4300) * 864e5).toISOString().slice(0, 10);
+  for (let i = 0; i < 3000; i++) { const a = day(), b = rnd() < .5 ? day() : pplAdd(a, Math.floor(rnd() * 900)); assert.equal(F.effWd(a, b), b <= a ? 0 : walk(a, b), a + " to " + b) }
+  assert.equal(F.effWd("2026-01-24", "2026-01-27"), 1, "Sunday and the 26 Jan holiday left out") }
