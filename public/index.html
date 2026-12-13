@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#1d3346">
-<meta name="zt-build" content="169232c3a328">
+<meta name="zt-build" content="323161535a28">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/favicon.png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
@@ -12104,7 +12104,7 @@ document.addEventListener("click",e=>{const t=e.target;if(!t.closest||!t.closest
    Collection "wkd", one record per week, id = the week's Friday (weeks run Friday to Thursday, like planning):
    {id, a, b, items:[{no, day, add?:{by,at} (added after the lock = Extra), rm?:{by,at,why,kind} (taken off after the lock), miss?:{why,note,by,at}}],
     lock?:{by,at}, log:[{by,at,what}]}
-   Met = mould base READY (plan step "Ready for dispatch" done, or dispatched) on or before the committed day. Extras count only when met. Taken off after the lock = missed,
+   Met = mould base READY (plan step "Ready for dispatch" ticked by the responsible person) on or before the committed day. Extras count only when met. Taken off after the lock = missed,
    except "Customer hold" taken off by the Director / Admin. Week % = met / counted. Same % for everyone (one team target).
    Shown to every user: strip at the top of Home, Planning > Week's dispatch, MY ZT card; in Efficiency a "Week's dispatch met" row in
    every role with its own share (M.eff.w["<role>.wd"], % of the role; the role's other measures share the rest).
@@ -12124,16 +12124,17 @@ let wkdWk="",wkdAddQ="",wkdAddF="wk",wkdAuto=false;
 function wkdAllRows(){const g=DGEN+"|"+curPlant;if(wkdAllRows.g!==g){const pl=curPlant;wkdAllRows.g=g;wkdAllRows.v=pjAll().filter(r=>r.v.st!=="Cancelled"&&(!pl||!r.v.plant||r.v.plant===pl))}return wkdAllRows.v}
 
 /* a project's Part B (planned / actual dispatch), plant and the step holding it, looked up only for the listed projects; kept until data changes */
-/* owner 2026-12-13: steps ticked "done" by the Project Plan sheet import (past dates) are NOT ready; only a person's tick or Part B actual dispatch.
+/* owner 2026-12-13: ONLY the "Ready for dispatch" step ticked by a person counts (not Dispatched / Delivered, not Part B actual dispatch).
+   Steps ticked "done" by the Project Plan sheet import (past dates) are NOT ready; only a person's tick or Part B actual dispatch.
    Holding step = open step with the earliest planned end (steps with no date = not used, skipped).
    owner 2026-12-12: the Friday meeting gives each mould base a day to be READY. Ready = plan step "Ready for dispatch" done (or Dispatched / Delivered, or Part B actual dispatch), earliest date */
-const WKD_RDY=/^(ready for dispatch|dispatched|delivered)/i;
+const WKD_RDY=/^ready for dispatch/i;
 function wkdPj(no){const g=DGEN+"|"+today();if(wkdPj.g!==g){wkdPj.g=g;wkdPj.m=new Map()}const k=key(no);if(wkdPj.m.has(k))return wkdPj.m.get(k);
   const j=idx("jobs:wkdno",jobs,A=>{const m=new Map();A.forEach(x=>{if(x&&x.no)m.set(key(x.no),x)});return m}).get(k)||null,mp=j?null:pjMaster(no);let gs=null;
   try{gs=gsData().moulds.find(m=>key(m.zt)===k)||null}catch(e){}
   let v=null;try{v=pjView({j,mp,gs,no})}catch(e){v={no,pb:{},plant:j&&j.plant||""}}
   const p=pplRec(no);let hold="",mine=false,rdy="";(p&&p.steps||[]).forEach(s=>{if(s&&s.done&&s.doneBy!=="Sheet import"&&WKD_RDY.test(s.op||"")){const d=String(s.done).slice(0,10);if(!rdy||d<rdy)rdy=d}});if(p){let best=null;(p.steps||[]).forEach(s=>{if(s.done||s.hold||!s.pe)return;if(pplMine(s))mine=true;if(!best||s.pe<best.pe)best=s});if(best)hold=best.op||""}
-  const out=effDay((v.pb||{}).actual);if(out&&(!rdy||out<rdy))rdy=out;if(!rdy&&!hold&&p)hold="Ready for dispatch not marked";
+  const out=effDay((v.pb||{}).actual);/* owner 2026-12-13: "till ready for dispatch is not ticked by responsible person it should be pending only" */if(!rdy&&!hold)hold="Ready for dispatch not ticked";
   const o={no:String(no).toUpperCase(),plan:(v.pb||{}).plan||"",act:rdy,out,plant:v.plant||"",hold,mine,st:v.st||"",fin:(v.pb||{}).final||"",oh:v.hold?(v.hold.from||today()):""};wkdPj.m.set(k,o);return o}
 const wkdExempt=it=>!!(it.rm&&it.rm.kind==="Customer hold"&&it.rm.boss);
 /* state of one listed project: ok (ready on time), late (ready after its day, or day passed and not ready), rm (taken off, missed), ex (taken off, not counted),
@@ -12228,7 +12229,7 @@ function wkdHTML(){const t=today(),a=wkdWk||wkdA(t),b=pplAdd(a,6),r=wkdRec(a),ED
   const W=[],WK=[];for(let i=-7;i<=0;i++){const wa=pplAdd(a,7*i),wr=wkdRec(wa);if(wa>t)continue;WK.push(wa);const s=wkdScore(wr&&wr.lock?wr:null,t,false);W.push([(+wa.slice(8))+" "+effMon(wa),s.v,`${wkdDL(wa)} → ${wkdDL(pplAdd(wa,6))}: ${s.n?s.ok+" of "+s.n+" on time":"no locked list"}`,i===0])}
   const hist=`<div class="dgrid"><div class="panel"><h3 class="sec" style="margin:0 0 6px">Last 8 weeks, % on time</h3>${effBarsHTML(W)}</div>${wkdWhyHTML(WK,t)}</div>${wkdHodHTML(WK,t)}`;
   return`<div class="panel stack">${head}${lock}${tbl||`<div class="empty">No projects on this week's list yet.</div>`}</div>${add}${hist}
-    ${wkdPlanMistakes(WK,t)}<div class="note">Met = mould base READY (plan step "Ready for dispatch" done, or dispatched) on or before the committed day. Cause = what the ERP finds from the plan steps (dates saved at the lock). This % is the same for everyone and is 40% of the planner's score in Dashboard › Efficiency. Customer names and values are not shown here.</div>`}
+    ${wkdPlanMistakes(WK,t)}<div class="note">Met = mould base READY (plan step "Ready for dispatch" ticked by the responsible person) on or before the committed day. Cause = what the ERP finds from the plan steps (dates saved at the lock). This % is the same for everyone and is 40% of the planner's score in Dashboard › Efficiency. Customer names and values are not shown here.</div>`}
 let wkdOpen="";
 const wkdFixOpts=()=>[["cu","👤 Customer"],["pl","📅 Planning mistake"],["pv","🚚 Purchase / vendor"]].concat(pplErpDepts().filter(d=>!/purchase/i.test(d)).map(d=>["dep:"+d,"🏭 "+d]));
 /* one missed project: its steps up to the committed day, planned (at lock) vs done, the first late one marked, and the checks */

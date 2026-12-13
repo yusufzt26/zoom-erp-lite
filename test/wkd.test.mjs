@@ -85,11 +85,11 @@ console.log("wkd cause ok");
 {
   const re = /const WKD_RDY=(\/[^\n]+\/i);/.exec(app); assert.ok(re, "WKD_RDY");
   const R = eval(re[1]);
-  assert.ok(R.test("Ready for dispatch") && R.test("Dispatched") && R.test("Delivered to customer") && !R.test("Pre assembly") && !R.test("Core assembly"));
+  assert.ok(R.test("Ready for dispatch") && !R.test("Dispatched") && !R.test("Delivered to customer") && !R.test("Pre assembly") && !R.test("Core assembly"), "only Ready for dispatch counts (owner 2026-12-13)");
   assert.match(app, /WKD_RDY\.test\(s\.op\|\|""\)/, "ERP reads the Ready for dispatch step");
-  assert.match(app, /if\(out&&\(!rdy\|\|out<rdy\)\)rdy=out/, "Part B actual dispatch also counts as ready");
+  assert.doesNotMatch(app, /if\(out&&\(!rdy\|\|out<rdy\)\)rdy=out/, "Part B actual dispatch alone is not ready (owner 2026-12-13)"); assert.match(app, /if\(!rdy&&!hold\)hold="Ready for dispatch not ticked"/);
   assert.match(app, /<th>Ready on<\/th>/); assert.doesNotMatch(app, /<th>Actual dispatch<\/th><th>Result/);
-  assert.match(ess, /ready for dispatch\|dispatched\|delivered/, "MY ZT reads the Ready for dispatch step");
+  assert.match(ess, /\/\^ready for dispatch\/i\.test\(s\.op/, "MY ZT reads the Ready for dispatch step"); assert.match(ess, /let act = "";/);
   assert.match(my, /"Ready "\+dd\(it\.act\)/);
 }
 console.log("wkd ready ok");
