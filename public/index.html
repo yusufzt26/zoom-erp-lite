@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#1d3346">
-<meta name="zt-build" content="fa6c472e9898">
+<meta name="zt-build" content="d0c02b3e03d5">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/favicon.png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
@@ -11846,7 +11846,8 @@ function pplPeople(pl){const t=today(),N=new Set();emps.filter(e=>(!pl||!e.plant
   plans.forEach(p=>(p.steps||[]).forEach(s=>{if(s.who)N.add(s.who)}));return[...N].sort((a,b)=>a.localeCompare(b))}
 /* the name a machine has in planning: make + model and the asset ID, e.g. "BFW BMV 65+ (VMC/01)". Maintenance names are often only "VMC"
    for every VMC, so the plain name cannot tell machines apart. Old plans with a plain name or asset ID still match. */
-const pplNk=x=>key(x).replace(/[^A-Z0-9+]/g,"");
+/* kept per text (machine names / codes repeat thousands of times in a fill or a Data check); emptied past 5,000 texts */
+const pplNk=x=>{const t=String(x||""),M=pplNk.m||(pplNk.m=new Map());let r=M.get(t);if(r===undefined){if(M.size>5000)M.clear();r=key(t).replace(/[^A-Z0-9+]/g,"");M.set(t,r)}return r};
 /* speed (2026-12-11): pplMacD used to compare a machine with every other machine on each call, and pplMacFind ran that for every machine of every
    step (Planning > Data check took 10 s on a phone); now the name count per plant and each lookup are kept until the machine list changes or the click is done (idx) */
 const pplMM=m=>[m.make,m.model].filter(Boolean).join(" "),pplMacD=m=>{const n=String(m.name||"").trim();if(!n)return pplMM(m)||n;
@@ -11977,7 +11978,7 @@ const PPL_SIG=new Map(),pplSig=s=>[s.done,s.st,s.ps,s.pe,s.hrs,s.mac].map(x=>x||
 const pplSigTake=p=>{if(p&&p.id)PPL_SIG.set(key(p.id),new Map((p.steps||[]).map(s=>[s.id,pplSig(s)])))};
 function pplFlowSaved(p){const o=PPL_SIG.get(key(p.id));if(!o||p.hold)return[];const ch=(p.steps||[]).filter(s=>o.has(s.id)&&o.get(s.id)!==pplSig(s)).map(s=>s.id);if(!ch.length)return[];
   const mv=pplFlow(p,ch);if(mv.length){const by=new Map(p.steps.map(s=>[s.id,s])),c=by.get(ch[0]);pplLog(p,`Linked steps re-dated: ${mv.length} step${mv.length===1?"":"s"} after ${c?pplStepName(c):"the change"} (${pplStepName(mv[0])} now ${pplD(mv[0].ps)})`)}return mv}
-function pplPut(p){try{pplDbomApply(p);if(p&&!p.hold)pplAutoFill(p)}catch(e){console.error(e)}try{pplFlowSaved(p)}catch(e){console.error(e)}{const J=jobs.find(x=>key(x.no)===key(p.id));if(J&&J.status==="On hold"){const h=J.hold||{};if(!p.hold)p.hold={from:h.from||"",why:h.why||""};(p.steps||[]).forEach(s=>{if(!s.done)s.hold=1})}}p.at=new Date().toISOString();p.by=me?me.name:"";const i=plans.findIndex(x=>key(x.id)===key(p.id));if(i>=0)plans[i]=p;else plans.unshift(p);savePlans();pplSigTake(p);if(!pplPut.q){pplPut.q=1;queueMicrotask(()=>{pplPut.q=0;try{pplRequeue()}catch(e){console.error(e)}})}}
+function pplPut(p,o){try{pplDbomApply(p);if(p&&!p.hold&&!(o&&o.noAuto))pplAutoFill(p)}catch(e){console.error(e)}try{pplFlowSaved(p)}catch(e){console.error(e)}{const J=jobs.find(x=>key(x.no)===key(p.id));if(J&&J.status==="On hold"){const h=J.hold||{};if(!p.hold)p.hold={from:h.from||"",why:h.why||""};(p.steps||[]).forEach(s=>{if(!s.done)s.hold=1})}}p.at=new Date().toISOString();p.by=me?me.name:"";const i=plans.findIndex(x=>key(x.id)===key(p.id));if(i>=0)plans[i]=p;else plans.unshift(p);savePlans();pplSigTake(p);if(!pplPut.q){pplPut.q=1;queueMicrotask(()=>{pplPut.q=0;try{pplRequeue()}catch(e){console.error(e)}})}}
 /* Start / Done straight from My tasks or the step window: saved at once on the live record */
 function pplMark(no,id,act,rem){const p=pplRec(no);if(!p)return;const s=(p.steps||[]).find(x=>x.id===id);if(!s)return;if(!pplDoneOk(s)){toast("Only the person named on this step, their HOD or the planner can mark it");return}
   const t=today();if(act==="start"){s.st=s.st||t;pplLog(p,"Started "+pplStepName(s))}else if(act==="done"){s.done=t;s.doneBy=me.name;if(!s.st)s.st=t;pplLog(p,"Done "+pplStepName(s))}else if(act==="undo"){s.done="";s.doneBy="";pplLog(p,"Done taken back on "+pplStepName(s))}
@@ -12870,10 +12871,71 @@ function pplBed(m){const q=(m.plant==="P2"&&pplSet().msz[String(m.code||"").trim
 const pplBigSet=T=>new Set((T||pplSet()).big.flatMap(x=>pplMacFind(x).map(pplMacN)));
 /* old / loaded plans often have no machine or hours, so Machine load is empty (owner 2026-12-09 "machines plan seen empty"):
    one click gives every open plan's not-started plate operations a machine (auto) and the usual hours from Masters where Hours is empty */
-function pplMFill(){if(!pplEd())return;const T=pplSet(),H=new Map(T.ops.filter(a=>+a[5]).map(a=>[a[0],String(a[5])]));const R=pplOpenRows().filter(x=>x.p&&(x.p.steps||[]).some(s=>s.g==="op"&&!s.done&&!s.st));
-  if(!R.length){toast("No open plan with plate operations to fill");return}if(!confirm(`Fill machines${H.size?" and usual hours":""} for ${R.length} open plan(s)? Only empty boxes of steps not started are filled.`))return;let m=0,h=0,np=0;
-  R.forEach(x=>{const p=JSON.parse(JSON.stringify(x.p));const r=pplAutoMac(p,x.r.v,false);let hh=0;(p.steps||[]).forEach(s=>{if(s.g==="op"&&!s.done&&!s.st&&!(+s.hrs)&&H.has(s.op)){s.hrs=H.get(s.op);hh++}});if(r.n||hh){m+=r.n;h+=hh;np++;pplLog(p,`Machines (${r.n}) and hours (${hh}) filled for Machine load`);pplPut(p)}});
-  renderPpl();toast(`${np} plan(s): ${m} machines and ${h} hours filled.${H.size?"":" Hours: type them in each plan, Stage 2 > ⚡ Quick fill."}`)}
+/* FILL PREVIEW (owner 2026-12-13 "whether it asks what changes will occur"): the fill is first worked out on copies of the plans (the plans
+   before it are swapped in for a moment so the machine picks see each other, as the old one-click fill did) and shown: per plan how many steps
+   get hours / a machine, each step on opening a plan, untick a plan to leave it out. Nothing is saved until Apply. Apply fills only boxes that
+   are still empty then; each plan keeps its version for the plan Undo, and "Undo last fill" takes back only the boxes this fill filled
+   (a box changed by hand since is left alone). */
+let pplMFLast=null,pplMFX=null;
+function pplMFCalc(){const T=pplSet(),H=new Map(T.ops.filter(a=>+a[5]).map(a=>[a[0],String(a[5])]));
+  const R=pplOpenRows().filter(x=>x.p&&(x.p.steps||[]).some(s=>s.g==="op"&&!s.done&&!s.st)),L=[],keep=[];let noH=0,noM=0;
+  /* operations that run on a machine (Masters > Plate operations: machine type or preferred machines); bench work etc. never get one */
+  const NM=new Set(T.ops.filter(a=>a[3]||pplPrefL(a[4]).length).map(a=>a[0]));
+  /* booked hours of all live plans worked out once (not once per plan): each plan's own share is taken off, and put back as filled */
+  const own=new Map(),all=new Map(),lv=new Set(pplLive());plans.forEach(o=>{if(!lv.has(o))return;const m=new Map();pplBusyAdd(m,o,1);own.set(key(o.id),m);m.forEach((h,k)=>all.set(k,(all.get(k)||0)+h))});
+  const sub=(m,sg)=>m&&m.forEach((h,k)=>all.set(k,(all.get(k)||0)+sg*h));
+  try{R.forEach(x=>{const o=x.p,i=plans.indexOf(o),p=JSON.parse(JSON.stringify(o)),k=key(o.id),m0=own.get(k);
+      try{pplDbomApply(p)}catch(e){}sub(m0,-1);pplAutoMac(p,x.r.v,false,all);
+      (p.steps||[]).forEach(s=>{if(s.g==="op"&&!s.done&&!s.st&&!(+s.hrs)&&H.has(s.op))s.hrs=H.get(s.op)});
+      if(!p.hold)try{pplAutoFill(p,x.r.v)}catch(e){}
+      if(m0){const m1=new Map();pplBusyAdd(m1,p,1);sub(m1,1)}
+      const C=[];(p.steps||[]).forEach((s,k)=>{if(s.g!=="op")return;const a=(o.steps||[])[k]||{},h=!(+a.hrs)&&+s.hrs>0,m=!a.mac&&!!s.mac;
+        if(h||m)C.push({k,id:s.id||"",plate:s.plate||"",op:s.op||"",hrs:String(s.hrs||""),mac:s.mac||"",h,m});
+        if(!s.done&&!s.st&&!s.out){if(!(+s.hrs))noH++;if(!s.mac&&NM.has(s.op))noM++}});
+      if(C.length){L.push({no:o.id,v:x.r.v,C,nh:C.filter(c=>c.h).length,nm:C.filter(c=>c.m).length});if(i>=0){keep.push([i,o]);plans[i]=p}}})}
+  finally{keep.forEach(([i,o])=>{plans[i]=o})}
+  return{L,noH,noM,hasH:H.size>0,n:R.length}}
+/* the window opens at once ("working out"), the fill is worked out after it is drawn (about 2 s on a phone with 60 open plans) */
+function pplMFill(){if(!pplEd())return;$("#pplMFW")&&$("#pplMFW").remove();const d=document.createElement("div");d.className="modal";d.id="pplMFW";d.setAttribute("role","dialog");d.setAttribute("aria-label","Fill machines and hours");
+  const head=`<div class="row" style="gap:8px"><h2 class="sec" style="margin:0">⚙ Fill machines + hours: check first</h2><span style="flex:1"></span><button class="btn" type="button" data-mfc="1" aria-label="Close">✕</button></div>`;
+  d.innerHTML=`<div class="panel stack mpbox" style="max-width:860px">${head}<div class="note">⏳ Working out what will change in the open plans… Nothing is saved yet.</div></div>`;document.body.appendChild(d);
+  d.addEventListener("click",e=>{if(e.target===d||e.target.closest("[data-mfc]")){d.remove();pplMFX=null}});
+  requestAnimationFrame(()=>setTimeout(()=>{if(!d.isConnected)return;let X;try{X=pplMFCalc()}catch(e){console.error(e);X={n:0,L:[]}}if(!d.isConnected)return;pplMFShow(d,X,head)},30))}
+function pplMFShow(d,X,head){const msg=t=>{d.firstElementChild.innerHTML=`${head}<div>${t}</div><div class="row"><span style="flex:1"></span><button class="btn" type="button" data-mfc="1">Close</button></div>`};
+  if(!X.n){msg("No open plan has plate operations to fill.");return}
+  if(!X.L.length){msg(`Nothing to fill: every plate step not started in the ${X.n} open plans already has its machine${X.hasH?" and hours":""}, or no machine / usual hours fit.`);return}
+  pplMFX=X;const CU=pjCustOk(),th=X.L.reduce((a,c)=>a+c.nh,0),tm=X.L.reduce((a,c)=>a+c.nm,0);
+  d.innerHTML=`<div class="panel stack mpbox" style="max-width:860px">${head}
+    <div class="note" style="margin:0">Nothing is saved yet. Only empty boxes of steps not started are filled; hours and machines already there stay as they are. Untick a project to leave it out. Tap Details to see each step.</div>
+    <div id="mf-sum"></div>
+    ${X.noH||X.noM?`<div class="note" style="margin:0">Still empty after this: ${X.noH?`${X.noH} step${X.noH>1?"s":""} without hours (${X.hasH?"no usual hours for that operation":"no usual hours set"} in Masters &gt; Plate operations)`:""}${X.noH&&X.noM?", ":""}${X.noM?`${X.noM} machine step${X.noM>1?"s":""} without a machine (no machine of that type fits)`:""}.</div>`:""}
+    <div class="row" style="gap:8px"><button class="btn" type="button" data-mfall="1">Tick all</button><button class="btn" type="button" data-mfall="0">Untick all</button></div>
+    <div class="tablebox" style="max-height:52vh;overflow:auto"><table class="mt"><thead><tr><th></th><th>Project</th><th>Get hours</th><th>Get a machine</th><th></th></tr></thead><tbody>${X.L.map((c,i)=>`<tr><td><input type="checkbox" data-mfi="${i}" checked style="width:auto" aria-label="Fill ${esc(c.no)}"></td><td><b>${esc(c.no)}</b>${(CU&&c.v.cust)||c.v.proj?`<br><small class="note">${esc([CU?c.v.cust:"",c.v.proj||""].filter(Boolean).join(" · "))}</small>`:""}</td><td>${c.nh?`<b>${c.nh}</b> step${c.nh>1?"s":""}`:`<span class="note">-</span>`}</td><td>${c.nm?`<b>${c.nm}</b> step${c.nm>1?"s":""}`:`<span class="note">-</span>`}</td><td><button class="btn" type="button" data-mfd="${i}" aria-expanded="false">Details ▸</button></td></tr><tr data-mfr="${i}" hidden><td colspan="5"></td></tr>`).join("")}</tbody></table></div>
+    <div class="row" style="gap:8px"><span style="flex:1"></span><button class="btn" type="button" data-mfc="1">Cancel</button><button class="btn primary" type="button" id="mf-ok">Apply</button></div></div>`;
+  const cnt=()=>{const S=[...d.querySelectorAll("[data-mfi]:checked")].map(x=>X.L[+x.dataset.mfi]),h=S.reduce((a,c)=>a+c.nh,0),m=S.reduce((a,c)=>a+c.nm,0);
+    d.querySelector("#mf-sum").innerHTML=`<b>${S.length}</b> of ${X.L.length} project${X.L.length>1?"s":""} ticked: <b>${h}</b> step${h===1?"":"s"} get hours, <b>${m}</b> get a machine.${S.length<X.L.length?` <span class="note">(all: ${th} hours, ${tm} machines)</span>`:""}`;
+    d.querySelector("#mf-ok").disabled=!S.length;d.querySelector("#mf-ok").textContent=S.length?`Apply to ${S.length} project${S.length>1?"s":""}`:"Apply"};cnt();
+  d.addEventListener("change",cnt);
+  d.addEventListener("click",e=>{const t2=e.target;if(t2===d||t2.closest("[data-mfc]"))return;
+    const a=t2.closest("[data-mfall]");if(a){d.querySelectorAll("[data-mfi]").forEach(x=>x.checked=a.dataset.mfall==="1");cnt();return}
+    const b=t2.closest("[data-mfd]");if(b){const i=+b.dataset.mfd,r=d.querySelector(`[data-mfr="${i}"]`),op=r.hidden;r.hidden=!op;b.textContent=op?"Details ▾":"Details ▸";b.setAttribute("aria-expanded",String(op));
+      if(op&&!r.dataset.f){r.dataset.f=1;const c=X.L[i];r.cells[0].innerHTML=`<table class="mt"><thead><tr><th>Plate</th><th>Operation</th><th>Hours</th><th>Machine</th></tr></thead><tbody>${c.C.map(z=>`<tr><td>${esc(z.plate||"-")}</td><td>${esc(z.op)}</td><td>${z.h?`<b>${esc(z.hrs)}</b> <span class="note">new</span>`:`<span class="note">${z.hrs?esc(z.hrs)+" (as now)":"stays empty"}</span>`}</td><td>${z.m?`<b>${esc(z.mac)}</b> <span class="note">new</span>`:`<span class="note">${z.mac?esc(z.mac)+" (as now)":"none"}</span>`}</td></tr>`).join("")}</tbody></table>`}return}
+    if(t2.id==="mf-ok"){const S=[...d.querySelectorAll("[data-mfi]:checked")].map(x=>X.L[+x.dataset.mfi]);if(!S.length)return;const r=pplMFApply(S);d.remove();pplMFX=null;renderPpl();
+      toast(`${r.np} plan${r.np===1?"":"s"}: ${r.m} machines and ${r.h} hours filled.${r.sk?` ${r.sk} box${r.sk>1?"es were":" was"} filled by someone else meanwhile and left as is.`:""} Undo: ↶ Undo last fill.`)}})}
+function pplMFApply(S){const at=new Date().toISOString(),run={at,by:me?me.name:"",P:[]};let np=0,h=0,m=0,sk=0;
+  S.forEach(c=>{const p=pplRec(c.no);if(!p)return;const before=pplVOf(p),done=[];let nh=0,nm=0;
+    c.C.forEach(z=>{const s=(z.id&&(p.steps||[]).find(q=>q.id===z.id))||(!z.id&&(p.steps||[])[z.k]);if(!s||s.done||s.st){sk++;return}const u={id:s.id||"",k:z.k};
+      if(z.h){if(+s.hrs)sk++;else{s.hrs=z.hrs;u.h=z.hrs;nh++}}if(z.m){if(s.mac)sk++;else{s.mac=z.mac;s.mA=1;u.m=z.mac;nm++}}if(u.h||u.m)done.push(u)});
+    if(!done.length)return;pplSnap(p,"Fill machines + hours",before);pplLog(p,`Machines (${nm}) and hours (${nh}) filled for Machine load`);pplPut(p);
+    run.P.push({no:p.id,S:done});np++;h+=nh;m+=nm});
+  if(run.P.length)pplMFLast=run;return{np,h,m,sk}}
+function pplMFUndo(){const R=pplMFLast;if(!R||!pplEd())return;const n=R.P.reduce((a,x)=>a+x.S.length,0);
+  if(!confirm(`Take back the fill of ${dmy(R.at.slice(0,10))} ${R.at.slice(11,16)} (${n} steps in ${R.P.length} plan${R.P.length>1?"s":""})?\n\nOnly boxes that still show what the fill put in are emptied. Anything changed by hand since stays.`))return;
+  let np=0,c=0,kept=0;R.P.forEach(x=>{const p=pplRec(x.no);if(!p)return;const before=pplVOf(p);let k=0;
+    x.S.forEach(u=>{const s=(u.id&&(p.steps||[]).find(q=>q.id===u.id))||(!u.id&&(p.steps||[])[u.k]);if(!s||s.st||s.done){kept++;return}
+      if(u.h){if(String(s.hrs)===u.h){s.hrs="";k++}else kept++}if(u.m){if(s.mac===u.m&&s.mA){s.mac="";delete s.mA;k++}else kept++}});
+    if(!k)return;pplSnap(p,"Before Undo of fill",before);pplLog(p,"Undo of Fill machines + hours");pplPut(p,{noAuto:1});np++;c+=k});
+  pplMFLast=null;renderPpl();toast(`Fill taken back: ${c} box${c===1?"":"es"} emptied in ${np} plan${np===1?"":"s"}.${kept?` ${kept} changed since, left as is.`:""}`)}
 /* MORE AUTO FILL (owner 2026-12-09 picked 1-4: "ok, go with your picks", "and 4 also") */
 /* 1. HOURS SUGGESTION: same operation on the same master plate in other plans (actual run hours when the HOD board has them, else planned),
    scaled by plate area when both sizes are known; only plates of a similar size (half to double the area). Shown grey; the planner accepts. */
@@ -12910,8 +12972,10 @@ const pplFreeAt=(F,n,s)=>{const a=pplWd(s.ps&&s.ps>today()?s.ps:today()),f=F.get
    any save). A machine typed or picked by hand is never changed by this; the planner / HOD can move an auto-picked job any time. s.mA = picked by auto. */
 function pplAutoFill(p,v){if(!p)return 0;v=v||((pjAll().find(r=>key(r.no)===key(p.id))||{}).v)||{};const S=(p.steps||[]).filter(s=>s.g==="op"&&!s.mac&&+s.hrs>0&&!s.done&&!s.st&&!s.out&&!s.hold);if(!S.length)return 0;
   const T=pplSet(),F=pplFreeMap(p);let n=0;S.forEach(s=>{const r=pplMacPick(p,s,v,new Map(),F);if(!r||!r.n)return;s.mac=r.n;s.mA=1;n++;F.set(r.n,pplWdAdd(r.st||today(),Math.max(1,Math.ceil(+s.hrs/(T.hpd||22)))-1))});return n}
-function pplAutoMac(p,v,force){const busy=new Map(),T=pplSet(),pl=p.plant,F=pplFreeMap(p);let n=0,q=0;
-  pplLive().forEach(o=>{if(key(o.id)===key(p.id))return;(o.steps||[]).forEach(s=>{if(!s.mac||!(+s.hrs)||!s.ps||s.done)return;const D=pplDays(s.ps,s.pe||s.ps);D.forEach(d=>busy.set(s.mac+"|"+d,(busy.get(s.mac+"|"+d)||0)+(+s.hrs)/D.length))})});
+/* B (optional) = booked hours of the other plans, already worked out (pplMFCalc); else read from every live plan */
+const pplBusyAdd=(busy,o,sg)=>(o.steps||[]).forEach(s=>{if(!s.mac||!(+s.hrs)||!s.ps||s.done)return;const D=pplDays(s.ps,s.pe||s.ps);D.forEach(d=>busy.set(s.mac+"|"+d,(busy.get(s.mac+"|"+d)||0)+sg*(+s.hrs)/D.length))});
+function pplAutoMac(p,v,force,B){const busy=B?new Map(B):new Map(),T=pplSet(),pl=p.plant,F=pplFreeMap(p);let n=0,q=0;
+  if(!B)pplLive().forEach(o=>{if(key(o.id)!==key(p.id))pplBusyAdd(busy,o,1)});
   (p.steps||[]).filter(s=>s.g==="op"&&!s.done&&!s.st&&!s.out).forEach(s=>{if(s.mac&&!force)return;const r=pplMacPick(p,s,v,busy,F);if(!r||!r.n)return;if(s.mac!==r.n)n++;s.mac=r.n;s.mA=1;if(r.why)q++;if(r.st)F.set(r.n,pplWdAdd(r.st,Math.max(1,Math.ceil((+s.hrs||T.hpd/2)/(T.hpd||22)))-1));
     const D=s.ps?pplDays(s.ps,s.pe||s.ps):[],h=(+s.hrs||T.hpd/2);D.forEach(d=>busy.set(r.n+"|"+d,(busy.get(r.n+"|"+d)||0)+h/D.length))});return{n,q}}
 /* WORK QUEUE (owner 2026-12-09 "planned job 20 hours and 6 hours next on the machine, 26 hours showing in 1 day only instead of next day or shift";
@@ -13055,7 +13119,7 @@ function pplLoadHTML(){if(pplCalV==="m")return pplMonthHTML();if(pplCalV==="d")r
     ${pplOpV&&rows?pplOpPlanHTML(days,ent.map(x=>x[0]),SH,OP,O):rows||OUTR?`${ph?"":`<div class="pplwsw"><button type="button" class="pplwst" data-pplwk="-1" title="One day back (← key)" aria-label="One day back">◀</button><div class="pplwsm">`}<div class="tablebox">${ph?`<div class="pplwd">${days.map(d=>`<button type="button" data-pplwd="${d}" aria-pressed="${d===pplWkD}"${pplIsOff(d,O)?' class="off"':""}>${["Sun","Mon","Tue","Wed","Thu","Fri","Sat"][new Date(d+"T00:00:00Z").getUTCDay()]} ${new Date(d+"T00:00:00Z").getUTCDate()}</button>`).join("")}</div>`:""}<table class="mt pplcal${ph?" pplph":""}${pplDense?" pplcmp":""}"><thead><tr><th class="pplcm">Machine</th>${I.map(i=>days[i]).map(d=>`<th class="ppldyh${d===t?" pplmt":""}" data-ppldy="${d}" title="Open this day">${["Sun","Mon","Tue","Wed","Thu","Fri","Sat"][new Date(d+"T00:00:00Z").getUTCDay()]} ${new Date(d+"T00:00:00Z").getUTCDate()}${pplIsOff(d,O)?" (off)":""} ›</th>`).join("")}</tr></thead><tbody>${rows}${OUTR}${freeRow}</tbody></table></div>${ph?"":`</div><button type="button" class="pplwst" data-pplwk="1" title="One day on (→ key)" aria-label="One day on">▶</button></div>`}`:`<div class="empty">No machines yet. Add VMCs in Maintenance, then give steps a machine and hours in Stage 2.</div>`}
     ${(()=>{const U=pplUrg().filter(u=>!curPlant||!u.plant||u.plant===curPlant).slice(0,10);return U.length?`<div class="stack"><b>Urgent jobs</b>${U.map(u=>`<div style="padding:4px 0;border-bottom:1px solid var(--line)">⚡ <b>${esc(u.mac)}</b> · ${esc(u.hrs)}h · ${esc(pplD(u.from))}${u.to&&u.to!==u.from?"–"+esc(pplD(u.to)):""}${u.for?" · "+esc(u.for):""} · <span class="note">${esc(u.why)} · ${esc(u.by)}</span> ${u.st==="wait"?`<span class="chip pl-a">Waiting for approval</span>${pplUrgOk()?` <button class="btn primary" type="button" data-urgok="${esc(u.id)}">Approve</button> <button class="btn" type="button" data-urgno="${esc(u.id)}">Not approve</button>`:""}`:u.st==="no"?`<span class="chip pl-r">Not approved${u.noBy?" by "+esc(u.noBy):""}</span>${u.noWhy?` <span class="note">${esc(u.noWhy)}</span>`:""}`:`<span class="chip pl-g">${(u.moved||[]).length} step${(u.moved||[]).length===1?"":"s"} moved${u.okBy?" · approved by "+esc(u.okBy):""}</span>`}</div>`).join("")}</div>`:""})()}</div>`}
 const pplMvSeg=()=>`<span class="dseg" role="group" aria-label="Calendar view">${[["d","Day"],["w","Week"],["m","Month"]].map(([k,l])=>`<button type="button" data-pplmv="${k}" aria-pressed="${k===pplCalV}">${l}</button>`).join("")}</span>`;
-const pplLoadTools=()=>pplEd()?`<button class="btn primary" type="button" id="ppl-urg">⚡ Urgent job</button><button class="btn" type="button" id="ppl-mfill" title="For every open plan: a machine for each plate operation not started, and the usual hours (Masters) where Hours is empty">⚙ Fill machines + hours (all open plans)</button><button class="btn" type="button" id="ppl-hxout" title="All open plans: one row per plate operation not done, to fill hours in Excel">⬇ Hours sheet</button><button class="btn" type="button" id="ppl-hxin" title="Upload the filled hours sheet">⬆ Upload hours</button><input type="file" id="ppl-hxfile" accept=".xlsx,.xls" hidden><button class="btn" type="button" data-pplre="m" title="Move all open steps from one machine to another">⇄ Reassign machine</button><button class="btn" type="button" data-pplre="p" title="Move all open steps from one person to another">⇄ Reassign person</button>`:"";
+const pplLoadTools=()=>pplEd()?`<button class="btn primary" type="button" id="ppl-urg">⚡ Urgent job</button><button class="btn" type="button" id="ppl-mfill" title="For every open plan: a machine for each plate operation not started, and the usual hours (Masters) where Hours is empty. Shows the changes first; nothing is saved until Apply.">⚙ Fill machines + hours (all open plans)</button>${pplMFLast?`<button class="btn" type="button" id="ppl-mfundo" title="Empty again the boxes the last fill filled (${dmy(pplMFLast.at.slice(0,10))} ${pplMFLast.at.slice(11,16)}), if not changed since">↶ Undo last fill</button>`:""}<button class="btn" type="button" id="ppl-hxout" title="All open plans: one row per plate operation not done, to fill hours in Excel">⬇ Hours sheet</button><button class="btn" type="button" id="ppl-hxin" title="Upload the filled hours sheet">⬆ Upload hours</button><input type="file" id="ppl-hxfile" accept=".xlsx,.xls" hidden><button class="btn" type="button" data-pplre="m" title="Move all open steps from one machine to another">⇄ Reassign machine</button><button class="btn" type="button" data-pplre="p" title="Move all open steps from one person to another">⇄ Reassign person</button>`:"";
 /* Month view: one row per machine, one small box per day with the hours booked and how full it is (colour), so the planner sees free days
    over the whole month at a glance. Tap a day to open that week (Week view). Same data as the week (pplLoad over the month's days). */
 function pplMonthHTML(){const t=today();if(!pplMo)pplMo=t.slice(0,8)+"01";const y=+pplMo.slice(0,4),mo=+pplMo.slice(5,7),n=new Date(Date.UTC(y,mo,0)).getUTCDate();
@@ -14059,7 +14123,7 @@ document.addEventListener("click",e=>{const V=e.target.closest("#view-ppl");if(!
   const st=t.closest("[data-pplstep]");if(st){pplStepWin(st.dataset.pplstep,st.dataset.ps,false);return}
   const pd=t.closest("[data-ppldep]");if(pd){pplEffD=pd.dataset.ppldep;renderPpl();return}
   const pr=t.closest("[data-pplper]");if(pr){pplEffP=pr.dataset.pplper;renderPpl();return}
-  if(pplHodClick(t))return;if(t.id==="ppl-hxout"){pplHXOut(pplOpenRows().map(x=>x.p).filter(Boolean),`Plate-hours-open-plans-${today()}.xlsx`);return}if(t.id==="ppl-hxin"){const f=$("#ppl-hxfile");if(f){f.value="";f.click()}return}if(t.id==="ppl-opv"){pplOpV=!pplOpV;renderPpl();return}if(t.id==="ppl-opcp"){pplOpCopy();return}if(t.id==="ppl-opclr"){pplOpClear();return}if(t.id==="ppl-urg"){pplUrgWin();return}if(t.id==="ppl-mfill"){pplMFill();return}
+  if(pplHodClick(t))return;if(t.id==="ppl-hxout"){pplHXOut(pplOpenRows().map(x=>x.p).filter(Boolean),`Plate-hours-open-plans-${today()}.xlsx`);return}if(t.id==="ppl-hxin"){const f=$("#ppl-hxfile");if(f){f.value="";f.click()}return}if(t.id==="ppl-opv"){pplOpV=!pplOpV;renderPpl();return}if(t.id==="ppl-opcp"){pplOpCopy();return}if(t.id==="ppl-opclr"){pplOpClear();return}if(t.id==="ppl-urg"){pplUrgWin();return}if(t.id==="ppl-mfill"){pplMFill();return}if(t.id==="ppl-mfundo"){pplMFUndo();return}
   const rb=t.closest("[data-pplre]");if(rb){pplReWin(rb.dataset.pplre);return}
   const uo=t.closest("[data-urgok]");if(uo){pplUrgDecide(uo.dataset.urgok,true);return}const un=t.closest("[data-urgno]");if(un){pplUrgDecide(un.dataset.urgno,false);return}
   if(t.id==="ppl-shl"){pplShWin();return}
