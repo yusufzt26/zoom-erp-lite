@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#1d3346">
-<meta name="zt-build" content="f934bab8560c">
+<meta name="zt-build" content="7429692d91e6">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/favicon.png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
@@ -11422,9 +11422,9 @@ const PPL_S1=[["pre","Pre BOM"],["mord","Material order"],["mpur","Material purc
 /* owner's Master sheet (2026-12-09, "can this merge and improve"): steel order + steel receival with milling, BOM on day 1, VMC child part gang + release,
    BOP release + BOP order as their own steps */
 /* owner 2026-12-10 picked 3 steps for steel: raw steel in, pre-machining at the vendor, then material received after pre-machining (plates wait for the last) */
-const PPL_PRE0=[["Steel order","Purchase","mord"],["Raw steel received","Purchase","mrec"],["Pre-machining (vendor)","Purchase","mpur"],["Material received (after pre-machining)","Purchase","mrec"],["BOM","Design","pre"],["Colour coding data","Design","pre"],["Colour coding data release","Projects","plan"],["2D child part drawing","Design","pre",1],["2D child part release","Design","pre",1],
+const PPL_PRE0=[["Steel order","Purchase","mpur"],["Raw steel received","Purchase","mrec"],["Pre-machining (vendor)","Purchase","mpur"],["Material received (after pre-machining)","Purchase","mrec"],["BOM","Design","pre"],["Colour coding data","Design","pre"],["Colour coding data release","Projects","plan"],["2D child part drawing","Design","pre",1],["2D child part release","Design","pre",1],
   ["VMC child part gang","Design","pre",1],["VMC child part gang release","Design","pre",1],["2D plate drawing","Design","pre"],["2D plate drawing release","Design","pre"],["BOP release","Design","pre"],
-  ["2D child part finalisation","Purchase","mpur",1],["2D child part receival","Purchase","mpur",1],["2D child part checking","QC","",1],["VMC child part order","Purchase","mord",1],["VMC child part material receival","Purchase","mrec",1],["BOP order","Purchase","mord"],["BOP receival","Purchase","mrec"]];
+  ["2D child part finalisation","Purchase","mpur",1],["2D child part receival","Purchase","mpur",1],["2D child part checking","QC","",1],["VMC child part order","Purchase","mpur",1],["VMC child part material receival","Purchase","mrec",1],["BOP order","Purchase","mpur"],["BOP receival","Purchase","mrec"]];
 /* plate operations: [operation, department, Stage 1 person, machine type from Maintenance > machines] */
 /* defaults from the owner's filled planning masters (Planning-masters-to-fill.xlsx, 2026-12-08): preferred machines best first, as "name (asset ID)" */
 /* roughing and finishing each come in 3 processes (owner 2026-12-09): Programming -> VMC -> Grinding, per plate */
@@ -11515,7 +11515,11 @@ const pplOff0=s=>{const v=s.off!=null&&s.off!==""?+s.off:-1;return v>=0&&v<=6&&(
 /* owner 2026-12-10: "Steel receival" is now "Material received (after pre-machining)", the last of 3 steel steps (Raw steel received > Pre-machining (vendor) >
    Material received). Masters and plans saved with the old name are read with the new name; Masters > "Add Master sheet steps" adds the other two. */
 const PPL_MATREC="Material received (after pre-machining)",pplRenOp=x=>/^\s*steel receival\s*$/i.test(String(x||""))?PPL_MATREC:x;
-function pplRenSet(T){const r=T.raw||{};if(!(r.pre||r.tt||r.after||r.opAfter))return T;T.pre=T.pre.map(a=>pplRenOp(a[0])!==a[0]?[PPL_MATREC].concat(a.slice(1)):a);
+/* owner 2026-12-13 ("purchase department and activity auto selection is not selecting correct"): in the owner's Project Plan sheet Stage 1
+   "Material order" is a Design person (Shweta, Suvarna) while every order / receival step is Purchase (Shubham). Order steps of a Purchase
+   department therefore take the Stage 1 "Material purchase" person, also in masters saved before this rule; Material order has no step of its own */
+const pplMordFix=L=>L.some(a=>a[2]==="mord"&&/^purchase/i.test(String(a[1]||"").trim()))?L.map(a=>a[2]==="mord"&&/^purchase/i.test(String(a[1]||"").trim())?[a[0],a[1],"mpur"].concat(a.slice(3)):a):L;
+function pplRenSet(T){T.pre=pplMordFix(T.pre);const r=T.raw||{};if(!(r.pre||r.tt||r.after||r.opAfter))return T;T.pre=T.pre.map(a=>pplRenOp(a[0])!==a[0]?[PPL_MATREC].concat(a.slice(1)):a);
   const tt={};Object.keys(T.tt).forEach(k=>tt[pplRenOp(k)]=T.tt[k]);T.tt=tt;const af={};Object.keys(T.after).forEach(k=>af[pplRenOp(k)]=String(T.after[k]==null?"":T.after[k]).split(/\s*\+\s*/).map(pplRenOp).join(" + "));T.after=af;T.opAfter=pplRenOp(T.opAfter);return T}
 const pplRenPlan=p=>{(p&&p.steps||[]).forEach(s=>{if(s.g==="pre"){const n=pplRenOp(s.op);if(n!==s.op)s.op=n}})};
 /* masters saved before cylindrical grinding (2026-12-11) get it after Final grinding, unless the planner took it out in Masters (plset.noCyl) */
@@ -11731,7 +11735,8 @@ function pplCamOk(n,pl,EB){if(!String(n||"").trim())return true;const r=pplWho(n
 const pplDeptKeys=d=>{const k=String(d||"").trim();return!k||/program/i.test(k)?null:k};
 /* Employee master department ed is the step department d: the Data check's match (pplDeptIs), plus Projects = Planning */
 const pplInDept=(ed,d)=>pplDeptIs(ed,d)||(/^project|^planning/i.test(String(d).trim())&&/^project|^planning/i.test(String(ed||"").trim()));
-function pplDeptPeople(d,pl){if(!pplDeptKeys(d))return null;const t=today();return[...new Set(emps.filter(e=>e.name&&pplInDept(e.dept,d)&&(!pl||!e.plant||e.plant===pl)&&!(e.dol&&e.dol<t)).map(e=>String(e.name).trim()))].sort((a,b)=>a.localeCompare(b))}
+function pplDeptPeople(d,pl){if(!pplDeptKeys(d))return null;const C=idx("emps:pplDP",emps,()=>new Map()),ck=key(d)+"\u0001"+(pl||"");if(C.has(ck))return C.get(ck);const r=pplDeptPeople0(d,pl);C.set(ck,r);return r}
+function pplDeptPeople0(d,pl){const t=today();return[...new Set(emps.filter(e=>e.name&&pplInDept(e.dept,d)&&(!pl||!e.plant||e.plant===pl)&&!(e.dol&&e.dol<t)).map(e=>String(e.name).trim()))].sort((a,b)=>a.localeCompare(b))}
 /* strict (for suggestions): a name not in the Employee master is not suggested for a department that has people.
    Otherwise false only when the name is a known employee of another department and that department has people; unknown names are the Data check's job */
 function pplInDeptOk(n,d,pl,EB,strict){if(!String(n||"").trim())return true;const L=pplDeptPeople(d,pl);if(!L||!L.length)return true;const r=pplWho(n,pl,EB);
@@ -12049,6 +12054,16 @@ async function pplShutSet(nos,on,why){if(!pplShutOk())return;const L=nos.map(n=>
   const at=new Date().toISOString();L.forEach(p=>{const n=(p.steps||[]).filter(s=>!s.done).length;if(on){p.shut={by:me.name,at,why:why||"Dispatched"};pplLog(p,`Plan closed (${why||"dispatched"}): ${n} open step${n===1?"":"s"} left as they are`)}else{delete p.shut;pplLog(p,"Plan reopened")}
     if(pplW&&key(pplW.p.id)===key(p.id)){if(on)pplW.p.shut=p.shut;else delete pplW.p.shut;pplW.p.log=(p.log||[]).slice()}pplPut(p)});
   pplShutM=null;pplChkSel.clear();toast(on?`${L.length} plan${L.length===1?"":"s"} closed`:`Plan ${L[0].id} reopened`);renderPpl();if(pplW&&$("#pplWin"))pplDraw();try{renderBadges()}catch(e){}}
+/* open steps given to someone of another department (e.g. Steel order / BOP order on a Design person from Stage 1 "Material order", owner 2026-12-13):
+   the step's Stage 1 person when that person is in the step's department, else the least busy person of the department. [[step, new name]] */
+function pplDeptFix(p,T,EB){T=T||pplSet();EB=EB||pplEmpBy();const R=new Map(),pl=p.plant,s1=p.s1||{};[["pre",T.pre],["op",T.ops],["post",T.post]].forEach(([g,L])=>L.forEach(a=>R.set(g+"|"+key(a[0]),a[2]||"")));
+  const bad=(p.steps||[]).filter(s=>!s.done&&s.dept&&String(s.who||"").trim()&&!pplProgStep(s)&&pplWho(s.who,pl,EB).k!=="miss"&&!pplInDeptOk(s.who,s.dept,pl,EB));if(!bad.length)return[];
+  const C=bad.map(s=>({s,c:Object.assign({},s,{who:pplS1For(s1,R.get(s.g+"|"+key(s.op)),s.dept,s.op,pl,EB)})}));pplOpWho(C.map(x=>x.c),pl,p.id);
+  return C.filter(x=>x.c.who&&x.c.who!==x.s.who).map(x=>[x.s,x.c.who])}
+async function pplDeptFixAll(){if(!pplEd())return;const T=pplSet(),EB=pplEmpBy(),F=pplOpenRows().filter(x=>x.p).map(x=>({p:x.p,L:pplDeptFix(x.p,T,EB)})).filter(x=>x.L.length);if(!F.length)return;
+  const n=F.reduce((a,x)=>a+x.L.length,0);if(!(await zAsk(`Give ${n} open step${n===1?"":"s"} in ${F.length} plan${F.length===1?"":"s"} to a person of the step's department? Steps already Done are not changed.`,"Give to department")))return;
+  F.forEach(({p,L})=>{L.forEach(([s,w])=>{s.who=w});pplLog(p,`Steps given to their department's person: ${L.map(([s,w])=>pplStepName(s)+" → "+w).slice(0,8).join(", ")}${L.length>8?" …":""}`);
+    if(pplW&&key(pplW.p.id)===key(p.id))pplW.p=p;pplPut(p)});toast(`${n} step${n===1?"":"s"} given to the right department`);renderPpl();if(pplW&&$("#pplWin"))pplDraw()}
 const pplChkSel=new Set();
 function pplOpenRows(){const pl=curPlant,t=today();return pjAll().filter(r=>!r.v.done&&!pplShutMap().has(key(r.no))&&r.v.st!=="Cancelled"&&(!pl||!r.v.plant||r.v.plant===pl)).map(r=>{const p=pplRec(r.no);return{r,p,s:pplProj(p,t,r.v.pb&&r.v.pb.final||"")}}).sort((a,b)=>zNum(b.r.no)-zNum(a.r.no))}
 /* ===== Planner delay (owner 2026-12-13: "planners delay of stage 1 and stage 2, and child parts planning, from project allotment date and
@@ -13852,6 +13867,7 @@ document.addEventListener("click",e=>{const V=e.target.closest("#view-ppl");if(!
   const ro=t.closest("[data-pplreopen]");if(ro){pplShutSet([ro.dataset.pplreopen],false);return}
   const ck=t.closest("[data-pplck]");if(ck){if(ck.checked)pplChkSel.add(ck.dataset.pplck);else pplChkSel.delete(ck.dataset.pplck);const b=$("#ppl-shutsel");if(b){b.disabled=!pplChkSel.size;b.textContent=`Close ticked plans (${pplChkSel.size})`}return}
   const ca=t.closest("[data-pplckall]");if(ca){document.querySelectorAll("[data-pplck]").forEach(x=>{x.checked=ca.checked;if(ca.checked)pplChkSel.add(x.dataset.pplck);else pplChkSel.delete(x.dataset.pplck)});const b=$("#ppl-shutsel");if(b){b.disabled=!pplChkSel.size;b.textContent=`Close ticked plans (${pplChkSel.size})`}return}
+  if(t.id==="ppl-deptfix"){pplDeptFixAll();return}
   if(t.id==="ppl-shutsel"){pplShutSet([...pplChkSel],true,"Dispatched (closed from Data check)");return}
   const cs=t.closest("[data-pplshut]");if(cs){pplShutSet([cs.dataset.pplshut],true,"Dispatched");return}
   const my=t.closest("[data-pplmy]");if(my){pplMyT=my.dataset.pplmy;renderPpl();return}
@@ -13938,8 +13954,13 @@ function pplCheckHTML(){const T=pplSet(),D=pplErpDepts(),P=pplErpProcs(),EB=pplE
     <div class="tablebox"><table class="mt"><thead><tr><th><input type="checkbox" data-pplckall="1" aria-label="Tick all" title="Tick all"></th><th>Project No.</th>${pjCustOk()?"<th>Project</th>":""}<th>Planned dispatch</th><th class="num">Steps done</th><th>Gaps</th><th></th></tr></thead><tbody>${pass.map(x=>{const S=x.p.steps,d=S.filter(s=>s.done).length,g=(per.find(y=>y.no===x.r.no)||{L:[]}).L.length;
       return`<tr><td><input type="checkbox" data-pplck="${esc(x.r.no)}"${pplChkSel.has(x.r.no)?" checked":""} aria-label="Tick ${esc(x.r.no)}"></td><td><b>${esc(x.r.no)}</b></td>${pjCustOk()?`<td>${esc([x.r.v.cust,x.r.v.proj].filter(Boolean).join(" · ")||"-")}</td>`:""}<td>${esc(pplD(x.r.v.pb.plan))} <span class="note">(${pplDiff(today(),x.r.v.pb.plan)} days ago)</span></td><td class="num">${d}/${S.length}</td><td>${g?`<span class="chip pl-a">${g}</span>`:"–"}</td><td style="white-space:nowrap"><button class="btn" type="button" data-pplo="${esc(x.r.no)}">Open</button> <button class="btn" type="button" data-pplshut="${esc(x.r.no)}">Close plan</button></td></tr>`}).join("")}</tbody></table></div>
     <div class="row" style="gap:8px;margin-top:6px"><button class="btn primary" type="button" id="ppl-shutsel"${pplChkSel.size?"":" disabled"}>Close ticked plans (${pplChkSel.size})</button><span class="note">Closed plans stay under Board &gt; Closed (dispatched), where you can reopen one.</span></div></div></div>`:"";
+  /* steps on someone of another department: one click gives them to the department's person (owner 2026-12-13) */
+  const fixL=pplEd()?per.map(x=>{const p=pplRec(x.no);return p?{no:x.no,L:pplDeptFix(p,T,EB)}:null}).filter(x=>x&&x.L.length):[],fixN=fixL.reduce((a,x)=>a+x.L.length,0);
+  const fixBox=fixN?`<div class="pplbox" style="border-color:var(--warn)"><div class="pplh" style="color:var(--warn)">⚠ Steps given to someone of another department <span class="chip pl-a">${fixN} to look at</span></div><div style="padding:6px 10px"><div class="note">Each step goes to its Stage 1 person when that person is in the step's department (order and receival steps = Stage 1 Material purchase / Material receival), else to the least busy person of the department.</div>
+    <ul style="margin:4px 0 0 18px;padding:0">${fixL.slice(0,30).map(x=>`<li><b>${esc(x.no)}</b>: ${x.L.slice(0,6).map(([s,w])=>`${esc(pplStepName(s))} <span class="note">${esc(s.who)} → </span><b>${esc(w)}</b> <span class="note">(${esc(s.dept)})</span>`).join(", ")}${x.L.length>6?` <span class="note">and ${x.L.length-6} more</span>`:""}</li>`).join("")}</ul>${fixL.length>30?`<div class="note">and ${fixL.length-30} more plans</div>`:""}
+    <div class="row" style="gap:8px;margin-top:6px"><button class="btn primary" type="button" id="ppl-deptfix">Give ${fixN} step${fixN===1?"":"s"} to the right department</button></div></div></div>`:"";
   const sec=(t,L,ok,why)=>`<div class="pplbox"><div class="pplh">${L.length?"⚠":"✓"} ${esc(t)} <span class="chip ${L.length?"pl-a":"pl-g"}">${L.length?L.length+" to look at":"all match"}</span></div><div style="padding:6px 10px">${L.length?`<div class="note">${esc(why)}</div><ul style="margin:4px 0 0 18px;padding:0">${L.slice(0,60).map(x=>`<li>${esc(x)}</li>`).join("")}</ul>${L.length>60?`<div class="note">and ${L.length-60} more</div>`:""}`:`<span class="note">${esc(ok)}</span>`}</div></div>`;
-  return`<div class="panel stack"><div class="note">Checks the names used in planning against what the ERP already has, so the plan and the rest of the ERP speak the same names. Fix a name either here (Masters tab or the plan) or in the ERP master it points to.</div>${passBox}
+  return`<div class="panel stack"><div class="note">Checks the names used in planning against what the ERP already has, so the plan and the rest of the ERP speak the same names. Fix a name either here (Masters tab or the plan) or in the ERP master it points to.</div>${passBox}${fixBox}
     <div class="pplmast">${sec("Departments in the planning lists",depMiss,"Every planning department is a department in the ERP.","Not found in Masters > Departments or any employee's department:")}
     ${sec("Plate operations vs ERP processes",opMiss,"Every plate operation matches a process in the ERP.","No matching process in the job card route, in-house budget lines, Masters > Machines or outside job work processes:")}
     ${sec("Machines for the operations",typMiss,"Each operation that needs a machine has one in Maintenance.","No machine of this type in Maintenance > machines for "+(plantName(pl)||pl)+":")}
