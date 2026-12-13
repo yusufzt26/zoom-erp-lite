@@ -122,3 +122,8 @@ assert.match(app, /const c=miss\?wkdCause\(it,r,t\):null;if\(!c\)return"";/); as
 console.log("wkd cause before lock ok");
 assert.match(app, /if\(!L\.length&&hasP&&!P\.act\)\{const rs=\(pplRec\(it\.no\)\.steps\|\|\[\]\)\.find\(x=>WKD_RDY\.test/, "Ready not ticked -> that step's department");
 console.log("wkd ready cause ok");
+// owner 2026-12-13: Admin corrects Ready / Dispatched / Delivered dates, first 5 days only (13-17 Dec 2026)
+assert.match(app, /const WKD_DT_TILL="2026-12-17",WKD_DT_OPS=\["Ready for dispatch","Dispatched","Delivered to customer"\]/);
+assert.match(app, /function wkdDtOk\(\)\{return wkdBoss\(\)&&today\(\)<=WKD_DT_TILL\}/);
+assert.match(app, /if\(v\)\{y\.done=v;y\.doneBy=me\.name;/, "a date saved by Admin counts as a person's tick");
+console.log("wkd admin dates ok");

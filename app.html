@@ -12202,7 +12202,7 @@ function wkdHTML(){const t=today(),a=wkdWk||wkdA(t),b=pplAdd(a,6),r=wkdRec(a),ED
     return`<tr><td>${i+1}</td><td><b>${esc(P.no)}</b>${it.add?' <span class="chip">Extra</span>':""}${P.plant&&plants().length>1?` <span class="note">${esc(P.plant)}</span>`:""}</td><td>${ED&&(!lk||wkdBoss())&&!it.rm?dsel(it,i):esc(wkdDL(it.day))}</td><td>${P.plan?esc(dmy(P.plan)):"–"}</td><td>${P.act?"–":esc(P.hold||"–")}${P.mine&&!P.act?" <b>(you)</b>":""}</td><td>${P.act?esc(dmy(P.act)):"–"}</td>
       <td><span class="wkds ${st[1]}">${esc(st[0])}${s==="late"&&P.act?" "+pplDiff(P.act,it.day)+" d":""}</span>${it.rm?`<div class="note">${esc(it.rm.kind||"")}${it.rm.why?": "+esc(it.rm.why):""} · ${esc(it.rm.by)}</div>`:""}</td>
       <td>${(()=>{const c=miss?wkdCause(it,r,t):null;if(!c)return"";return`${wkdCkChip(c)}<div class="note">${esc(c.why||"")}${lk?"":" (list not locked yet: not counted)"}</div>${wkdBoss()?`<select data-wkdfix="${i}" aria-label="Correct the finding" class="wkdfx"><option value="">✎ Correct…</option>${wkdFixOpts().map(([v,l])=>`<option value="${esc(v)}"${it.cfix&&wkdCkKey(it.cfix)===v?" selected":""}>${esc(l)}</option>`).join("")}${it.cfix?'<option value="-">Back to the first finding</option>':""}</select>`:""}`})()}</td>
-      <td>${miss&&pplRec(it.no)?`<button class="btn" type="button" data-wkdst="${esc(it.no)}" aria-expanded="${wkdOpen===it.no}" title="Steps planned vs done">Steps</button> `:""}${ED&&!it.rm&&!P.act?`<button class="btn" type="button" data-wkdrm="${i}" title="${lk?"Take off the list (needs a reason)":"Remove"}">${lk?"Take off":"×"}</button>`:""}</td></tr>${wkdOpen===it.no&&miss?`<tr class="wkdsub"><td></td><td colspan="8">${wkdStepsHTML(it,r,t)}</td></tr>`:""}`}).join("");
+      <td>${wkdDtOk()&&pplRec(it.no)?`<button class="btn" type="button" data-wkddt="${esc(it.no)}" title="Admin: correct Ready for dispatch / Dispatched / Delivered dates (first days only)">✎ Dates</button> `:""}${miss&&pplRec(it.no)?`<button class="btn" type="button" data-wkdst="${esc(it.no)}" aria-expanded="${wkdOpen===it.no}" title="Steps planned vs done">Steps</button> `:""}${ED&&!it.rm&&!P.act?`<button class="btn" type="button" data-wkdrm="${i}" title="${lk?"Take off the list (needs a reason)":"Remove"}">${lk?"Take off":"×"}</button>`:""}</td></tr>${wkdOpen===it.no&&miss?`<tr class="wkdsub"><td></td><td colspan="8">${wkdStepsHTML(it,r,t)}</td></tr>`:""}`}).join("");
   const tbl=L.length?`<div class="tablebox"><table class="mt wkdtb"><thead><tr><th>#</th><th>Project No.</th><th>Committed day</th><th>Part B planned dispatch</th><th>Holding step now</th><th>Ready on</th><th>Result</th><th>Cause (ERP finding)</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>`:"";
   /* projects to add: open projects whose Part B planned dispatch is on or before the week's Thursday (late ones too), or any open project found by number */
   let add="";if(ED){const q=wkdAddQ.trim().toUpperCase().replace(/\s+/g,""),have=new Set(L.map(x=>key(x.no)));
@@ -12243,6 +12243,26 @@ function wkdPlanMistakes(WK,t){const L=wkdMisses(WK,t).filter(x=>x.c.k==="pl");i
 function wkdHodHTML(WK,t){if(!me||!effIsHod(me)||!me.dept)return"";const L=wkdMisses(WK,t),A=L.filter(x=>x.c.k==="dep"&&pplDeptIs(x.c.dept,me.dept));
   return`<div class="panel"><h3 class="sec" style="margin:0 0 6px">🏭 ${esc(me.dept)} and the week's dispatch, last 8 weeks</h3><b style="font-size:20px">${A.length} of ${L.length} missed project${L.length===1?"":"s"}</b> <span class="note">${A.reduce((a,x)=>a+(x.c.days||0),0)} late days caused</span>
     ${A.length?`<div class="tablebox"><table class="mt"><tbody>${A.slice(-8).reverse().map(x=>`<tr><td>${esc(wkdDL(x.wk))}</td><td><b>${esc(wkdPj(x.it.no).no)}</b></td><td>${esc(x.c.step||"")}${x.c.over?" +"+x.c.over+" d":""}</td></tr>`).join("")}</tbody></table></div>`:""}</div>`}
+/* owner 2026-12-13: Admin can correct / untick the Ready for dispatch, Dispatched and Delivered to customer dates "initially for 5 days, so that team
+   can start entering and after getting used to it". Open to Admin / Director until WKD_DT_TILL (13-17 Dec 2026), then the button goes away;
+   after that the step's person ticks it (My tasks) and the planner / HOD still correct dates in the step window. A date saved here counts as a person's tick. */
+const WKD_DT_TILL="2026-12-17",WKD_DT_OPS=["Ready for dispatch","Dispatched","Delivered to customer"];
+function wkdDtOk(){return wkdBoss()&&today()<=WKD_DT_TILL}
+function wkdDtOpen(no){const p=pplRec(no);if(!p||!wkdDtOk())return;const S=WKD_DT_OPS.map(op=>(p.steps||[]).find(x=>String(x.op||"").toLowerCase()===op.toLowerCase())||null);
+  const d=document.createElement("div");d.className="modal zask";d.setAttribute("role","dialog");d.setAttribute("aria-modal","true");
+  d.innerHTML=`<div class="zask-box" style="max-width:440px"><div class="zask-q">✎ ${esc(String(no).toUpperCase())}: dispatch dates</div><div class="note" style="margin:4px 0 10px">Empty = not ticked. A date saved here counts as ticked by you. Open to Admin till ${esc(wkdDD(WKD_DT_TILL))}.</div>
+    ${S.map((x,i)=>`<label class="f">${esc(WKD_DT_OPS[i])}${x&&x.doneBy==="Sheet import"?' <span class="note" style="text-transform:none">(was ticked by the sheet upload)</span>':""}<input type="date" data-wkddtv="${i}" value="${esc(x&&x.done&&x.doneBy!=="Sheet import"?x.done:"")}"${x?"":" disabled title=\"No such step in this plan\""}></label>`).join("")}
+    <div class="zask-b"><button type="button" class="btn" data-zno>Cancel</button><button type="button" class="btn primary" data-zyes>Save</button></div></div>`;
+  document.body.appendChild(d);
+  d.onclick=e=>{const t=e.target;if(t===d||t.hasAttribute("data-zno")){d.remove();return}if(!t.hasAttribute("data-zyes"))return;
+    const L=pplRec(no);if(!L){d.remove();return}const ch=[];
+    S.forEach((x,i)=>{if(!x)return;const y=(L.steps||[]).find(z=>z.id===x.id);if(!y)return;const v=d.querySelector(`[data-wkddtv="${i}"]`).value,was=y.done&&y.doneBy!=="Sheet import"?y.done:"";
+      if(v===was&&!(y.doneBy==="Sheet import"&&!v&&y.done))return;
+      if(v){y.done=v;y.doneBy=me.name;if(!y.st||y.st>v)y.st=v}else{y.done="";y.doneBy=""}ch.push(`${WKD_DT_OPS[i]} ${v?dmy(v):"not ticked"}`)});
+    d.remove();if(!ch.length){toast("Nothing changed");return}
+    pplLog(L,`Dispatch dates corrected by ${me.name}: ${ch.join(", ")}`);pplPut(L);
+    const r=wkdRec(wkdWk||wkdA(today()));if(r){wkdLog(r,`${String(no).toUpperCase()}: dates corrected (${ch.join(", ")})`);saveWkd()}
+    toast("Saved");wkdRedraw()}}
 function wkdXl(){const t=today(),a=wkdWk||wkdA(t),r=wkdRec(a);if(!r)return;const rows=[["Week",`${a} to ${r.b}`],[],["#","Project No.","Committed day","Extra","Part B planned dispatch","Holding step","Ready on","Result","Cause (ERP finding)","Details","Taken off"]];
   (r.items||[]).forEach((it,i)=>{const P=wkdPj(it.no);rows.push([i+1,P.no,it.day,it.add?"Extra":"",P.plan,P.act?"":P.hold,P.act,WKD_ST[wkdSt(it,t)][0],...(c=>c?[wkdCkL(c),c.why||""]:["",""])(r.lock?wkdCause(it,r,t):null),it.rm?(it.rm.kind+(it.rm.why?": "+it.rm.why:"")):""])});
   const ws=XLSX.utils.aoa_to_sheet(rows),wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,"Week's dispatch");XLSX.writeFile(wb,`Weeks-dispatch-${a}.xlsx`)}
@@ -12256,6 +12276,7 @@ function wkdPrint(){const t=today(),a=wkdWk||wkdA(t),r=wkdRec(a);if(!r)return;co
   if(W.querySelector(".wkdmin")||W.getBoundingClientRect().bottom>0)return;wkdAuto=true;const h0=W.offsetHeight;W.innerHTML=wkdStripHTML();const h1=W.offsetHeight;if(h0>h1)window.scrollBy(0,h1-h0)})},{passive:true})}
 function wkdRedraw(){if(curV()==="ppl")renderPpl();if(curV()==="home"&&$("#homeWkd"))$("#homeWkd").innerHTML=wkdStripHTML()}
 document.addEventListener("click",e=>{const f=e.target.closest&&e.target.closest("[data-wkdaddf]");if(f){wkdAddF=f.dataset.wkdaddf;wkdAddQ="";renderPpl();return}});
+document.addEventListener("click",e=>{const x=e.target.closest&&e.target.closest("[data-wkddt]");if(x){wkdDtOpen(x.dataset.wkddt)}});
 document.addEventListener("click",e=>{const x=e.target.closest("[data-wkdst],[data-wkdgo],[data-wkdw],[data-wkdlock],[data-wkdunlock],[data-wkdrm],[data-wkdaddgo],[data-wkdxl],[data-wkdpr]");if(!x||!me)return;
   if(x.dataset.wkdgo){wkdWk="";pplTab="wkd";show("ppl");window.scrollTo(0,0);return}
   if(x.dataset.wkdw!=null){const n=+x.dataset.wkdw;wkdWk=n?pplAdd(wkdWk||wkdA(today()),n):"";renderPpl();return}
