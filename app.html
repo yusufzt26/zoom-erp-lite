@@ -1990,7 +1990,7 @@ document.addEventListener("mouseover",e=>{const c=e.target.closest&&e.target.clo
    else the page is shorter for a moment and jumps up and down (owner 2026-12-09 "window is jumping"); other changes wait a moment */
 {let xt=0;const has=(L,q)=>[...L].some(n=>n.nodeType===1&&(n.matches(q)||!!n.querySelector(q)));
   new MutationObserver(R=>{if(R.some(r=>has(r.removedNodes,".xlbar")||has(r.addedNodes,".tablebox,.listrow"))){clearTimeout(xt);xlEnsure();return}clearTimeout(xt);xt=setTimeout(xlEnsure,120)}).observe(document.body,{childList:true,subtree:true})}
-const xlCell=el=>{const f=[...el.querySelectorAll("input:not([type=checkbox]):not([type=button]):not([type=file]):not(.cbx),select,textarea")];
+const xlCell=el=>{if(el.dataset&&el.dataset.xl!=null){const x=el.dataset.xl;return x!==""&&!isNaN(+x)?+x:x}const f=[...el.querySelectorAll("input:not([type=checkbox]):not([type=button]):not([type=file]):not(.cbx),select,textarea")];
   const amt=!f.length&&el.querySelector(".amt[data-full]")?el.cloneNode(true):null;if(amt)amt.querySelectorAll(".amt[data-full]").forEach(x=>x.textContent=x.dataset.full);/* short money (₹ 17.84 Cr) exports as the exact rupees */
   const t=f.length?f.map(x=>x.tagName==="SELECT"?(x.selectedOptions[0]?.textContent||""):x.value).filter(Boolean).join(" · "):amt?amt.textContent:[...el.childNodes].length?el.innerText:"";
   const v=String(t).replace(/\s*\n+\s*/g," · ").trim(),n=v.replace(/[₹,\s]/g,"");if(/^₹?\s?-?[\d,]+(\.\d+)?$/.test(v)&&!isNaN(+n)&&n.length<15&&!/^0\d/.test(n))return+n;
@@ -10277,7 +10277,7 @@ const jcNum=t=>{const m=String(t||"").match(/(\d{2,6})/);return m?+m[1]:0};
    25 s on a phone with 833 projects, owner 2026-12-07); kept for the current update like budCalc */
 function jobCosting(){const c=IDX["*jc"];if(c)return c.v;const v=jobCosting0();IDX["*jc"]={v,m:new Map(v.map(r=>[key(r.no),r]))};if(!idx.q){idx.q=1;queueMicrotask(()=>{idx.q=0;for(const k in IDX)delete IDX[k]})}return v}
 function jobCostOf(no){jobCosting();return IDX["*jc"].m.get(key(no))}
-function jobCosting0(){const PC={};projCost().forEach(r=>PC[key(r.job)]=r);
+function jobCosting0(){const PC={};projCost().forEach(r=>PC[key(r.job)]=r);const PL=jcLogLab();
   /* an old (imported) line that names two or more jobs ("ZT2083, ZT2086") is shared equally between them (owner 2026-12-07);
      lines made in the ERP carry one job each, so they are not touched */
   const sp=P=>P.flatMap(r=>{const J=gsJobs(r.job);return J.length>1?J.map(j=>({job:j,amt:r.amt/J.length})):[r]});
@@ -10290,11 +10290,54 @@ function jobCosting0(){const PC={};projCost().forEach(r=>PC[key(r.job)]=r);
   const nos=new Set([...jobs.map(j=>key(j.no)),...SB.flatMap(x=>x.P.map(r=>key(r.job))),...IB.flatMap(x=>x.P.map(r=>key(r.job)))]);
   return[...nos].map(k=>{const j=J.get(k),S0=fs.get(k),I0=fi.get(k),pc=PC[k]||{po:0,iss:0,ret:0};
     const order=ord.get(k)||0;
-    const billed=bil.get(k)||0;const mat=Math.max(pc.po,pc.iss-pc.ret),lab=j?jobLabour(j):0,cost=mat+lab;
+    const billed=bil.get(k)||0;const mat=Math.max(pc.po,pc.iss-pc.ret),lg=PL.get(k),labL=(j?jobLabour(j):0)+(lg?lg.amt:0),labT=jcLabT(j),lab=labT!=null?labT:labL,cost=mat+lab;
     const iv=I0&&I0.x.v,rev=Math.max(order,billed);
-    return{no:j?j.no:(S0&&S0.r.job)||(I0&&I0.r.job),cust:(j&&j.cust)||(S0?S0.x.s.cust:"")||(iv&&iv.cust)||"",status:j?j.status:"No job card",order,billed,po:pc.po,iss:pc.iss-pc.ret,lab,cost,profit:rev-cost,mg:rev?Math.round((rev-cost)*100/rev):null}}).sort((a,b)=>(jcNum(b.no)-jcNum(a.no))||String(b.no).localeCompare(String(a.no)))}/* newest job on top (owner 2026-12-07) */
-function renderJobCost(){const P=$("#jobCostPanel");if(!P)return;const L=jobCosting();
-  P.innerHTML=`<h2 class="sec">Job costing</h2><div class="note">Order value from sales orders (before GST). Billed counts every invoice with this Job No. (from an order, a customer PO, job work or direct), less credit notes. Profit uses the larger of order and billed. Material is the larger of approved PO value and net store issues for the Job No. Labour is actual job-card hours × machine-hour rate.</div>${L.length?`<div class="tablebox"><table class="mt" style="min-width:900px"><thead><tr><th>Job</th><th>Customer</th><th>Status</th><th class="num">Order</th><th class="num">Billed</th><th class="num">Material POs</th><th class="num">Store issued</th><th class="num">Labour</th><th class="num">Total cost</th><th class="num">Profit</th><th class="num">Margin</th>${jcFixOk()?"<th></th>":""}</tr></thead><tbody>${L.map(r=>`<tr data-st="${r.status==="No job card"?"nojc":/complet|closed|dispatch/i.test(r.status||"")?"done":"open"}" data-f="${[r.profit<0?"loss":"",!r.order?"noorder":"",!r.billed?"nobill":""].join(" ")}" data-cust="${esc(key(r.cust))}"><td><b>${esc(r.no)}</b></td><td>${esc(r.cust)}</td><td>${esc(r.status)}</td><td class="num">${fmt0(Math.round(r.order))}</td><td class="num">${fmt0(Math.round(r.billed))}</td><td class="num">${fmt0(Math.round(r.po))}</td><td class="num">${fmt0(Math.round(r.iss))}</td><td class="num">${fmt0(Math.round(r.lab))}</td><td class="num">${fmt0(Math.round(r.cost))}</td><td class="num"${r.profit<0?' style="color:var(--danger);font-weight:600"':""}>${fmt0(Math.round(r.profit))}</td><td class="num">${r.mg==null?"-":`<span class="chip ${r.mg>=30?"calc":r.mg>=10?"sugg":"st-Back"}">${r.mg}%</span>`}</td>${jcFixOk()?`<td><button class="btn" type="button" data-jcfix="${esc(r.no)}" title="See the sales order and invoice lines behind this job and move a line to the right ZT number">Correct</button></td>`:""}</tr>`).join("")}</tbody></table></div>`:`<div class="empty">No jobs yet. Costing appears once a sales order or job card has a Job No.</div>`}`}
+    return{no:j?j.no:(S0&&S0.r.job)||(I0&&I0.r.job),cust:(j&&j.cust)||(S0?S0.x.s.cust:"")||(iv&&iv.cust)||"",status:j?j.status:"No job card",order,billed,po:pc.po,iss:pc.iss-pc.ret,lab,labL,labT,labG:lg||null,hasJ:!!j,cost,profit:rev-cost,mg:rev?Math.round((rev-cost)*100/rev):null}}).sort((a,b)=>(jcNum(b.no)-jcNum(a.no))||String(b.no).localeCompare(String(a.no)))}/* newest job on top (owner 2026-12-07) */
+/* speed (2026-12-13): the list is filtered here and draws the newest 200 jobs (100 on a phone) with Show all, instead of drawing all 800+ rows
+   and hiding them (1.3 s of layout on a phone after every Labour save) */
+const jcSt=r=>r.status==="No job card"?"nojc":/complet|closed|dispatch/i.test(r.status||"")?"done":"open",jcF=r=>[r.profit<0?"loss":"",!r.order?"noorder":"",!r.billed?"nobill":""].join(" ");
+function jcFilt(L){const v=id=>{const e=$("#"+id);return e?e.value:""},q=key(v("rep-q")),st=v("rep-st"),sh=v("rep-show"),cu=v("rep-cust");
+  if(!q&&!st&&!sh&&!cu)return L;return L.filter(r=>(!q||key([r.no,r.cust,r.status].join(" ")).includes(q))&&(!st||jcSt(r)===st)&&(!sh||jcF(r).split(" ").includes(sh))&&(!cu||key(r.cust)===cu))}
+function renderJobCost(){const P=$("#jobCostPanel");if(!P)return;const L0=jobCosting(),F=jcFilt(L0),L=F.slice(0,limN("jc",200)),more=limMore("jc",F.length,200,renderJobCost);
+  {const c=$("#rep-cnt");if(c&&repTab==="jc")c.textContent=F.length!==L0.length?`Showing ${F.length} of ${L0.length} jobs`:""}
+  P.innerHTML=`<h2 class="sec">Job costing</h2><div class="note">Order value from sales orders (before GST). Billed counts every invoice with this Job No. (from an order, a customer PO, job work or direct), less credit notes. Profit uses the larger of order and billed. Material is the larger of approved PO value and net store issues for the Job No. Labour fills itself: hours in the Daily production log against the ZT (VMC, CAM) × ₹/hour${(()=>{const R=jcRates();return` (VMC ₹${fmt0(+R.vmc||0)}, CAM ₹${fmt0(+R.cam||0)})`})()}, plus job-card hours × machine-hour rate${jcFixOk()?". Type in the Labour box to correct a job (Enter saves); clear it to go back to the auto figure":". A figure typed by Admin/Director wins"}.${jcFixOk()?` <button class="btn" type="button" id="jc-rates" style="font-size:12px;padding:2px 8px">₹/hour</button>`:""}</div>${L.length?`<div class="tablebox"><table class="mt" style="min-width:900px"><thead><tr><th>Job</th><th>Customer</th><th>Status</th><th class="num">Order</th><th class="num">Billed</th><th class="num">Material POs</th><th class="num">Store issued</th><th class="num">Labour</th><th class="num">Total cost</th><th class="num">Profit</th><th class="num">Margin</th>${jcFixOk()?"<th></th>":""}</tr></thead><tbody>${L.map(r=>`<tr data-st="${jcSt(r)}" data-f="${jcF(r)}" data-cust="${esc(key(r.cust))}"><td><b>${esc(r.no)}</b></td><td>${esc(r.cust)}</td><td>${esc(r.status)}</td><td class="num">${fmt0(Math.round(r.order))}</td><td class="num">${fmt0(Math.round(r.billed))}</td><td class="num">${fmt0(Math.round(r.po))}</td><td class="num">${fmt0(Math.round(r.iss))}</td>${jcLabCell(r)}<td class="num">${fmt0(Math.round(r.cost))}</td><td class="num"${r.profit<0?' style="color:var(--danger);font-weight:600"':""}>${fmt0(Math.round(r.profit))}</td><td class="num">${r.mg==null?"-":`<span class="chip ${r.mg>=30?"calc":r.mg>=10?"sugg":"st-Back"}">${r.mg}%</span>`}</td>${jcFixOk()?`<td><button class="btn" type="button" data-jcfix="${esc(r.no)}" title="See the sales order and invoice lines behind this job and move a line to the right ZT number">Correct</button></td>`:""}</tr>`).join("")}</tbody></table></div>${more}`:`<div class="empty">${L0.length?"No job matches the search or filters.":"No jobs yet. Costing appears once a sales order or job card has a Job No."}</div>`}`}
+/* labour typed by hand for a job (owner 2026-12-13: "if getting live data, can we add here labour cost manually, so that we get right amount
+   of profit"): job cards with machine hours are not used yet, so Labour was 0 on almost every job. Admin/Director type it in the Labour box
+   of Job costing; it is kept on the project (j.labT {amt,by,at}, every change in j.labLog) and, once typed, it is the job's labour in
+   Total cost, Profit and Margin (Reports, Projects, budgets). The job-card figure (hours x machine-hour rate) is shown under it. Blank = job cards again. */
+/* labour from the Daily production log (owner 2026-12-13 picked "Production log hours × ₹/hour"): VMC prog+setting+2D hours of a line whose
+   Job names a ZT, and CAM program hours of a line's Mould (ZT No.), × one ₹/hour rate per log set once in Job costing > ₹/hour (M.labRate {vmc,cam}).
+   Gun drilling lines carry no job, so they are not counted. One pass over the log, kept with the costing (IDX "*jc"). */
+const JC_LR=[["vmc","VMC","₹ per machine hour (prog + setting + 2D)"],["cam","CAM programming","₹ per program hour"]];
+const jcRates=()=>Object.assign({vmc:0,cam:0},(typeof M!=="undefined"&&M&&M.labRate)||{});
+const jcZt=t=>{const m=String(t||"").match(/ZT\D{0,2}(\d{3,6})/i);return m?"ZT"+m[1]:""};
+function jcLogLab(){const R=jcRates(),out=new Map();if(typeof plogs==="undefined")return out;
+  for(const d of plogs){const k=d.kind;if(k!=="vmc"&&k!=="cam")continue;const rt=+R[k]||0;
+    for(const x of d.rows||[]){const z=jcZt(k==="cam"?(x.mould||x.job):x.job);if(!z)continue;const h=plogHrs(k,x);if(!(h>0))continue;
+      const o=out.get(z)||out.set(z,{amt:0,h:{vmc:0,cam:0}}).get(z);o.h[k]+=h;o.amt+=h*rt}}
+  return out}
+function jcRateWin(){if(!jcFixOk())return;$("#jcRateWin")&&$("#jcRateWin").remove();const R=jcRates(),d=document.createElement("div");d.className="modal";d.id="jcRateWin";d.setAttribute("role","dialog");d.setAttribute("aria-label","Labour rates");
+  d.innerHTML=`<div class="panel stack mpbox" style="max-width:520px"><div class="row"><h2 class="sec">Labour ₹/hour from the production log</h2><span style="flex:1"></span><button class="btn" type="button" data-x>Close</button></div>
+   <div class="note" style="white-space:normal">Labour of a job = hours in the Daily production log written against its ZT number × these rates. VMC lines count when their Job names the ZT; CAM lines by Mould (ZT No.). Gun drilling lines have no job, so they are not counted. A labour cost typed in the list still wins.</div>
+   ${JC_LR.map(([k,n,h])=>`<label class="f">${esc(n)} <span class="note">${esc(h)}</span><input data-jcr="${k}" inputmode="decimal" value="${+R[k]||""}" placeholder="0" style="max-width:160px;text-align:right"></label>`).join("")}
+   <div class="row"><span style="flex:1"></span><button class="btn" type="button" data-x>Cancel</button><button class="btn primary" type="button" id="jcr-save">Save</button></div></div>`;
+  document.body.appendChild(d);d.addEventListener("click",e=>{if(e.target===d||e.target.closest("[data-x]"))d.remove()});
+  d.querySelector("#jcr-save").onclick=()=>{const n={};let bad=0;d.querySelectorAll("[data-jcr]").forEach(i=>{const v=i.value.replace(/[,₹\s]/g,"");if(v===""){n[i.dataset.jcr]=0;return}if(!(isFinite(+v)&&+v>=0)){bad=1;return}n[i.dataset.jcr]=+v});
+    if(bad){toast("Type the rate in rupees per hour, e.g. 650");return}const old=jcRates();M.labRate=n;(M.labRateLog=M.labRateLog||[]).push({at:new Date().toISOString(),by:me.name,from:old,to:n});if(M.labRateLog.length>50)M.labRateLog.splice(0,M.labRateLog.length-50);saveM();
+    d.remove();toast("Labour rates saved");renderJobCost()}}
+function jcLabT(j){const t=j&&j.labT;return t&&t.amt!==""&&t.amt!=null&&isFinite(+t.amt)?+t.amt:null}
+function jcLabSave(no,v,au){if(!jcFixOk())return;const j=jobs.find(x=>key(x.no)===key(no));if(!j){toast("No project "+no+" yet: make it in Sales > Projects first");return}
+  const s=String(v).replace(/[,₹\s]/g,""),old=jcLabT(j);if(s!==""&&!(isFinite(+s)&&+s>=0)){toast("Type the labour cost in rupees, e.g. 45000");renderJobCost();return}
+  const amt=s===""?null:Math.round(+s);if(amt===old||(old==null&&au!=null&&amt===au))return;
+  if(amt==null)delete j.labT;else j.labT={amt,by:me.name,at:new Date().toISOString()};
+  (j.labLog=j.labLog||[]).push({at:new Date().toISOString(),by:me.name,from:old,to:amt});j.updatedAt=new Date().toISOString();saveJobs();
+  toast(amt==null?`${no}: typed labour removed`:`${no}: labour ₹${fmt0(amt)} saved`);renderJobCost()}
+/* where the auto figure comes from, in words: "log VMC 12 h, CAM 30 h" and/or "job cards" */
+const jcLabSrc=r=>{const g=r.labG,P=[];if(g){if(g.h.vmc)P.push(`VMC ${+g.h.vmc.toFixed(1)} h`);if(g.h.cam)P.push(`CAM ${+g.h.cam.toFixed(1)} h`)}const jc=r.labL-(g?g.amt:0);return(P.length?"log "+P.join(", "):"")+(jc>=0.5?(P.length?" + ":"")+"job cards":"")};
+const jcLabCell=r=>{const ed=jcFixOk()&&r.hasJ,au=Math.round(r.labL),src=jcLabSrc(r),
+  sub=r.labT!=null?`<div class="note" style="font-size:11px;white-space:nowrap" title="Typed by hand. Clear the box to go back to the auto figure.">✎ typed · auto ${fmt0(au)}</div>`:src?`<div class="note" style="font-size:11px;white-space:nowrap" title="Auto: production log hours × ₹/hour (Job costing > ₹/hour), plus job cards">auto · ${esc(src)}</div>`:"";
+  if(ed)return`<td class="num" data-xl="${Math.round(r.lab)}"><input class="jclab" data-jclab="${esc(r.no)}" data-auto="${au}" inputmode="numeric" value="${r.labT!=null?r.labT:au?au:""}" placeholder="0" title="Labour for ${esc(r.no)}: type to correct it and press Enter. Clear the box to use the auto figure." aria-label="Labour cost ${esc(r.no)}" style="width:100px;text-align:right;border:1px solid var(--line);border-radius:6px;padding:4px 6px;background:var(--panel)">${sub}</td>`;
+  return`<td class="num">${fmt0(Math.round(r.lab))}${sub}</td>`};
 /* Correct the Job No. behind a Job costing row (owner 2026-12-07: "is this sheet correctable if I want to go back and connect something").
    Admin / Director only. Lists the sales order and invoice lines tagged with this job; a line can be moved to another ZT number
    (or "ZT2072, ZT2073" to share it equally). Only the job tag changes, never amounts or GST, so it is allowed on IRN-locked invoices too.
@@ -10318,12 +10361,19 @@ function jcFix(no){if(!jcFixOk())return;$("#jcFixWin")&&$("#jcFixWin").remove();
     if(bad.length){toast("Not a ZT number: "+bad.join(", "));return}
     if(!n){d.remove();return}if(ch.so)store.set("sorders",sorders);if(ch.inv)store.set("invoices",invoices);
     d.remove();toast(`${n} line${n===1?"":"s"} moved`);renderJobCost();if(typeof repFilt==="function")repFilt()}}
-$("#jobCostPanel").addEventListener("click",e=>{const b=e.target.closest("[data-jcfix]");if(b)jcFix(b.dataset.jcfix)});
+$("#jobCostPanel").addEventListener("click",e=>{if(e.target.closest("#jc-rates")){jcRateWin();return}const b=e.target.closest("[data-jcfix]");if(b)jcFix(b.dataset.jcfix)});
+/* after a save the list is drawn again: keep its scroll and move to the next row's Labour box, so many jobs can be typed one after another */
+$("#jobCostPanel").addEventListener("change",e=>{const i=e.target.closest("[data-jclab]");if(!i)return;const P=$("#jobCostPanel"),A=[...P.querySelectorAll("[data-jclab]")].filter(x=>x.closest("tr")&&!x.closest("tr").hidden),
+  go=+i._go||0,nx=go&&A[A.indexOf(i)+go],nn=nx&&nx.dataset.jclab,tb=P.querySelector(".tablebox"),st=tb?tb.scrollTop:0,sl=tb?tb.scrollLeft:0,wy=window.scrollY;i._go=0;
+  jcLabSave(i.dataset.jclab,i.value,i.dataset.auto===""?null:+i.dataset.auto);const t2=P.querySelector(".tablebox");if(t2){t2.scrollTop=st;t2.scrollLeft=sl}window.scrollTo(window.scrollX,wy);
+  if(nn){const f=[...P.querySelectorAll("[data-jclab]")].find(x=>x.dataset.jclab===nn);if(f){f.focus({preventScroll:true});try{f.select()}catch(x){}}}});
+$("#jobCostPanel").addEventListener("keydown",e=>{const i=e.target.closest("[data-jclab]");if(!i)return;const d=e.key==="Enter"?(e.shiftKey?-1:1):e.key==="ArrowDown"?1:e.key==="ArrowUp"?-1:0;if(d){e.preventDefault();e.stopPropagation();if(i.value!==i.defaultValue){i._go=d;i.blur();i._go=0;return}const A=[...$("#jobCostPanel").querySelectorAll("[data-jclab]")].filter(x=>!x.closest("tr").hidden),n=A[A.indexOf(i)+d];if(n){n.focus();try{n.select()}catch(x){}}}else if(e.key==="Tab")i._go=e.shiftKey?-1:1});
 /* Reports: search + filters for the open tab (owner 2026-12-07: "no option to filter or search") */
 function repFilt(){const S=$("#view-rep");if(!S)return;const P=S.querySelector(`[data-rpp="${repTab}"]`);if(!P)return;
   const q=key($("#rep-q").value),st=$("#rep-st").value,sh=$("#rep-show").value,cu=$("#rep-cust").value;let n=0,m=0;
   if(repTab==="jc"){const C=[...new Set(jobCosting().map(r=>r.cust).filter(Boolean))].sort((a,b)=>a.localeCompare(b)),E=$("#rep-cust");
-    if(E.options.length!==C.length+1){E.innerHTML=`<option value="">All customers</option>`+C.map(c=>`<option value="${esc(key(c))}">${esc(c)}</option>`).join("");E.value=C.some(c=>key(c)===cu)?cu:""}}
+    if(E.options.length!==C.length+1){E.innerHTML=`<option value="">All customers</option>`+C.map(c=>`<option value="${esc(key(c))}">${esc(c)}</option>`).join("");E.value=C.some(c=>key(c)===cu)?cu:""}
+    renderJobCost();return}
   P.querySelectorAll("tbody tr").forEach(tr=>{const ok=(!q||key(tr.textContent).includes(q))&&(repTab!=="jc"||((!st||tr.dataset.st===st)&&(!sh||(tr.dataset.f||"").split(" ").includes(sh))&&(!$("#rep-cust").value||tr.dataset.cust===$("#rep-cust").value)));tr.hidden=!ok;m++;if(ok)n++});
   $("#rep-cnt").textContent=m&&(q||(repTab==="jc"&&(st||sh||$("#rep-cust").value)))?`Showing ${n} of ${m} rows`:""}
 ["rep-q","rep-st","rep-show","rep-cust"].forEach(id=>$("#"+id).addEventListener(id==="rep-q"?"input":"change",repFilt));
@@ -10927,6 +10977,8 @@ if(el.dataset.o){const o=OPS[+el.closest("tr").dataset.i];o[el.dataset.o]=el.val
         if(j.status==="On hold"){const h=j.hold||{};h.why=String(h.why||"").trim();if(!h.why){toast("Write why the customer put it on hold");const x=q("#pb-hwhy");if(x)x.focus();return}if(!h.from)h.from=today();if(h.from>today()){toast("The hold date cannot be after today");return}
           if(!wh){h.by=me.name;h.at=new Date().toISOString();h.prev=was&&was.status||"Planned";delete h.nw}j.hold=h}
         else if(wh){const n=pjResume(j,was);delete j._resume;toast(`${j.no} resumed after ${n} day${n===1?"":"s"} on hold`)}else delete j.hold}
+      /* labour typed in Reports > Job costing lives only there: keep the stored figure even if this window was opened before it was typed */
+      if(was){if(was.labT)j.labT=was.labT;else delete j.labT;if(was.labLog)j.labLog=was.labLog}
       if(was){if(!budCanEdit(j,false)){if(was.budLog)j.budLog=was.budLog;if(was.bud)j.bud=was.bud;else delete j.bud;if(was.budX)j.budX=was.budX;else delete j.budX;if(was.budK)j.budK=was.budK;else delete j.budK;["budOH","budOH0"].forEach(k=>{if(was[k]!=null)j[k]=was[k];else delete j[k]})}if(aRO){j.pa=was.pa;j.cust=was.cust;j.so=was.so}if(bRO){j.pb=was.pb;j.ops=was.ops;j.status=was.status;if(was.hold)j.hold=was.hold;else delete j.hold;if(was.holds)j.holds=was.holds}}
       /* Efficiency (owner 2026-12-08, "final data date entered within 1 day"): when the Final data date first appears or changes, keep when it was typed */
       if(j.pb&&j.pb.final&&(!was||!was.pb||was.pb.final!==j.pb.final))j.pb.finAt=new Date().toISOString();
