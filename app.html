@@ -6570,8 +6570,16 @@ function plogAttFill(pl,k,d,rows){const P=plogOpPool(pl,k),st=new Map(),MO=PLOG_
 function plogSupFor(pl,d){const S={};emps.filter(e=>(e.plant||"P1")===pl&&(e.status||"Active")!=="Left"&&e.psup==="1"&&/gun ?drill/i.test(String(e.dept||""))).sort((a,b)=>String(a.name).localeCompare(String(b.name))).forEach(e=>{const sh=plogCamShift(e,d);if((sh==="Day"||sh==="Night")&&!S[sh])S[sh]=e.name});return S}
 function plogCamShift(e,d){const H=HC();try{const r=empMonth(e,d.slice(0,7)),x=r&&r.days[+d.slice(8)-1];if(x){const k=daKind(x);if(k==="a")return"Absent";if(k==="l")return"Leave";if(k==="off")return"Off"}
   const sh=H&&H.shiftOn?H.shiftOn(e,hrSet(),d):null;return sh&&sh.night?"Night":"Day"}catch(err){return"Day"}}
-/* difficulty (DOD 1-4) of a mould: the planner's DOD in Project planning (Filled by planner), else the last one typed for that mould on this sheet */
-function plogCamDod(pl,mould){const k=key(mould);if(!k)return"";const p=typeof plans!=="undefined"&&plans.find(x=>key(x.id)===k);if(p&&p.s1&&+p.s1.dod>0)return+p.s1.dod;
+/* the project's DOD (Project planning > Filled by planner) by ZT No. (owner 2026-12-14: the CAM log's difficulty must be the project's DOD);
+   "2365" or "ZT 2365" typed finds ZT2365 */
+const plogPlanDodMap=()=>idx("plans:dod",plans,a=>{const m=new Map();a.forEach(p=>{if(p&&p.s1&&+p.s1.dod>0)m.set(key(p.id).replace(/ /g,""),+p.s1.dod)});return m});
+function plogCamPlanDod(mould){const k=key(mould).replace(/ /g,"");if(!k||typeof plans==="undefined")return 0;const M=plogPlanDodMap();return M.get(k)||(/^\d+$/.test(k)&&M.get("ZT"+k))||0}
+const PLOG_DODT="The project's DOD from Project planning (Filled by planner). Change it there.";
+/* saved CAM lines whose difficulty is not the project's DOD (kept until the next save or sync) */
+function plogCamDodOff(pl){const c=plogCamDodOff.c;if(c&&c.g===DGEN&&c.pl===pl)return c.L;const L=[];
+  plogs.forEach(d=>{if(d.kind!=="cam"||(d.plant||"P1")!==pl)return;(d.rows||[]).forEach(x=>{const pd=plogCamPlanDod(x.mould);if(pd&&+x.dod!==pd)L.push({d,x,pd})})});plogCamDodOff.c={g:DGEN,pl,L};return L}
+/* difficulty (DOD 1-4) of a mould: the project's DOD, else the last one typed for that mould on this sheet */
+function plogCamDod(pl,mould){const k=key(mould);if(!k)return"";const pd=plogCamPlanDod(mould);if(pd)return pd;
   const L=plogs.filter(x=>x.kind==="cam"&&(x.plant||"P1")===pl).sort((a,b)=>a.date<b.date?1:-1);for(const d of L)for(const x of d.rows||[])if(key(x.mould)===k&&+x.dod>0)return+x.dod;return""}
 /* CAM program hours vs plan (owner 2026-12-13): the program hours programmers write for one plate, all days together, must not
    cross the planner's VMC hours of that plate (VMC roughing + VMC finishing in Project planning). This is not the programmer's
@@ -6816,6 +6824,9 @@ function renderPlog(){const B=$("#plogBody");if(!B)return;const H=HC();if(!H||!H
   const CK=k==="cam"?plogCamChk(pl,plogDay,rows):null;
   const cell=(x,i,[f,,t])=>{if(/^dt\d$/.test(f))return dtCell(x,i,f);if(t==="plh")return`<td class="num" data-plh="${i}">${plogPlhHtml(CK&&CK[i],x)}</td>`;const v=x[f]==null?"":String(x[f]);
     /* machine number and name both (owner 2026-12-13), e.g. "M01 · ZONJET-15-1612", also on saved days typed as "1" */
+    /* CAM difficulty: the project's DOD; a saved line that differs shows red with the project's DOD beside it */
+    if(k==="cam"&&f==="dod"){const pd=plogCamPlanDod(x.mould);if(!open)return pd&&+v!==pd?`<td class="num" title="Project DOD is ${pd}; Correct above sets it"><b style="color:var(--danger)">${esc(v||"–")}</b> <span class="note">project ${pd}</span></td>`:`<td class="num">${esc(v)}</td>`;
+      if(pd)x.dod=pd;return`<td class="num"><input data-plf="dod" data-pli="${i}" value="${esc(pd||v)}" type="number" step="any" style="width:90px"${pd?` readonly title="${esc(PLOG_DODT)}"`:""}></td>`}
     if(!open&&t==="mac"&&MK){const m=MO(v);return`<td>${esc(m?macTxt(m):v)}</td>`}if(!open)return`<td${t==="n"?' class="num"':""}>${esc(t==="n"&&v!==""?fmt0(v):v)}</td>`;
     if(t==="dr")return`<td><select data-plf="${f}" data-pli="${i}" style="min-width:150px"><option value="">–</option>${H.PLOG_DT.concat(v&&!H.PLOG_DT.includes(v)?[v]:[]).map(s=>`<option${s===v?" selected":""}>${esc(s)}</option>`).join("")}</select></td>`;
     /* VMC machine: picked from the machine master only (owner 2026-12-12); an old typed name that means a master machine shows as that machine */
@@ -6856,7 +6867,11 @@ function renderPlog(){const B=$("#plogBody");if(!B)return;const H=HC();if(!H||!H
       <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(112px,1fr));gap:6px">${tile(`${entered} of ${work.length}`,"Days entered",miss?`${miss} working day${miss>1?"s":""} missing`:"none missing",miss>0)}${tile(fmt0(nLines),"Lines")}${tile(fmt0(Math.round(allPts)),"Total points",k==="gd"?"All operators":"Hrs × factor, all operators")}${gk?tile(fmt0(gk.rej),"Rejection ₹","Shown, not cut")+tile(gk.n?Math.round(gk.oee/gk.n)+"%":"–","Average OEE")+tile(fmt0(Math.round(gk.dt*10)/10)+" h","Down time"):""}</div>
       ${miss?`<div class="note" style="margin:0;color:var(--t-b42318,#b42318)">${miss} working day${miss>1?"s":""} not entered yet</div>`:""}</div>
     <div style="display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:3px">${["Mon","Tue","Wed","Thu","Fri","Sat","Sun"].map(w=>`<div style="font-size:10px;text-align:center;color:var(--muted,#62717d)">${w}</div>`).join("")}${"<div></div>".repeat(lead)}${D.map(calCell).join("")}</div></div>`;
-  B.innerHTML=`${plogPreview()}<div class="panel stack" style="gap:6px;padding:10px 12px">${mon}</div><h3 class="rg" style="margin:4px 0 0">${esc(dmy(plogDay))}</h3>${day}${sum}`;
+  /* CAM: saved lines whose difficulty is not the project's DOD, one click sets them (owner 2026-12-14) */
+  const dodOff=k!=="cam"||open?"":(L=>{if(!L.length)return"";const G=new Map();L.forEach(o=>{const q=key(o.x.mould)+"|"+(+o.x.dod||"–")+"|"+o.pd;G.set(q,(G.get(q)||0)+1)});const days=new Set(L.map(o=>o.d.id)).size;
+    const ex=[...G].slice(0,8).map(([q,n])=>{const[z,a,b]=q.split("|");return`${esc(z)} ${esc(a)} → ${esc(b)}${n>1?` (${n})`:""}`}).join(", ");
+    return`<div class="note" style="color:var(--danger);white-space:normal">⚠ ${L.length} saved line${L.length===1?"":"s"} on ${days} day${days===1?"":"s"} have a difficulty that is not the project's DOD: ${ex}${G.size>8?", …":""}${ed?` <button class="btn" type="button" id="pl-dodfix">Correct to project DOD</button>`:""}</div>`})(plogCamDodOff(pl));
+  B.innerHTML=`${plogPreview()}<div class="panel stack" style="gap:6px;padding:10px 12px">${mon}</div>${dodOff}<h3 class="rg" style="margin:4px 0 0">${esc(dmy(plogDay))}</h3>${day}${sum}`;
   const goM=n=>{const d=new Date(+m.slice(0,4),+m.slice(5,7)-1+n,1),mm=d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0");plogDay=mm===td.slice(0,7)?td:mm+"-01";plogEd=null;$("#plog-d").value=plogDay;renderPlog()};
   $("#pl-mp").onclick=()=>goM(-1);$("#pl-mn").onclick=()=>goM(1);
   B.querySelectorAll("[data-pld]").forEach(b=>b.onclick=()=>{plogDay=b.dataset.pld;plogEd=null;$("#plog-d").value=plogDay;renderPlog()});
@@ -6883,13 +6898,17 @@ function renderPlog(){const B=$("#plogBody");if(!B)return;const H=HC();if(!H||!H
     /* VMC new day: the planning jobs come just after the lines are on screen (the plan's machine queue can take a moment on a phone) */
     if(k==="vmc"&&!rows.length)requestAnimationFrame(()=>setTimeout(()=>{if(plogEd!==E||E.touched)return;if(plogPlanFill(pl,E.d,E.rows))renderPlog()},30))};
   if($("#pl-x"))$("#pl-x").onclick=()=>{plogEd=null;renderPlog()};
-  if($("#pl-add"))$("#pl-add").onclick=()=>{plogEd.touched=1;const L=plogEd.rows[plogEd.rows.length-1]||{};plogEd.rows.push(k==="cam"?{sh:L.sh||"Day",opn:L.opn||"",op:L.op||"",mould:L.mould||"",dod:L.dod||""}:{sh:L.sh||"Day"});renderPlog()};
+  if($("#pl-add"))$("#pl-add").onclick=()=>{plogEd.touched=1;const L=plogEd.rows[plogEd.rows.length-1]||{};plogEd.rows.push(k==="cam"?{sh:L.sh||"Day",opn:L.opn||"",op:L.op||"",mould:L.mould||"",dod:L.dod||"",dodA:1}:{sh:L.sh||"Day"});renderPlog()};
   /* CAM: "+" on a programmer's line adds one more job line for the same person under it */
-  B.querySelectorAll("[data-plcp]").forEach(b=>b.onclick=()=>{plogEd.touched=1;const i=+b.dataset.plcp,L=plogEd.rows[i];plogEd.rows.splice(i+1,0,{sh:L.sh||"Day",opn:L.opn||"",op:L.op||"",mould:L.mould||"",dod:L.dod||""});renderPlog()});
+  B.querySelectorAll("[data-plcp]").forEach(b=>b.onclick=()=>{plogEd.touched=1;const i=+b.dataset.plcp,L=plogEd.rows[i];plogEd.rows.splice(i+1,0,{sh:L.sh||"Day",opn:L.opn||"",op:L.op||"",mould:L.mould||"",dod:L.dod||"",dodA:1});renderPlog()});
   if($("#pl-save"))$("#pl-save").onclick=()=>plogSaveDay(pl,k);
+  if($("#pl-dodfix"))$("#pl-dodfix").onclick=()=>{const L=plogCamDodOff(pl).slice(),days=new Set(L.map(o=>o.d.id)).size,mons=[...new Set(L.map(o=>String(o.d.date||"").slice(0,7)))].sort().map(monName).join(", ");
+    zAsk(`Set the difficulty of ${L.length} saved line${L.length===1?"":"s"} on ${days} day${days===1?"":"s"} to the project's DOD?\n\nPoints of ${mons} are worked out again (payout and efficiency use them). The old difficulty stays in each day's log.`,"Correct").then(ok=>{if(!ok)return;const at=new Date().toISOString(),D=new Map();
+      L.forEach(o=>{const w=`${key(o.x.mould)} ${o.x.dod||"–"}→${o.pd}`;(D.get(o.d)||D.set(o.d,[]).get(o.d)).push(w);o.x.dod=o.pd;delete o.x.dodA});
+      D.forEach((W,d)=>{d.log=(d.log||[]).concat({at,by:me.name,what:"Difficulty set to project DOD: "+[...new Set(W)].join(", ")})});savePlog();toast(`${L.length} line${L.length===1?"":"s"} set to the project DOD`);renderPlog()})};
   B.querySelectorAll("[data-plf]").forEach(el=>el.oninput=el.onchange=()=>{plogEd.touched=1;const x=plogEd.rows[+el.dataset.pli],f=el.dataset.plf,t=(cols.find(c=>c[0]===f)||[])[2];x[f]=t==="n"?(el.value===""?"":+el.value):el.value;if(f==="opn")delete x.op;
-    /* CAM: the difficulty follows the mould typed (planner's DOD, else the last one used for it) until someone types a difficulty by hand */
-    if(k==="cam"&&/^(hrs|mould|job)$/.test(f)){const C=plogCamChk(pl,plogDay,plogEd.rows);el.closest("tbody").querySelectorAll("[data-plh]").forEach(td=>{const j=+td.dataset.plh;td.innerHTML=plogPlhHtml(C[j],plogEd.rows[j])})}if(k==="cam"&&f==="dod")delete x.dodA;if(k==="cam"&&f==="mould"&&(!x.dod||x.dodA)){const d=plogCamDod(pl,x.mould);x.dod=d;x.dodA=d?1:0;const de=el.closest("tr").querySelector('[data-plf="dod"]');if(de)de.value=d===""?"":String(d)}const c=el.closest("tr").lastElementChild.previousElementSibling;if(c)c.innerHTML=`<b>${fmt0(pts(x))}</b>`;
+    /* CAM: the difficulty is the project's DOD when the planner has set it (cannot be typed over); else the last one used for the mould until someone types one by hand */
+    if(k==="cam"&&/^(hrs|mould|job)$/.test(f)){const C=plogCamChk(pl,plogDay,plogEd.rows);el.closest("tbody").querySelectorAll("[data-plh]").forEach(td=>{const j=+td.dataset.plh;td.innerHTML=plogPlhHtml(C[j],plogEd.rows[j])})}if(k==="cam"&&f==="dod")delete x.dodA;if(k==="cam"&&f==="mould"){const pd=plogCamPlanDod(x.mould),de=el.closest("tr").querySelector('[data-plf="dod"]');if(pd){x.dod=pd;x.dodA=1}else if(!x.dod||x.dodA){const d=plogCamDod(pl,x.mould);x.dod=d;x.dodA=d?1:0}if(de){de.value=x.dod===""?"":String(x.dod);de.readOnly=!!pd;de.title=pd?PLOG_DODT:""}}const c=el.closest("tr").lastElementChild.previousElementSibling;if(c)c.innerHTML=`<b>${fmt0(pts(x))}</b>`;
     if(k==="gd"){const td=[...el.closest("tr").children],n=vcols.length,h=document.createElement("tr");h.innerHTML=kpiTd(x);[...h.children].forEach((y,j)=>{if(td[n+j])td[n+j].innerHTML=y.innerHTML})}});
   B.querySelectorAll("[data-pldel]").forEach(b=>b.onclick=()=>{plogEd.touched=1;plogEd.rows.splice(+b.dataset.pldel,1);renderPlog()});
   B.querySelectorAll("[data-plink]").forEach(s=>s.onchange=()=>{const e=empById(s.value),n=s.dataset.plink;if(!e)return;const al=String(e.alias||"").split(",").map(x=>x.trim()).filter(Boolean);if(!al.some(x=>key(x)===key(n)))al.push(n);e.alias=al.join(", ");saveEmps();toast(`${n} now counts for ${e.name}`);renderPlog()});
@@ -6897,7 +6916,7 @@ function renderPlog(){const B=$("#plogBody");if(!B)return;const H=HC();if(!H||!H
 const plogHas=(k,x)=>PLOG_COLS[k].some(([f,,t])=>t==="n"&&f!=="dod"&&f!=="sdod"&&!/^dt\d$/.test(f)&&+x[f]);
 function plogSaveDay(pl,k){const by=plogNames(pl),L=[],MO=PLOG_MK[k]?plogMacOf(pl,k):null;
   for(const x of plogEd.rows){if(!plogHas(k,x)&&(!String(x.opn||"").trim()||x.pre||k==="cam"))continue; // prefilled lines (and CAM lines) with no figures are not saved
-    if(k==="cam"&&!(+x.dod>0)){const d=plogCamDod(pl,x.mould);if(d)x.dod=d}
+    if(k==="cam"){const pd=plogCamPlanDod(x.mould);if(pd)x.dod=pd;else if(!(+x.dod>0)){const d=plogCamDod(pl,x.mould);if(d)x.dod=d}}
     if(MO){const m=MO(x.mac);if(!m){toast(String(x.mac||"").trim()?`${x.mac} is not a ${PLOG_MK[k]} in Maintenance > Machine master: pick the machine from the list`:`Pick the machine on every line (${x.sh||"Day"} shift, ${x.opn||"no name"})`);return}x.mac=m.name||m.code}const id=x.op&&empById(x.op)?x.op:by.get(key(x.opn));
     const noNm=!id&&String(x.opn||"").trim()==="(no name)"; // imported line with no name: kept, counted in the total, not paid
     if(!id&&!noNm){toast(String(x.opn||"").trim()?`${x.opn} is not on the Employee master: pick the name from the list`:"Every line needs the operator's name");return}
@@ -6938,7 +6957,7 @@ function plogPreview(){const P=plogPv;if(!P)return"";const H=HC(),ks=[...new Set
     ${Object.keys(P.un).length?`<div class="note" style="white-space:normal;color:var(--danger)">Names not on the Employee master (kept, but counted only once linked to an employee below): ${Object.entries(P.un).map(([n,c])=>`${esc(n)} (${c})`).join(", ")}</div>`:""}
     <div class="row"><span style="flex:1"></span><button class="btn" type="button" id="plpv-x">Cancel</button><button class="btn primary" type="button" id="plpv-go">Import ${P.n} lines</button></div></div>`}
 function plogPvBind(){if(!$("#plpv-go"))return;$("#plpv-x").onclick=()=>{plogPv=null;renderPlog()};
-  $("#plpv-go").onclick=()=>{const P=plogPv,at=new Date().toISOString();P.days.forEach(D=>{const id=`${D.kind}|${P.pl}|${D.date}`,o={id,kind:D.kind,plant:P.pl,date:D.date,rows:D.rows,by:me.name,at,file:P.file},r=plogs.find(x=>x.id===id);if(r)Object.assign(r,o);else plogs.push(o)});
+  $("#plpv-go").onclick=()=>{const P=plogPv,at=new Date().toISOString();P.days.forEach(D=>{if(D.kind==="cam")(D.rows||[]).forEach(x=>{const pd=plogCamPlanDod(x.mould);if(pd)x.dod=pd});const id=`${D.kind}|${P.pl}|${D.date}`,o={id,kind:D.kind,plant:P.pl,date:D.date,rows:D.rows,by:me.name,at,file:P.file},r=plogs.find(x=>x.id===id);if(r)Object.assign(r,o);else plogs.push(o)});
     savePlog();toast(`${P.n} lines imported on ${P.days.length} days`);plogPv=null;renderPlog()}}
 $("#plogTabs").addEventListener("click",ev=>{const b=ev.target.closest("[data-plk]");if(b){plogKind=b.dataset.plk;plogEd=null;renderPlog()}});
 $("#plog-d").onchange=e=>{if(/^\d{4}-\d{2}-\d{2}$/.test(e.target.value)){plogDay=e.target.value;plogEd=null;renderPlog()}};
