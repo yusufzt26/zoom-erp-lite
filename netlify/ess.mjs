@@ -114,6 +114,29 @@ export function adjOf(s, m) { const p = s && s.adj && s.adj[m]; if (!p) return n
 // ok with back tests we shall deploy updates to my zt"), so nothing shows until Admin, Director or HR turns it on for someone.
 // MY ZT pages per employee: HRC.myPgOn(emp, key), keys in HRC.MYPG. A page that is off is hidden in MY ZT and refused here.
 export const pgOn = (e, k) => HRC.myPgOn(e, k);
+// MY MACHINE JOBS (owner 2026-12-13): the operator's planned jobs on their machine for the shift, shown only once the shift has started or they have
+// punched in (whichever is first), until an hour after the shift ends. The list itself is made in the ERP by the planner / HOD browsers (coll "opj",
+// record "plan-<plant>", see opjBuild in app.html); this picks the employee's slots. rec.sh = [[name,start,end]], rec.d = {date: [{mac,k,n,eid,J}]}.
+const hmMin = (t) => { const a = String(t || "").split(":"); return (+a[0] || 0) * 60 + (+a[1] || 0); };
+const dayN = (d) => Math.round(Date.parse(d + "T00:00:00Z") / 864e5);
+export function mjobPick(rec, e, nowD, nowM, inOf) {
+  if (!rec || !rec.d || !Array.isArray(rec.sh) || !e) return null;
+  const now = dayN(nowD) * 1440 + nowM, nk = ukey(e.name), vis = [], up = [];
+  Object.keys(rec.d).sort().forEach((d) => (rec.d[d] || []).forEach((L) => {
+    if (!L || !(L.eid ? String(L.eid) === String(e.id) : nk && ukey(L.n) === nk)) return;
+    const sh = rec.sh[L.k] || rec.sh[0]; if (!sh) return;
+    const a = hmMin(sh[1]), b = hmMin(sh[2]), S = dayN(d) * 1440 + a, E = dayN(d) * 1440 + b + (b <= a ? 1440 : 0);
+    const p = inOf ? String(inOf(d) || "") : "", pm = /^\d{1,2}[:.]\d{2}/.test(p) ? dayN(d) * 1440 + hmMin(p.replace(".", ":")) : null, punched = pm != null && pm >= S - 180 && pm <= E && pm <= now;
+    // only what the HOD has allotted on the HOD board (owner 2026-12-14); urgent jobs always. na = jobs on the machine not allotted yet
+    const J0 = L.J || [], x = { date: d, sh: sh[0], s: sh[1], e: sh[2], night: b <= a, mac: L.mac, J: J0.filter((j) => j && (j.u || j.al)), na: J0.filter((j) => j && !j.u && !j.al).length };
+    if (now <= E + 60 && (now >= S || punched)) vis.push({ ...x, why: punched && pm < S ? "punch" : "shift", inT: punched ? p.slice(0, 5) : "" });
+    else if (S > now && S - now <= 18 * 60) up.push({ ...x, J: undefined, na: undefined });
+  }));
+  return { vis, next: vis.length ? null : up.sort((x, y) => (x.date + x.s).localeCompare(y.date + y.s))[0] || null };
+}
+// a job's state for the phone: done by the HOD, said done by the operator, started, or not started
+export function mjobState(s, a) { if (s && s.done) return "done"; if ((s && s.opDone) || (a && a.dn)) return "said"; if ((s && s.st) || (a && a.st)) return "run"; return ""; }
+
 export const PG_OFF = "This is turned off for you in MY ZT. Speak to HR.";
 const APP_PG = { leave: "leave", short: "leave", gate: "gate", ot: "ot" };
 export const appPg = (kind) => APP_PG[kind] || "leave";
@@ -297,6 +320,38 @@ export function essApi(ctx) {
     return items.length ? { a, b: w.b, lock: !!w.lock, items } : null;
   }
 
+  // the employee's machine jobs now (pick above), with each job's state from the plan step and their own Start / Done
+  async function mjobFor(e) {
+    if (!pgOn(e, "mjob")) return null;
+    const rec = await one("opj", "plan-" + (e.plant || "P1")); if (!rec) return null;
+    const ist = new Date(Date.now() + 330 * 60000), nowD = ist.toISOString().slice(0, 10), nowM = ist.getUTCHours() * 60 + ist.getUTCMinutes();
+    const mine = mjobPick(rec, e, nowD, nowM, null); if (!mine || (!mine.vis.length && !mine.next)) return null;
+    // punches: HR's upload or the biometric machine (live when it is linked), for the slot dates
+    const dates = [...new Set(Object.keys(rec.d || {}))], months = [...new Set(dates.map((d) => d.slice(0, 7)))], A = {};
+    await Promise.all(months.map(async (m) => { const [a, b] = await Promise.all([one("att", attId(e.code, m)), one("bio", attId(e.code, m))]); A[m] = HRC.withBio(a, b); }));
+    const inOf = (d) => { const r = A[d.slice(0, 7)]; const x = r && r.d && r.d[d.slice(8, 10)]; return (x && x.in) || ""; };
+    const R = mjobPick(rec, e, nowD, nowM, inOf);
+    // a job this operator started stays on their card until it is done, even when the machine queue has since moved it off this shift
+    if (R.vis.length) {
+      const y = new Date(Date.parse(nowD + "T00:00:00Z") - 2 * 864e5).toISOString().slice(0, 10), have = new Set(R.vis.flatMap((v) => v.J.map((j) => j.sid)));
+      (await q("SELECT data FROM records WHERE coll='opj' AND NOT deleted AND data->>'eid'=$1 AND data->>'date'>=$2", [String(e.id), y])).forEach(({ data: a }) => {
+        if (!a || !a.sid || a.dn || have.has(a.sid)) return; have.add(a.sid); R.vis[0].J.push({ p: a.p, pl: a.pl || "", op: a.op || "", h: +a.h || 0, sid: a.sid, kept: 1 }); });
+    }
+    const sids = [], pids = new Set(); R.vis.forEach((v) => v.J.forEach((j) => { if (j.sid) { sids.push(j.sid); pids.add(String(j.p).toUpperCase()); } }));
+    if (sids.length) {
+      const [P, AC] = await Promise.all([
+        q("SELECT upper(id) AS id, data->'steps' AS steps FROM records WHERE coll='plans' AND NOT deleted AND upper(id)=ANY($1)", [[...pids]]),
+        q("SELECT data FROM records WHERE coll='opj' AND NOT deleted AND id=ANY($1)", [sids.map((s) => "a|" + s)]),
+      ]);
+      const SM = new Map(); P.forEach((r) => (r.steps || []).forEach((s) => { if (s && s.id) SM.set(String(s.id), s); }));
+      const AM = new Map(AC.map((r) => [String(r.data.sid), r.data]));
+      R.vis.forEach((v) => v.J.forEach((j) => { if (!j.sid) return; const s = SM.get(j.sid), a = AM.get(j.sid); j.st = mjobState(s, a); if (!s) j.gone = 1; if (j.kept && j.st === "done") j.drop = 1;
+        if (j.st === "said") j.act = (a && a.dn && a.dn.act) || (s && s.opDone && s.opDone.act) || ""; if (j.st === "done") j.act = (s && s.act) || ""; }));
+    }
+    R.vis.forEach((v) => { v.J = v.J.filter((j) => !j.drop); });
+    return { ...R, at: rec.at || "" };
+  }
+
   async function me(e, m) {
     const md = await mastersDoc(); const y = m.slice(0, 4);
     const [set, att, lv, bal, hols, sal, macs, mr, adv, kz, gadv, ntc, stp, cp, attNext, pset, prec, pest] = await Promise.all([
@@ -318,7 +373,7 @@ export function essApi(ctx) {
       one("pout", "set-" + (e.plant || "P1")), one("pout", (e.plant || "P1") + "-" + m),
       one("pout", "est-" + (e.plant || "P1") + "-" + m),
     ]);
-    const wkd = await wkdFor(e).catch(() => null);
+    const [wkd, mjob] = await Promise.all([wkdFor(e).catch(() => null), mjobFor(e).catch((x) => { console.error("mjob", x && x.message); return null; })]);
     const co = coFor(e, set, (await q(CO_SQL, [String(e.id)])).map((x) => x.data));
     const P = HRC.myPages(e), payOn = P.pay;
     // the approved payout is part of the pay, so it goes on the employee's slip even while their MY ZT Payout page (score, estimate) is off (owner 2026-12-06)
@@ -341,6 +396,7 @@ export function essApi(ctx) {
       mreqs: P.mnt ? mr.map((x) => x.data).map(mrForEmp) : [],
       co, // comp-off balance (PR #290)
       wkd, // this week's dispatch list (Friday meeting)
+      mjob, // machine jobs this shift (operators)
     };
   }
 
@@ -488,6 +544,22 @@ export function essApi(ctx) {
       return json({ ok: true, steps: stepsMap([{ id, data: { d } }]) });
     }
     if (path === "ess/kzdash" && m === "GET") return json(await kzDash(e));
+    if (path === "ess/mjob" && m === "GET") return json({ mjob: await mjobFor(e) });
+    // ▶ Start / ✓ Done on a job of the shift on show now; kept apart from the plan ("a|<step>"), the planner / HOD browsers copy it onto the step
+    if (path === "ess/mjob" && m === "POST") {
+      if (!pgOn(e, "mjob")) return json({ error: PG_OFF }, 403);
+      const b = await body(req), sid = String((b && b.sid) || ""), act = String((b && b.act) || ""); if (!sid || !["start", "done"].includes(act)) return json({ error: "Bad request" }, 400);
+      const M = await mjobFor(e); let job = null, slot = null; (M ? M.vis : []).forEach((v) => v.J.forEach((j) => { if (j.sid === sid) { job = j; slot = v; } }));
+      if (!job) return json({ error: "This job is not on your machine in this shift any more. Pull down to refresh." }, 400);
+      if (job.st === "done") return json({ error: "Your HOD has already marked this job done." }, 400);
+      const hr = (v) => { const n = Math.round((+v || 0) * 2) / 2; return n > 0 && n <= 36 ? String(n) : ""; };
+      const ex = (await one("opj", "a|" + sid)) || {}, at = new Date().toISOString(), ist = new Date(Date.now() + 330 * 60000);
+      const a = { ...ex, id: "a|" + sid, sid, p: job.p, pl: job.pl || "", op: job.op || "", h: job.h || 0, eid: String(e.id), n: e.name || "", mac: slot.mac, date: slot.date, sh: slot.sh };
+      if (!a.st) a.st = { at, d: ist.toISOString().slice(0, 10), t: ist.toISOString().slice(11, 16) };
+      if (act === "done") a.dn = { at, act: hr(b.run), set: hr(b.set) };
+      await put("opj", a.id, a, by);
+      return json({ ok: true, mjob: await mjobFor(e) });
+    }
     if (path === "ess/rank" && m === "GET") {
       let mo = String(url.searchParams.get("m") || ""); if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(mo) || mo > todayIST().slice(0, 7)) mo = todayIST().slice(0, 7);
       if (!pgOn(e, "rank")) return json({ m: mo, cur: null, prev: null, off: true });
