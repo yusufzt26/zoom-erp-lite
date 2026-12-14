@@ -23,6 +23,8 @@ export const ALERTS = [
   { k: "store_issue", label: "Request items to hand over from store", who: "right:stock.issue", def: true, group: true },
   { k: "bud_alert", label: "Project purchase budget 90% used or over (Sales, Directors, Admin)", who: "named", def: true, group: true },
   { k: "pj_hold", label: "Project put on hold by customer, or resumed (Purchase)", who: "right:po.create", def: true, group: true },
+  { k: "ppl_ready", label: "Plan step ready for me: the step before is done", who: "named", def: true, group: false },
+  { k: "ppl_back", label: "My plan step sent back as not really done (me and my HOD)", who: "named", def: true, group: false },
 ];
 // Telegram sending is switched off until the owner asks for it (set TELEGRAM_ALERTS=on on Netlify and TG_ON in app.html).
 // Phone pop-ups use the same alert list and work either way.
@@ -79,6 +81,7 @@ export function alertsFor(coll, before, after, masters, me) {
   if (coll === "adv" || coll === "kz" || coll === "fb") return hrAlerts(coll, before, after, masters, me);
   if (coll === "mreqs") return mntAlerts(before, after, masters, me);
   if (coll === "jobs") return holdAlerts(before, after, masters, me);
+  if (coll === "plans") return planAlerts(before, after, me);
   const was = before ? String(before.status || "") : "", st = String(after.status || "");
   const users = (masters && Array.isArray(masters.users) ? masters.users : []).filter(Boolean);
   const withRight = (k) => { const a = users.filter((u) => u.role !== "Admin" && userHas(u, k)).map((u) => u.name); return a.length ? a : users.filter((u) => u.role === "Admin").map((u) => u.name); };
@@ -153,6 +156,22 @@ function reqStoreAlerts(before, after, withRight) {
   // every line given from store (in ERP stock or not) waits for the store to hand it over (owner 2026-12-07)
   if (given.length) out.push({ k: "store_issue", to: withRight("stock.issue"), text: `📦 ${slips ? "Issue slip " + slips + " for " : "From store for "}<b>${head.replace(/^p/, "P")}\nHand over to ${esc(after.by || "the requester")}${after.dept ? " (" + esc(after.dept) + ")" : ""}: ${list(given)}.` + (by ? `\nMarked by ${by}.` : "") + `\nThen click Handed over in Store > Stock & issue.` });
   return out;
+}
+
+// Project plan hand-offs (owner 2026-12-14): the app writes p.ho when a step is marked Done and the steps waiting for it are ready
+// (to = their person, else their department's HOD) and p.nrd when the next person sends a step back as "not really done" (who marked it + HOD).
+// Only entries new in this save and from the last day are sent, so an old plan saved again does not alert again.
+export function planAlerts(before, after, me, now = Date.now()) {
+  if (!before) return [];
+  const fresh = (L, B) => { const seen = new Set((Array.isArray(B) ? B : []).map((x) => x && x.id)); return (Array.isArray(L) ? L : []).filter((x) => x && x.id && !seen.has(x.id) && now - Date.parse(x.at || 0) < 864e5); };
+  const dm = (d) => { const [, m, dd] = String(d || "").split("-"); return dd ? `${dd}/${m}` : ""; };
+  const pj = `<b>Project ${esc(after.id || "")}</b>${after.plant ? " · " + esc(after.plant) : ""}`, out = [];
+  fresh(after.ho, before.ho).forEach((h) => {
+    const st = (Array.isArray(h.st) ? h.st : []).slice(0, 5).map((s) => `• ${esc(s.n)}${s.mac ? " on " + esc(s.mac) : ""}${s.who ? " · " + esc(s.who) : ""}${s.ps ? " · planned " + dm(s.ps) : ""}`).join("\n");
+    out.push({ k: "ppl_ready", to: Array.isArray(h.to) ? h.to : [], text: `🟢 ${pj}\n${esc(h.n)} done by ${esc(h.by || "")}. Ready for you:\n${st}\nIf it is not really finished, press "Not really done?" in My tasks.` });
+  });
+  fresh(after.nrd, before.nrd).forEach((x) => out.push({ k: "ppl_back", to: [x.who, x.hod], text: `↩️ ${pj}\n${esc(x.n)} sent back as not really done by ${esc(x.by || "")}${x.why ? ": " + esc(String(x.why).slice(0, 160)) : "."}\nMarked Done by ${esc(x.who || "-")}${x.on ? " on " + dm(x.on) : ""}. It is open again: finish it and mark Done.` }));
+  return out.map((a) => ({ ...a, to: [...new Set(a.to.filter((n) => n && n !== me))] })).filter((a) => a.to.length);
 }
 
 // Maintenance requests: new -> maintenance team (and, at the same time, the raiser's HOD to confirm: never holds anything up);
