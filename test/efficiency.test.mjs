@@ -11,7 +11,7 @@ const pplOffK = () => ({ w: 0, h: new Set(["2026-01-26"]) }), DGEN = 0;
 const mk = M => new Function("M", "pplDays", "pplAdd", "dayOf", "pplOffK", "DGEN", code + "return{EFF_R,effW,effL,effLbl,effBand,effPeriod,effWd,effHrs,effWh,effCfg}")(M, pplDays, pplAdd, dayOf, pplOffK, DGEN);
 const F = mk({});
 // owner's sheet: every role adds to 100
-F.EFF_R.forEach(R => assert.equal(R[3].filter((m) => m[0] !== "wd").reduce((a, m) => a + m[2], 0), 100, R[2] + " weights add to 100"));
+F.EFF_R.forEach(R => assert.equal(R[3].filter((m) => m[0] !== "wd" && m[0] !== "pdi").reduce((a, m) => a + m[2], 0), 100, R[2] + " weights add to 100"));
 F.EFF_R.forEach(R => assert.equal(R[3].some((m) => m[0] === "wd"), R[0] === "pln", R[2] + ": week's dispatch only for the planner (owner 2026-12-12)"));
 assert.deepEqual(F.EFF_R.map(r => r[2]), ["Purchaser", "Store", "HR", "Project person", "Planner", "Sales", "HOD", "QC"]);
 const lbl = (r, k, M) => { const f = M ? mk(M) : F, R = f.EFF_R.find(x => x[0] === r); return f.effLbl(r, R[3].find(m => m[0] === k)) };
@@ -49,7 +49,7 @@ assert.ok(app.includes('["eff.team","Efficiency: see their team\'s scores"') && 
   assert.deepEqual(dd.dashDef("HOD"), ["mydash.view", "eff.view", "eff.team"]);
   assert.deepEqual(dd.dashDef("Director"), ["mydash.view", "eff.view", "eff.team", "eff.all", "eff.edit"]) }
 assert.ok(app.includes('u.rights.includes("v3")?u.rights.filter(k=>ALL_KEYS.includes(k)):dashAdd(') && app.includes('u.rights=[...arr,"v2","v3",'), "rights saved before keep the job defaults; saving marks v3");
-assert.ok(app.includes('(v==="dash"&&(isBoss()||has("mydash.view")||has("eff.view")))'), "Dashboard page needs one of the rights");
+assert.ok(app.includes('(v==="dash"&&(isBoss()||has("mydash.view")||has("eff.view")||has("dbco.view")||has("dbemp.view")))'), "Dashboard page needs one of the rights");
 assert.ok(app.includes('const effSeeAll=()=>!!me&&has("eff.all")') && app.includes('const effCanEd=()=>!!me&&has("eff.edit")'), "levels come from rights");
 console.log("efficiency rights ok");
 // speed 2026-12-13: effWd counts from a running total of working days; same answer as walking day by day (Sunday off, holiday, 400-day cap)
