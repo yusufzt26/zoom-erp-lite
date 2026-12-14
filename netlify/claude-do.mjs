@@ -6,6 +6,7 @@
 // Saves go into records + record_history like the app's own saves, changed by "YUSUF (via Claude)". undo_action puts a record back
 // while nobody has changed it since. POs are saved as Draft only (approval and printing stay in the ERP); invoices only as a draft
 // that Accounts open on Sales > Tax invoices (the ERP gives the number when they save it). Nothing is ever sent to anyone.
+import { pcDay, pcRange, pcKeys } from "./pcact.mjs";
 import { randomBytes } from "node:crypto";
 import { ledgerView } from "./tally.mjs";
 import { rightsKit } from "./rights.mjs";
@@ -260,6 +261,8 @@ export const DO_TOOLS = [
     inputSchema: { type: "object", required: ["party"], additionalProperties: false, properties: { party: S("Customer or supplier name as in Tally (part of the name is enough)"), from: S("Optional from date YYYY-MM-DD"), to: S("Optional to date YYYY-MM-DD") } } },
   { name: "payslip", description: "OWNER ONLY, read only (owner 2026-12-10: \"give me\" payslips). One employee's salary slip for a month, the same figures as ERP HR > Salary > Payslip and MY ZT: the paid salary HR imported for that month if there is one, else worked out from attendance with the ERP's own rules. Show it only to the owner in this chat; never send it to anyone, never put it in a shared file or message.",
     inputSchema: { type: "object", required: ["employee", "month"], additionalProperties: false, properties: { employee: S("Employee name or code (from the Employee master)"), month: S("Month YYYY-MM, e.g. 2026-11") } } },
+  { name: "pc_activity", description: "OWNER ONLY, read only (owner 2026-12-14). What the office PCs were used for, from the ZT-Activity program on each PC: start and end time, active and idle time (idle = no mouse / keyboard for 5 minutes, or locked), Windows user, and the programs / websites used most. One day (all PCs, or one PC with hour-by-hour and window titles) or a date range. Show it only to the owner.",
+    inputSchema: { type: "object", additionalProperties: false, properties: { day: S("Day YYYY-MM-DD (default today)"), pc: S("Optional PC name (part is enough)"), from: S("Optional range start YYYY-MM-DD (with to)"), to: S("Optional range end YYYY-MM-DD") } } },
   { name: "bank_details", description: "OWNER ONLY. Our company's bank details, GSTIN, PAN and plant address as kept in Masters > Format settings, as text ready to paste in a message. Claude never sends it; the owner copies it.",
     inputSchema: { type: "object", additionalProperties: false, properties: { plant: S("Optional P1 or P2 for the plant address") } } },
 ];
@@ -373,6 +376,14 @@ export async function callDo(q, name, a = {}, ctx = {}) {
         salary: { type: sl.type || (f && f.type) || "", rate: Math.round(+sl.rate || 0) }, days: sl.days || null, earnings: { full_month: Math.round(+sl.full || 0), lost_for_days: Math.round(+sl.lostSum || 0), pay: Math.round(+sl.pay || 0), additions: L(sl.adds), extra: L(sl.extra), gross: Math.round(+sl.gross || 0) },
         deductions: L(sl.ded), total_deductions: Math.round(+sl.dedSum || 0), net_pay: Math.round(+sl.net || 0), advance_left: Math.round(+sl.advLeft || 0), slip_html: html,
         note: "Owner's eyes only. To give a PDF, save slip_html as a PDF with your own file tools and send it to the owner in this chat only." };
+    }
+    if (name === "pc_activity") {
+      let kid = null;
+      if (a.pc) { const ks = (await pcKeys(q)).filter((k) => key(k.label).includes(key(a.pc)) || key(k.last_pc || "").includes(key(a.pc)));
+        if (!ks.length) throw bad(`No PC called "${a.pc}". PCs: ${(await pcKeys(q)).map((k) => k.label).join(", ") || "none yet"}`);
+        if (ks.length > 1) throw bad(`More than one PC matches: ${ks.map((k) => k.label).join(", ")}. Ask the owner which one.`); kid = ks[0].id; }
+      const r = a.from || a.to ? await pcRange(q, a.from || a.to, a.to || a.from, kid) : await pcDay(q, a.day, kid);
+      return { ...r, note: (r.pcs || []).length ? "Active = minutes with the mouse or keyboard used in the last 5 minutes. A PC switched off or asleep sends nothing. Owner's eyes only." : "No PC sent any activity for that day. PCs are added in ZT-ERP > Users & rights > PC activity." };
     }
     if (name === "bank_details") {
       const m = await masters(q), bank = ((m.salesCfg || {}).bank || BANK_DEF).trim(), pl = a.plant ? String(a.plant).toUpperCase() : "";

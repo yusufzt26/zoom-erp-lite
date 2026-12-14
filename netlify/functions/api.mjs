@@ -14,6 +14,7 @@ import { subOk, deviceName, pushPayload } from "../push.mjs";
 import { guessService, smtpCandidates, savesSent, sealer, cleanSend, fromLine, smtpWhy, EMAIL_RE, SERVICE_LIST } from "../mail.mjs";
 import { promises as dns } from "node:dns";
 import { bioApi, bioKeyApi } from "../bio.mjs";
+import { pcaApi } from "../pcact.mjs";
 import { helpApi } from "../help.mjs";
 import { REMIND_COLLS, remindAlerts, remindCheck } from "../remind.mjs";
 import { doOwner } from "../claude-do.mjs";
@@ -959,6 +960,8 @@ export default async (req, context) => {
     if (path === "tally/key" && (m === "GET" || m === "POST")) return await tallyKeyApi(me, m, req);
     if (path === "tally/ledger" && m === "GET") return await tallyLedgerApi(me, url);
     if (path === "claude/key" && (m === "GET" || m === "POST")) return await claudeKeyApi(me, m, req);
+    // PC activity (Users & rights > PC activity, Admin only): what the office PCs were used for, and one ZT-Activity key per PC
+    if (path === "pca" && (m === "GET" || m === "POST")) { if (!(await isAdmin(me))) return json({ error: "Only the Admin can see PC activity" }, 403); return await pcaApi(pool(), me, m, req, url); }
     if (path === "gsheet/key" && (m === "GET" || m === "POST")) return await gsheetKeyApi(me, m, req, url);
     if (path === "telegram" && (m === "GET" || m === "POST")) return await telegramApi(me, m, req, url);
     if (path === "push" && (m === "GET" || m === "POST")) return await pushApi(me, m, req, url);
