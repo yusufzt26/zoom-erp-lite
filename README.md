@@ -72,6 +72,13 @@ Machines that can only use plain http go through **ZT-Bio-Relay** on an office P
 - Tables: `bio_dev`, `bio_punch`, `bio_user` (names on the machine). The machine is asked for commands every 2 minutes (Delay=120) to keep function calls low; punches are sent at once (Realtime=1).
 - Night shifts that cross midnight show as two days (correct by hand).
 
+## PC activity (office PCs, Admin only) — 14 Dec 2026
+
+ZT-Activity (`tools/pc-activity`, download `/zt-activity.exe`) on each office PC sends, per minute, the program in front, its window title and
+idle (no mouse / keyboard for 5 minutes, or locked) to `/pca/push`. No keystrokes or screenshots; a tray icon shows it runs. Users & rights >
+**PC activity**: Add PC (setup code, one per PC, `sync_keys` kind `pca`), Stop, and the day report (start, end, active, idle, programs and
+websites, hour by hour). Kept 90 days (`pc_min`). The owner's Claude reads it with the `pc_activity` tool. Tell staff in writing first.
+
 ## Google Sheet link (sales orders and mould tracking, read only)
 
 The team's "Sales Order" Google Sheet (one row per mould: Proforma Number, ZT Mould Number, customer, value, dates, size, scope, dispatch) is linked from **Masters > Import old data > Google Sheet link**.
