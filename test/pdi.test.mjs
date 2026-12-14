@@ -35,3 +35,5 @@ assert.ok(app.includes('if(isNew&&!x.jw&&(t==="dc"||t==="inv")){const Z=pdiDocMi
 // speed: rows worked out once per data change, newest 200 via ltT, page drawn only when shown
 assert.ok(one("function pdiRows(").includes("PDI_C&&PDI_C.k===k"));
 assert.ok(app.includes('function renderPdi(){const B=$("#qcPdi");if(!B||B.hidden)return;') && app.includes("ltT(cols,rows)"));
+// heavy PDI (owner 2026-12-14): a Drive / OneDrive link instead of the 3 MB upload; sent needs a file or a link
+assert.ok(app.includes('id="pdi-link"') && app.includes('if(sent&&!P.f&&!link){toast("Attach the PDI report or paste its link first");return}'));
