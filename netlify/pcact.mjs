@@ -89,7 +89,7 @@ export async function pcaDevice(pool, req) {
 const todayIST = () => new Date(Date.now() + IST).toISOString().slice(0, 10);
 const dayOk = (d) => /^\d{4}-\d{2}-\d{2}$/.test(String(d || ""));
 export async function pcKeys(q) {
-  return (await q("SELECT id,label,created_by,created_at,last_used_at,last_pc,revoked FROM sync_keys WHERE kind='pca' ORDER BY revoked, label, id")).map((r) => ({ ...r, id: Number(r.id) }));
+  return (await q("SELECT id,label,person,created_by,created_at,last_used_at,last_pc,revoked FROM sync_keys WHERE kind='pca' ORDER BY revoked, label, id")).map((r) => ({ ...r, id: Number(r.id) }));
 }
 export async function pcDay(q, day, kid = null) {
   day = dayOk(day) ? day : todayIST();
@@ -98,7 +98,7 @@ export async function pcDay(q, day, kid = null) {
   const by = new Map(); for (const r of rows) { const k = Number(r.kid); if (!by.has(k)) by.set(k, []); by.get(k).push(r); }
   const pcs = want.filter((k) => !k.revoked || by.has(k.id)).map((k) => {
     const s = summarize(by.get(k.id) || [], kid ? 20 : 6);
-    const o = { id: k.id, pc: k.label, windows_pc: k.last_pc || "", last_seen: k.last_used_at, start: s.first, end: s.last, active_min: s.active, idle_min: s.idle, active: hhmm(s.active), idle: hhmm(s.idle), users: s.users, top: s.apps };
+    const o = { id: k.id, pc: k.label, person: k.person || "", windows_pc: k.last_pc || "", last_seen: k.last_used_at, start: s.first, end: s.last, active_min: s.active, idle_min: s.idle, active: hhmm(s.active), idle: hhmm(s.idle), users: s.users, top: s.apps };
     if (kid) { o.hours = s.hours; o.titles = topTitles(by.get(k.id) || []); }
     return o;
   });
@@ -117,11 +117,12 @@ export async function pcRange(q, from, to, kid = null) {
   const by = new Map(); for (const r of rows) { const k = Number(r.kid); if (!by.has(k)) by.set(k, []); by.get(k).push(r); }
   return { from, to, pcs: keys.filter((k) => by.has(k.id) && (!kid || k.id === Number(kid))).map((k) => {
     const R = by.get(k.id), s = summarize(R, 10), days = new Set(R.map((r) => r.at.slice(0, 10)));
-    return { id: k.id, pc: k.label, days_used: days.size, active: hhmm(s.active), idle: hhmm(s.idle), active_min: s.active, idle_min: s.idle, users: s.users, top: s.apps };
+    return { id: k.id, pc: k.label, person: k.person || "", days_used: days.size, active: hhmm(s.active), idle: hhmm(s.idle), active_min: s.active, idle_min: s.idle, users: s.users, top: s.apps };
   }) };
 }
 
-// ---------- /api/pca (Admin): report + one key per PC ----------
+// ---------- /api/pca (Admin): report + one key per PC; person = name of who uses the PC (owner 2026-12-14) ----------
+const pName = (v) => String(v || "").trim().replace(/\s+/g, " ").slice(0, 60);
 export async function pcaApi(pool, me, m, req, url) {
   const q = async (t, p = []) => (await pool.query(t, p)).rows;
   const site = (process.env.URL || url.origin).replace(/\/$/, "");
@@ -135,11 +136,12 @@ export async function pcaApi(pool, me, m, req, url) {
     const label = String(b.label || "").trim().replace(/\s+/g, " ").slice(0, 60);
     if (!label) return json({ error: "Type a name for the PC, e.g. Accounts-P2" }, 400);
     if ((await q("SELECT 1 FROM sync_keys WHERE kind='pca' AND NOT revoked AND lower(label)=lower($1)", [label])).length) return json({ error: "A PC with that name is already working. Stop it first or use another name." }, 400);
-    const secret = randomBytes(24).toString("base64url");
-    await q("INSERT INTO sync_keys(key_hash,label,created_by,kind) VALUES($1,$2,$3,'pca')", [sha(secret), label, me]);
+    const secret = randomBytes(24).toString("base64url"), person = pName(b.person);
+    await q("INSERT INTO sync_keys(key_hash,label,created_by,kind,person) VALUES($1,$2,$3,'pca',$4)", [sha(secret), label, me, person]);
     const code = "ZTA1." + Buffer.from(site).toString("base64url") + "." + secret;
     return json({ ok: true, code, label, keys: await pcKeys(q) });
   }
+  if (b.action === "person") { await q("UPDATE sync_keys SET person=$2 WHERE id=$1 AND kind='pca'", [Number(b.id) || 0, pName(b.person)]); return json({ ok: true, keys: await pcKeys(q) }); }
   if (b.action === "revoke") { await q("UPDATE sync_keys SET revoked=TRUE WHERE id=$1 AND kind='pca'", [Number(b.id) || 0]); return json({ ok: true, keys: await pcKeys(q) }); }
   return json({ error: "Unknown action" }, 400);
 }

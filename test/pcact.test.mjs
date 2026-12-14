@@ -41,11 +41,12 @@ async function Q(sql, p) {
   if (sql.startsWith("UPDATE sync_keys SET last_used_at")) { const k = keys.find((k) => k.key_hash === p[0] && !k.revoked); if (k) k.last_pc = p[1]; return k ? [{ id: String(k.id), label: k.label }] : []; }
   if (sql.startsWith("INSERT INTO pc_min")) { for (const x of JSON.parse(p[1])) { mins = mins.filter((m) => !(m.kid === p[0] && m.at === x.at)); mins.push({ kid: p[0], ...x }); } return []; }
   if (sql.startsWith("DELETE FROM pc_min")) return [];
-  if (sql.startsWith("SELECT id,label,created_by")) return keys.map((k) => ({ ...k, id: String(k.id) }));
+  if (sql.startsWith("SELECT id,label,person,created_by")) return keys.map((k) => ({ ...k, id: String(k.id) }));
   if (sql.startsWith("SELECT kid,")) return mins.filter((m) => m.at.startsWith(p[0]) && (!sql.includes("kid=$2") || m.kid === Number(p[1]))).map((m) => ({ ...m, kid: String(m.kid) }));
   if (sql.startsWith("SELECT COUNT(*)")) return [{ n: keys.filter((k) => !k.revoked).length }];
   if (sql.startsWith("SELECT 1 FROM sync_keys")) return keys.filter((k) => !k.revoked && k.label.toLowerCase() === p[0].toLowerCase());
-  if (sql.startsWith("INSERT INTO sync_keys")) { keys.push({ id: keys.length + 7, key_hash: p[0], label: p[1], created_by: p[2], kind: "pca", revoked: false }); return []; }
+  if (sql.startsWith("INSERT INTO sync_keys")) { keys.push({ id: keys.length + 7, key_hash: p[0], label: p[1], created_by: p[2], kind: "pca", revoked: false, person: p[3] }); return []; }
+  if (sql.startsWith("UPDATE sync_keys SET person")) { const k = keys.find((k) => k.id === p[0]); if (k) k.person = p[1]; return []; }
   if (sql.startsWith("UPDATE sync_keys SET revoked")) { const k = keys.find((k) => k.id === p[0]); if (k) k.revoked = true; return []; }
   if (sql.includes("coll='masters'")) return [{ data: { users: [{ name: "YUSUF", role: "Admin" }] } }];
   throw new Error("unexpected " + sql);
@@ -76,4 +77,12 @@ j = await r.json(); assert.equal(j.pcs.length, 1); assert.ok(j.pcs[0].hours); as
 r = await callDo(async (sql, p) => Q(sql, p), "pc_activity", { day: today, pc: "accounts" }, { doer: "YUSUF" });
 assert.equal(r.pcs[0].pc, "Accounts-P2"); assert.ok(r.pcs[0].top.some((x) => x.name === "Chrome: YouTube"));
 r = await callDo(async (sql, p) => Q(sql, p), "pc_activity", { pc: "nothere" }, { doer: "YUSUF" }); assert.match(r.problem, /No PC/);
+
+// person who uses the PC (owner 2026-12-14): typed at Add PC, changed with ✎, shown in the report and found by Claude
+r = await pcaApi(pool, "YUSUF", "POST", new Request("https://erp.test/api/pca", { method: "POST", body: JSON.stringify({ action: "new", label: "Store-P2", person: "  Ravi   Patil " }) }), new URL("https://erp.test/api/pca"));
+j = await r.json(); assert.equal(j.keys.find((k) => k.label === "Store-P2").person, "Ravi Patil");
+r = await pcaApi(pool, "YUSUF", "POST", new Request("https://erp.test/api/pca", { method: "POST", body: JSON.stringify({ action: "person", id: 7, person: "Shweta" }) }), new URL("https://erp.test/api/pca"));
+j = await r.json(); assert.equal(j.keys.find((k) => k.id === 7).person, "Shweta");
+assert.equal((await pcDay(async (sql, p) => Q(sql, p), today)).pcs.find((x) => x.id === 7).person, "Shweta");
+r = await callDo(async (sql, p) => Q(sql, p), "pc_activity", { day: today, pc: "shweta" }, { doer: "YUSUF" }); assert.equal(r.pcs[0].pc, "Accounts-P2");
 console.log("pcact: all ok");
