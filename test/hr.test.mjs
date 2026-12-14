@@ -20,7 +20,7 @@ assert.ok(baseRights({ role: "Staff", dept: " Human Resources " }).includes("hr.
 assert.ok(!baseRights({ role: "Staff", dept: "Tool room" }).includes("hr.view"));
 assert.ok(!baseRights({ role: "Staff", dept: "HR", rights: ["v2", "req.view"] }).includes("hr.view"), "hand-set rights win");
 // QC: menu, page, rights (Director view, QC department view + edit)
-assert.ok(app.includes('<button id="tab-qc" data-view="qc">CAPA</button>') && app.includes('<section id="view-qc"') && app.includes('["QC",[["qc","🔍","CAPA"]]]'));
+assert.ok(app.includes('<button id="tab-qc" data-view="qc">CAPA &amp; PDI</button>') && app.includes('<section id="view-qc"') && app.includes('["QC",[["qc","🔍","CAPA & PDI"]]]'));
 assert.ok(ALL_KEYS.includes("qc.view") && ALL_KEYS.includes("qc.edit") && ROLE_RIGHTS.Admin.includes("qc.edit"));
 assert.ok(ROLE_RIGHTS.Director.includes("qc.view") && !ROLE_RIGHTS.Staff.includes("qc.view"));
 assert.ok(baseRights({ role: "Staff", dept: "Quality" }).includes("qc.edit") && baseRights({ role: "Staff", dept: "QC" }).includes("qc.view"));
