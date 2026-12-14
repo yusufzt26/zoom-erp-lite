@@ -12,7 +12,7 @@ test("no function name is declared twice in app.html", () => {
   assert.deepEqual(dup, [], "declared more than once: " + dup.join(", "));
 });
 test("Machine load tab calls the machine load builder, person load has its own name", () => {
-  assert.ok(app.includes('pplTab==="load"?pplLoadHTML()'));
+  assert.ok(/pplTab==="load"\?(p2Link\(\)\+)?pplLoadHTML\(\)/.test(app)); // From Plant 2 link above Machine load (2026-12-14)
   assert.ok(app.includes("function pplLoadHTML(){if(pplCalV===\"m\")"));
   assert.ok(app.includes("function pplPersonLoadHTML(n,k,skip){"));
 });

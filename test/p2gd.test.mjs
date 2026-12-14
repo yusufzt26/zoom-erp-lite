@@ -30,12 +30,16 @@ assert.deepEqual(r.R.map(x => x.p.id + " " + x.s.plate), ["ZT30 Core", "ZT30 Cav
 assert.deepEqual(r.R.map(r.st), ["Ready", "Waiting · VMC roughing", "Running · since 2026-12-13", "Late 2 d"]);
 assert.equal(r.R[0].prev.op, "VMC roughing");
 assert.equal(r.from(r.R), "Plant 2");
-// Plant 2 in the header (or All plants) sees nothing here: its own steps are on its own pages
+// Plant 2 in the header sees nothing here: its own steps are on its own pages
 assert.equal(run(plans, macs, "P2").R.length, 0);
-assert.equal(run(plans, macs, "").R.length, 0);
+// All plants (owner 2026-12-14 "not able to see it"): the same jobs, each with its machine's plant
+const all = run(plans, macs, "");
+assert.deepEqual(all.R.map(x => x.p.id + " " + x.s.plate + " " + x.tp), ["ZT30 Core P1", "ZT30 Cavity P1", "ZT42 Core P1", "ZT41 Core P1"]);
 
 // wiring: tab, Machine load tag, HOD picks the operator through the logged HOD edit, operator gets it in My tasks (pplMyList takes every plan)
-assert.ok(/p2See\(\)\?\[\["p2","🔩 From "\+p2From\(p2Rows\(\)\)\]\]/.test(app));
+assert.ok(app.includes('if(p2See()){const i=T.findIndex(x=>x[0]==="load"),j=T.findIndex(x=>x[0]==="my");T.splice(i>=0?i+1:j>=0?j:T.length,0,["p2",p2Lbl()])}'));
+assert.ok(app.includes(':pplTab==="load"?p2Link()+pplLoadHTML():'));
+assert.ok(app.includes("function p2See(){if(!me)return false;"));
 assert.ok(app.includes('pplTab==="p2"?p2HTML()'));
 assert.equal((app.match(/\$\{pplDgB\(j,d\)\}\$\{p2Tag\(j\)\}/g) || []).length, 3);
 assert.ok(/const p2Pick=s=>pplEd\(\)\|\|isRole\("Admin","Director"\)\|\|pplHod\(s\)/.test(app));
