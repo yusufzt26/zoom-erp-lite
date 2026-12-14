@@ -41,7 +41,7 @@ console.log("planchildparts gang ok");
 // outer clean cut (owner 2026-12-12 "clean cut machining before final assembly ... or after preassembly"): one post step after Pre assembly, on a VMC
 const POST = body("const PPL_OCC=", "\n/* Stage 1 teams");
 assert.ok(POST.includes('["Pre assembly","Tool Room","tre"],PPL_OCC,') && app.includes('"Outer clean cut":"Pre assembly"'), "after pre assembly");
-assert.ok(app.includes("post:pplPostOcc(s)") && app.includes("noOcc:W.post.some(r=>pplOccOp(r.op))?0:1"), "saved masters get it, removal kept");
+assert.ok(app.includes("post:pplPostPdi(pplPostOcc(s))") && app.includes("noOcc:W.post.some(r=>pplOccOp(r.op))?0:1"), "saved masters get it, removal kept");
 assert.ok(app.includes("post=T.post.filter(a=>!(pplOccOp(a[0])&&no(pb.finish)))"), "left out when scope says No");
 assert.ok(LK.includes("/^(core|cavity) assembly/i") && app.includes('(pplOccOp(s.op)?"VMC":"")'), "core / cavity wait, VMC list");
 console.log("planchildparts clean cut ok");

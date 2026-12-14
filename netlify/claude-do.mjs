@@ -262,7 +262,7 @@ export const DO_TOOLS = [
   { name: "payslip", description: "OWNER ONLY, read only (owner 2026-12-10: \"give me\" payslips). One employee's salary slip for a month, the same figures as ERP HR > Salary > Payslip and MY ZT: the paid salary HR imported for that month if there is one, else worked out from attendance with the ERP's own rules. Show it only to the owner in this chat; never send it to anyone, never put it in a shared file or message.",
     inputSchema: { type: "object", required: ["employee", "month"], additionalProperties: false, properties: { employee: S("Employee name or code (from the Employee master)"), month: S("Month YYYY-MM, e.g. 2026-11") } } },
   { name: "pc_activity", description: "OWNER ONLY, read only (owner 2026-12-14). What the office PCs were used for, from the ZT-Activity program on each PC: start and end time, active and idle time (idle = no mouse / keyboard for 5 minutes, or locked), Windows user, and the programs / websites used most. One day (all PCs, or one PC with hour-by-hour and window titles) or a date range. Show it only to the owner.",
-    inputSchema: { type: "object", additionalProperties: false, properties: { day: S("Day YYYY-MM-DD (default today)"), pc: S("Optional PC name (part is enough)"), from: S("Optional range start YYYY-MM-DD (with to)"), to: S("Optional range end YYYY-MM-DD") } } },
+    inputSchema: { type: "object", additionalProperties: false, properties: { day: S("Day YYYY-MM-DD (default today)"), pc: S("Optional PC name or the name of the person who uses it (part is enough)"), from: S("Optional range start YYYY-MM-DD (with to)"), to: S("Optional range end YYYY-MM-DD") } } },
   { name: "bank_details", description: "OWNER ONLY. Our company's bank details, GSTIN, PAN and plant address as kept in Masters > Format settings, as text ready to paste in a message. Claude never sends it; the owner copies it.",
     inputSchema: { type: "object", additionalProperties: false, properties: { plant: S("Optional P1 or P2 for the plant address") } } },
 ];
@@ -379,8 +379,8 @@ export async function callDo(q, name, a = {}, ctx = {}) {
     }
     if (name === "pc_activity") {
       let kid = null;
-      if (a.pc) { const ks = (await pcKeys(q)).filter((k) => key(k.label).includes(key(a.pc)) || key(k.last_pc || "").includes(key(a.pc)));
-        if (!ks.length) throw bad(`No PC called "${a.pc}". PCs: ${(await pcKeys(q)).map((k) => k.label).join(", ") || "none yet"}`);
+      if (a.pc) { const ks = (await pcKeys(q)).filter((k) => key(k.label).includes(key(a.pc)) || key(k.last_pc || "").includes(key(a.pc)) || key(k.person || "").includes(key(a.pc)));
+        if (!ks.length) throw bad(`No PC called "${a.pc}". PCs: ${(await pcKeys(q)).map((k) => k.label + (k.person ? " (" + k.person + ")" : "")).join(", ") || "none yet"}`);
         if (ks.length > 1) throw bad(`More than one PC matches: ${ks.map((k) => k.label).join(", ")}. Ask the owner which one.`); kid = ks[0].id; }
       const r = a.from || a.to ? await pcRange(q, a.from || a.to, a.to || a.from, kid) : await pcDay(q, a.day, kid);
       return { ...r, note: (r.pcs || []).length ? "Active = minutes with the mouse or keyboard used in the last 5 minutes. A PC switched off or asleep sends nothing. Owner's eyes only." : "No PC sent any activity for that day. PCs are added in ZT-ERP > Users & rights > PC activity." };
