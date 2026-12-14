@@ -66,3 +66,7 @@ assert.ok(app.includes('${pjCustOk()?`<label class="f mpw">Sent to (customer con
 assert.ok(app.includes('["Ready for dispatch"],["Delay"],["QC person"]') && app.includes("const pdiDlTxt="));
 assert.ok(app.includes('EFF_R.find(R=>R[0]==="qc")[3].unshift(["pdi","📋 PDI report mailed to Sales by the Ready for dispatch day (QC HOD)",25]);'));
 assert.ok(app.includes('if(effIsHod(u)&&pplDeptIs(u.dept,"QC"))plans.forEach(') && app.includes('const effShare=m=>m[0]==="wd"||m[0]==="pdi";'));
+// owner 2026-12-14 "why existing running projects not seen for due on pdi": running plans get the PDI step a few seconds after the app opens
+// (planner / Admin / Director), saved together; the list opens on every running project not sent
+assert.ok(app.includes('function pplPdiFill(){if(!me||!plans.length||!(pplEd()||isRole("Admin","Director")))return 0;') && app.includes("pplLive().forEach(p=>{try{if(pplPdiAdd(p))") && app.includes("setTimeout(()=>{try{pplPdiFill()}catch(e){console.error(e)}},3000);"));
+assert.ok(app.includes('let pdiF="open"') && app.includes('[["open","Running, not sent"'));

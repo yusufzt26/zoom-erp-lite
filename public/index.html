@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#1d3346">
-<meta name="zt-build" content="9e17bfc03f30">
+<meta name="zt-build" content="b3944bd6c8bd">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/favicon.png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
@@ -12127,6 +12127,12 @@ function pplPdiAdd(p){const S=p&&p.steps;if(!S||!S.length||S.some(pplIsPdi))retu
   const T=pplSet(),a=T.post.find(x=>pplPdiOp(x[0]))||PPL_PDI,rfd=post.find(s=>/^ready for dispatch/i.test(String(s.op||"").trim())),at=rfd?S.indexOf(rfd):(()=>{const d=post.find(pplDspStep);return d?S.indexOf(d):S.length})();
   const pe=rfd&&(rfd.pe||rfd.ps)||"",ps=pe;
   const s={id:itId(),g:"post",op:a[0],dept:a[1]||"QC",who:"",plate:"",mac:"",hrs:"",ps,pe,st:"",done:"",doneBy:"",rem:""};S.splice(at,0,s);try{pplOpWho([s],p.plant,p.id)}catch(e){}pplLog(p,"Added "+s.op+" (compulsory QC step)");return s}
+/* owner 2026-12-14 "why existing running projects not seen for due on pdi": plans made before the PDI step got it only when opened or saved,
+   so My tasks, the plan, the HOD board and the alerts did not have it. A few seconds after the app opens (data just synced), a planner / Admin /
+   Director adds it to every running plan (not closed, not dispatched) and those plans are saved together. Plans that have it are left alone. */
+function pplPdiFill(){if(!me||!plans.length||!(pplEd()||isRole("Admin","Director")))return 0;let n=0;const at=new Date().toISOString();
+  pplLive().forEach(p=>{try{if(pplPdiAdd(p)){n++;p.at=at;p.by=me.name}}catch(e){console.error(e)}});if(n){savePlans();PDI_C=null}return n}
+setTimeout(()=>{try{pplPdiFill()}catch(e){console.error(e)}},3000);
 /* a Done tick on the PDI step opens the PDI window; Dispatched waits for the PDI. false = stop the tick */
 function pplDoneGate(p,s){if(pplIsPdi(s)){setTimeout(()=>pdiWin(p.id),0);return false}if(pplIsDsp(s)&&!pdiOk(pplRec(p.id)||p)){pdiStop(p.id);return false}return true}
 const pdiWhoTxt=p=>{const s=pdiStep(p),w=s?s.who:(()=>{const r=pdiRows().find(r=>r.p===p);return r?pdiSug(r):""})();return`QC${w?" · "+w:""}`};
@@ -12201,7 +12207,8 @@ function pdiRows(){const k=DGEN+"|"+today()+"|"+(curPlant||"");if(PDI_C&&PDI_C.k
 const pdiDueRows=()=>{const t7=pplAdd(today(),7);return pdiRows().filter(r=>!r.sent&&(r.P.qcAt||r.asm==="r"||r.asm==="d"||(r.due&&r.due<=t7)))};
 /* whose turn: QC (report not mailed to Sales yet) or Sales (mailed, not sent to the customer) */
 const pdiQcRows=()=>pdiDueRows().filter(r=>!r.P.qcAt),pdiSalesRows=()=>pdiRows().filter(r=>!r.sent&&r.P.qcAt);
-let pdiF="due",pdiQ="";
+/* owner 2026-12-14 "why existing running projects not seen for due": the list opens on every running project not sent yet (Due now = assembly started or ready for dispatch within 7 days) */
+let pdiF="open",pdiQ="";
 let qcTab="capa";try{qcTab=localStorage.getItem("zpo:qcTab")||"capa"}catch(e){}
 function renderQc(){const T=$("#qcTabs");if(!T)return;if(qcTab!=="pdi")qcTab="capa";T.querySelectorAll("[data-qctab]").forEach(b=>b.setAttribute("aria-selected",b.dataset.qctab===qcTab?"true":"false"));$("#qcCapa").hidden=qcTab!=="capa";$("#qcPdi").hidden=qcTab!=="pdi";
   {const g=$("#qt-pdi");if(g){const n=pdiDueRows().length;g.textContent=n?String(n):""}}if(qcTab==="pdi")renderPdi();else renderCapa()}
@@ -12210,7 +12217,7 @@ const pdiDlTxt=(r,ch)=>r.P.ov?"–":r.P.qcAt||r.P.sent?(r.dl?ch("pl-a","Mailed "
 function renderPdi(){const B=$("#qcPdi");if(!B||B.hidden)return;const cOk=pjCustOk();
   if(!B.dataset.ok){B.dataset.ok="1";B.innerHTML=`<div class="panel stack"><div class="row" style="flex-wrap:wrap;gap:8px"><h2 class="sec">📋 PDI reports: Pre-Dispatch Inspection</h2><select id="pdi-f" aria-label="Show" style="width:auto"></select><input id="pdi-q" placeholder="Search project, QC person${cOk?", customer":""}" style="max-width:260px"></div><div id="pdiBody"></div>
     <div class="note" style="white-space:normal">Every project plan has the QC step <b>PDI report to customer</b>, alongside assembly and due with Ready for dispatch. QC types the PDI report No. and the date it mailed it to Sales; Sales then saves the date it was sent to the customer. Nothing has to be uploaded (file or Drive link optional). Until then the store cannot tick <b>Dispatched</b> or save a sales challan for that project. Admin / Director can allow one with a reason.</div></div>`}
-  const n=pdiDueRows().length;$("#pdi-f").innerHTML=[["due","Due now"+(n?" ("+n+")":"")],["qc","With QC"],["sales","With Sales, to send"],["open","All not sent"],["sent","Sent"],["all","All"]].map(([v,l])=>`<option value="${v}"${v===pdiF?" selected":""}>${l}</option>`).join("");
+  const n=pdiDueRows().length,no=pdiRows().filter(r=>!r.sent).length;$("#pdi-f").innerHTML=[["open","Running, not sent"+(no?" ("+no+")":"")],["due","Due now"+(n?" ("+n+")":"")],["qc","With QC"],["sales","With Sales, to send"],["sent","Sent"],["all","All"]].map(([v,l])=>`<option value="${v}"${v===pdiF?" selected":""}>${l}</option>`).join("");
   const t=today(),q=key(pdiQ),C=cOk?new Map(jobs.map(j=>[key(j.no),j.cust||""])):null,t7=pplAdd(t,7);
   let R=pdiF==="due"?pdiDueRows():pdiF==="qc"?pdiQcRows():pdiF==="sales"?pdiSalesRows():pdiRows().filter(r=>pdiF==="sent"?r.sent:pdiF==="open"?!r.sent:true);
   if(q)R=R.filter(r=>key([r.p.id,r.s&&r.s.who,pdiSug(r),r.P.no,r.P.ref,cOk?r.P.to:"",C&&C.get(key(r.p.id))].join(" ")).includes(q));
