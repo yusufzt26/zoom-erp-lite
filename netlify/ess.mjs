@@ -127,9 +127,10 @@ export function mjobPick(rec, e, nowD, nowM, inOf) {
     const sh = rec.sh[L.k] || rec.sh[0]; if (!sh) return;
     const a = hmMin(sh[1]), b = hmMin(sh[2]), S = dayN(d) * 1440 + a, E = dayN(d) * 1440 + b + (b <= a ? 1440 : 0);
     const p = inOf ? String(inOf(d) || "") : "", pm = /^\d{1,2}[:.]\d{2}/.test(p) ? dayN(d) * 1440 + hmMin(p.replace(".", ":")) : null, punched = pm != null && pm >= S - 180 && pm <= E && pm <= now;
-    const x = { date: d, sh: sh[0], s: sh[1], e: sh[2], night: b <= a, mac: L.mac, J: L.J || [] };
+    // only what the HOD has allotted on the HOD board (owner 2026-12-14); urgent jobs always. na = jobs on the machine not allotted yet
+    const J0 = L.J || [], x = { date: d, sh: sh[0], s: sh[1], e: sh[2], night: b <= a, mac: L.mac, J: J0.filter((j) => j && (j.u || j.al)), na: J0.filter((j) => j && !j.u && !j.al).length };
     if (now <= E + 60 && (now >= S || punched)) vis.push({ ...x, why: punched && pm < S ? "punch" : "shift", inT: punched ? p.slice(0, 5) : "" });
-    else if (S > now && S - now <= 18 * 60) up.push({ ...x, J: undefined, n: (L.J || []).length });
+    else if (S > now && S - now <= 18 * 60) up.push({ ...x, J: undefined, na: undefined });
   }));
   return { vis, next: vis.length ? null : up.sort((x, y) => (x.date + x.s).localeCompare(y.date + y.s))[0] || null };
 }

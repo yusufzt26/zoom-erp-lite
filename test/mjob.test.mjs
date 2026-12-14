@@ -10,8 +10,8 @@ const api = readFileSync(new URL("../netlify/functions/api.mjs", import.meta.url
 const hrc = readFileSync(new URL("../public/hr-calc.js", import.meta.url), "utf8");
 
 const rec = { sh: [["Day", "08:00", "20:00"], ["Night", "20:00", "08:00"]], d: {
-  "2026-12-12": [{ mac: "VMC 3", k: 1, n: "Ravi Patil", eid: "E1", J: [{ p: "ZT1", pl: "CORE", op: "VMC roughing", h: 6, sid: "a" }] }],
-  "2026-12-13": [{ mac: "VMC 3", k: 0, n: "Ravi Patil", eid: "E1", J: [{ p: "ZT2", pl: "CAVITY", op: "VMC finishing", h: 8, sid: "b" }] },
+  "2026-12-12": [{ mac: "VMC 3", k: 1, n: "Ravi Patil", eid: "E1", J: [{ p: "ZT1", pl: "CORE", op: "VMC roughing", h: 6, sid: "a", al: 1 }] }],
+  "2026-12-13": [{ mac: "VMC 3", k: 0, n: "Ravi Patil", eid: "E1", J: [{ p: "ZT2", pl: "CAVITY", op: "VMC finishing", h: 8, sid: "b", al: 1 }, { p: "ZT3", pl: "PLATE", op: "VMC finishing", h: 3, sid: "c" }] },
                  { mac: "VMC 4", k: 0, n: "Sunil More", eid: "", J: [] }] } };
 const E = { id: "E1", name: "Ravi Patil" }, day = { ...rec, d: { "2026-12-13": rec.d["2026-12-13"] } };
 // before the shift, no punch: hidden, the card says when it shows
@@ -32,6 +32,13 @@ assert.equal(mjobPick({ ...rec, d: { "2026-12-12": rec.d["2026-12-12"] } }, E, "
 r = mjobPick(rec, { id: "E2", name: "sunil  more" }, "2026-12-13", 9 * 60, () => ""); assert.equal(r.vis.length, 1); assert.equal(r.vis[0].mac, "VMC 4");
 assert.deepEqual(mjobPick(rec, { id: "E9", name: "Other" }, "2026-12-13", 9 * 60, () => ""), { vis: [], next: null });
 assert.equal(mjobPick(null, E, "2026-12-13", 0, null), null);
+// only jobs the HOD allotted show; the rest are counted (owner 2026-12-14 "operator should see it only after hod allots machine")
+r = mjobPick(day, E, "2026-12-13", 9 * 60, () => ""); assert.deepEqual(r.vis[0].J.map((j) => j.sid), ["b"]); assert.equal(r.vis[0].na, 1);
+r = mjobPick({ ...day, d: { "2026-12-13": [{ ...day.d["2026-12-13"][0], J: [{ p: "ZT3", sid: "c", h: 3 }, { u: 1, pl: "urgent", h: 1 }] }] } }, E, "2026-12-13", 9 * 60, () => "");
+assert.equal(r.vis[0].J.length, 1); assert.ok(r.vis[0].J[0].u, "urgent jobs show without allotting"); assert.equal(r.vis[0].na, 1);
+assert.ok(app.includes("const pplAlOk=s=>!!(s&&s.allot&&s.allot.mac&&s.allot.mac===s.mac)"), "moved to another machine = not allotted");
+assert.ok(app.includes("act:s.act,al:pplAlOk(s)})") && app.includes("if(j.al)x.al=1;"), "allot flag goes into the MY ZT copy");
+assert.ok(app.includes('data-hodal="${id}|1"') && app.includes("data-hodall="), "HOD board Allot / Allot all");
 // state: HOD done wins, then the operator's Done, then started
 assert.equal(mjobState({ done: "2026-12-13" }, { dn: {} }), "done");
 assert.equal(mjobState({}, { dn: { at: "x" } }), "said"); assert.equal(mjobState({ opDone: {} }, null), "said");
