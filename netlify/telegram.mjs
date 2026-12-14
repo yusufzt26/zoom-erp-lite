@@ -25,6 +25,8 @@ export const ALERTS = [
   { k: "pj_hold", label: "Project put on hold by customer, or resumed (Purchase)", who: "right:po.create", def: true, group: true },
   { k: "ppl_ready", label: "Plan step ready for me: the step before is done", who: "named", def: true, group: false },
   { k: "ppl_back", label: "My plan step sent back as not really done (me and my HOD)", who: "named", def: true, group: false },
+  { k: "pdi_sales", label: "PDI report mailed by QC: send it to the customer (Sales)", who: "named", def: true, group: true },
+  { k: "pdi_sent", label: "PDI report sent to the customer: mould can be dispatched (Store, QC)", who: "named", def: true, group: true },
 ];
 // Telegram sending is switched off until the owner asks for it (set TELEGRAM_ALERTS=on on Netlify and TG_ON in app.html).
 // Phone pop-ups use the same alert list and work either way.
@@ -81,7 +83,7 @@ export function alertsFor(coll, before, after, masters, me) {
   if (coll === "adv" || coll === "kz" || coll === "fb") return hrAlerts(coll, before, after, masters, me);
   if (coll === "mreqs") return mntAlerts(before, after, masters, me);
   if (coll === "jobs") return holdAlerts(before, after, masters, me);
-  if (coll === "plans") return planAlerts(before, after, me);
+  if (coll === "plans") return planAlerts(before, after, me, Date.now(), masters);
   const was = before ? String(before.status || "") : "", st = String(after.status || "");
   const users = (masters && Array.isArray(masters.users) ? masters.users : []).filter(Boolean);
   const withRight = (k) => { const a = users.filter((u) => u.role !== "Admin" && userHas(u, k)).map((u) => u.name); return a.length ? a : users.filter((u) => u.role === "Admin").map((u) => u.name); };
@@ -161,7 +163,7 @@ function reqStoreAlerts(before, after, withRight) {
 // Project plan hand-offs (owner 2026-12-14): the app writes p.ho when a step is marked Done and the steps waiting for it are ready
 // (to = their person, else their department's HOD) and p.nrd when the next person sends a step back as "not really done" (who marked it + HOD).
 // Only entries new in this save and from the last day are sent, so an old plan saved again does not alert again.
-export function planAlerts(before, after, me, now = Date.now()) {
+export function planAlerts(before, after, me, now = Date.now(), masters = null) {
   if (!before) return [];
   const fresh = (L, B) => { const seen = new Set((Array.isArray(B) ? B : []).map((x) => x && x.id)); return (Array.isArray(L) ? L : []).filter((x) => x && x.id && !seen.has(x.id) && now - Date.parse(x.at || 0) < 864e5); };
   const dm = (d) => { const [, m, dd] = String(d || "").split("-"); return dd ? `${dd}/${m}` : ""; };
@@ -170,8 +172,25 @@ export function planAlerts(before, after, me, now = Date.now()) {
     const st = (Array.isArray(h.st) ? h.st : []).slice(0, 5).map((s) => `• ${esc(s.n)}${s.mac ? " on " + esc(s.mac) : ""}${s.who ? " · " + esc(s.who) : ""}${s.ps ? " · planned " + dm(s.ps) : ""}`).join("\n");
     out.push({ k: "ppl_ready", to: Array.isArray(h.to) ? h.to : [], text: `🟢 ${pj}\n${esc(h.n)} done by ${esc(h.by || "")}. Ready for you:\n${st}\nIf it is not really finished, press "Not really done?" in My tasks.` });
   });
+  out.push(...pdiAlerts(before, after, masters, pj, dm, now));
   fresh(after.nrd, before.nrd).forEach((x) => out.push({ k: "ppl_back", to: [x.who, x.hod], text: `↩️ ${pj}\n${esc(x.n)} sent back as not really done by ${esc(x.by || "")}${x.why ? ": " + esc(String(x.why).slice(0, 160)) : "."}\nMarked Done by ${esc(x.who || "-")}${x.on ? " on " + dm(x.on) : ""}. It is open again: finish it and mark Done.` }));
   return out.map((a) => ({ ...a, to: [...new Set(a.to.filter((n) => n && n !== me))] })).filter((a) => a.to.length);
+}
+
+// PDI report (owner 2026-12-14 "generally qc mails it to sales"): QC saves "Mailed to Sales" -> the Sales team is told to send it to the
+// customer; Sales saves "Sent to customer" -> the store team and the QC person are told the mould can be dispatched. Only a date new in this save.
+export function pdiAlerts(before, after, masters, pj, dm, now = Date.now()) {
+  const isPdi = (s) => s && s.g === "post" && /^pdi\b|pre.?dispatch inspection/i.test(String(s.op || "").trim());
+  const P = ((Array.isArray(after.steps) ? after.steps : []).find(isPdi) || {}).pdi, B = ((Array.isArray(before.steps) ? before.steps : []).find(isPdi) || {}).pdi || {};
+  if (!P || now - Date.parse(P.at || 0) > 864e5) return [];
+  const users = (masters && Array.isArray(masters.users) ? masters.users : []).filter(Boolean), dep = (re) => users.filter((u) => re.test(String(u.dept || "").trim())).map((u) => u.name);
+  const sales = [...users.filter((u) => u.role === "Sales").map((u) => u.name), ...dep(/^sales\b/i)], out = [], no = P.no ? " " + esc(P.no) : "";
+  if (P.qcAt && P.qcAt !== B.qcAt && !P.sent) out.push({ k: "pdi_sales", to: sales.length ? sales : users.filter((u) => u.role === "Director").map((u) => u.name), text: `📋 ${pj}
+PDI report${no} mailed to Sales by ${esc(P.qcBy || P.by || "QC")} on ${dm(P.qcAt)}${P.ref ? " (" + esc(P.ref) + ")" : ""}.
+Send it to the customer, then save Sent to customer in QC › PDI reports. The mould cannot be dispatched before that.` });
+  if (P.sent && P.sent !== B.sent) { const pdi = (after.steps || []).find(isPdi) || {}; out.push({ k: "pdi_sent", to: [...dep(/^stores?\b/i), P.qcBy, pdi.who].filter(Boolean), text: `✅ ${pj}
+PDI report${no} sent to the customer on ${dm(P.sent)} by ${esc(P.sentBy || P.by || "")}. The mould can be dispatched.` }); }
+  return out;
 }
 
 // Maintenance requests: new -> maintenance team (and, at the same time, the raiser's HOD to confirm: never holds anything up);

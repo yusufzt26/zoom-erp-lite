@@ -35,5 +35,19 @@ assert.ok(app.includes('if(isNew&&!x.jw&&(t==="dc"||t==="inv")){const Z=pdiDocMi
 // speed: rows worked out once per data change, newest 200 via ltT, page drawn only when shown
 assert.ok(one("function pdiRows(").includes("PDI_C&&PDI_C.k===k"));
 assert.ok(app.includes('function renderPdi(){const B=$("#qcPdi");if(!B||B.hidden)return;') && app.includes("ltT(cols,rows)"));
-// heavy PDI (owner 2026-12-14): a Drive / OneDrive link instead of the 3 MB upload; sent needs a file or a link
-assert.ok(app.includes('id="pdi-link"') && app.includes('if(sent&&!P.f&&!link&&!rno){toast("Type the PDI report No. (or attach the report / paste its link)")'));
+// heavy PDI / no upload (owner 2026-12-14): file and link optional; report No. is enough. QC mails it to Sales, Sales sends it to the customer
+assert.ok(app.includes('id="pdi-link"') && app.includes('id="pdi-no"') && app.includes('id="pdi-qc"') && app.includes('if((qcAt||sent)&&!P.f&&!link&&!rno){toast("Type the PDI report No. first")'));
+assert.ok(app.includes("const pdiSalesCan=()=>!!me&&(pjCustOk()||pplEd());") && app.includes('A(on,"PDI reports to send to the customer","qc",pdiSalesRows()'));
+// QC never sees the customer (owner 2026-12-14): no customer column / search, "Sent to" only for pjCustOk users, alerts carry the project number only
+assert.ok(app.includes('${pjCustOk()?`<label class="f mpw">Sent to (customer contact)<input id="pdi-to"') && app.includes('cOk?r.P.to:""') && app.includes('[["Project"]].concat(cOk?[["Customer"]]:[]'));
+{ const { pdiAlerts } = await import("../netlify/telegram.mjs");
+  const now = Date.parse("2026-12-14T12:00:00Z"), at = "2026-12-14T11:00:00Z", st = (pdi) => ({ g: "post", op: "PDI report to customer", who: "Nilesh", pdi });
+  const users = [{ name: "RAHUL", role: "Sales" }, { name: "ANUPMA", dept: "Stores" }, { name: "BOSS", role: "Director" }];
+  const before = { id: "ZT2431", steps: [st({})] }, mid = { id: "ZT2431", steps: [st({ no: "PDI/1", qcAt: "2026-12-14", qcBy: "NILESH", at })] };
+  const A = pdiAlerts(before, mid, { users }, "<b>Project ZT2431</b>", d => d, now);
+  assert.equal(A.length, 1); assert.equal(A[0].k, "pdi_sales"); assert.deepEqual(A[0].to, ["RAHUL"]);
+  const done = { id: "ZT2431", steps: [st({ no: "PDI/1", qcAt: "2026-12-14", sent: "2026-12-14", sentBy: "RAHUL", to: "Mr X of CustomerCo", at })] };
+  const B = pdiAlerts(mid, done, { users }, "<b>Project ZT2431</b>", d => d, now);
+  assert.equal(B.length, 1); assert.equal(B[0].k, "pdi_sent"); assert.ok(B[0].to.includes("ANUPMA") && B[0].to.includes("Nilesh"));
+  assert.ok(!/CustomerCo|Mr X/.test(B[0].text), "no customer contact in the store / QC alert");
+  assert.deepEqual(pdiAlerts(done, done, { users }, "", d => d, now), [], "saved again = no alert") }
