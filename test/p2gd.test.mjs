@@ -14,7 +14,7 @@ const run = (plans, macs, cur) => new Function("plans", "macs", "cur", `let DGEN
   ${src};return{R:p2Rows(),st:x=>p2St(x,"2026-12-14")[0],from:p2From}`)(plans, macs, cur);
 
 const S = (op, o) => Object.assign({ id: op + (o.plate || ""), op, g: "op", ps: "", pe: "", st: "", done: "" }, o);
-const macs = [{ name: "Gun drill 1", plant: "P1" }, { name: "VMC 9", plant: "P2" }, { name: "VMC 1", plant: "P1" }, { name: "VMC 1", plant: "P2" }];
+const macs = [{ name: "Gun drill 1", plant: "P1", dept: "GUN DRILLING" }, { name: "VMC 9", plant: "P2" }, { name: "VMC 1", plant: "P1" }, { name: "VMC 1", plant: "P2" }];
 const plans = [
   { id: "ZT30", plant: "P2", prio: 1, steps: [S("VMC roughing", { plate: "Core", mac: "VMC 9", done: "2026-12-12" }), S("Gun drilling", { plate: "Core", mac: "Gun drill 1", ps: "2026-12-14", pe: "2026-12-14" }),
     S("VMC roughing", { plate: "Cavity", mac: "VMC 9", ps: "2026-12-15" }), S("Gun drilling", { plate: "Cavity", mac: "Gun drill 1", ps: "2026-12-16", pe: "2026-12-16" })] },
@@ -29,6 +29,7 @@ const r = run(plans, macs, "P1");
 assert.deepEqual(r.R.map(x => x.p.id + " " + x.s.plate), ["ZT30 Core", "ZT30 Cavity", "ZT42 Core", "ZT41 Core"]);
 assert.deepEqual(r.R.map(r.st), ["Ready", "Waiting · VMC roughing", "Running · since 2026-12-13", "Late 2 d"]);
 assert.equal(r.R[0].prev.op, "VMC roughing");
+assert.equal(r.R[0].md, "GUN DRILLING"); // operators and HOD come from the machine's department (live steps say "Projects")
 assert.equal(r.from(r.R), "Plant 2");
 // Plant 2 in the header sees nothing here: its own steps are on its own pages
 assert.equal(run(plans, macs, "P2").R.length, 0);
@@ -45,4 +46,9 @@ assert.equal((app.match(/\$\{pplDgB\(j,d\)\}\$\{p2Tag\(j\)\}/g) || []).length, 3
 assert.ok(/const p2Pick=s=>pplEd\(\)\|\|isRole\("Admin","Director"\)\|\|pplHod\(s\)/.test(app));
 assert.ok(app.includes('pplHodEdit(pid,sid,"who",v)'));
 assert.ok(/function pplMyList\(\)\{const t=today\(\),ED=pplEd\(\),out=\[\];pplLive\(\)\.forEach/.test(app));
+assert.ok(app.includes('function pplDoneOk(s){return pplEd()||pplMine(s)||pplHod(s)||pplMacHod(s)}'));
+assert.ok(app.includes('isRole("Admin","Director","Sales","Store")||/^(sales|stor)/i.test(String(me.dept||"").trim())')); // owner 2026-12-14: Sales and Store see it
+assert.ok(app.includes("O=p2Ops(s,d,AW,x.tp,x.md),"));
+assert.ok(app.includes('if(!pplDoneOk(s)&&!p2SalesOk(p,s)){toast(')); // owner 2026-12-14: Sales Start / Done on these jobs only
+assert.ok(app.includes('const p2SalesOk=(p,s)=>p2Sales()&&p2Cross(p,s);'));
 console.log("p2gd ok");

@@ -11689,7 +11689,10 @@ const pplMine=s=>!!me&&!!s.who&&(key(s.who)===key(me.name)||pplW1(s.who)===pplW1
 const pplK=s=>key(s).toLowerCase();
 const pplDeptIs=(a,b)=>{const x=pplK(a),y=pplK(b);return!!x&&!!y&&(x===y||x.startsWith(y)||y.startsWith(x)||(/tool/.test(x)&&/tool/.test(y))||(/qc|quality/.test(x)&&/qc|quality/.test(y))||(/stor/.test(x)&&/stor/.test(y))||(/prog|cam/.test(x)&&/prog|cam/.test(y)))};
 const pplHod=s=>!!me&&isRole("Department head","HOD","Checker")&&pplDeptIs(me.dept,s.dept);
-function pplDoneOk(s){return pplEd()||pplMine(s)||pplHod(s)}
+function pplDoneOk(s){return pplEd()||pplMine(s)||pplHod(s)||pplMacHod(s)}
+/* the HOD of the department of the step's machine (owner 2026-12-14: Plant 2 gun drilling steps say department "Projects", the gun drills
+   are department GUN DRILLING; the Plant 1 gun drilling HOD marks and allots them) */
+const pplMacHod=s=>{if(!me||!s||!s.mac||!isRole("Department head","HOD","Checker")||!String(me.dept||"").trim())return false;const f=pplMacFind(s.mac);return f.some(m=>pplDeptIs(me.dept,m.dept||m.type))};
 const pplD=iso=>{if(!iso)return"";const d=new Date(iso+"T00:00:00Z");return isNaN(d)?"":d.getUTCDate()+" "+["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"][d.getUTCMonth()]};
 const pplAdd=(iso,n)=>{const d=new Date(iso+"T00:00:00Z");d.setUTCDate(d.getUTCDate()+n);return d.toISOString().slice(0,10)};
 const pplDiff=(a,b)=>Math.round((Date.parse(a)-Date.parse(b))/864e5);
@@ -12038,7 +12041,7 @@ function pplFlowSaved(p){const o=PPL_SIG.get(key(p.id));if(!o||p.hold)return[];c
   const mv=pplFlow(p,ch);if(mv.length){const by=new Map(p.steps.map(s=>[s.id,s])),c=by.get(ch[0]);pplLog(p,`Linked steps re-dated: ${mv.length} step${mv.length===1?"":"s"} after ${c?pplStepName(c):"the change"} (${pplStepName(mv[0])} now ${pplD(mv[0].ps)})`)}return mv}
 function pplPut(p,o){try{pplDbomApply(p);if(p&&!p.hold&&!(o&&o.noAuto))pplAutoFill(p)}catch(e){console.error(e)}try{pplHandOff(p)}catch(e){console.error(e)}try{pplFlowSaved(p)}catch(e){console.error(e)}{const J=jobs.find(x=>key(x.no)===key(p.id));if(J&&J.status==="On hold"){const h=J.hold||{};if(!p.hold)p.hold={from:h.from||"",why:h.why||""};(p.steps||[]).forEach(s=>{if(!s.done)s.hold=1})}}p.at=new Date().toISOString();p.by=me?me.name:"";const i=plans.findIndex(x=>key(x.id)===key(p.id));if(i>=0)plans[i]=p;else plans.unshift(p);savePlans();pplSigTake(p);if(!pplPut.q){pplPut.q=1;queueMicrotask(()=>{pplPut.q=0;try{pplRequeue()}catch(e){console.error(e)}})}}
 /* Start / Done straight from My tasks or the step window: saved at once on the live record */
-function pplMark(no,id,act,rem){const p=pplRec(no);if(!p)return;const s=(p.steps||[]).find(x=>x.id===id);if(!s)return;if(!pplDoneOk(s)){toast("Only the person named on this step, their HOD or the planner can mark it");return}
+function pplMark(no,id,act,rem){const p=pplRec(no);if(!p)return;const s=(p.steps||[]).find(x=>x.id===id);if(!s)return;if(!pplDoneOk(s)&&!p2SalesOk(p,s)){toast("Only the person named on this step, their HOD or the planner can mark it");return}
   const t=today();if(act==="start"){s.st=s.st||t;pplLog(p,"Started "+pplStepName(s))}else if(act==="done"){s.done=t;s.doneBy=me.name;if(!s.st)s.st=t;pplLog(p,"Done "+pplStepName(s))}else if(act==="undo"){s.done="";s.doneBy="";pplLog(p,"Done taken back on "+pplStepName(s))}
   if(rem!=null)s.rem=rem;pplPut(p);toast(act==="done"?"Marked done":act==="start"?"Marked started":"Done taken back");renderPpl();try{renderBadges()}catch(e){}}
 /* my open steps, for the menu badge */
@@ -12877,11 +12880,11 @@ function p2Rows(){const pl=curPlant,g=DGEN+"|"+today()+"|"+pl;if(p2Rows.g===g&&p
     pplLive().forEach(p=>{if(!p.plant||p.plant===pl)return;const S=p.steps||[];S.forEach(s=>{if(!s.mac||s.out||pplDspStep(s))return;const f=pplMacFind(s.mac);if(!f.length||(pl&&!f.some(m=>(m.plant||"P1")===pl))||f.some(m=>(m.plant||"P1")===p.plant))return;/* a name both plants use = the plan's own machine */
       /* the step before it: the same plate's operation in the column just before (e.g. VMC roughing at Plant 2) */
       let prev=null;if(s.g==="op"){const mi=ix(s.op);S.forEach(x=>{if(x!==s&&x.g==="op"&&key(x.plate)===key(s.plate)&&ix(x.op)<mi&&(!prev||ix(x.op)>=ix(prev.op)))prev=x})}
-      R.push({p,s,prev,pr:p2Pri(p),tp:pl||f[0].plant||"P1"})})})}
+      const tp=pl||f[0].plant||"P1",fm=f.find(m=>(m.plant||"P1")===tp)||f[0];R.push({p,s,prev,pr:p2Pri(p),tp,md:fm.dept||fm.type||""})})})}
   R.sort((a,b)=>a.pr-b.pr||String(a.s.ps||"9").localeCompare(String(b.s.ps||"9"))||(a.s.pri??999)-(b.s.pri??999)||String(a.p.id).localeCompare(String(b.p.id)));
   p2Rows.g=g;p2Rows.v=R;return R}
-/* the tab: anyone who sees planning, an HOD, or the department of those steps, when the plant in the header has such jobs */
-function p2See(){if(!me)return false;const R=p2Rows();if(!R.length)return false;return pplSee()||isRole("Admin","Director")||pplIsHod()||R.some(x=>pplDeptIs(me.dept,x.s.dept))}
+/* the tab: anyone who sees planning, an HOD, Sales and Store (owner 2026-12-14 "should be visible to sales people and store people in plant 1"), or the department of those steps or machines, when the plant in the header has such jobs */
+function p2See(){if(!me)return false;const R=p2Rows();if(!R.length)return false;return pplSee()||isRole("Admin","Director","Sales","Store")||/^(sales|stor)/i.test(String(me.dept||"").trim())||pplIsHod()||R.some(x=>pplDeptIs(me.dept,x.s.dept)||pplDeptIs(me.dept,x.md))}
 const p2To=R=>{const P=[...new Set(R.map(x=>x.tp))];return P.length===1?plantName(P[0])||P[0]:"the other plant's"};
 /* tab name: "From Jadhavwadi" with a plant in the header, "Between plants" with All plants */
 const p2Lbl=()=>"🔩 "+(curPlant?"From "+p2From(p2Rows()):"Between plants");
@@ -12894,9 +12897,13 @@ function p2St(x,t){const s=x.s,k=pplSt(s,t);if(k==="done")return["Done "+pplD(s.
   if(x.prev&&!x.prev.done)return["Waiting · "+x.prev.op,"pl-n"];return["Ready","pl-g"]}
 const p2Prev=x=>{const v=x.prev;if(!v)return"–";return`${esc(v.op)} ${v.done?"✓ "+esc(pplD(v.done)):v.st?"· started "+esc(pplD(v.st)):"· plan "+esc(pplD(v.ps)||"–")}`};
 /* who may pick the operator: the planner, Admin, Director, or the HOD of that step's department */
-const p2Pick=s=>pplEd()||isRole("Admin","Director")||pplHod(s);
+/* Sales may also press Start / Done on a step done on the other plant's machine (owner 2026-12-14 "make it for sales also for start and end") */
+const p2Sales=()=>!!me&&(isRole("Sales")||/^sales/i.test(String(me.dept||"").trim()));
+const p2Cross=(p,s)=>{if(!p||!s||!s.mac)return false;const f=pplMacFind(s.mac);return f.length>0&&!f.some(m=>(m.plant||"P1")===(p.plant||"P1"))};
+const p2SalesOk=(p,s)=>p2Sales()&&p2Cross(p,s);
+const p2Pick=s=>pplEd()||isRole("Admin","Director")||pplHod(s)||pplMacHod(s);
 /* operators of the step's department in this plant, with their day (leave / holiday / absent / off / shift) on the job's date; free ones first */
-function p2Ops(s,d,AW,pl){pl=pl||curPlant;const D=pplDeptPeople(s.dept,pl),L=D&&D.length?D:pplPeople(pl),EB=pplEmpBy();return L.map(n=>{const k=n+"|"+d;let a=AW.get(k);
+function p2Ops(s,d,AW,pl,md){pl=pl||curPlant;const D0=md&&pplDeptPeople(md,pl),D=D0&&D0.length?D0:pplDeptPeople(s.dept,pl),L=D&&D.length?D:pplPeople(pl),EB=pplEmpBy();return L.map(n=>{const k=n+"|"+d;let a=AW.get(k);
     if(a==null){a="";const w=d<=AW.lim?pplWho(n,pl,EB):{},e=w.e;if(e){try{a=pplOpAway(e,d,AW.C)}catch(x){}if(!a&&d<=today()){try{const c=plogCamShift(e,d);if(/Absent|Leave|Off/.test(c))a=c.toLowerCase()}catch(x){}}}AW.set(k,a)}return{n,a}}).sort((x,y)=>(x.a?1:0)-(y.a?1:0)||x.n.localeCompare(y.n))}
 let p2T="open";
 function p2HTML(){const t=today(),R=p2Rows(),CU=pjCustOk(),q=key(pplQ),m1=t.slice(0,8)+"01",JB=idx("jobs:p2no",jobs,L=>new Map(L.map(j=>[key(j.no),j])));
@@ -12905,9 +12912,9 @@ function p2HTML(){const t=today(),R=p2Rows(),CU=pjCustOk(),q=key(pplQ),m1=t.slic
   const OP=R.filter(x=>!x.s.done),DN=R.filter(x=>x.s.done&&x.s.done>=m1);const L=(p2T==="done"?DN:OP).filter(fit);
   const st=OP.map(x=>p2St(x,t)[0]),hrs=OP.filter(x=>!x.s.ps||x.s.ps<=pplAdd(t,14)).reduce((a,x)=>a+(+x.s.hrs||0),0);
   const H=HC(),hc={},AW=new Map();AW.C={hs:typeof hrSet==="function"?hrSet():{},hd:p=>hc[p]||(hc[p]=typeof holDates==="function"?holDates(p):[]),lv:typeof lvs!=="undefined"&&Array.isArray(lvs)?lvs:[]};AW.lim=pplAdd(t,7);/* leave / absent is looked up for jobs in the next 7 days only (speed) */
-  const who=x=>{const s=x.s;if(s.done||!p2Pick(s))return s.who?esc(s.who):`<span class="note">not given</span>`;const d=s.ps&&s.ps>t?s.ps:t,O=p2Ops(s,d,AW,x.tp),has=O.some(o=>key(o.n)===key(s.who));
+  const who=x=>{const s=x.s;if(s.done||!p2Pick(s))return s.who?esc(s.who):`<span class="note">not given</span>`;const d=s.ps&&s.ps>t?s.ps:t,O=p2Ops(s,d,AW,x.tp,x.md),has=O.some(o=>key(o.n)===key(s.who));
     return`<span data-nocb><select data-p2who="${esc(x.p.id)}|${esc(s.id)}" style="width:auto;max-width:190px" title="Operator: shows in their My tasks"><option value="">– pick operator –</option>${s.who&&!has?`<option selected>${esc(s.who)}</option>`:""}${O.map(o=>`<option value="${esc(o.n)}"${key(o.n)===key(s.who)?" selected":""}>${esc(o.n)}${o.a?" · "+esc(o.a):d<=AW.lim?" · present":""}</option>`).join("")}</select></span>`};
-  const btn=x=>{const s=x.s,p=x.p;if(!pplDoneOk(s))return"";return s.done?"":`${s.st?"":`<button class="btn" type="button" data-pplm="start" data-pp="${esc(p.id)}" data-ps="${esc(s.id)}">▶ Start</button> `}<button class="btn primary" type="button" data-pplm="done" data-pp="${esc(p.id)}" data-ps="${esc(s.id)}">✓ Done</button>`};
+  const btn=x=>{const s=x.s,p=x.p;if(!pplDoneOk(s)&&!p2Sales())return"";return s.done?"":`${s.st?"":`<button class="btn" type="button" data-pplm="start" data-pp="${esc(p.id)}" data-ps="${esc(s.id)}">▶ Start</button> `}<button class="btn primary" type="button" data-pplm="done" data-pp="${esc(p.id)}" data-ps="${esc(s.id)}">✓ Done</button>`};
   const pr=x=>`<span class="chip ${P2_PRC[x.pr]}">${esc(P2_PRL[x.pr])}</span>`,dt=s=>`${esc(pplD(s.ps)||"–")}${s.pe&&s.pe!==s.ps?" → "+esc(pplD(s.pe)):""}`;
   const ph=matchMedia("(max-width:760px)").matches,N0=ph?30:100,V=L.slice(0,limN("p2l",N0));/* speed: 30 cards on a phone, 100 rows on a PC, then Show more */
   const row=(x,i)=>{const s=x.s,c=p2St(x,t);return`<tr><td>${i+1}</td><td>${pr(x)}</td><td><b>${esc(x.p.id)}</b>${nm(x.p)?`<div class="note">${esc(nm(x.p))}</div>`:""}</td><td><button class="linkbtn" type="button" data-pplstep="${esc(x.p.id)}" data-ps="${esc(s.id)}" title="Step details">${esc(s.plate||s.op)}</button>${s.plate?`<div class="note">${esc(s.op)}</div>`:""}</td><td>${s.hrs?esc(s.hrs)+" h":"–"}</td><td>${p2Prev(x)}</td><td style="white-space:nowrap">${dt(s)}</td><td>${esc(s.mac)}</td><td>${who(x)}</td><td><span class="chip ${c[1]}">${esc(c[0])}</span></td><td style="white-space:nowrap">${btn(x)}</td></tr>`};
