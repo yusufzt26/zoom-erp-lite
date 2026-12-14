@@ -37,7 +37,7 @@ r = mjobPick(day, E, "2026-12-13", 9 * 60, () => ""); assert.deepEqual(r.vis[0].
 r = mjobPick({ ...day, d: { "2026-12-13": [{ ...day.d["2026-12-13"][0], J: [{ p: "ZT3", sid: "c", h: 3 }, { u: 1, pl: "urgent", h: 1 }] }] } }, E, "2026-12-13", 9 * 60, () => "");
 assert.equal(r.vis[0].J.length, 1); assert.ok(r.vis[0].J[0].u, "urgent jobs show without allotting"); assert.equal(r.vis[0].na, 1);
 assert.ok(app.includes("const pplAlOk=s=>!!(s&&s.allot&&s.allot.mac&&s.allot.mac===s.mac)"), "moved to another machine = not allotted");
-assert.ok(app.includes("act:s.act,al:pplAlOk(s)})") && app.includes("if(j.al)x.al=1;"), "allot flag goes into the MY ZT copy");
+assert.ok(app.includes("act:s.act,pr:pplPri(p),al:pplAlOk(s)})") && app.includes("if(j.al)x.al=1;"), "allot flag goes into the MY ZT copy");
 assert.ok(app.includes('data-hodal="${id}|1"') && app.includes("data-hodall="), "HOD board Allot / Allot all");
 // state: HOD done wins, then the operator's Done, then started
 assert.equal(mjobState({ done: "2026-12-13" }, { dn: {} }), "done");

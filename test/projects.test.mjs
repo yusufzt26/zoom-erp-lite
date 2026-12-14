@@ -92,7 +92,7 @@ assert.ok(app.includes("function pjNewFull(so)") && app.includes("function pjNew
   assert.ok(!/\[CU\?v\.cust:"",v\.proj\]/.test(app) && app.includes('${(CU&&v.proj)?" · "+esc(v.proj):""}</h2>'), "plan window heading");
   assert.ok(app.includes('key([x.r.no,CU?x.r.v.proj:"",CU?x.r.v.cust:""]') && app.includes('key([o.x.id,CU?v.proj:"",CU?v.cust:""'), "planning searches");
   assert.ok(app.includes('<option value="${esc(p.no)}">${pjCustOk()?esc(p.desc):""}</option>') && app.includes('esc(pr&&pjCustOk()?pr.desc:"")'), "Job No. pick list and project cost table");
-  assert.ok(app.includes('<th>Project No.</th>${CU?"<th>Project</th>":""}<th>Class</th>'), "planning board drops the project column for others");
+  assert.ok(app.includes('<th>Project No.</th><th title="Priority of the whole project. On every machine and person, waiting jobs of a higher priority project go first.">Priority</th>${CU?"<th>Project</th>":""}<th>Class</th>'), "planning board drops the project column for others");
   console.log("project description hidden like customer name ok");
 }
 /* job cards follow the customer-name setting too (owner 2026-12-08 "Yes should be hidden") */
