@@ -133,3 +133,6 @@ assert.match(app, /if\(r&&\+s\.hrs&&!pplDspStep\(s\)\)E\.push/, "Dispatched / De
 assert.match(app, /if\(pplIsDsp\(s\)\)\{ps=pplWdAdd\(d,T\.dsp\);pe=ps\}/, "linked re-dating uses the gap");
 assert.match(app, /data-mc="dsp"/, "editable in Masters > Calendar & rules");
 console.log("ready->dispatched gap ok");
+// owner 2026-12-13: "reduce max possible verticle scrolling": one-line rows
+assert.match(app, /\.wkdtb th,\.wkdtb td\{white-space:nowrap;/); assert.match(app, /data-wkddt="\$\{esc\(it\.no\)\}"[^>]*>📅<\/button>/);
+console.log("wkd compact ok");
