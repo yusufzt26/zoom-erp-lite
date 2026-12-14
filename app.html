@@ -2164,7 +2164,13 @@ const MODS=[["Purchase","req","Purchase requests","vced"],["Purchase","est","Mak
   ["Accounts","acct","GRN booking and vendor payments","vce"],["Accounts","dn","Debit notes","vced"],["Accounts","fin","Final accounts (Trial Balance, P&L, Balance Sheet, closing stock)","ve"],["Accounts","gst","GST and tax reports (GSTR-1, GSTR-3B, TDS)","v"],
   ["Sales","sales","RFQs, quotations and customers","vced"],["Sales","so","Sales orders","vced"],["Sales","dc","Sales challans","vced"],["Sales","inv","Tax invoices","vced"],["Sales","cn","Credit notes","vced"],["Sales","proj","Projects (Job Nos.)","vced"],["Sales","pja","Project list – Part A","vced"],["Sales","pjb","Project list – Part B","vce"],
   ["Production","prod","Production and job cards","vce"],["Production","plgd","Daily production log: gundrill","vce"],["Production","plvmc","Daily production log: VMC","vce"],["Production","plcam","Daily production log: CAM / programming","vce"],["Production","ppl","Project planning (planner)","vce"],["HR","hr","Cash book","vce"],["HR","emp","Employee master","vce"],["HR","att","Attendance, holidays and attendance rules","vce"],["HR","lv","Leave and gate pass (HR approval, leave balances)","vce"],["HR","sal","Salary rates and pay (private)","vce"],["HR","adv","Salary advances: see all, pay and recover (private)","ve"],["HR","kz","Kaizen: evaluate as HR and keep up to date","ve"],["HR","fb","Anonymous feedback (read, reply) and notices","ve"],["HR","gate","Gate: let people out on a gate pass","ve"],["QC","qc","QC: CAPA (complaints and reworks)","vced"],["Maintenance","mnt","Maintenance (machines; see and work on all requests)","vced"],["Admin","rep","Reports","v"],["Admin","mast","Masters (items, suppliers, plants)","ve"],["Admin","users","Users and rights","ve"],
-  ["Dashboard","mydash","My dashboard (own work and what to clear)","v"],["Dashboard","eff","Efficiency score (View = own score; Edit = change weights and limits)","ve"]];
+  ["Dashboard","mydash","My dashboard (own work and what to clear)","v"],["Dashboard","eff","Efficiency score (View = own score; Edit = change weights and limits)","ve"],
+  /* each dashboard and Home tile, per person (owner 2026-12-14 picked "per person in the Rights tab"); defaults = the rules used before (dbDef) */
+  ["Dashboard","dbday","Home: Today tab (daily brief)","v"],["Dashboard","dbsal","Home: Sales this month / this year, To collect, sales chart","v"],["Dashboard","dbpay","Home: To pay (vendors)","v"],
+  ["Dashboard","dbpur","Home: Purchases this year, purchase chart","v"],["Dashboard","dbstk","Home: Stock alerts, stock value, items to reorder","v"],["Dashboard","dbprd","Home: Production this week","v"],
+  ["Dashboard","dbhqm","Home: HR, Maintenance and QC right now","v"],["Dashboard","dbflow","Home: Request flow (with checker, approver, POs)","v"],
+  ["Dashboard","dbco","Dashboard: Company performance","v"],["Dashboard","dbemp","Dashboard: Employees (whole plant needs Efficiency: see everyone; else own team)","v"],
+  ["Dashboard","dbpj","Projects dashboard (also needs Project list Part A or Part B View)","v"],["Dashboard","dbpjm","Projects dashboard: order value, budget used, money (also needs Part A View)","v"]];
 const ACTS=[["v","view","View"],["c","create","Create"],["e","edit","Edit"],["d","delete","Delete"]];
 const APPROVALS=[["req.check","Approve or send back purchase requests (department head)","For their own department"],["req.approve","Approve requests left from the older two-step flow (director)","Any department"],["req.all","See all departments' requests","Check any department if also allowed to check"],["po.approve","Approve and sign POs","Their signature goes on the PO"],["sales.all","See all salespeople's enquiries","Otherwise only their own"],["eff.team","Efficiency: see their team's scores","People of their own department and whose requests they approve"],["eff.all","Efficiency: see everyone's scores","Company score, each role and every person"],["st.give","Give special tasks to HODs","On My dashboard; Admin and Director always can"]];
 const ALL_KEYS=[...MODS.flatMap(([,m,,a])=>ACTS.filter(([c])=>a.includes(c)).map(([,x])=>m+"."+x)),...APPROVALS.map(a=>a[0])];
@@ -2184,16 +2190,34 @@ const ROLE_RIGHTS=Object.fromEntries(Object.entries(ROLE_RIGHTS_OLD).map(([r,a])
 const dashDef=role=>{const r=String(role||"");return["mydash.view","eff.view",...(/^(Department head|HOD|Checker)$/i.test(r)?["eff.team"]:[]),...(/^(Director|Approver)$/i.test(r)?["eff.team","eff.all","eff.edit"]:[])]};
 const dashAdd=(a,u)=>[...new Set(a.concat(dashDef(u&&u.role)))];
 Object.keys(ROLE_RIGHTS).forEach(r=>{if(r!=="Admin")ROLE_RIGHTS[r]=dashAdd(ROLE_RIGHTS[r],{role:r})});
-const baseRights=u=>{if(!u)return[];if(Array.isArray(u.rights))return u.rights.includes("v2")?(u.rights.includes("v3")?u.rights.filter(k=>ALL_KEYS.includes(k)):dashAdd(u.rights.filter(k=>ALL_KEYS.includes(k)),u)):dashAdd(legToNew(u.rights),u);const r=ROLE_RIGHTS[u.role]||[];const x=isHrDept(u)?["hr.view","hr.create","hr.edit","emp.view","emp.create","emp.edit","att.view","att.create","att.edit","lv.view","lv.create","lv.edit","sal.view","sal.create","sal.edit","gate.view","gate.edit","adv.view","adv.edit","kz.view","kz.edit","fb.view","fb.edit"]:isQcDept(u)?["qc.view","qc.create","qc.edit"]:isMntDept(u)?["mnt.view","mnt.create","mnt.edit"]:isSecDept(u)?["gate.view","gate.edit"]:[];return x.length?[...new Set([...r,...x])]:r};
+const baseRights=u=>{if(!u)return[];if(Array.isArray(u.rights)&&u.rights.includes("db1"))return baseRights0(u);const c=DBC.get(u),h=dbHods();
+  if(c&&c.r===u.rights&&c.ro===u.role&&c.d===u.dept&&c.h===h)return c.v;const v=dbAdd(baseRights0(u),u);DBC.set(u,{r:u.rights,ro:u.role,d:u.dept,h,v});return v};
+/* has() runs this many times a click: the added dashboard ticks are kept per person until their rights, job, department or the HOD list change */
+const DBC=new WeakMap(),dbHods=()=>{try{return M&&M.hods}catch(e){return null}};
+const baseRights0=u=>{if(!u)return[];if(Array.isArray(u.rights))return u.rights.includes("v2")?(u.rights.includes("v3")?u.rights.filter(k=>ALL_KEYS.includes(k)):dashAdd(u.rights.filter(k=>ALL_KEYS.includes(k)),u)):dashAdd(legToNew(u.rights),u);const r=ROLE_RIGHTS[u.role]||[];const x=isHrDept(u)?["hr.view","hr.create","hr.edit","emp.view","emp.create","emp.edit","att.view","att.create","att.edit","lv.view","lv.create","lv.edit","sal.view","sal.create","sal.edit","gate.view","gate.edit","adv.view","adv.edit","kz.view","kz.edit","fb.view","fb.edit"]:isQcDept(u)?["qc.view","qc.create","qc.edit"]:isMntDept(u)?["mnt.view","mnt.create","mnt.edit"]:isSecDept(u)?["gate.view","gate.edit"]:[];return x.length?[...new Set([...r,...x])]:r};
 const isQcDept=u=>/^(qc|qa|quality( control| assurance)?)$/i.test(String(u&&u.dept||"").trim());
 const isMntDept=u=>/^(maint|maintenance|maintenance dept\.?|maintenance department)$/i.test(String(u&&u.dept||"").trim());
 const isHrDept=u=>/^(hr|human resources?)$/i.test(String(u&&u.dept||"").trim());
 const isSecDept=u=>/^(security|gate|security guard|watchman)$/i.test(String(u&&u.dept||"").trim());
+/* dashboard and Home tile ticks (db*.view). Rights saved before these existed (no "db1" mark, or u.prights without u.prDb) get them from the rules used
+   until now, worked out from the person's job, department and other rights, so nobody's Home changes until the Admin changes a tick. */
+const DB_AL={"page.acct":["acct.view","dn.view"],"po.create":["po.create","po.edit","est.create"],"acct.book":["acct.create","acct.edit"]};
+const dbDef=(u,a)=>{if(!u)return[];const s=new Set(a),hs=k=>(DB_AL[k]||[k]).some(x=>s.has(x)),boss=/^(Admin|Director)$/.test(u.role||"")||hs("users.edit"),
+  J=[u.role,u.dept].map(x=>String(x||"").trim().toLowerCase()),is=(...x)=>x.some(y=>J.includes(y)),R=[];
+  const on=(k,ok)=>{if(boss||ok)R.push(k+".view")};
+  on("dbday",["inv.view","cn.view","acct.view","dn.view","po.view","po.approve","grn.view","rgp.view","sales.view","so.view","dc.view","att.view"].some(hs));
+  on("dbsal",hs("inv.view"));on("dbpay",hs("page.acct")&&is("accounts"));on("dbpur",(hs("page.acct")||hs("po.view"))&&is("accounts","purchase"));
+  on("dbstk",hs("stock.view")&&is("accounts","purchase","store"));on("dbprd",hs("prod.view"));on("dbhqm",false);
+  on("dbflow",["req.all","po.create","po.approve","acct.book"].some(hs));on("dbco",false);
+  on("dbemp",hs("eff.all")||hs("eff.team")||/^(Department head|HOD)$/i.test(u.role||"")||(()=>{try{return effIsHod(u)}catch(e){return false}})());on("dbpj",hs("pja.view")||hs("pjb.view"));on("dbpjm",J.some(x=>/^(sales|accounts?)\b/.test(x)));
+  return R};
+const dbAdd=(a,u)=>{const d=dbDef(u,a).filter(k=>ALL_KEYS.includes(k));return d.length?[...new Set(a.concat(d))]:a};
 /* rights per plant (Users & rights > Rights for > Plant): u.prights={P1:[...],P2:[...]} when the Admin gives someone different rights in each plant.
    Without it the same rights apply in both plants, as before. A plant with no rights ticked is closed to them. Admin always has every right in both plants.
    Someone with rights per plant works in one plant at a time (Plant at the top), and their rights are that plant's. */
 const pRightsOn=u=>!!u&&u.role!=="Admin"&&!!u.prights&&typeof u.prights==="object"&&plants().some(p=>Array.isArray(u.prights[p.id]));
-const rightsIn=(u,pl)=>{if(!pRightsOn(u))return baseRights(u);const a=u.prights[pl||"P1"];return Array.isArray(a)?(x=>u.prV3?x:dashAdd(x,u))(a.filter(k=>ALL_KEYS.includes(k))):baseRights(u)};
+const rightsIn=(u,pl)=>{if(!pRightsOn(u))return baseRights(u);const a=u.prights[pl||"P1"];if(!Array.isArray(a))return baseRights(u);const c=DBC.get(a),h=dbHods();if(c&&c.v3===u.prV3&&c.db===u.prDb&&c.ro===u.role&&c.d===u.dept&&c.h===h)return c.v;
+  const v=(x=>u.prDb?x:dbAdd(x,u))((x=>u.prV3?x:dashAdd(x,u))(a.filter(k=>ALL_KEYS.includes(k))));DBC.set(a,{v3:u.prV3,db:u.prDb,ro:u.role,d:u.dept,h,v});return v};
 const rightsOf=(u,pl)=>{if(!pRightsOn(u))return baseRights(u);if(pl)return rightsIn(u,pl);if(me&&u===me&&curPlant)return rightsIn(u,curPlant);return[...new Set(plants().flatMap(p=>rightsIn(u,p.id)))]};
 /* plants this person may work in: those they can see, less any plant where they have no rights at all */
 const okPlants=u=>{const all=plants().map(p=>p.id);if(!u)return all;const see=seesBoth(u)?all:[u.plant];return pRightsOn(u)?see.filter(id=>rightsIn(u,id).length>0):see};
@@ -2203,7 +2227,7 @@ const ALIAS={"page.req":["req.view"],"page.est":["est.view"],"page.po":["po.view
   "sales.edit":["sales.create","sales.edit"],"prod.edit":["prod.create","prod.edit"]};
 const has=r=>{const s=rightsOf(me);if(s.includes(r))return true;const a=ALIAS[r];return!!a&&a.some(x=>s.includes(x))};
 const TABS={req:["Staff","Department head","Director","Purchase","Admin"],est:["Purchase","Admin"],po:["Purchase","Director","Admin"],saved:["Purchase","Director","Admin"],appr:["Director","Admin"],grn:["Store","Admin"],acct:["Accounts","Admin"],rates:["Purchase","Admin"],mast:["Admin"]};
-const can=v=>v==="home"||(v==="pj"||v==="pjd"?pjSee():false)||(v==="ppl"?!!me:false)||(v==="todo"?todoCan():false)||(v==="pout"?poutCan():false)||(v==="plog"?plogCan():false)||(v==="dash"&&(isBoss()||has("mydash.view")||has("eff.view")))||(v==="qc"&&typeof capa!=="undefined"&&capa.some(c=>capaRcaMine(c)))||(v==="mnt"&&!!me)||(v==="lv"?lvCan():false)||(v==="adv"?advCan():false)||(v==="kz"&&!!me)||(v==="fb"?fbCan():false)||(v==="sreg"?regCan("sales"):false)||(v==="preg"||v==="pinv"?regCan("pur"):false)||(v==="dnv"?has("dn.view"):false)||(v==="fin"?finCan():false)||(v==="pled"?pledCan():false)||(v==="gstr"?gstCan():false)||(v==="jw"?(has("page.grn")||has("rgp.manage")||has("inv.view")):false)||(v==="undo"?canUndo():false)||(v==="tally"?tlCan():false)||(v==="imp"?(()=>{try{return impRows().length>0}catch(e){return isRole("Admin")}})():false)||(v==="buy"?has("po.create"):v==="rmast"?(has("po.create")||isRole("Admin")||has("page.rates")):false)||(["so","dc","inv","cn"].includes(v)?has(v+".view"):has("page."+v));
+const can=v=>v==="home"||(v==="pj"?pjSee():v==="pjd"?pjSee()&&has("dbpj.view"):false)||(v==="ppl"?!!me:false)||(v==="todo"?todoCan():false)||(v==="pout"?poutCan():false)||(v==="plog"?plogCan():false)||(v==="dash"&&(isBoss()||has("mydash.view")||has("eff.view")||has("dbco.view")||has("dbemp.view")))||(v==="qc"&&typeof capa!=="undefined"&&capa.some(c=>capaRcaMine(c)))||(v==="mnt"&&!!me)||(v==="lv"?lvCan():false)||(v==="adv"?advCan():false)||(v==="kz"&&!!me)||(v==="fb"?fbCan():false)||(v==="sreg"?regCan("sales"):false)||(v==="preg"||v==="pinv"?regCan("pur"):false)||(v==="dnv"?has("dn.view"):false)||(v==="fin"?finCan():false)||(v==="pled"?pledCan():false)||(v==="gstr"?gstCan():false)||(v==="jw"?(has("page.grn")||has("rgp.manage")||has("inv.view")):false)||(v==="undo"?canUndo():false)||(v==="tally"?tlCan():false)||(v==="imp"?(()=>{try{return impRows().length>0}catch(e){return isRole("Admin")}})():false)||(v==="buy"?has("po.create"):v==="rmast"?(has("po.create")||isRole("Admin")||has("page.rates")):false)||(["so","dc","inv","cn"].includes(v)?has(v+".view"):has("page."+v));
 const isRole=(...r)=>!!me&&r.includes(me.role);
 const LAND={Director:"appr",Store:"grn",Accounts:"acct"};
 const landing=()=>"home";
@@ -8655,7 +8679,7 @@ function rightsDraw(){
   $("#r-openall").textContent=rGroups().every(g=>rOpen.has(g[0]))?"Close all":"Open all";$("#r-openall").hidden=adm||!!rQ;
   $("#r-plant").title=adm?"Admin has every right in both plants":"Pick a plant to give different rights in each plant";
   $("#r-badge").innerHTML=per?`<span class="chip sugg">Different in each plant</span>`:rUser.rights?`<span class="chip sugg">Custom rights</span>`:`<span class="chip calc">${esc(rUser.role)} defaults</span>`;
-  $("#btn-r-reset").disabled=rPlant&&per?rightsIn(rUser,rPlant).join()===(ROLE_RIGHTS[rUser.role]||[]).join():!rUser.rights&&!per;
+  $("#btn-r-reset").disabled=rPlant&&per?rightsIn(rUser,rPlant).slice().sort().join()===rJobDef(rUser).slice().sort().join():!rUser.rights&&!per;
   $("#btn-r-reset").textContent=rPlant&&per?`Reset ${plantName(rPlant)} to role defaults`:"Reset to role defaults";
   const nm=esc(rUser.name),own=!seesBoth(rUser)&&rUser.plant;
   if(per&&!rPlant){const L=PL.map(p=>new Set(rightsIn(rUser,p.id))),cell=(ks,i)=>{const t=ks.filter(k=>L[i].has(k[0])).map(k=>k[1]);return t.length?esc(t.join(", ")):`<span class="note">No</span>`};let g0="";
@@ -8689,13 +8713,15 @@ const rGroups=()=>{const G=[];MODS.forEach(([g,m,lab,a])=>{let x=G.find(y=>y[0]=
 const rHit=(r,g,q)=>!q||key([g,r.lab,r.hint||""].join(" ")).includes(key(q));
 /* store rights: one list for both plants (u.rights, or none = job defaults), or one per plant (u.prights). With rights per plant, u.rights holds
    everything they have in any plant (the server only knows that list); when every plant ends up the same, it goes back to one list. */
-const rSetBase=(u,arr)=>{const def=ROLE_RIGHTS[u.role]||[],set=new Set(arr);if(arr.length===def.length&&def.every(x=>set.has(x)))delete u.rights;else u.rights=[...arr,"v2","v3",...(set.has("users.edit")?["page.users"]:[])]};
+const rSetBase=(u,arr)=>{const def=rJobDef(u),set=new Set(arr);if(arr.length===def.length&&def.every(x=>set.has(x)))delete u.rights;else u.rights=[...arr,"v2","v3","db1",...(set.has("users.edit")?["page.users"]:[])]};
+/* the person's job defaults: job rights + department extras + dashboard ticks from the old rules */
+const rJobDef=u=>baseRights(Object.assign({},u,{rights:undefined,prights:undefined}));
 function rSave(u,arr,pl){const PL=plants();
-  if(!pl){delete u.prights;delete u.prV3;rSetBase(u,arr);return}
-  if(!pRightsOn(u))u.prights=Object.fromEntries(PL.map(p=>[p.id,baseRights(u).slice()]));else if(!u.prV3)PL.forEach(p=>{if(Array.isArray(u.prights[p.id]))u.prights[p.id]=rightsIn(u,p.id)});u.prV3=1;
+  if(!pl){delete u.prights;delete u.prV3;delete u.prDb;rSetBase(u,arr);return}
+  if(!pRightsOn(u))u.prights=Object.fromEntries(PL.map(p=>[p.id,baseRights(u).slice()]));else if(!u.prV3||!u.prDb)PL.forEach(p=>{if(Array.isArray(u.prights[p.id]))u.prights[p.id]=rightsIn(u,p.id)});u.prV3=1;u.prDb=1;
   u.prights[pl]=arr.slice();PL.forEach(p=>{if(!Array.isArray(u.prights[p.id]))u.prights[p.id]=baseRights(u).slice()});
   const L=PL.map(p=>u.prights[p.id]),uni=ALL_KEYS.filter(k=>L.some(a=>a.includes(k)));
-  if(L.every(a=>a.length===L[0].length&&a.every(k=>L[0].includes(k)))){delete u.prights;delete u.prV3}rSetBase(u,uni)}
+  if(L.every(a=>a.length===L[0].length&&a.every(k=>L[0].includes(k)))){delete u.prights;delete u.prV3;delete u.prDb}rSetBase(u,uni)}
 /* before any change: make sure the tick lands on the person shown in Rights for, never on someone else */
 const rUserOk=()=>{const n=rUser&&rUser.name;if(rUserFix())return true;toast(n?`${n} is no longer in the Users list. Pick the person again.`:"Pick a person in Rights for first");renderRights();return false};
 const rDone=msg=>{saveM();renderRights();if(rUser===me){plantFix();fillPlantSels();views.forEach(v=>$("#tab-"+v).hidden=!can(v))}toast(msg)};
@@ -8729,7 +8755,7 @@ $("#rightsBox").addEventListener("change",e=>{const k=e.target.dataset.right,row
   if(rUser===me&&!set.has("users.edit")){toast("You cannot remove your own access to Users and rights");renderRights();return}
   rSave(rUser,ALL_KEYS.filter(x=>set.has(x)),rPlant);
   rDone(rPlant&&pRightsOn(rUser)?`Rights in ${plantName(rPlant)} updated for ${rUser.name}`:`Rights updated for ${rUser.name}`)});
-$("#btn-r-reset").onclick=()=>{if(!rUserOk())return;const def=(ROLE_RIGHTS[rUser.role]||[]).slice(),pl=rPlant&&pRightsOn(rUser)?rPlant:"";
+$("#btn-r-reset").onclick=()=>{if(!rUserOk())return;const def=rJobDef(rUser).slice(),pl=rPlant&&pRightsOn(rUser)?rPlant:"";
   if(rUser===me&&!def.includes("users.edit")){toast("Resetting would remove your own access to this page");return}
   if(pl){rSave(rUser,def,pl);rDone(`${rUser.name}'s rights in ${plantName(pl)} are back on ${rUser.role} defaults`);return}
   delete rUser.rights;delete rUser.prights;rDone(`${rUser.name} is back on ${rUser.role} defaults`)};
@@ -11453,7 +11479,7 @@ function pjdBars(L,o){/* horizontal bars as HTML rows (labels cut cleanly): [lab
   return`<div class="pjdbars" style="--lw:${o.lw||118}px">${L.map(([t,v,c,tip])=>`<div class="pjdbr" title="${esc(tip||t+": "+f(v))}"${o.at?` ${o.at(t)}`:""}><em>${esc(t)}</em><span><i style="width:${Math.max(1.5,v*100/mx)}%${c?";background:"+c:""}"></i></span><b${c===PJD_CRIT?` style="color:${PJD_CRIT}"`:""}>${esc(f(v))}</b></div>`).join("")}</div>`}
 let pjdMT="b",pjdC={k:""};/* pjdC: purchase budget figures + warm planning forecasts, kept per DGEN/day/plant/user; the first open draws the page first and fills them 30 ms later *//* Money box view: b budget, m margin, c customers */
 /* money on the Projects dashboard (order value, budget used, margin, customer totals): only Sales, Accounts, Admin, Director (owner 2026-12-13), even when a shopfloor login has Part A view */
-const pjdMoneyOk=()=>{if(!me)return false;if(isBoss())return true;const J=[me.role,me.dept].map(x=>String(x||"").trim().toLowerCase());return J.some(x=>/^(sales|accounts?)\b/.test(x))};
+const pjdMoneyOk=()=>!!me&&has("dbpjm.view");/* tick per person (Users & rights > Dashboard); default Director/Admin, Sales, Accounts (dbDef) */
 function renderPjd(){const P=$("#pjdBody");if(!P||$("#view-pjd").hidden)return;const A=pjCan("a","view"),M=A&&pjdMoneyOk(),CU=pjCustOk(),BS=M&&budSee(),t=today();
   {const pe=$("#per-pjd"),sh=A&&pjdMT==="m";/* the period only drives the margin view (Part A) */[pe,pe.previousElementSibling].forEach(x=>{if(x)x.hidden=!sh});const pd=pe.parentNode.querySelector(".perdates");if(pd)pd.hidden=!sh||pe.value!=="cus"}
   {const u=$("#pjd-upd");if(u){const d=new Date();u.textContent="Live · updated "+String(d.getHours()).padStart(2,"0")+":"+String(d.getMinutes()).padStart(2,"0")}}
@@ -17221,7 +17247,7 @@ function effWire(P){P.onclick=e=>{const x=e.target.closest("[data-effk],[data-ef
    Admin, Director and "see everyone" (eff.all) see the plant; an HOD (eff.team) sees their own team, ranked within the plant. Not linked to payout. */
 let edK=(()=>{try{return localStorage.getItem("zpo:edK")||"m"}catch(e){return"m"}})(),edOff=0,edWho="",edBack="",edMore=false,edDept="",edQ="",edSort="ov",edBy="ov";const ED={c:{},busy:{}};
 const edAll=()=>!!me&&(isBoss()||has("eff.all"));
-const edSee=()=>!!me&&(edAll()||has("eff.team")||effIsHod(me));
+const edSee=()=>!!me&&has("dbemp.view");/* tick per person; default = Admin/Director, see everyone, see their team, or an HOD (dbDef) */
 const edPlants=()=>curPlant?[curPlant]:((M.plants||[]).map(p=>p.id).filter(Boolean).length?(M.plants||[]).map(p=>p.id).filter(Boolean):["P1"]);
 const edMine=e=>{if(edAll())return true;if(sameName(empHod(e),me.name))return true;if(pplHodL().some(h=>(h.users||[]).some(x=>key(x)===key(e.name))))return true;
   return isRole("Department head","HOD","Checker")&&!!me.dept&&!!e.dept&&pplDeptIs(e.dept,me.dept)};
@@ -17638,9 +17664,10 @@ function dashCompany(){const MS=dashMonths(),inP=inMS(MS),t=today();
   h+=`<h2 class="sec dsec">HR, Maintenance and QC right now</h2>${hqmHtml(true)}`;
   return h+`<div class="dgrid">${ch.join("")}${team}</div>`}
 
-function renderDash(){const P=$("#dashBody");if(!P||!me)return;const boss=isBoss();const myD=boss||has("mydash.view"),efD=has("eff.view")||has("eff.team")||has("eff.all");const stD=stSee(),edD=edSee();if(!boss){if(dashTab==="st"&&stD||dashTab==="emp"&&edD){}else if(dashTab!=="eff"||!efD)dashTab=myD?"me":"eff";if(dashTab==="me"&&!myD&&efD)dashTab="eff";dashUser=""}else if(!dashTab)dashTab="co";if(dashTab==="eff"&&!efD)dashTab=boss?"co":"me";if(dashTab==="st"&&!stD)dashTab=boss?"co":"me";if(dashTab==="emp"&&!edD)dashTab=boss?"co":"me";if(boss&&edD&&dashTab==="me"&&!dashUser)dashTab="emp";
+function renderDash(){const P=$("#dashBody");if(!P||!me)return;const boss=isBoss();const myD=boss||has("mydash.view"),efD=has("eff.view")||has("eff.team")||has("eff.all");const stD=stSee(),edD=edSee(),coD=has("dbco.view");if(!boss)dashUser="";if(!dashTab)dashTab=boss?(coD?"co":edD?"emp":"me"):"me";if(boss&&edD&&dashTab==="me"&&!dashUser)dashTab="emp";
+  {const ok={me:myD&&!(boss&&edD&&!dashUser),co:coD,eff:efD,emp:edD,st:stD};if(!ok[dashTab])dashTab=["me","co","emp","eff","st"].find(k=>ok[k])||"me"}
   if(dashUser&&!M.users.some(u=>u.name===dashUser))dashUser="";
-  $("#dashTabs").hidden=false;$("#dashTabs").querySelectorAll("button").forEach(b=>{b.setAttribute("aria-pressed",b.dataset.dtab===dashTab?"true":"false");if(b.dataset.dtab==="co")b.hidden=!boss;if(b.dataset.dtab==="me"){b.textContent=boss?"People":"My dashboard";b.hidden=!myD||(boss&&edD)}if(b.dataset.dtab==="eff")b.hidden=!efD;if(b.dataset.dtab==="emp")b.hidden=!edD;if(b.dataset.dtab==="st"){b.hidden=!stD;const n=stDue(me.name).length;b.innerHTML="Special tasks"+(n?` <span class="gtn">${n}</span>`:"")}});
+  $("#dashTabs").hidden=false;$("#dashTabs").querySelectorAll("button").forEach(b=>{b.setAttribute("aria-pressed",b.dataset.dtab===dashTab?"true":"false");if(b.dataset.dtab==="co")b.hidden=!coD;if(b.dataset.dtab==="me"){b.textContent=boss?"People":"My dashboard";b.hidden=!myD||(boss&&edD)}if(b.dataset.dtab==="eff")b.hidden=!efD;if(b.dataset.dtab==="emp")b.hidden=!edD;if(b.dataset.dtab==="st"){b.hidden=!stD;const n=stDue(me.name).length;b.innerHTML="Special tasks"+(n?` <span class="gtn">${n}</span>`:"")}});
   if(dashTab==="st"){$("#dashUserSel").hidden=true;$("#dashPer").hidden=true;$("#dashRange").textContent=curPlant?plantName(curPlant)+" only":"";$("#dashTitle").textContent="Special tasks";P.innerHTML=stHTML(me.name)||`<div class="empty">No special tasks for you.</div>`;stWire(P);return}
   if(dashTab==="emp"){$("#dashUserSel").hidden=true;$("#dashPer").hidden=true;$("#dashRange").textContent=curPlant?plantName(curPlant)+" only":"";$("#dashTitle").textContent="Employees";P.innerHTML=edHTML();edWire(P);return}
   if(dashTab==="eff"){$("#dashUserSel").hidden=true;$("#dashPer").hidden=true;$("#dashRange").textContent=curPlant?plantName(curPlant)+" only":"";$("#dashTitle").textContent="Efficiency";P.innerHTML=effHTML();effWire(P);return}
@@ -17659,7 +17686,7 @@ function renderDash(){const P=$("#dashBody");if(!P||!me)return;const boss=isBoss
   const V=$("#view-dash");
   window.addEventListener("scroll",()=>tip.hidden=true,{passive:true});
   V.addEventListener("click",e=>{const bk=e.target.closest("[data-edback]");if(bk){dashTab="emp";edWho=edBack;edBack="";dashUser="";renderDash();window.scrollTo(0,0);return}
-    const u=e.target.closest("[data-duser]");if(u){dashTab="me";dashUser=u.dataset.duser;edBack="";renderDash();window.scrollTo(0,0);return}
+    const u=e.target.closest("[data-duser]");if(u&&isBoss()){dashTab="me";dashUser=u.dataset.duser;edBack="";renderDash();window.scrollTo(0,0);return}
     const g=e.target.closest("[data-dgo]");if(g&&g.dataset.dgo&&can(g.dataset.dgo)){if(g.dataset.dgo==="ppl")pplTab="my";if(g.dataset.dgo==="dash"){dashTab="st";dashUser="";renderDash();window.scrollTo(0,0);return}show(g.dataset.dgo);return}
     const tb=e.target.closest("[data-dtab]");if(tb){dashTab=tb.dataset.dtab;edBack="";if(dashTab==="me")dashUser="";renderDash();return}
     const el=e.target.closest("[data-tip]");if(el&&e.pointerType!=="mouse")showTip(el,e.clientX,e.clientY)});
@@ -17702,7 +17729,7 @@ function homeData0(){const t=today(),cm=t.slice(0,7),pm=prevMon(),fs=fyStart(),M
 const briefKey=()=>"zpo:briefOff:"+(me&&me.name||"");
 const briefOff=()=>{try{return localStorage.getItem(briefKey())==="1"}catch(e){return false}};
 const briefSet=off=>{try{off?localStorage.setItem(briefKey(),"1"):localStorage.removeItem(briefKey())}catch(e){}};
-function homeTabs(){return[["day","📅","Today",!briefOff()&&Object.keys(BRIEF_SEE).some(briefSees)],["ov","🏢","Overview",true],["sal","📈","Sales",["sales","so","dc","inv","cn"].some(can)],["pur","🛒","Purchase",["req","buy","po","saved","appr"].some(can)],["store","📦","Store",["grn","stock"].some(can)],["prod","🏭","Production",can("prod")]].filter(x=>x[3])}
+function homeTabs(){return[["day","📅","Today",!briefOff()&&homeSee("day")&&Object.keys(BRIEF_SEE).some(briefSees)],["ov","🏢","Overview",true],["sal","📈","Sales",["sales","so","dc","inv","cn"].some(can)],["pur","🛒","Purchase",["req","buy","po","saved","appr"].some(can)],["store","📦","Store",["grn","stock"].some(can)],["prod","🏭","Production",can("prod")]].filter(x=>x[3])}
 const HQA=[["inv","🧾","New sales invoice","From a customer order","inv"],["prod","🏭","Production","Job cards, log what's made"],["stock","📊","Stock entry","Opening, issue, return"],["inv","💰","Payment received","From a customer"],["so","📥","New sales order","From a customer PO","so"],
   ["grn","📦","Receive material","GRN against a PO"],["grn","📤","Returnable challan","Send material out for job work","rgp"],["req","📝","New request","Ask for material or a service","req"],["appr","✅","Approve POs","Review and sign"],["buy","🛒","Make PO","From approved requests"],["acct","💳","Bills & payments","Book bills, pay vendors"],["sales","💬","Quotation","RFQ and quote a customer"],["mast","➕","New product","Item code is automatic"],
   /* HR, QC and Maintenance (owner 2026-12-05, simplify list item 6) */
@@ -17712,15 +17739,16 @@ const HQA=[["inv","🧾","New sales invoice","From a customer order","inv"],["pr
 /* money and stock tiles on Home (owner 2026-12-13: "not required in dashboard of planner or any other shopfloor person"; Production this week stays).
    A planner or HOD may hold acct.view / stock.view for their work, so the right alone is not enough: the job (role) or department must fit.
    pay = To pay; pur = purchase totals + purchase chart; stock = Stock alerts, Stock value, Items to reorder. Director / Admin (isBoss) see all. */
-const homeSee=k=>{if(!me)return false;if(isBoss())return true;const J=[me.role,me.dept].map(x=>String(x||"").trim().toLowerCase()),is=x=>J.includes(x);
-  return k==="pay"?is("accounts"):k==="pur"?is("accounts")||is("purchase"):k==="stock"?is("accounts")||is("purchase")||is("store"):true};
+/* 2026-12-14: these are now ticks per person in Users & rights > Dashboard (db*.view); their defaults are the old job / department rules (dbDef). */
+const HOME_DB={pay:"dbpay.view",pur:"dbpur.view",stock:"dbstk.view",sal:"dbsal.view",prod:"dbprd.view",hqm:"dbhqm.view",flow:"dbflow.view",day:"dbday.view"};
+const homeSee=k=>!!me&&(!HOME_DB[k]||has(HOME_DB[k]));
 function renderHome(){
   renderBackup();renderPend();
   $("#homeHello").textContent=`Welcome, ${me.name}`;$("#homeDate").textContent=`${me.role}${me.dept?" · "+me.dept:""} · ${dmy(today())}`;
-  if(!homeInit){homeInit=true;if(isBoss()&&!briefOff())homeTab="day"}
+  if(!homeInit){homeInit=true;if(isBoss()&&!briefOff()&&homeSee("day"))homeTab="day"}
   {const W=$("#homeWkd");if(W){let h="";if(window.scrollY<=4)wkdAuto=false;try{h=wkdStripHTML()}catch(e){console.error(e)}W.innerHTML=h;W.hidden=!h}}requestAnimationFrame(()=>setTimeout(pdlHomeDraw,30));/* planner delay banner after the first paint (~90 ms on a phone after a data change) */
   const TB=homeTabs();if(!TB.some(x=>x[0]===homeTab))homeTab="ov";
-  $("#homeTabs").hidden=TB.length<2;$("#homeTabs").innerHTML=TB.map(([k,ic,l])=>`<button type="button" role="tab" data-htab="${k}" aria-selected="${k===homeTab}"><span aria-hidden="true">${ic}</span>${esc(l)}</button>`).join("")+(isBoss()&&briefOff()?`<button type="button" class="bshow" data-bshow title="Show the Today's brief tab again"><span aria-hidden="true">📅</span>Show Today</button>`:"");
+  $("#homeTabs").hidden=TB.length<2;$("#homeTabs").innerHTML=TB.map(([k,ic,l])=>`<button type="button" role="tab" data-htab="${k}" aria-selected="${k===homeTab}"><span aria-hidden="true">${ic}</span>${esc(l)}</button>`).join("")+(isBoss()&&briefOff()&&homeSee("day")?`<button type="button" class="bshow" data-bshow title="Show the Today's brief tab again"><span aria-hidden="true">📅</span>Show Today</button>`:"");
   $("#homeOv").hidden=homeTab!=="ov";$("#homeTabBody").hidden=homeTab==="ov";
   const D=homeData();
   const pr=!!me&&pRightsOn(me),PL=plants().filter(p=>!pr||okPlants(me).includes(p.id));$("#homePlant").hidden=PL.length<2||!!lockedPlant();$("#homePlant").innerHTML=(pr?[]:[["","Both plants"]]).concat(PL.map(p=>[p.id,p.short||p.name])).map(([id,l])=>`<button type="button" data-hpl="${id}" aria-pressed="${id===curPlant}">${esc(l)}</button>`).join("");
@@ -17729,16 +17757,16 @@ function renderHome(){
   const seen=new Set(),QA=HQA.filter(([v,,t,,nw,ok])=>{if(!can(v)||seen.has(t)||(nw==="rgp"&&!has("rgp.manage"))||(v==="po"&&!has("po.create"))||(ok&&!ok()))return false;seen.add(t);return true}).slice(0,10);
   $("#homeQuick").innerHTML=QA.map(([v,ic,t,d,nw],i)=>`<button type="button" class="qact" data-qa="${i}" data-go="${v}"${nw?` data-new="${nw}"`:""}><b><i aria-hidden="true">${ic}</i>${esc(t)}</b><span>${esc(d)}</span></button>`).join("");
   const K=[];
-  if(can("inv")){K.push(kpi("Sales this month",kpiL(D.salesM),trendTxt(D.salesM,D.salesPM),{go:"inv",gst:gstTxt(D.salesM,D.salesMG),split:hSplit("salesM")}));K.push(kpi("Sales this year (FY)",kpiL(D.salesFY),`${dmy(D.fs)} to today, before GST`,{go:"inv",gst:gstTxt(D.salesFY,D.salesFYG),split:hSplit("salesFY")}));
+  if(homeSee("sal")){K.push(kpi("Sales this month",kpiL(D.salesM),trendTxt(D.salesM,D.salesPM),{go:"inv",gst:gstTxt(D.salesM,D.salesMG),split:hSplit("salesM")}));K.push(kpi("Sales this year (FY)",kpiL(D.salesFY),`${dmy(D.fs)} to today, before GST`,{go:"inv",gst:gstTxt(D.salesFY,D.salesFYG),split:hSplit("salesFY")}));
     K.push(kpi("To collect",kpiL(D.recv),D.old>0.5?`${kpiL(D.old)} older than 60 days${D.TL?" · "+tlHint():""}`:obHint("cust",D)||"from customers",{go:obGo("cust",D)||"inv",tone:D.recv>0.5?"warn":"",split:hSplit("recvP",D.recv)}))}
-  if(can("acct")&&homeSee("pay"))K.push(kpi("To pay",kpiL(D.payb),obHint("sup",D)||"to vendors",{go:obGo("sup",D)||"acct",split:hSplit("paybP",D.payb)}));
-  if((can("acct")||can("saved"))&&homeSee("pur"))K.push(kpi("Purchases this year",kpiL(D.purFY),tlPurFrom()?"from Tally, before GST":"before GST",{go:can("acct")?"acct":"saved",gst:gstTxt(D.purFY,D.purFYG),split:hSplit("purFY")}));
-  if(can("stock")&&homeSee("stock"))K.push(kpi("Stock alerts",fmt0(D.alerts),"items at zero or below minimum",{go:"stock",tone:D.alerts?"warn":""}));
-  if(can("prod"))K.push(kpi("Production this week",D.ops.length?fmt0(Math.round(D.hrs*10)/10)+" h":"—",D.ops.length?`${D.ops.length} operation${D.ops.length>1?"s":""} done · ${D.J.length} jobs open`:D.J.length?`${D.J.length} jobs open, nothing logged yet`:"no job cards yet",{go:"prod",tone:D.late.length?"warn":""}));
+  if(homeSee("pay"))K.push(kpi("To pay",kpiL(D.payb),obHint("sup",D)||"to vendors",{go:obGo("sup",D)||"acct",split:hSplit("paybP",D.payb)}));
+  if(homeSee("pur"))K.push(kpi("Purchases this year",kpiL(D.purFY),tlPurFrom()?"from Tally, before GST":"before GST",{go:can("acct")?"acct":"saved",gst:gstTxt(D.purFY,D.purFYG),split:hSplit("purFY")}));
+  if(homeSee("stock"))K.push(kpi("Stock alerts",fmt0(D.alerts),"items at zero or below minimum",{go:"stock",tone:D.alerts?"warn":""}));
+  if(homeSee("prod"))K.push(kpi("Production this week",D.ops.length?fmt0(Math.round(D.hrs*10)/10)+" h":"—",D.ops.length?`${D.ops.length} operation${D.ops.length>1?"s":""} done · ${D.J.length} jobs open`:D.J.length?`${D.J.length} jobs open, nothing logged yet`:"no job cards yet",{go:"prod",tone:D.late.length?"warn":""}));
   $("#homeKpi").innerHTML=K.join("");$("#homeKpi").hidden=!K.length;
   {const q=hqmHtml(false);$("#homeHqm").innerHTML=q?`<h2 class="sec dsec">HR, Maintenance and QC right now</h2>${q}`:"";$("#homeHqm").hidden=!q}
-  const showChart=can("inv")||(can("acct")&&homeSee("pur"));$("#homeChart").hidden=!showChart;
-  if(showChart){const ser=X=>{const S=[];if(can("inv"))S.push({name:"Sales",c:"var(--s1)",vals:X.sales12});if((can("acct")||can("saved"))&&homeSee("pur"))S.push({name:"Purchases",c:"var(--s4)",vals:X.purch12});return S};
+  const showChart=homeSee("sal")||homeSee("pur");$("#homeChart").hidden=!showChart;
+  if(showChart){const ser=X=>{const S=[];if(homeSee("sal"))S.push({name:"Sales",c:"var(--s1)",vals:X.sales12});if(homeSee("pur"))S.push({name:"Purchases",c:"var(--s4)",vals:X.purch12});return S};
     const S=ser(D),ttl=`${S.length>1?"Sales vs purchases":S[0].name}, last 12 months`,nt=`Before GST. Sales are invoices less credit notes; purchases are ${tlPurFrom()?"Tally purchases less debit notes":"booked GRNs"}.`;
     if(HP){const mx=niceMax(Math.max(1000,...HP.flatMap(x=>ser(x.D).flatMap(s=>s.vals))));
       $("#homeChart").innerHTML=`<h3>${ttl}, by plant</h3><div class="note">${nt} Both plants on the same scale.</div><div class="hpcharts">${HP.map(x=>`<div class="hpchart"><b>${esc(x.p.name)}</b>${vBars(D.MS,ser(x.D),{money:true,max:mx})}</div>`).join("")}</div>`}
@@ -17746,7 +17774,7 @@ function renderHome(){
   const W0=workItems(),W=W0.filter(w=>!(w.n===0||w.zero||/^₹\s?0$/.test(String(w.n))));$("#homeCardsH").hidden=!W0.length;
   $("#homeCards").innerHTML=W.length?W.map(w=>`<button class="card${w.warn&&w.n&&w.n!==0?" warn":""}${w.zero||w.n===0?" zero":""}" data-go="${w.v}"><span class="n">${w.n}</span><span class="t">${esc(w.t)}</span><span class="d">${esc(w.d)}</span></button>`).join(""):W0.length?`<div class="panel empty">Nothing is waiting for you right now.</div>`:(K.length?"":`<div class="panel empty">No tasks for your role. Ask the admin to give you rights on the Users &amp; rights page.</div>`);
   const st=s=>reqs.filter(r=>r.status===s).length;
-  $("#homeFlow").hidden=!(has("req.all")||has("po.create")||has("po.approve")||has("acct.book"));
+  $("#homeFlow").hidden=!homeSee("flow");
   $("#flowBox").innerHTML=[["Requests with checker",st("Submitted")],["Requests with approver",st("Checked")],["Approved requests",st("Approved")+st("Estimated")],["POs for approval",saved.filter(p=>p.status==="Pending approval").length],["Approved POs open",saved.filter(p=>p.status==="Approved"&&!p.closed).length],["GRNs to book",grns.filter(g=>g.status==="With accounts").length],["GRNs unpaid",grns.filter(g=>["Booked","Part paid"].includes(g.status)).length],["POs closed",saved.filter(p=>p.closed).length]].map(([t,n])=>`<div><b>${n}</b><span>${t}</span></div>`).join("");
 }
 /* before the old ERP's unpaid bills are imported, the To collect / To pay tiles say so and open Import old data */
@@ -17891,7 +17919,7 @@ function hqmData(){const t=today(),m=t.slice(0,7),H=HC();let att=null;
     pmOver:PM.filter(o=>o.left<0).length,pmToday:PM.filter(o=>o.left===0).length,pmWeek:PM.filter(o=>o.left>0&&o.left<=7).length,
     capa:CQ.length,capaNew:cs("Open"),rca:cs("Allotted"),rcaOk:cs("RCA given"),working:cs("Working"),late:CQ.filter(c=>c.due&&c.due<t).length}}
 /* dash: Dashboard tiles (data-dgo), else Home tiles (data-go) */
-function hqmHtml(dash){if(!isBoss())return"";const D=hqmData(),pl=(n,w)=>`${fmt0(n)} ${w}${n===1?"":"s"}`;
+function hqmHtml(dash){if(!homeSee("hqm"))return"";const D=hqmData(),pl=(n,w)=>`${fmt0(n)} ${w}${n===1?"":"s"}`;
   const T=(t,n,d,w,go)=>dash?tile(n,t,d,w,go&&can(go)?go:""):kpi(t,n,esc(d),{go,tone:w?"warn":""});
   const G=(ic,title,go,lbl,tiles)=>`<div class="hqm"><div class="row hqmh"><h3><span aria-hidden="true">${ic}</span> ${esc(title)}</h3><span style="flex:1"></span>${can(go)?`<button type="button" class="linkbtn" ${dash?"data-dgo":"data-go"}="${go}">${esc(lbl)} →</button>`:""}</div><div class="${dash?"cards dtiles":"kpis"}">${tiles.join("")}</div></div>`;
   const A=D.att,hr=[A?T("Present today",`${fmt0(A.p)} of ${fmt0(A.n)}`,A.nm===A.n?"Attendance for today not in yet":[A.a&&fmt0(A.a)+" absent",A.l&&fmt0(A.l)+" on leave",A.late&&fmt0(A.late)+" late",A.nm&&fmt0(A.nm)+" not marked",A.ny&&"🌙 "+fmt0(A.ny)+" night shift from tonight",A.mn&&"🌙? "+fmt0(A.mn)+" on day shift may come for night"].filter(Boolean).join(" · ")||"Everyone marked",A.a>0,"att")
