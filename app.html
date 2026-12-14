@@ -12136,6 +12136,8 @@ function pdiRows(){const k=DGEN+"|"+today()+"|"+(curPlant||"");if(PDI_C&&PDI_C.k
   plans.forEach(p=>{if(!inPlant(p))return;const S=p.steps||[];if(!S.length)return;const s=S.find(pplIsPdi)||null,P=s&&s.pdi||{},post=S.filter(x=>x.g==="post"),dsp=post.find(x=>pplIsDsp(x)&&x.done);
     if(!(P.sent||P.ov)&&(dsp||pplShut(p)))return;const asm=post.filter(x=>/assembly|suiting/i.test(String(x.op||""))),rfd=post.find(x=>/^ready for dispatch/i.test(String(x.op||"").trim()));
     R.push({p,s,P,sug:s?"":undefined,sent:!!(P.sent||P.ov),asm:!asm.length?"":asm.every(x=>x.done)?"d":asm.some(x=>x.st||x.done)?"r":"n",rfd:rfd?(rfd.done?{d:rfd.done,done:1}:{d:rfd.pe||rfd.ps||""}):null,due:s&&s.pe||rfd&&(rfd.pe||rfd.ps)||"",dsp:dsp?dsp.done:""})});
+  /* owner 2026-12-14 "should show him how many delay they have done": days the QC part (mailed to Sales) is late, from the planned PDI day (= Ready for dispatch day) */
+  const t=today();R.forEach(r=>{const m=r.P.qcAt||r.P.sent||"";r.dl=!r.due||r.P.ov?0:m?Math.max(0,pplDiff(m,r.due)):r.due<t?pplDiff(t,r.due):0});
   PDI_C={k,r:R};return R}
 /* due = not sent and assembly started (or due within 7 days) */
 const pdiDueRows=()=>{const t7=pplAdd(today(),7);return pdiRows().filter(r=>!r.sent&&(r.P.qcAt||r.asm==="r"||r.asm==="d"||(r.due&&r.due<=t7)))};
@@ -12145,6 +12147,8 @@ let pdiF="due",pdiQ="";
 let qcTab="capa";try{qcTab=localStorage.getItem("zpo:qcTab")||"capa"}catch(e){}
 function renderQc(){const T=$("#qcTabs");if(!T)return;if(qcTab!=="pdi")qcTab="capa";T.querySelectorAll("[data-qctab]").forEach(b=>b.setAttribute("aria-selected",b.dataset.qctab===qcTab?"true":"false"));$("#qcCapa").hidden=qcTab!=="capa";$("#qcPdi").hidden=qcTab!=="pdi";
   {const g=$("#qt-pdi");if(g){const n=pdiDueRows().length;g.textContent=n?String(n):""}}if(qcTab==="pdi")renderPdi();else renderCapa()}
+/* Delay cell: pending = days late so far (red), mailed = late by / on time */
+const pdiDlTxt=(r,ch)=>r.P.ov?"–":r.P.qcAt||r.P.sent?(r.dl?ch("pl-a","Mailed "+r.dl+" day"+(r.dl>1?"s":"")+" late"):ch("pl-g","On time")):r.dl?ch("pl-r",r.dl+" day"+(r.dl>1?"s":"")+" late"):`<span class="note">–</span>`;
 function renderPdi(){const B=$("#qcPdi");if(!B||B.hidden)return;const cOk=pjCustOk();
   if(!B.dataset.ok){B.dataset.ok="1";B.innerHTML=`<div class="panel stack"><div class="row" style="flex-wrap:wrap;gap:8px"><h2 class="sec">📋 PDI reports: Pre-Dispatch Inspection</h2><select id="pdi-f" aria-label="Show" style="width:auto"></select><input id="pdi-q" placeholder="Search project, QC person${cOk?", customer":""}" style="max-width:260px"></div><div id="pdiBody"></div>
     <div class="note" style="white-space:normal">Every project plan has the QC step <b>PDI report to customer</b>, alongside assembly and due with Ready for dispatch. QC types the PDI report No. and the date it mailed it to Sales; Sales then saves the date it was sent to the customer. Nothing has to be uploaded (file or Drive link optional). Until then the store cannot tick <b>Dispatched</b> or save a sales challan for that project. Admin / Director can allow one with a reason.</div></div>`}
@@ -12154,10 +12158,11 @@ function renderPdi(){const B=$("#qcPdi");if(!B||B.hidden)return;const cOk=pjCust
   if(q)R=R.filter(r=>key([r.p.id,r.s&&r.s.who,pdiSug(r),r.P.no,r.P.ref,cOk?r.P.to:"",C&&C.get(key(r.p.id))].join(" ")).includes(q));
   R.sort((a,b)=>pdiF==="sent"?String(b.P.sent||b.P.ov&&b.P.ov.at||"").localeCompare(String(a.P.sent||a.P.ov&&a.P.ov.at||"")):String(a.due||"9").localeCompare(String(b.due||"9")));
   const ch=(c,x)=>`<span class="chip ${c}">${x}</span>`;
-  const cols=[["Project"]].concat(cOk?[["Customer"]]:[],[["Assembly"],["Ready for dispatch"],["QC person"],["PDI report"],["Mailed to Sales"],["Sent to customer"],[""]]);
+  const cols=[["Project"]].concat(cOk?[["Customer"]]:[],[["Assembly"],["Ready for dispatch"],["Delay"],["QC person"],["PDI report"],["Mailed to Sales"],["Sent to customer"],[""]]);
   const rows=R.map(r=>{const s=r.s,late=!r.sent&&r.due&&r.due<t,tod=!r.sent&&r.due===t;return{a:` data-pdirow="${esc(r.p.id)}" style="cursor:pointer"`,c:[`<b>${esc(r.p.id)}</b>`].concat(cOk?[esc(C.get(key(r.p.id))||"")]:[],[
     r.asm==="d"?ch("pl-g","Done"):r.asm==="r"?ch("pl-b","Running"):r.asm==="n"?ch("pl-n","Not started"):"–",
     r.rfd?(r.rfd.done?ch("pl-g","Done "+esc(pplD(r.rfd.d))):`<span${late?' style="color:var(--danger);font-weight:600"':""}>${esc(r.rfd.d===t?"Today":pplD(r.rfd.d)||"-")}</span>`):"–",
+    pdiDlTxt(r,ch),
     s?esc(s.who||"")||"–":pdiSug(r)?`${esc(r.sug)} <span class="note" title="This plan gets the PDI step when it is next saved">(suggested)</span>`:`<span class="note">–</span>`,
     r.P.f||r.P.link||r.P.no?`${r.P.no?"<b>"+esc(r.P.no)+"</b> ":""}${r.P.f?"📎 ":""}${r.P.link?`<a href="${esc(r.P.link)}" target="_blank" rel="noopener">🔗</a> `:""}${ch(r.P.res==="Not OK"?"pl-r":r.P.res==="Conditionally OK"?"pl-a":"pl-g",esc(r.P.res||"OK"))}`:ch(late||tod?"pl-r":"pl-n","Not made"),
     r.P.qcAt?ch("pl-g",esc(pplD(r.P.qcAt))):r.sent?"–":ch(late||tod?"pl-r":"pl-n","Not yet"),
@@ -16501,7 +16506,7 @@ $("#loginPanel").addEventListener("input",e=>{if(e.target.id!=="lg-q")return;lgQ
 $("#loginPanel").addEventListener("change",e=>{if(e.target.id!=="lg-f")return;e.stopPropagation();lgF=e.target.value;renderLogins()});
 async function loginAction(body,ok){try{await api("logins",{method:"POST",body});await cloudPull();renderLogins();if(ok)toast(ok)}catch(e){if(!e.auth)toast(e.message)}}
 /* ---------- Telegram alerts (free bot): each user links their own Telegram, the Admin adds the bot token and picks alerts for groups ---------- */
-const TG_ALERTS=[["req_check","Purchase request waiting for my approval",1],["req_approve","Purchase request waiting for director approval",1],["req_ready","Approved purchase request ready for PO",1],["po_approval","PO waiting for approval",1],["my_req","My purchase request approved, sent back or corrected",0],["my_po","My PO approved or sent back",0],["pay_due","Supplier payments due (daily, 9:30 AM)",1],["mnt_new","New breakdown or maintenance request",1],["my_mnt","My maintenance request taken up or done",0],["mnt_hod","Maintenance request from my team to confirm (HOD)",0],["lv_new","Leave, short leave or gate pass applied (employee's HOD, HR and Admin)",1],["gp_gate","Gate pass approved: let the employee out",1],["adv_new","Salary advance asked, approved or to pay (HOD, Admin, HR)",1],["kz_new","Kaizen to evaluate or approve (HOD, HR, Admin / Director)",1],["fb_new","New anonymous feedback (HR, Director, Admin)",1],["store_issue","Request items to hand over from store",1],["bud_alert","Project purchase budget 90% used or over (Sales, Directors, Admin)",1],["pj_hold","Project put on hold by customer, or resumed (Purchase)",1],["ppl_ready","Plan step ready for me: the step before is done",0],["ppl_back","My plan step sent back as not really done (me and my HOD)",0],["pdi_sales","PDI report mailed by QC: send it to the customer (Sales)",1],["pdi_sent","PDI report sent to the customer: mould can be dispatched (Store, QC)",1]];
+const TG_ALERTS=[["req_check","Purchase request waiting for my approval",1],["req_approve","Purchase request waiting for director approval",1],["req_ready","Approved purchase request ready for PO",1],["po_approval","PO waiting for approval",1],["my_req","My purchase request approved, sent back or corrected",0],["my_po","My PO approved or sent back",0],["pay_due","Supplier payments due (daily, 9:30 AM)",1],["mnt_new","New breakdown or maintenance request",1],["my_mnt","My maintenance request taken up or done",0],["mnt_hod","Maintenance request from my team to confirm (HOD)",0],["lv_new","Leave, short leave or gate pass applied (employee's HOD, HR and Admin)",1],["gp_gate","Gate pass approved: let the employee out",1],["adv_new","Salary advance asked, approved or to pay (HOD, Admin, HR)",1],["kz_new","Kaizen to evaluate or approve (HOD, HR, Admin / Director)",1],["fb_new","New anonymous feedback (HR, Director, Admin)",1],["store_issue","Request items to hand over from store",1],["bud_alert","Project purchase budget 90% used or over (Sales, Directors, Admin)",1],["pj_hold","Project put on hold by customer, or resumed (Purchase)",1],["ppl_ready","Plan step ready for me: the step before is done",0],["ppl_back","My plan step sent back as not really done (me and my HOD)",0],["pdi_due","PDI report pending: final assembly started (QC, then daily 9:30 AM until mailed to Sales)",1],["pdi_sales","PDI report mailed by QC: send it to the customer (Sales)",1],["pdi_sent","PDI report sent to the customer: mould can be dispatched (Store, QC)",1]];
 /* Telegram is built but switched off until the owner asks for it (server: TELEGRAM_ALERTS=on). While off, nothing about Telegram shows. */
 const TG_ON=true;
 let tgS=null,tgErr="",tgBusy=false;
@@ -17103,6 +17108,10 @@ const EFF_R=[
 /* owner 2026-12-12: "only for planner (sarvesh) it is 40%", then picked "Planner only": no other role is scored on it (all still see it on Home / MY ZT) */
 const EFF_WD0={pln:40};
 EFF_R.forEach(R=>{if(EFF_WD0[R[0]])R[3].unshift(["wd","🚚 Week's dispatch met (out by the day fixed in the Friday meeting)",EFF_WD0[R[0]]])});
+/* owner 2026-12-14 "25% of Qc hod will be this wetage" "fro rankong and efiiciency": PDI report on time is a 25% SHARE of the QC role, counted only
+   for the QC HOD (HOD whose department is QC / Quality); the other QC rows share the other 75%. Flows into Dashboard > Employees ranking through effOf. */
+EFF_R.find(R=>R[0]==="qc")[3].unshift(["pdi","📋 PDI report mailed to Sales by the Ready for dispatch day (QC HOD)",25]);
+const effShare=m=>m[0]==="wd"||m[0]==="pdi";
 const effHasRole=(C,rk,u)=>{const b=effBoss(u);return rk==="pur"?!b&&hasU(u,"po.create"):rk==="sto"?!b&&(hasU(u,"grn.create")||hasU(u,"stock.issue")):rk==="hr"?!b&&(hasU(u,"hr.create")||hasU(u,"hr.edit")):rk==="qc"?!b&&hasU(u,"qc.edit"):rk==="hod"?effIsHod(u):rk==="pjp"?effPjp(u):rk==="pln"?!!(C.plw&&C.plw.has(pplW1(u.name))):rk==="sal"?!b&&hasU(u,"so.create"):false};
 const effCfg=()=>Object.assign({w:{},l:{},wh:["09:00","18:00"],bands:[85,70,50],items:1,pjp:""},(typeof M!=="undefined"&&M&&M.eff)||{});
 /* HOD weights saved before "Special tasks" (2026-12-09) that are still the old defaults 25/20/35/10/10 give way to the new defaults */
@@ -17229,6 +17238,8 @@ function effRole(C,rk,u,A,B){const U=u.name,t=C.t,inR=d=>!!d&&d>=A&&d<=B,cur=B>=
       else if(cur&&c.status==="RCA given"&&c.rcaAt){const n=effWd(c.rcaAt,t);if(n>L("rca","d"))add("rca",false,`CAPA-${c.no}: RCA waiting ${n} working day(s) for QC`)}
       if(c.date&&inR(c.date)){const g=effDay(c.allotAt),n=g?effWd(c.date,g):effWd(c.date,t);if(g||n>L("allot","d"))add("allot",!!g&&n<=L("allot","d"),`CAPA-${c.no}: ${g?"allotted after "+n+" working day(s)":"not allotted, "+n+" working day(s)"}`)}});
     const Z=Cp.filter(c=>c.status==="Closed"&&inR(c.closed)).map(c=>[c,capaDays(c)]).filter(x=>x[1]!=null);if(Z.length){const av=Z.reduce((a,x)=>a+x[1],0)/Z.length,lim=L("avg","n");out.avg={v:av<=lim?100:Math.round(lim*100/av),n:Z.length,bad:Z.filter(x=>x[1]>lim).slice(0,8).map(x=>`CAPA-${x[0].no}: ${x[1]} days to close`),note:`Average ${Math.round(av)} days`}}
+    if(effIsHod(u)&&pplDeptIs(u.dept,"QC"))plans.forEach(p=>{if(curPlant&&p.plant&&p.plant!==curPlant)return;const s=(p.steps||[]).find(pplIsPdi);if(!s||!s.pe||!inR(s.pe)||s.pe>t)return;const q=s.pdi||{};if(q.ov)return;
+      const m=effDay(q.qcAt||q.sent);if(!m&&pplShut(p))return;const dl=m?pplDiff(m,s.pe):pplDiff(t,s.pe);add("pdi",!!m&&dl<=0,`${p.id}: PDI ${m?(dl>0?"mailed to Sales "+dl+" day(s) late":"on time"):"not mailed, "+dl+" day(s) late"}`)});
     plans.forEach(p=>{if(curPlant&&p.plant&&p.plant!==curPlant)return;const sh=pplShut(p);(p.steps||[]).forEach(s=>{if(!/inspect|cmm/i.test(s.op||"")||!s.pe||!inR(s.pe)||s.pe>t||(sh&&!s.done))return;add("insp",!!s.done&&s.done<=s.pe,`${p.id} ${s.op}${s.plate?" · "+s.plate:""}: ${s.done?"done "+pplDiff(s.done,s.pe)+" day(s) late":"not done, due "+dmy(s.pe)}`)})})}
   if(Object.keys(out).some(k=>out[k]&&out[k].n)||effHasRole(C,rk,u)){const W=C.wkd(A,B);if(W.n)out.wd={ok:W.ok,n:W.n,bad:W.bad}}
   return out}
@@ -17236,11 +17247,12 @@ function effRole(C,rk,u,A,B){const U=u.name,t=C.t,inR=d=>!!d&&d>=A&&d<=B,cur=B>=
 function effPerson(C,u,A,B){const roles=[];EFF_R.forEach(R=>{if(EFF_R_SKIP&&EFF_R_SKIP(R[0]))return;const o=effRole(C,R[0],u,A,B);
   const ms=R[3].map(m=>{const x=o[m[0]],W=effW(R[0],m);if(!x||!x.n||!W)return{m,w:W,v:null,n:0,bad:[]};const v=x.v!=null?x.v:Math.round(x.ok*100/x.n);return{m,w:W,v,n:x.n,ok:x.ok,bad:x.bad||[],note:x.note}});
   /* the week's dispatch row is a share of the role; the other rows make up the rest */
-  const wd=ms.find(x=>x.m[0]==="wd"),rest=ms.filter(x=>x!==wd);let w=0,s=0,n=0;rest.forEach(x=>{if(x.v!=null){w+=x.w;s+=x.w*x.v;n+=x.n}});
-  const S=wd&&wd.v!=null?Math.min(100,Math.max(0,wd.w)):0;if(!w&&!S)return;
-  const sc=!w?wd.v:S?(S*wd.v+(100-S)*(s/w))/100:s/w;
-  if(S){if(w)rest.forEach(x=>{x.w=Math.round(x.w*(100-S))/100});else wd.w=100}
-  roles.push({k:R[0],ic:R[1],l:R[2],sc:Math.round(sc),n:n+(S?wd.n:0),ms})});
+  /* share rows (week's dispatch, PDI on time) are a % of the whole role */
+  const sh=ms.filter(x=>effShare(x.m)&&x.v!=null&&x.w>0),rest=ms.filter(x=>!effShare(x.m));let w=0,s=0,n=0;rest.forEach(x=>{if(x.v!=null){w+=x.w;s+=x.w*x.v;n+=x.n}});
+  const S=Math.min(100,sh.reduce((a,x)=>a+x.w,0)),sv=sh.reduce((a,x)=>a+x.w*x.v,0),sn=sh.reduce((a,x)=>a+x.n,0);if(!w&&!S)return;
+  const sc=!w?sv/S:S?(sv*Math.min(1,100/sh.reduce((a,x)=>a+x.w,0))+(100-S)*(s/w))/100:s/w;
+  if(S){if(w)rest.forEach(x=>{x.w=Math.round(x.w*(100-S))/100});else sh.forEach(x=>{x.w=Math.round(x.w*10000/S)/100})}
+  roles.push({k:R[0],ic:R[1],l:R[2],sc:Math.round(sc),n:n+sn,ms})});
   const it=+effCfg().items!==0,tw=roles.reduce((a,r)=>a+(it?r.n:1),0);return{u,roles,sc:tw?Math.round(roles.reduce((a,r)=>a+r.sc*(it?r.n:1),0)/tw):null,n:roles.reduce((a,r)=>a+r.n,0)}}
 /* Dashboard > Efficiency tab. Every user sees their own score; an HOD also sees their team; Admin and Director see the company,
    every role and every person, and change weights and time limits (Weights and limits). */
@@ -17313,8 +17325,8 @@ function effListHTML(C,P,users,all){const t0=Date.now(),U=users.filter((u,i,a)=>
     <div class="note">${all?"Who sees what is set per person in Users &amp; rights (Dashboard: My dashboard, Efficiency score; Approvals: see their team, see everyone).":"You see the people in your department and the people whose requests you approve."} Company score = average of the people scored. Not linked to payout.</div></div>`}
 /* Weights and limits (Admin, Director): M.eff */
 function effSetHTML(){const c=effCfg(),inp=(k,v,w)=>`<input type="number" min="0" step="any" data-effs="${esc(k)}" value="${esc(v)}" style="width:${w||70}px">`;
-  return`<div class="panel stack"><div class="row" style="gap:8px;flex-wrap:wrap"><h3 class="sec" style="margin:0">Weights and time limits</h3><span class="note">🚚 Week's dispatch met = share of the whole role (%); the other rows of a role add to 100 among themselves and share the rest. 0 weight = left out. Days are working days (Sunday off); 0 = the same day.</span><span style="flex:1"></span><button class="btn" type="button" id="effSetX">Close</button><button class="btn" type="button" id="effSetD">Default values</button><button class="btn primary" type="button" id="effSetS">Save</button></div>
-    <div class="effset">${EFF_R.map(R=>{const tw=R[3].filter(m=>m[0]!=="wd").reduce((a,m)=>a+effW(R[0],m),0);return`<div class="panel"><h3 class="sec" style="margin:0 0 6px">${R[1]} ${esc(R[2])} <span class="chip${tw===100?"":" st-Back"}" data-effsum="${R[0]}">${tw}%</span></h3><table class="mt"><thead><tr><th>Measure</th><th>Weight %</th><th>Limit</th></tr></thead><tbody>${R[3].map(m=>`<tr><td>${esc(effLbl(R[0],m))}</td><td>${inp("w."+R[0]+"."+m[0],effW(R[0],m),64)}</td><td>${Object.entries(m[3]||{}).map(([k,d])=>`<label class="note" style="white-space:nowrap">${({d:"working days",dn:"working days",h:"hours",wh:"working hours",dom:"day of month",n:"days",pct:"% less per day late"})[d[0]]}${k==="ad"?" (advance)":k==="kh"?" (kaizen)":k==="h"?" (leave, gate)":""} ${inp("l."+R[0]+"."+m[0]+"."+k,effL(R[0],m,k),56)}</label>`).join("<br>")||"<span class=note>-</span>"}</td></tr>`).join("")}</tbody></table></div>`}).join("")}
+  return`<div class="panel stack"><div class="row" style="gap:8px;flex-wrap:wrap"><h3 class="sec" style="margin:0">Weights and time limits</h3><span class="note">🚚 Week's dispatch met and 📋 PDI on time = share of the whole role (%); the other rows of a role add to 100 among themselves and share the rest. 0 weight = left out. Days are working days (Sunday off); 0 = the same day.</span><span style="flex:1"></span><button class="btn" type="button" id="effSetX">Close</button><button class="btn" type="button" id="effSetD">Default values</button><button class="btn primary" type="button" id="effSetS">Save</button></div>
+    <div class="effset">${EFF_R.map(R=>{const tw=R[3].filter(m=>!effShare(m)).reduce((a,m)=>a+effW(R[0],m),0);return`<div class="panel"><h3 class="sec" style="margin:0 0 6px">${R[1]} ${esc(R[2])} <span class="chip${tw===100?"":" st-Back"}" data-effsum="${R[0]}">${tw}%</span></h3><table class="mt"><thead><tr><th>Measure</th><th>Weight %</th><th>Limit</th></tr></thead><tbody>${R[3].map(m=>`<tr><td>${esc(effLbl(R[0],m))}</td><td>${inp("w."+R[0]+"."+m[0],effW(R[0],m),64)}</td><td>${Object.entries(m[3]||{}).map(([k,d])=>`<label class="note" style="white-space:nowrap">${({d:"working days",dn:"working days",h:"hours",wh:"working hours",dom:"day of month",n:"days",pct:"% less per day late"})[d[0]]}${k==="ad"?" (advance)":k==="kh"?" (kaizen)":k==="h"?" (leave, gate)":""} ${inp("l."+R[0]+"."+m[0]+"."+k,effL(R[0],m,k),56)}</label>`).join("<br>")||"<span class=note>-</span>"}</td></tr>`).join("")}</tbody></table></div>`}).join("")}
     <div class="panel stack"><h3 class="sec" style="margin:0">Overall</h3>
       <label class="f">Working hours (for HOD hours) <span class="row" style="gap:6px"><input type="time" data-effg="wh0" value="${esc(c.wh[0])}"><input type="time" data-effg="wh1" value="${esc(c.wh[1])}"></span></label>
       <label class="f">Bands: Excellent from / Good from / Needs a push from <span class="row" style="gap:6px">${[0,1,2].map(i=>`<input type="number" data-effg="b${i}" value="${esc(c.bands[i])}" style="width:70px">`).join("")}</span></label>
@@ -17323,7 +17335,7 @@ function effSetHTML(){const c=effCfg(),inp=(k,v,w)=>`<input type="number" min="0
 function effSetSave(V){const w={},l={},D={};V.querySelectorAll("[data-effs]").forEach(i=>{const [t,r,m,k]=i.dataset.effs.split("."),R=EFF_R.find(x=>x[0]===r),mm=R[3].find(x=>x[0]===m);if(i.value==="")return;const v=+i.value;
     if(t==="w"){if(v!==mm[2])w[r+"."+m]=v}else if(v!==mm[3][k][1])l[r+"."+m+"."+k]=v});
   const g=k=>(V.querySelector(`[data-effg="${k}"]`)||{}).value;
-  const bad=EFF_R.filter(R=>R[3].filter(m=>m[0]!=="wd").reduce((a,m)=>a+(w[R[0]+"."+m[0]]!=null?w[R[0]+"."+m[0]]:m[2]),0)!==100).map(R=>R[2]);
+  const bad=EFF_R.filter(R=>R[3].filter(m=>!effShare(m)).reduce((a,m)=>a+(w[R[0]+"."+m[0]]!=null?w[R[0]+"."+m[0]]:m[2]),0)!==100).map(R=>R[2]);
   if(bad.length&&!confirm(`Weights do not add to 100 for ${bad.join(", ")}. The score still works (it is scaled). Save anyway?`))return false;
   M.eff={w,l,wh:[g("wh0")||"09:00",g("wh1")||"18:00"],bands:[+g("b0")||85,+g("b1")||70,+g("b2")||50],items:+g("items"),pjp:(g("pjp")||"").trim(),by:me.name,at:new Date().toISOString()};saveM();return true}
 function effXl(){const C=effCtx(),P=effPeriod(effK,effOff,C.t),rows=[["Person","Department","Overall","Role","Role score","Measure","Weight %","Score %","Counted","Examples"]];
@@ -17339,7 +17351,7 @@ function effWire(P){P.onclick=e=>{const x=e.target.closest("[data-effk],[data-ef
     else if(x.id==="effSetS"){if(!effCanEd()||!effSetSave(P))return;effSet=false;toast("Efficiency weights and limits saved")}
     else if(x.id==="effXl"){effXl();return}
     renderDash()};
-  P.oninput=e=>{const i=e.target.closest("[data-effs]");if(!i||!i.dataset.effs.startsWith("w."))return;const r=i.dataset.effs.split(".")[1],s=[...P.querySelectorAll(`[data-effs^="w.${r}."]`)].reduce((a,x)=>a+(+x.value||0),0),c=P.querySelector(`[data-effsum="${r}"]`);if(c){c.textContent=s+"%";c.classList.toggle("st-Back",s!==100)}};
+  P.oninput=e=>{const i=e.target.closest("[data-effs]");if(!i||!i.dataset.effs.startsWith("w."))return;const r=i.dataset.effs.split(".")[1],s=[...P.querySelectorAll(`[data-effs^="w.${r}."]`)].filter(x=>!/\.(wd|pdi)$/.test(x.dataset.effs)).reduce((a,x)=>a+(+x.value||0),0),c=P.querySelector(`[data-effsum="${r}"]`);if(c){c.textContent=s+"%";c.classList.toggle("st-Back",s!==100)}};
   const w=P.querySelector("#effWho");if(w)w.onchange=()=>{effWho=w.value;renderDash()}}
 
 /* ---------- Dashboard > Employees (owner 2026-12-12): "as director or admin, give me one dashboard which shows every thing about employee

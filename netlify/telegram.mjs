@@ -25,6 +25,7 @@ export const ALERTS = [
   { k: "pj_hold", label: "Project put on hold by customer, or resumed (Purchase)", who: "right:po.create", def: true, group: true },
   { k: "ppl_ready", label: "Plan step ready for me: the step before is done", who: "named", def: true, group: false },
   { k: "ppl_back", label: "My plan step sent back as not really done (me and my HOD)", who: "named", def: true, group: false },
+  { k: "pdi_due", label: "PDI report pending: final assembly started (QC, then daily 9:30 AM until mailed to Sales)", who: "named", def: true, group: true },
   { k: "pdi_sales", label: "PDI report mailed by QC: send it to the customer (Sales)", who: "named", def: true, group: true },
   { k: "pdi_sent", label: "PDI report sent to the customer: mould can be dispatched (Store, QC)", who: "named", def: true, group: true },
 ];
@@ -182,15 +183,47 @@ export function planAlerts(before, after, me, now = Date.now(), masters = null) 
 export function pdiAlerts(before, after, masters, pj, dm, now = Date.now()) {
   const isPdi = (s) => s && s.g === "post" && /^pdi\b|pre.?dispatch inspection/i.test(String(s.op || "").trim());
   const P = ((Array.isArray(after.steps) ? after.steps : []).find(isPdi) || {}).pdi, B = ((Array.isArray(before.steps) ? before.steps : []).find(isPdi) || {}).pdi || {};
-  if (!P || now - Date.parse(P.at || 0) > 864e5) return [];
+  const users0 = (masters && Array.isArray(masters.users) ? masters.users : []).filter(Boolean), out0 = [];
+  {/* owner 2026-12-14: "when final assembly starts, it should automatically start alerting qc team that PDI report is pending for so and so project number" */
+    const fa = (p) => (Array.isArray(p.steps) ? p.steps : []).some((s) => s && s.g === "post" && /^(core|cavity) assembly/i.test(String(s.op || "").trim()) && (s.st || s.done));
+    const Q = (((Array.isArray(after.steps) ? after.steps : []).find(isPdi)) || {}), q = Q.pdi || {};
+    const late = pdiLate(Q.pe, istDay(now));
+    if (fa(after) && !fa(before) && !q.qcAt && !q.sent && !q.ov) out0.push({ k: "pdi_due", to: [...qcTeam(users0), Q.who].filter(Boolean), text: `📋 ${pj}
+Final assembly has started. PDI report pending${late ? ", " + late + " day" + (late > 1 ? "s" : "") + " late" : Q.pe ? ", due " + Q.pe.slice(8, 10) + "/" + Q.pe.slice(5, 7) : ""}: make it and mail it to Sales, then save Mailed to Sales in QC › PDI reports.` });
+  }
+  if (!P || now - Date.parse(P.at || 0) > 864e5) return out0;
   const users = (masters && Array.isArray(masters.users) ? masters.users : []).filter(Boolean), dep = (re) => users.filter((u) => re.test(String(u.dept || "").trim())).map((u) => u.name);
   const sales = [...users.filter((u) => u.role === "Sales").map((u) => u.name), ...dep(/^sales\b/i)], out = [], no = P.no ? " " + esc(P.no) : "";
   if (P.qcAt && P.qcAt !== B.qcAt && !P.sent) out.push({ k: "pdi_sales", to: sales.length ? sales : users.filter((u) => u.role === "Director").map((u) => u.name), text: `📋 ${pj}
 PDI report${no} mailed to Sales by ${esc(P.qcBy || P.by || "QC")} on ${dm(P.qcAt)}${P.ref ? " (" + esc(P.ref) + ")" : ""}.
 Send it to the customer, then save Sent to customer in QC › PDI reports. The mould cannot be dispatched before that.` });
+  out.unshift(...out0);
   if (P.sent && P.sent !== B.sent) { const pdi = (after.steps || []).find(isPdi) || {}; out.push({ k: "pdi_sent", to: [...dep(/^stores?\b/i), P.qcBy, pdi.who].filter(Boolean), text: `✅ ${pj}
 PDI report${no} sent to the customer on ${dm(P.sent)} by ${esc(P.sentBy || P.by || "")}. The mould can be dispatched.` }); }
   return out;
+}
+
+// India day (YYYY-MM-DD) and whole days a planned PDI day is past it (0 = not late)
+const istDay = (now) => new Date(now + 5.5 * 36e5).toISOString().slice(0, 10);
+export const pdiLate = (due, t) => (due && t && /^\d{4}-\d\d-\d\d/.test(due) && due.slice(0, 10) < t ? Math.round((Date.parse(t) - Date.parse(due.slice(0, 10))) / 864e5) : 0);
+const qcTeam = (users) => users.filter((u) => /^(qc|qa|quality)\b/i.test(String(u.dept || "").trim())).map((u) => u.name);
+// daily reminder (9:30 AM with the payments digest): every plan whose final assembly has started and whose PDI is not mailed to Sales yet,
+// project numbers only, to the QC team and each plan's PDI person, until QC saves Mailed to Sales
+export function pdiDueDaily(plans, masters, now = Date.now()) {
+  const t = istDay(now);
+  const users = ((masters && masters.users) || []).filter(Boolean), isPdi = (s) => s && s.g === "post" && /^pdi\b|pre.?dispatch inspection/i.test(String(s.op || "").trim()), L = [], who = new Set();
+  (Array.isArray(plans) ? plans : []).forEach((p) => {
+    if (!p || p.shut || !Array.isArray(p.steps)) return; const post = p.steps.filter((s) => s && s.g === "post");
+    if (post.some((s) => /^dispatched$/i.test(String(s.op || "").trim()) && s.done)) return;
+    if (!post.some((s) => /^(core|cavity) assembly/i.test(String(s.op || "").trim()) && (s.st || s.done))) return;
+    const st = post.find(isPdi) || {}, q = st.pdi || {}; if (q.qcAt || q.sent || q.ov) return;
+    const rfd = post.find((s) => /^ready for dispatch/i.test(String(s.op || "").trim())) || {}, d = String(st.pe || rfd.pe || rfd.ps || "").slice(0, 10), [, m, dd] = d.split("-"), late = pdiLate(d, t);
+    L.push({ id: String(p.id || ""), d, late, t: `• ${esc(p.id)}${p.plant ? " · " + esc(p.plant) : ""}${late ? " · " + late + " day" + (late > 1 ? "s" : "") + " late" : dd ? " · due " + dd + "/" + m : ""}` }); if (st.who) who.add(st.who);
+  });
+  if (!L.length) return [];
+  L.sort((a, b) => (a.d || "9").localeCompare(b.d || "9"));
+  const nl = L.filter((x) => x.late).length;
+  return [{ k: "pdi_due", to: [...new Set([...qcTeam(users), ...who])], text: `📋 PDI reports pending (final assembly started): ${L.length}${nl ? ", " + nl + " late" : ""}\n${L.slice(0, 25).map((x) => x.t).join("\n")}${L.length > 25 ? "\n+ " + (L.length - 25) + " more" : ""}\nMake each and mail it to Sales, then save Mailed to Sales in QC › PDI reports.` }];
 }
 
 // Maintenance requests: new -> maintenance team (and, at the same time, the raiser's HOD to confirm: never holds anything up);

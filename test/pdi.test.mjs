@@ -51,3 +51,18 @@ assert.ok(app.includes('${pjCustOk()?`<label class="f mpw">Sent to (customer con
   assert.equal(B.length, 1); assert.equal(B[0].k, "pdi_sent"); assert.ok(B[0].to.includes("ANUPMA") && B[0].to.includes("Nilesh"));
   assert.ok(!/CustomerCo|Mr X/.test(B[0].text), "no customer contact in the store / QC alert");
   assert.deepEqual(pdiAlerts(done, done, { users }, "", d => d, now), [], "saved again = no alert") }
+// owner 2026-12-14: QC alerted with the project number when final assembly starts, then daily until mailed to Sales, with days late
+{ const { pdiAlerts, pdiDueDaily, pdiLate } = await import("../netlify/telegram.mjs");
+  const now = Date.parse("2026-12-14T06:00:00Z"), users = [{ name: "NILESH", dept: "Quality" }, { name: "RAHUL", role: "Sales" }];
+  const mk = (asm, pdi, pe) => ({ id: "ZT2431", plant: "P2", steps: [{ g: "post", op: "Core assembly", st: asm ? "2026-12-14" : "" }, { g: "post", op: "PDI report to customer", who: "Hemant", pe, pdi }, { g: "post", op: "Ready for dispatch", pe }, { g: "post", op: "Dispatched" }] });
+  const A = pdiAlerts(mk(0, {}, "2026-12-11"), mk(1, {}, "2026-12-11"), { users }, "<b>Project ZT2431</b>", d => d, now);
+  assert.equal(A.length, 1); assert.equal(A[0].k, "pdi_due"); assert.deepEqual(A[0].to, ["NILESH", "Hemant"]); assert.ok(/3 days late/.test(A[0].text), A[0].text);
+  assert.deepEqual(pdiAlerts(mk(1, {}, "2026-12-11"), mk(1, {}, "2026-12-11"), { users }, "", d => d, now), [], "already started = no new alert");
+  assert.equal(pdiLate("2026-12-14", "2026-12-14"), 0); assert.equal(pdiLate("2026-12-12", "2026-12-14"), 2);
+  const D = pdiDueDaily([mk(1, {}, "2026-12-11"), Object.assign(mk(1, { qcAt: "2026-12-12" }, "2026-12-10"), { id: "ZT2432" }), Object.assign(mk(0, {}, "2026-12-10"), { id: "ZT2433" })], { users }, now);
+  assert.equal(D.length, 1); assert.ok(/ZT2431 · P2 · 3 days late/.test(D[0].text) && !/ZT2432|ZT2433/.test(D[0].text), D[0].text); assert.ok(/: 1, 1 late/.test(D[0].text));
+  assert.deepEqual(pdiDueDaily([mk(1, { qcAt: "2026-12-12" }, "2026-12-11")], { users }, now), []) }
+// delay shown in the QC PDI list; PDI on time = 25% share of the QC role, only for the QC HOD (owner: "25% of Qc hod", "for ranking and efficiency")
+assert.ok(app.includes('["Ready for dispatch"],["Delay"],["QC person"]') && app.includes("const pdiDlTxt="));
+assert.ok(app.includes('EFF_R.find(R=>R[0]==="qc")[3].unshift(["pdi","📋 PDI report mailed to Sales by the Ready for dispatch day (QC HOD)",25]);'));
+assert.ok(app.includes('if(effIsHod(u)&&pplDeptIs(u.dept,"QC"))plans.forEach(') && app.includes('const effShare=m=>m[0]==="wd"||m[0]==="pdi";'));
