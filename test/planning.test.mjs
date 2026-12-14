@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 const app = readFileSync(new URL("../app.html", import.meta.url), "utf8");
 const api = readFileSync(new URL("../netlify/functions/api.mjs", import.meta.url), "utf8");
 assert.ok(app.includes('views.push("ppl")') && app.includes('<section id="view-ppl"') && app.includes('<button id="tab-ppl" data-view="ppl">'), "page registered");
-assert.ok(app.includes('(v==="pj"||v==="pjd"?pjSee():false)||(v==="ppl"?!!me:false)'), "everyone signed in can open it (My tasks)");
+assert.ok(app.includes('(v==="pj"?pjSee():v==="pjd"?pjSee()&&has("dbpj.view"):false)||(v==="ppl"?!!me:false)'), "everyone signed in can open it (My tasks)");
 assert.ok(app.includes('["Production","ppl","Project planning (planner)","vce"]'), "planner right in Users & rights");
 assert.ok(app.includes('plans:{id:x=>String(x.id)},plset:{doc:1}') && api.includes('"plans", "plset"'), "plans and masters sync through the server");
 assert.ok(app.includes('["grns","rgps","slips","bins","jwins","jobs","capa","plans","plset"'), "plans can be restored like jobs");
