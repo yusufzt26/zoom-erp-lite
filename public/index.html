@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#1d3346">
-<meta name="zt-build" content="9e17bfc03f30">
+<meta name="zt-build" content="dcc632dd801c">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/favicon.png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
@@ -1987,7 +1987,7 @@ document.addEventListener("click",async e=>{const b=e.target.closest("[data-ltx]
   const blob=new Blob([XLSX.write(wb,{bookType:"xlsx",type:"array"})],{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"});
   if(await deliver(blob,`${nm.replace(/[^A-Za-z0-9]+/g,"-")}-${today()}.xlsx`))toast(`Saved ${aoa.length-1} row${aoa.length===2?"":"s"} to Excel`)});
 /* Export to Excel on every other list (masters, reports, notes, challans, slips ...): a button is added above each list table or row list as it appears */
-const XL_SKIP='#pplPX,#pgWin,.pplvers,#gdRates,#rightsBox,#pjNewWin,#mntPop,#pmDue,#bioDevs,#bioUm,#view-po,#view-sreg,#view-preg,#view-est,[id$="Form"],[id$="-form"],.ltbar,.tablebox:has(#estBody,#poBody,#poTot,#reqBody,#grnBody,#dl-lines,#v-alloc),.finx,.edtb';
+const XL_SKIP='#pplPX,#pplMS,#pgWin,.pplvers,#gdRates,#rightsBox,#pjNewWin,#mntPop,#pmDue,#bioDevs,#bioUm,#view-po,#view-sreg,#view-preg,#view-est,[id$="Form"],[id$="-form"],.ltbar,.tablebox:has(#estBody,#poBody,#poTot,#reqBody,#grnBody,#dl-lines,#v-alloc),.finx,.edtb';
 const xlTxt=h=>h?[...h.childNodes].filter(n=>!(n.classList&&n.classList.contains("xlbar"))).map(n=>n.textContent).join(""):"";/* a heading's own words, without an Export button sitting in it */
 const xlName=el=>(xlTxt((el.closest(".panel,section,.stack")||document).querySelector("h2.sec,h2,h3"))||"List").trim().replace(/\s+/g," ");
 function xlTargets(){const T=[];document.querySelectorAll(".tablebox:not(:has(table.lt))").forEach(b=>{const t=b.querySelector("table");if(t&&t.tBodies[0]&&t.tBodies[0].rows.length)T.push(b)});
@@ -12127,6 +12127,12 @@ function pplPdiAdd(p){const S=p&&p.steps;if(!S||!S.length||S.some(pplIsPdi))retu
   const T=pplSet(),a=T.post.find(x=>pplPdiOp(x[0]))||PPL_PDI,rfd=post.find(s=>/^ready for dispatch/i.test(String(s.op||"").trim())),at=rfd?S.indexOf(rfd):(()=>{const d=post.find(pplDspStep);return d?S.indexOf(d):S.length})();
   const pe=rfd&&(rfd.pe||rfd.ps)||"",ps=pe;
   const s={id:itId(),g:"post",op:a[0],dept:a[1]||"QC",who:"",plate:"",mac:"",hrs:"",ps,pe,st:"",done:"",doneBy:"",rem:""};S.splice(at,0,s);try{pplOpWho([s],p.plant,p.id)}catch(e){}pplLog(p,"Added "+s.op+" (compulsory QC step)");return s}
+/* owner 2026-12-14 "why existing running projects not seen for due on pdi": plans made before the PDI step got it only when opened or saved,
+   so My tasks, the plan, the HOD board and the alerts did not have it. A few seconds after the app opens (data just synced), a planner / Admin /
+   Director adds it to every running plan (not closed, not dispatched) and those plans are saved together. Plans that have it are left alone. */
+function pplPdiFill(){if(!me||!plans.length||!(pplEd()||isRole("Admin","Director")))return 0;let n=0;const at=new Date().toISOString();
+  pplLive().forEach(p=>{try{if(pplPdiAdd(p)){n++;p.at=at;p.by=me.name}}catch(e){console.error(e)}});if(n){savePlans();PDI_C=null}return n}
+setTimeout(()=>{try{pplPdiFill()}catch(e){console.error(e)}},3000);
 /* a Done tick on the PDI step opens the PDI window; Dispatched waits for the PDI. false = stop the tick */
 function pplDoneGate(p,s){if(pplIsPdi(s)){setTimeout(()=>pdiWin(p.id),0);return false}if(pplIsDsp(s)&&!pdiOk(pplRec(p.id)||p)){pdiStop(p.id);return false}return true}
 const pdiWhoTxt=p=>{const s=pdiStep(p),w=s?s.who:(()=>{const r=pdiRows().find(r=>r.p===p);return r?pdiSug(r):""})();return`QC${w?" · "+w:""}`};
@@ -12201,7 +12207,8 @@ function pdiRows(){const k=DGEN+"|"+today()+"|"+(curPlant||"");if(PDI_C&&PDI_C.k
 const pdiDueRows=()=>{const t7=pplAdd(today(),7);return pdiRows().filter(r=>!r.sent&&(r.P.qcAt||r.asm==="r"||r.asm==="d"||(r.due&&r.due<=t7)))};
 /* whose turn: QC (report not mailed to Sales yet) or Sales (mailed, not sent to the customer) */
 const pdiQcRows=()=>pdiDueRows().filter(r=>!r.P.qcAt),pdiSalesRows=()=>pdiRows().filter(r=>!r.sent&&r.P.qcAt);
-let pdiF="due",pdiQ="";
+/* owner 2026-12-14 "why existing running projects not seen for due": the list opens on every running project not sent yet (Due now = assembly started or ready for dispatch within 7 days) */
+let pdiF="open",pdiQ="";
 let qcTab="capa";try{qcTab=localStorage.getItem("zpo:qcTab")||"capa"}catch(e){}
 function renderQc(){const T=$("#qcTabs");if(!T)return;if(qcTab!=="pdi")qcTab="capa";T.querySelectorAll("[data-qctab]").forEach(b=>b.setAttribute("aria-selected",b.dataset.qctab===qcTab?"true":"false"));$("#qcCapa").hidden=qcTab!=="capa";$("#qcPdi").hidden=qcTab!=="pdi";
   {const g=$("#qt-pdi");if(g){const n=pdiDueRows().length;g.textContent=n?String(n):""}}if(qcTab==="pdi")renderPdi();else renderCapa()}
@@ -12210,7 +12217,7 @@ const pdiDlTxt=(r,ch)=>r.P.ov?"–":r.P.qcAt||r.P.sent?(r.dl?ch("pl-a","Mailed "
 function renderPdi(){const B=$("#qcPdi");if(!B||B.hidden)return;const cOk=pjCustOk();
   if(!B.dataset.ok){B.dataset.ok="1";B.innerHTML=`<div class="panel stack"><div class="row" style="flex-wrap:wrap;gap:8px"><h2 class="sec">📋 PDI reports: Pre-Dispatch Inspection</h2><select id="pdi-f" aria-label="Show" style="width:auto"></select><input id="pdi-q" placeholder="Search project, QC person${cOk?", customer":""}" style="max-width:260px"></div><div id="pdiBody"></div>
     <div class="note" style="white-space:normal">Every project plan has the QC step <b>PDI report to customer</b>, alongside assembly and due with Ready for dispatch. QC types the PDI report No. and the date it mailed it to Sales; Sales then saves the date it was sent to the customer. Nothing has to be uploaded (file or Drive link optional). Until then the store cannot tick <b>Dispatched</b> or save a sales challan for that project. Admin / Director can allow one with a reason.</div></div>`}
-  const n=pdiDueRows().length;$("#pdi-f").innerHTML=[["due","Due now"+(n?" ("+n+")":"")],["qc","With QC"],["sales","With Sales, to send"],["open","All not sent"],["sent","Sent"],["all","All"]].map(([v,l])=>`<option value="${v}"${v===pdiF?" selected":""}>${l}</option>`).join("");
+  const n=pdiDueRows().length,no=pdiRows().filter(r=>!r.sent).length;$("#pdi-f").innerHTML=[["open","Running, not sent"+(no?" ("+no+")":"")],["due","Due now"+(n?" ("+n+")":"")],["qc","With QC"],["sales","With Sales, to send"],["sent","Sent"],["all","All"]].map(([v,l])=>`<option value="${v}"${v===pdiF?" selected":""}>${l}</option>`).join("");
   const t=today(),q=key(pdiQ),C=cOk?new Map(jobs.map(j=>[key(j.no),j.cust||""])):null,t7=pplAdd(t,7);
   let R=pdiF==="due"?pdiDueRows():pdiF==="qc"?pdiQcRows():pdiF==="sales"?pdiSalesRows():pdiRows().filter(r=>pdiF==="sent"?r.sent:pdiF==="open"?!r.sent:true);
   if(q)R=R.filter(r=>key([r.p.id,r.s&&r.s.who,pdiSug(r),r.P.no,r.P.ref,cOk?r.P.to:"",C&&C.get(key(r.p.id))].join(" ")).includes(q));
@@ -12863,6 +12870,126 @@ function pplPXWin(C){$("#pplPX")&&$("#pplPX").remove();const d=document.createEl
   document.body.appendChild(d);const cnt=()=>{const n=d.querySelectorAll("[data-pxi]:checked").length;d.querySelector("#px-n").textContent=`${n} of ${C.length} ticked`;d.querySelector("#px-ok").disabled=!n};cnt();d.addEventListener("change",cnt);
   d.addEventListener("click",e=>{const t=e.target;if(t===d||t.closest("[data-pxx]")){d.remove();return}
     if(t.id==="px-ok"){const S=[...d.querySelectorAll("[data-pxi]:checked")].map(x=>C[+x.dataset.pxi]);if(!S.length)return;const r=pplPXLoad(S);d.remove();renderPpl();toast(`Loaded ${r.np} plan${r.np===1?"":"s"}, ${r.ns} steps. Undo in the plan puts back what was there before.`)}})}
+/* MACHINE SHEET UPLOAD (owner 2026-12-15 "our machine plan is not as per exactly running on the machine", "i have excell sheet planning for existing
+   jobs running", "can i upload it so that erp can re assigne machines", "make it usable for me"). The VMC planner's own "Machining Load Sheet" is read as
+   it is: one block per machine (a row with only the machine name, then Sr. / Mould No. / Mat. / Job Discription / Oprt. / Qty / Duration / Plan Start /
+   Plan End / Remarks rows; later blocks may leave heading cells empty, the first block's columns are kept). Each row finds its plan step: project =
+   Mould No., plate by name (MFP = Manifold front plate...), Oprt. ROUGH = VMC roughing, else VMC finishing. Apply puts the step on the sheet's machine
+   with its hours, dates and sheet order (s.ord), so Machine load, the Daily machine plan and MY ZT show the sheet. Ticks: rows ended before today =
+   done, rows covering today = running, VMC steps left off the sheet that only had an auto-picked machine on these machines lose it (s.mNo: the auto
+   fill leaves them empty). Nothing is saved until Apply; Undo per plan, or the whole upload from Machine load. */
+let pplMSLast=null;
+const pplMSAl=()=>{try{return JSON.parse(localStorage.getItem("pplMSA")||"{}")}catch(e){return{}}},pplMSAlSet=o=>{try{localStorage.setItem("pplMSA",JSON.stringify(o))}catch(e){}};
+/* sheet words -> plan plate words */
+const PPL_MSAB={MFP:"MANIFOLD FRONT",MBP:"MANIFOLD BACK",MF:"MANIFOLD FRONT",MB:"MANIFOLD BACK",EJ:"EJECTOR",EJE:"EJECTOR",EJT:"EJECTOR",EBP:"EJECTOR BACK",EP:"EJECTOR",
+  BTM:"BOTTOM",BOT:"BOTTOM",CAV:"CAVITY",CVT:"CAVITY",COR:"CORE",PLT:"PLATE",PLTE:"PLATE",SPP:"SUPPORT",STR:"STRIPPER",STRP:"STRIPPER",TP:"TOP",MANI:"MANIFOLD",ASSY:"ASSEMBLY",HSG:"HOUSING"};
+const PPL_MSSTOP=new Set(["PLATE","PLATES","THE","AND","FOR","OF","NOS","NO","SET","FINISH","FINISHING","ROUGH","ROUGHING","TO","SIDE","SETTING"]);
+const pplMSTok=t=>{const s=key(String(t||"").replace(/\([^)]*\)/g," ")).replace(/[^A-Z0-9]+/g," ").trim();
+  return s.split(" ").filter(Boolean).flatMap(w=>(PPL_MSAB[w]||w).split(" ")).filter(w=>!PPL_MSSTOP.has(w))};
+const pplMSTEq=(a,b)=>{if(a===b)return true;if(a.length<4||b.length<4)return false;if(a.startsWith(b)||b.startsWith(a))return true;if(Math.abs(a.length-b.length)>1)return false;
+  let i=0,j=0,d=0;while(i<a.length&&j<b.length){if(a[i]===b[j]){i++;j++;continue}if(++d>1)return false;if(a.length>b.length)i++;else if(b.length>a.length)j++;else{i++;j++}}return d+(a.length-i)+(b.length-j)<=1};
+function pplMSScore(job,plate){if(pplNk(job)===pplNk(plate))return 1;const A=pplMSTok(job),B=pplMSTok(plate);if(!A.length||!B.length)return 0;
+  let m=0;const used=new Set();A.forEach(a=>{const k=B.findIndex((b,i)=>!used.has(i)&&pplMSTEq(a,b));if(k>=0){used.add(k);m++}});return m/Math.max(A.length,B.length)}
+/* read the sheet: blocks [{name,n,rows}] */
+function pplMSParse(R){const B=[];let cur=null,H=null,prev="";const tx=v=>String(v??"").trim();
+  const H0={sr:0,no:1,m:2,job:3,op:4,q:5,h:6,ps:7,pe:8,r:9};
+  const yfix=(d,ref)=>{if(!d||!ref)return d;let x=d;while(x<pplAdd(ref,-200))x=String(+x.slice(0,4)+1)+x.slice(4);return x};
+  R.forEach((r,i)=>{const c=(r||[]).map(tx),ne=c.filter(Boolean);if(!ne.length)return;const K=c.map(x=>key(x));
+    const f=re=>K.findIndex(x=>re.test(x));
+    if(f(/^MOULD|^PROJECT|^ZT ?NO/)>=0&&f(/^JOB|DESC|^PLATE|^PART/)>=0){const N={sr:f(/^SR|^S ?NO/),no:f(/^MOULD|^PROJECT|^ZT ?NO/),m:f(/^MAT|^STEEL|^GRADE/),job:f(/^JOB|DESC|^PLATE|^PART/),op:f(/^OPR|^OPERATION|^PROCESS/),
+      q:f(/^QTY|^QUANTITY/),h:f(/^DURATION|^HRS|^HOURS|^TIME|^PROG/),ps:f(/^PLAN ?START|^START/),pe:f(/^PLAN ?END|^END/),r:f(/^REMARK/)};
+      const P=H||H0;H={};Object.keys(H0).forEach(k=>H[k]=N[k]>=0?N[k]:P[k]);return}
+    const C=H||H0,g=k=>C[k]>=0?r[C[k]]:"",no=tx(g("no")).toUpperCase().replace(/\s+/g,"");
+    if(ne.length===1&&!/^\d+(\.\d+)?$/.test(ne[0])&&!/^ZT\d/i.test(ne[0].replace(/\s+/g,""))){cur={name:ne[0],n:i+1,rows:[]};B.push(cur);prev="";return}
+    if(!/^ZT\d+/.test(no)){return}
+    if(!cur){cur={name:"",n:i+1,rows:[]};B.push(cur)}
+    let ps=pplXD(g("ps")),pe=pplXD(g("pe"));if(ps==="?")ps="";if(pe==="?")pe="";ps=yfix(ps,prev);pe=yfix(pe,ps||prev);if(pe&&ps&&pe<ps)pe=ps;if(ps)prev=ps;
+    const h=pplNums(tx(g("h")))[0];
+    cur.rows.push({n:i+1,sr:tx(g("sr")),no:no.match(/^ZT\d+/)[0],m:tx(g("m")),job:tx(g("job")),opx:tx(g("op")),q:tx(g("q")),h:h>0?h:0,ps,pe:pe||ps,r:tx(g("r"))})});
+  return B.filter(b=>b.rows.length)}
+/* machine of a block heading: remembered pick, else the one VMC whose name holds every word of the heading ("BFW65" = BFW Sooraj BMV 65+, "CHAKRA" = BFW CHACKRA) */
+function pplMSMac(name,L,pl){const al=pplMSAl()[pplNk(name)];if(al&&L.includes(al))return al;const k=pplNk(name);if(!k)return"";
+  const ex=L.filter(n=>{const m=pplMacFind(n,pl)[0];return[n,m&&m.name,m&&m.code].some(v=>v&&pplNk(v)===k)});if(ex.length===1)return ex[0];
+  const W=String(name).toUpperCase().match(/[A-Z]+|\d+/g)||[];if(!W.length)return"";
+  const S=L.map(n=>{const m=pplMacFind(n,pl)[0],T=(String(m&&m.name||n).toUpperCase().match(/[A-Z]+|\d+/g)||[]);const ok=W.every(w=>T.some(t=>/\d/.test(w)?t===w:pplMSTEq(w,t)));return{n,ok,x:T.length-W.length}}).filter(x=>x.ok).sort((a,b)=>a.x-b.x);
+  return S.length&&(S.length===1||S[0].x<S[1].x)?S[0].n:""}
+const pplMSOps=()=>{const O=pplSet().ops.map(a=>a[0]),R=O.filter(o=>/VMC/i.test(o)&&/ROUGH/i.test(o)),F=O.filter(o=>/VMC/i.test(o)&&/FINISH|MACHINING/i.test(o));
+  return{R:R.length?R:["VMC roughing"],F:F.length?F:["VMC finishing","VMC machining"]}};
+/* match every row to a plan step; picks (x.pick = plate name, "+" = new plate, "-" = skip) kept by the window */
+function pplMSCheck(B,keepPick){const OP=pplMSOps(),t=today(),PC=new Map(),pl0=curPlant;
+  const plOf=new Map();B.forEach(b=>b.rows.forEach(x=>{const p=pplRec(x.no);if(p&&p.plant)plOf.set(p.plant,(plOf.get(p.plant)||0)+1)}));
+  const pl=pl0||[...plOf.entries()].sort((a,b)=>b[1]-a[1]).map(x=>x[0])[0]||"",ML=pplMacs(pl,"VMC");
+  const used=new Set();
+  B.forEach(b=>{if(b.mac==null||!ML.includes(b.mac))b.mac=pplMSMac(b.name,ML,pl);b.rows.forEach((x,ri)=>{x.ix=ri+1;const p=pplRec(x.no);x.p=p;x.e="";x.s=null;x.add=0;
+    if(!p){x.e="No plan in the ERP for "+x.no;return}if(pplShut(p)){x.e="Plan "+x.no+" is closed";return}
+    const rough=/ROUGH/i.test(x.opx)||(!x.opx&&/ROUGH/i.test(x.job)),ops=rough?OP.R:OP.F;x.op=ops.find(o=>(p.steps||[]).some(s=>s.g==="op"&&s.op===o))||ops[0];
+    const PL=[...new Set((p.plates||[]).concat((p.steps||[]).filter(s=>s.g==="op"&&s.plate).map(s=>s.plate)))];x.PL=PL;
+    if(!(keepPick&&x.pick)){const rem=(PC.get(p)||PC.set(p,pplMSRem()).get(p))[pplNk(x.job)+"|"+x.op];
+      if(rem&&PL.includes(rem)){x.pick=rem;x.sc=1}else{const S=PL.map(n=>({n,sc:pplMSScore(x.job,n)})).filter(z=>z.sc>=0.5).sort((a,b)=>b.sc-a.sc||a.n.length-b.n.length);
+        const free=S.find(z=>!used.has(key(p.id)+"|"+z.n+"|"+x.op));x.pick=free?free.n:S.length?S[0].n:"-";x.sc=free?free.sc:S.length?S[0].sc:0}}
+    if(x.pick==="-"||!x.pick){x.pick="-";return}
+    if(x.pick==="+"){x.add=1;return}
+    used.add(key(p.id)+"|"+x.pick+"|"+x.op);
+    const s=(p.steps||[]).find(s=>s.g==="op"&&s.plate===x.pick&&ops.includes(s.op));if(s)x.s=s;else x.add=1})});
+  /* VMC steps of these machines that are not on the sheet and only had an auto-picked machine */
+  const MS=new Set(B.map(b=>b.mac).filter(Boolean)),hit=new Set(B.flatMap(b=>b.rows.map(x=>x.s).filter(Boolean))),off=[];
+  const VO=new Set(OP.R.concat(OP.F));pplLive().forEach(p=>(p.steps||[]).forEach(s=>{if(s.g==="op"&&VO.has(s.op)&&!s.done&&!s.st&&s.mA&&MS.has(s.mac)&&!hit.has(s)&&!s.hold)off.push({p,s})}));
+  return{B,ML,pl,off,t}}
+const pplMSRem=()=>{try{return JSON.parse(localStorage.getItem("pplMSP")||"{}")}catch(e){return{}}};
+function pplMSWhat(x,b,o,t){if(x.e||x.pick==="-")return"";const s=x.s||{},L=[];
+  if(!b.mac)L.push(`<span style="color:var(--t-b42318,#b42318)">pick the machine</span>`);else if(s.mac!==b.mac)L.push(s.mac?`${esc(pplMacShort(s.mac))} → <b>${esc(pplMacShort(b.mac))}</b>`:`→ <b>${esc(pplMacShort(b.mac))}</b>`);
+  if(x.add)L.push(`<span class="chip pl-a">new ${x.pick==="+"?"plate":"step"}</span>`);
+  if(x.h&&String(+s.hrs||"")!==String(x.h))L.push(`${+s.hrs?esc(s.hrs)+" → ":""}${x.h} h`);
+  if(s.done)L.push(`<span class="chip pl-g">done already</span>`);else if(o.done&&x.pe&&x.pe<t)L.push(`<span class="chip pl-g">mark done</span>`);else if(o.run&&x.ps&&x.ps<=t&&(x.pe||x.ps)>=t&&!s.st)L.push(`<span class="chip pl-b">mark running</span>`);else if(s.st)L.push(`<span class="note">running</span>`);
+  return L.join(" · ")||`<span class="note">✓ same</span>`}
+const pplMacShort=n=>String(n||"").replace(/\s*\([^)]*\)\s*$/,"");
+async function pplMSIn(f){if(!pplHodOk())return;if(!window.XLSX){toast("Excel tools did not load. Check the connection and reload.");return}let wb;try{wb=XLSX.read(await f.arrayBuffer(),{type:"array"})}catch(e){toast("Could not read this file");return}
+  const rd=sh=>pplMSParse(XLSX.utils.sheet_to_json(wb.Sheets[sh],{header:1,defval:"",raw:true}));
+  /* a file with one tab per date: the newest-looking tab first (dd-mm-yy names), else the first tab with machine blocks */
+  const dn=s=>{const m=String(s).match(/(\d{1,2})[-.\/ ](\d{1,2})[-.\/ ](\d{2,4})/);return m?(m[3].length===2?"20"+m[3]:m[3])+"-"+m[2].padStart(2,"0")+"-"+m[1].padStart(2,"0"):""};
+  const SN=wb.SheetNames.slice().sort((a,b)=>dn(b).localeCompare(dn(a)));let sh=SN.find(s=>rd(s).length);if(!sh){toast("No machine blocks found: a row with the machine name, then rows with Mould No. (ZT...), Job and Duration");return}
+  pplMSWin({wb,rd,sh,file:f.name||"sheet"})}
+function pplMSWin(W){$("#pplMS")&&$("#pplMS").remove();const d=document.createElement("div");d.id="pplMS";d.className="modal";d.setAttribute("role","dialog");d.setAttribute("aria-label","Upload machine sheet");
+  const o={done:true,run:true,off:true};let B=W.rd(W.sh),C=pplMSCheck(B,false);
+  const draw=()=>{const t=C.t,rows=B.flatMap(b=>b.rows),ok=rows.filter(x=>!x.e&&x.pick!=="-"&&B.find(b=>b.rows.includes(x)).mac),bad=rows.filter(x=>x.e),skip=rows.filter(x=>!x.e&&x.pick==="-");
+    const sel=(b,i)=>`<select data-msm="${i}" style="width:auto;max-width:220px${b.mac?"":";outline:2px solid #e5484d"}" aria-label="Machine for ${esc(b.name)}"><option value="">— pick machine —</option>${C.ML.map(n=>`<option${n===b.mac?" selected":""} value="${esc(n)}">${esc(n)}</option>`).join("")}</select>`;
+    const psel=(x,bi,ri)=>x.e?`<span style="color:var(--t-b42318,#b42318)">${esc(x.e)}</span>`:`<select data-msp="${bi}|${ri}" style="width:auto;max-width:200px${x.pick==="-"?";outline:2px solid #e5484d":""}" aria-label="Plate for ${esc(x.no+" "+x.job)}"><option value="-"${x.pick==="-"?" selected":""}>— leave out —</option>${x.PL.map(n=>`<option${n===x.pick?" selected":""} value="${esc(n)}">${esc(n)}</option>`).join("")}<option value="+"${x.pick==="+"?" selected":""}>➕ add "${esc(x.job)}" as a new plate</option></select>${x.pick!=="-"&&x.pick!=="+"&&x.sc<1?` <span class="chip pl-a" title="Name not the same as in the plan: check the plate">≈ check</span>`:""}`;
+    d.innerHTML=`<div class="panel stack mpbox" style="max-width:1240px"><div class="row" style="gap:8px;flex-wrap:wrap"><h2 class="sec" style="margin:0">⬆ Machine sheet: check, then Apply</h2><span class="note">${esc(W.file)}</span>${W.wb.SheetNames.length>1?`<select id="ms-sh" style="width:auto" aria-label="Sheet">${W.wb.SheetNames.map(s=>`<option${s===W.sh?" selected":""}>${esc(s)}</option>`).join("")}</select>`:`<span class="note">tab ${esc(W.sh)}</span>`}<span style="flex:1"></span><button class="btn" type="button" data-msx="1" aria-label="Close">✕</button></div>
+      <div class="note" style="margin:0">Each row goes on its plan step with the sheet's machine, hours, dates and order, so Machine load, the Daily machine plan and MY ZT match your sheet. Nothing is saved until Apply. Red = pick it yourself (remembered for next time).</div>
+      <div class="row" style="gap:6px;flex-wrap:wrap"><span class="chip pl-g">${ok.length} rows to apply</span>${skip.length?`<span class="chip pl-r">${skip.length} plate not found</span>`:""}${bad.length?`<span class="chip pl-r">${bad.length} no plan</span>`:""}<span class="chip">${B.length} machines</span></div>
+      <div class="row" style="gap:14px;flex-wrap:wrap"><label class="row" style="gap:6px;flex-wrap:nowrap;align-items:flex-start"><input type="checkbox" data-mso="done"${o.done?" checked":""} style="width:auto"><span>Rows whose Plan End is before today (${pplD(t)}): mark done (${rows.filter(x=>!x.e&&x.pick!=="-"&&x.pe&&x.pe<t&&!(x.s&&x.s.done)).length})</span></label>
+        <label class="row" style="gap:6px;flex-wrap:nowrap;align-items:flex-start"><input type="checkbox" data-mso="run"${o.run?" checked":""} style="width:auto"><span>Rows planned over today: mark running (${rows.filter(x=>!x.e&&x.pick!=="-"&&x.ps&&x.ps<=t&&x.pe>=t&&!(x.s&&(x.s.st||x.s.done))).length})</span></label>
+        ${C.off.length?`<label class="row" style="gap:6px;flex-wrap:nowrap;align-items:flex-start" title="${esc(C.off.slice(0,40).map(z=>z.p.id+" "+pplStepName(z.s)+" on "+pplMacShort(z.s.mac)).join("\n"))}"><input type="checkbox" data-mso="off"${o.off?" checked":""} style="width:auto"><span>Take these machines off ${C.off.length} VMC job${C.off.length===1?"":"s"} not in the sheet (machine was auto-picked by the ERP)</span></label>`:""}</div>
+      <div class="tablebox" style="max-height:56vh;overflow:auto"><table class="mt"><thead><tr><th>Sr.</th><th>Mould</th><th>Job (your sheet)</th><th>Oprt.</th><th class="num">Hrs</th><th>Plan start</th><th>Plan end</th><th>ERP plate · step</th><th>What changes</th></tr></thead><tbody>${B.map((b,bi)=>`<tr><td colspan="9" style="background:var(--tint)"><b>🛠 ${esc(b.name)}</b> → ${sel(b,bi)} <span class="note">${b.rows.length} rows · ${Math.round(b.rows.reduce((a,x)=>a+x.h,0))} h</span></td></tr>`+b.rows.map((x,ri)=>`<tr${x.e||x.pick==="-"?` style="background:var(--b-fff1f0,#fff1f0)"`:""}><td>${esc(x.sr||String(x.ix))}</td><td><b>${esc(x.no)}</b></td><td>${esc(x.job)}${x.q&&x.q!=="1"?` <span class="note">×${esc(x.q)}</span>`:""}</td><td>${esc(x.opx)}</td><td class="num">${x.h||""}</td><td>${esc(pplD(x.ps))}</td><td>${esc(pplD(x.pe))}</td><td>${psel(x,bi,ri)}</td><td>${pplMSWhat(x,b,o,t)}</td></tr>`).join("")).join("")}</tbody></table></div>
+      <div class="row" style="gap:8px"><span class="note">Undo: each plan keeps its version before the upload, and Machine load shows ↶ Undo machine sheet until you reload.</span><span style="flex:1"></span><button class="btn" type="button" data-msx="1">Cancel</button><button class="btn primary" type="button" id="ms-ok"${ok.length?"":" disabled"}>Apply ${ok.length} rows</button></div></div>`};
+  draw();document.body.appendChild(d);
+  d.addEventListener("change",e=>{const t=e.target;
+    if(t.id==="ms-sh"){W.sh=t.value;B=W.rd(W.sh);C=pplMSCheck(B,false);draw();return}
+    if(t.dataset.mso){o[t.dataset.mso]=t.checked;draw();return}
+    if(t.dataset.msm!=null){const b=B[+t.dataset.msm];b.mac=t.value;const A=pplMSAl();if(t.value)A[pplNk(b.name)]=t.value;else delete A[pplNk(b.name)];pplMSAlSet(A);C=pplMSCheck(B,true);draw();return}
+    if(t.dataset.msp!=null){const[bi,ri]=t.dataset.msp.split("|").map(Number),x=B[bi].rows[ri];x.pick=t.value;x.sc=1;if(x.p&&t.value!=="+"){const R=pplMSRem();R[key(x.no)+"|"+pplNk(x.job)+"|"+x.op]=t.value;try{localStorage.setItem("pplMSP",JSON.stringify(R))}catch(e){}}C=pplMSCheck(B,true);draw()}});
+  d.addEventListener("click",e=>{const t=e.target;if(t===d||t.closest("[data-msx]")){d.remove();return}
+    if(t.id==="ms-ok"){const r=pplMSApply(B,C,o,W.file);d.remove();renderPpl();toast(`Machine sheet applied: ${r.n} step${r.n===1?"":"s"} in ${r.np} plan${r.np===1?"":"s"}${r.done?`, ${r.done} marked done`:""}${r.run?`, ${r.run} running`:""}${r.off?`, ${r.off} auto machines taken off`:""}.`)}})}
+function pplMSApply(B,C,o,file){if(!pplHodOk())return{n:0,np:0};const t=C.t,at=new Date().toISOString(),by=me?me.name:"",P=new Map(),put=p=>P.get(p)||P.set(p,{b:pplVOf(p),n:0,d:0,r:0,f:0}).get(p);let n=0,done=0,run=0,off=0;
+  const k0=x=>key(x.no)+"|"+pplNk(x.job)+"|"+x.op;
+  B.forEach(b=>{if(!b.mac)return;b.rows.forEach((x,ri)=>{if(x.e||x.pick==="-"||!x.p)return;const p=pplRec(x.no);if(!p)return;let s=x.s&&(p.steps||[]).includes(x.s)?x.s:null;const c=put(p);
+    if(!s){const pl=x.pick==="+"?x.job:x.pick;if(x.pick==="+"&&!(p.plates||[]).includes(pl))p.plates=(p.plates||[]).concat([pl]);
+      s=(p.steps||[]).find(q=>q.g==="op"&&q.plate===pl&&q.op===x.op);if(!s){const a=pplSet().ops.find(z=>z[0]===x.op)||[];s={id:itId(),g:"op",op:x.op,plate:pl,dept:a[1]||"VMC",who:"",mac:"",hrs:"",ps:"",pe:"",st:"",done:"",doneBy:"",rem:""};
+        const S=p.steps||(p.steps=[]),li=S.map((q,i)=>q.g==="op"&&q.plate===pl?i:-1).filter(i=>i>=0).pop(),pi=li!=null?li+1:S.findIndex(q=>q.g==="post");S.splice(pi<0?S.length:pi,0,s)}}
+    if(s.done)return;
+    s.mac=b.mac;delete s.mA;delete s.mNo;if(x.h)s.hrs=String(x.h);if(x.ps){s.ps=x.ps;s.pe=x.pe||x.ps}s.ord=ri+1;delete s.q0;delete s.qps;delete s.qpe;delete s.qw;s.msh={at,f:String(file).slice(0,60)};
+    if(o.done&&x.pe&&x.pe<t){s.st=s.st||x.ps||x.pe;s.done=x.pe;s.doneBy="Machine sheet";c.d++;done++}
+    else if(o.run&&x.ps&&x.ps<=t&&(x.pe||x.ps)>=t&&!s.st){s.st=x.ps;s.stBy=by+" (machine sheet)";c.r++;run++}
+    c.n++;n++})});
+  if(o.off)C.off.forEach(({p,s})=>{if(s.done||s.st||!s.mA)return;const c=put(p);s.mac="";delete s.mA;s.mNo=1;c.f++;off++});
+  const nos=[];P.forEach((c,p)=>{pplSnap(p,"Machine sheet upload",c.b);pplLog(p,`Machine sheet (${String(file).slice(0,40)}): ${c.n} VMC step${c.n===1?"":"s"} set to the sheet's machine, hours and dates${c.d?`, ${c.d} marked done`:""}${c.r?`, ${c.r} running`:""}${c.f?`, ${c.f} auto machine${c.f===1?"":"s"} taken off (not in the sheet)`:""}`);pplPut(p,{noAuto:1});nos.push(p.id)});
+  pplMSLast=nos.length?{at,nos}:null;return{n,np:P.size,done,run,off}}
+/* the whole upload back in one go: each plan goes back to its version saved just before the upload, if that is still among its last 5 */
+function pplMSUndo(){const R=pplMSLast;if(!R||!pplHodOk())return;if(!confirm(`Put back the ${R.nos.length} plan${R.nos.length===1?"":"s"} changed by the machine sheet upload of ${R.at.slice(11,16)}?\n\nChanges made in those plans after the upload are lost too (each plan keeps the present version, so its own Undo can bring it back).`))return;
+  let k=0;R.nos.forEach(no=>{const p=pplRec(no);if(!p)return;const L=p.vers||[],j=L.map((v,i)=>v.why==="Machine sheet upload"&&v.at>=R.at?i:-1).filter(i=>i>=0).pop();const v=j!=null&&j>=0?L[j]:null;if(!v)return;
+    const now=Object.assign({at:new Date().toISOString(),by:me?me.name:"",why:"Undo of “Machine sheet upload”"},pplVOf(p));PPL_VF.forEach(f=>{if(v[f]!==undefined)p[f]=JSON.parse(JSON.stringify(v[f]));else delete p[f]});
+    p.vers=L.filter((x,i)=>i!==j).concat([now]).slice(-5);pplLog(p,"Undo: machine sheet upload taken back");pplPut(p,{noAuto:1});k++});
+  pplMSLast=null;renderPpl();toast(`Machine sheet taken back in ${k} plan${k===1?"":"s"}.`)}
 /* CHILD PARTS BY EXCEL (owner 2026-12-12 "once the planning is put we need addition of child parts planning, by uploading it from excel, like same way
    we are doing for other plates"; "list of child parts, process involved, activities before and after, and activities offloaded"; "2 types of child parts,
    non harden, harden, both have different process"). One file, sheets: Child parts (part, Type, size, steel, qty), Routes (the usual steps of each Type in
@@ -13367,13 +13494,13 @@ function pplFreeMap(p){const F=new Map(),t=today();pplLive().forEach(o=>{if(p&&k
 const pplFreeAt=(F,n,s)=>{const a=pplWd(s.ps&&s.ps>today()?s.ps:today()),f=F.get(n);return f&&f>=a?pplWdAdd(f,1):a};
 /* AUTO MACHINE (owner 2026-12-09): a plate step that has hours and no machine gets one by itself (plan window, Quick fill, Excel, BOM, hours sheet,
    any save). A machine typed or picked by hand is never changed by this; the planner / HOD can move an auto-picked job any time. s.mA = picked by auto. */
-function pplAutoFill(p,v){if(!p)return 0;v=v||((pjAll().find(r=>key(r.no)===key(p.id))||{}).v)||{};const S=(p.steps||[]).filter(s=>s.g==="op"&&!s.mac&&+s.hrs>0&&!s.done&&!s.st&&!s.out&&!s.hold);if(!S.length)return 0;
+function pplAutoFill(p,v){if(!p)return 0;v=v||((pjAll().find(r=>key(r.no)===key(p.id))||{}).v)||{};const S=(p.steps||[]).filter(s=>s.g==="op"&&!s.mac&&!s.mNo&&+s.hrs>0&&!s.done&&!s.st&&!s.out&&!s.hold);if(!S.length)return 0;
   const T=pplSet(),F=pplFreeMap(p);let n=0;S.forEach(s=>{const r=pplMacPick(p,s,v,new Map(),F);if(!r||!r.n)return;s.mac=r.n;s.mA=1;n++;F.set(r.n,pplWdAdd(r.st||today(),Math.max(1,Math.ceil(+s.hrs/(T.hpd||22)))-1))});return n}
 /* B (optional) = booked hours of the other plans, already worked out (pplMFCalc); else read from every live plan */
 const pplBusyAdd=(busy,o,sg)=>(o.steps||[]).forEach(s=>{if(!s.mac||!(+s.hrs)||!s.ps||s.done)return;const D=pplDays(s.ps,s.pe||s.ps);D.forEach(d=>busy.set(s.mac+"|"+d,(busy.get(s.mac+"|"+d)||0)+sg*(+s.hrs)/D.length))});
 function pplAutoMac(p,v,force,B){const busy=B?new Map(B):new Map(),T=pplSet(),pl=p.plant,F=pplFreeMap(p);let n=0,q=0;
   if(!B)pplLive().forEach(o=>{if(key(o.id)!==key(p.id))pplBusyAdd(busy,o,1)});
-  (p.steps||[]).filter(s=>s.g==="op"&&!s.done&&!s.st&&!s.out).forEach(s=>{if(s.mac&&!force)return;const r=pplMacPick(p,s,v,busy,F);if(!r||!r.n)return;if(s.mac!==r.n)n++;s.mac=r.n;s.mA=1;if(r.why)q++;if(r.st)F.set(r.n,pplWdAdd(r.st,Math.max(1,Math.ceil((+s.hrs||T.hpd/2)/(T.hpd||22)))-1));
+  (p.steps||[]).filter(s=>s.g==="op"&&!s.done&&!s.st&&!s.out).forEach(s=>{if((s.mac||s.mNo)&&!force)return;const r=pplMacPick(p,s,v,busy,F);if(!r||!r.n)return;if(s.mac!==r.n)n++;s.mac=r.n;s.mA=1;if(r.why)q++;if(r.st)F.set(r.n,pplWdAdd(r.st,Math.max(1,Math.ceil((+s.hrs||T.hpd/2)/(T.hpd||22)))-1));
     const D=s.ps?pplDays(s.ps,s.pe||s.ps):[],h=(+s.hrs||T.hpd/2);D.forEach(d=>busy.set(r.n+"|"+d,(busy.get(r.n+"|"+d)||0)+h/D.length))});return{n,q}}
 /* WORK QUEUE (owner 2026-12-09 "planned job 20 hours and 6 hours next on the machine, 26 hours showing in 1 day only instead of next day or shift";
    "same thing for all the process in planning"): the open steps that need the same machine run one after another; a job that does not fit in
@@ -13523,7 +13650,8 @@ function pplLoadHTML(){if(pplCalV==="m")return pplMonthHTML();if(pplCalV==="d")r
     ${pplOpV&&rows?pplOpPlanHTML(days,ent.map(x=>x[0]),SH,OP,O):rows||OUTR?`${ph?"":`<div class="pplwsw"><button type="button" class="pplwst" data-pplwk="-1" title="One day back (← key)" aria-label="One day back">◀</button><div class="pplwsm">`}<div class="tablebox">${ph?`<div class="pplwd">${days.map(d=>`<button type="button" data-pplwd="${d}" aria-pressed="${d===pplWkD}"${pplIsOff(d,O)?' class="off"':""}>${["Sun","Mon","Tue","Wed","Thu","Fri","Sat"][new Date(d+"T00:00:00Z").getUTCDay()]} ${new Date(d+"T00:00:00Z").getUTCDate()}</button>`).join("")}</div>`:""}<table class="mt pplcal${ph?" pplph":""}${pplDense?" pplcmp":""}"><thead><tr><th class="pplcm">Machine</th>${I.map(i=>days[i]).map(d=>`<th class="ppldyh${d===t?" pplmt":""}" data-ppldy="${d}" title="Open this day">${["Sun","Mon","Tue","Wed","Thu","Fri","Sat"][new Date(d+"T00:00:00Z").getUTCDay()]} ${new Date(d+"T00:00:00Z").getUTCDate()}${pplIsOff(d,O)?" (off)":""} ›</th>`).join("")}</tr></thead><tbody>${rows}${OUTR}${freeRow}</tbody></table></div>${ph?"":`</div><button type="button" class="pplwst" data-pplwk="1" title="One day on (→ key)" aria-label="One day on">▶</button></div>`}`:`<div class="empty">No machines yet. Add VMCs in Maintenance, then give steps a machine and hours in Stage 2.</div>`}
     ${(()=>{const U=pplUrg().filter(u=>!curPlant||!u.plant||u.plant===curPlant).slice(0,10);return U.length?`<div class="stack"><b>Urgent jobs</b>${U.map(u=>`<div style="padding:4px 0;border-bottom:1px solid var(--line)">⚡ <b>${esc(u.mac)}</b> · ${esc(u.hrs)}h · ${esc(pplD(u.from))}${u.to&&u.to!==u.from?"–"+esc(pplD(u.to)):""}${u.for?" · "+esc(u.for):""} · <span class="note">${esc(u.why)} · ${esc(u.by)}</span> ${u.st==="wait"?`<span class="chip pl-a">Waiting for approval</span>${pplUrgOk()?` <button class="btn primary" type="button" data-urgok="${esc(u.id)}">Approve</button> <button class="btn" type="button" data-urgno="${esc(u.id)}">Not approve</button>`:""}`:u.st==="no"?`<span class="chip pl-r">Not approved${u.noBy?" by "+esc(u.noBy):""}</span>${u.noWhy?` <span class="note">${esc(u.noWhy)}</span>`:""}`:`<span class="chip pl-g">${(u.moved||[]).length} step${(u.moved||[]).length===1?"":"s"} moved${u.okBy?" · approved by "+esc(u.okBy):""}</span>`}</div>`).join("")}</div>`:""})()}</div>`}
 const pplMvSeg=()=>`<span class="dseg" role="group" aria-label="Calendar view">${[["d","Day"],["w","Week"],["m","Month"]].map(([k,l])=>`<button type="button" data-pplmv="${k}" aria-pressed="${k===pplCalV}">${l}</button>`).join("")}</span>`;
-const pplLoadTools=()=>pplEd()?`<button class="btn primary" type="button" id="ppl-urg">⚡ Urgent job</button><button class="btn" type="button" id="ppl-mfill" title="For every open plan: a machine for each plate operation not started, and the usual hours (Masters) where Hours is empty. Shows the changes first; nothing is saved until Apply.">⚙ Fill machines + hours (all open plans)</button>${pplMFLast?`<button class="btn" type="button" id="ppl-mfundo" title="Empty again the boxes the last fill filled (${dmy(pplMFLast.at.slice(0,10))} ${pplMFLast.at.slice(11,16)}), if not changed since">↶ Undo last fill</button>`:""}<button class="btn" type="button" id="ppl-hxout" title="All open plans: one row per plate operation not done, to fill hours in Excel">⬇ Hours sheet</button><button class="btn" type="button" id="ppl-hxin" title="Upload the filled hours sheet">⬆ Upload hours</button><input type="file" id="ppl-hxfile" accept=".xlsx,.xls" hidden><button class="btn" type="button" data-pplre="m" title="Move all open steps from one machine to another">⇄ Reassign machine</button><button class="btn" type="button" data-pplre="p" title="Move all open steps from one person to another">⇄ Reassign person</button>`:"";
+const pplLoadTools=()=>(pplEd()?`<button class="btn primary" type="button" id="ppl-urg">⚡ Urgent job</button><button class="btn" type="button" id="ppl-mfill" title="For every open plan: a machine for each plate operation not started, and the usual hours (Masters) where Hours is empty. Shows the changes first; nothing is saved until Apply.">⚙ Fill machines + hours (all open plans)</button>${pplMFLast?`<button class="btn" type="button" id="ppl-mfundo" title="Empty again the boxes the last fill filled (${dmy(pplMFLast.at.slice(0,10))} ${pplMFLast.at.slice(11,16)}), if not changed since">↶ Undo last fill</button>`:""}<button class="btn" type="button" id="ppl-hxout" title="All open plans: one row per plate operation not done, to fill hours in Excel">⬇ Hours sheet</button><button class="btn" type="button" id="ppl-hxin" title="Upload the filled hours sheet">⬆ Upload hours</button><input type="file" id="ppl-hxfile" accept=".xlsx,.xls" hidden><button class="btn" type="button" data-pplre="m" title="Move all open steps from one machine to another">⇄ Reassign machine</button><button class="btn" type="button" data-pplre="p" title="Move all open steps from one person to another">⇄ Reassign person</button>`:"")+pplMSTools();
+const pplMSTools=()=>pplHodOk()?`<button class="btn" type="button" id="ppl-msin" title="Upload your VMC Machining Load Sheet (one block per machine): each job goes on that machine with its hours, dates and order. Shows the changes first.">⬆ Upload machine sheet</button><input type="file" id="ppl-msfile" accept=".xlsx,.xls,.xlsm" hidden>${pplMSLast?`<button class="btn" type="button" id="ppl-msundo" title="Put the plans back as they were before the machine sheet upload of ${pplMSLast.at.slice(11,16)}">↶ Undo machine sheet</button>`:""}`:"";
 /* Month view: one row per machine, one small box per day with the hours booked and how full it is (colour), so the planner sees free days
    over the whole month at a glance. Tap a day to open that week (Week view). Same data as the week (pplLoad over the month's days). */
 function pplMonthHTML(){const t=today();if(!pplMo)pplMo=t.slice(0,8)+"01";const y=+pplMo.slice(0,4),mo=+pplMo.slice(5,7),n=new Date(Date.UTC(y,mo,0)).getUTCDate();
@@ -14578,7 +14706,7 @@ document.addEventListener("click",e=>{const V=e.target.closest("#view-ppl");if(!
   const st=t.closest("[data-pplstep]");if(st){pplStepWin(st.dataset.pplstep,st.dataset.ps,false);return}
   const pd=t.closest("[data-ppldep]");if(pd){pplEffD=pd.dataset.ppldep;renderPpl();return}
   const pr=t.closest("[data-pplper]");if(pr){pplEffP=pr.dataset.pplper;renderPpl();return}
-  if(pplHodClick(t))return;if(t.id==="ppl-hxout"){pplHXOut(pplOpenRows().map(x=>x.p).filter(Boolean),`Plate-hours-open-plans-${today()}.xlsx`);return}if(t.id==="ppl-hxin"){const f=$("#ppl-hxfile");if(f){f.value="";f.click()}return}if(t.id==="ppl-opv"){pplOpV=!pplOpV;renderPpl();return}if(t.id==="ppl-opcp"){pplOpCopy();return}if(t.id==="ppl-opclr"){pplOpClear();return}if(t.id==="ppl-urg"){pplUrgWin();return}if(t.id==="ppl-mfill"){pplMFill();return}if(t.id==="ppl-mfundo"){pplMFUndo();return}
+  if(pplHodClick(t))return;if(t.id==="ppl-hxout"){pplHXOut(pplOpenRows().map(x=>x.p).filter(Boolean),`Plate-hours-open-plans-${today()}.xlsx`);return}if(t.id==="ppl-hxin"){const f=$("#ppl-hxfile");if(f){f.value="";f.click()}return}if(t.id==="ppl-opv"){pplOpV=!pplOpV;renderPpl();return}if(t.id==="ppl-opcp"){pplOpCopy();return}if(t.id==="ppl-opclr"){pplOpClear();return}if(t.id==="ppl-urg"){pplUrgWin();return}if(t.id==="ppl-mfill"){pplMFill();return}if(t.id==="ppl-msin"){const f=$("#ppl-msfile");if(f){f.value="";f.click()}return}if(t.id==="ppl-msundo"){pplMSUndo();return}if(t.id==="ppl-mfundo"){pplMFUndo();return}
   const rb=t.closest("[data-pplre]");if(rb){pplReWin(rb.dataset.pplre);return}
   const uo=t.closest("[data-urgok]");if(uo){pplUrgDecide(uo.dataset.urgok,true);return}const un=t.closest("[data-urgno]");if(un){pplUrgDecide(un.dataset.urgno,false);return}
   if(t.id==="ppl-shl"){pplShWin();return}
@@ -14602,7 +14730,7 @@ document.addEventListener("click",e=>{const V=e.target.closest("#view-ppl");if(!
   const r=t.closest("tr[data-ppl]");if(r&&!t.closest("button,a,input,select")){pplOpen(r.dataset.ppl);return}});
 document.addEventListener("input",e=>{if(e.target.dataset&&(e.target.dataset.mt!=null||e.target.dataset.mc!=null)&&e.target.tagName==="INPUT"&&e.target.type!=="checkbox"){pplMEvent(e);return}if(e.target.id==="ppl-q"){pplQ=e.target.value;const c=e.target.selectionStart;renderPpl();const x=$("#ppl-q");if(x){x.focus();try{x.setSelectionRange(c,c)}catch(er){}}}});
 document.addEventListener("change",e=>{const pe=e.target.dataset&&e.target.dataset.pplpri;if(pe!=null&&pplPriOk()){const p=pplRec(pe);if(p&&pplPriSet(p,e.target.value)){pplPut(p);toast(`${p.id}: priority ${pplPriL(pplPri(p))}. Machine load and dates follow it.`);setTimeout(renderPpl,0)}return}})
-document.addEventListener("change",e=>{if(e.target.id==="ppl-pxfile"&&e.target.files&&e.target.files[0]){pplPXIn(e.target.files[0]);return}if(e.target.id==="ppl-cpbfile"&&e.target.files&&e.target.files[0]){pplCLIn(e.target.files[0],"");return}if(e.target.id==="ppl-cpfile"&&e.target.files&&e.target.files[0]){pplCLIn(e.target.files[0],pplW&&pplW.p?pplW.p.id:"");return}if(e.target.dataset&&(e.target.dataset.cpty!=null||e.target.dataset.cpmc!=null)&&pplW){if(pplW.dirty)pplSaveW("Plan saved (child part type / machining changed)");const ty=e.target.dataset.cpty!=null;pplCPRepick(pplW.p.id,ty?e.target.dataset.cpty:e.target.dataset.cpmc,ty?"ty":"mc",e.target.value);return}if(e.target.id==="ppl-hxfile"&&e.target.files&&e.target.files[0]){pplHXInAll(e.target.files[0]);return}if(e.target.id==="qf-xfile"&&e.target.files&&e.target.files[0]){pplHXInPlan(e.target.files[0]);return}if(e.target.id==="ppl-bomfile"&&e.target.files&&e.target.files[0]){pplBomIn(e.target.files[0]);return}if(e.target.dataset&&e.target.dataset.hoded!=null&&e.target.closest("#view-ppl")){if(!pplHodOk())return;const a=e.target.dataset.hoded.split("|");pplHodEdit(a[0],a[1],a[2],e.target.value);setTimeout(renderPpl,0);return}if(e.target.dataset&&e.target.dataset.pplopw!=null&&e.target.closest("#view-ppl")){if(!pplEd())return;pplOpSet(e.target.dataset.pplopw,e.target.value,e.target.dataset.auto);setTimeout(renderPpl,0);return}if(e.target.dataset&&(e.target.dataset.mca!=null||((e.target.dataset.mt!=null||e.target.dataset.mc!=null)&&(e.target.tagName==="SELECT"||e.target.type==="checkbox")))||e.target.id==="pplm-xfile"){pplMEvent(e);return}if(e.target.id==="ppl-dday"&&/^\d{4}-\d\d-\d\d$/.test(e.target.value)){pplDay=e.target.value;renderPpl();return}if(e.target.id==="ppl-dep"){pplDep=e.target.value;renderPpl()}if(e.target.id==="ppl-pdep"){pplEffD=e.target.value;renderPpl()}if(e.target.id==="ppl-men"){pplMeN=e.target.value;renderPpl()}if(e.target.dataset&&e.target.dataset.pplmc!=null){pplMacFix(+e.target.dataset.pplmc,e.target.value)}});
+document.addEventListener("change",e=>{if(e.target.id==="ppl-pxfile"&&e.target.files&&e.target.files[0]){pplPXIn(e.target.files[0]);return}if(e.target.id==="ppl-cpbfile"&&e.target.files&&e.target.files[0]){pplCLIn(e.target.files[0],"");return}if(e.target.id==="ppl-cpfile"&&e.target.files&&e.target.files[0]){pplCLIn(e.target.files[0],pplW&&pplW.p?pplW.p.id:"");return}if(e.target.dataset&&(e.target.dataset.cpty!=null||e.target.dataset.cpmc!=null)&&pplW){if(pplW.dirty)pplSaveW("Plan saved (child part type / machining changed)");const ty=e.target.dataset.cpty!=null;pplCPRepick(pplW.p.id,ty?e.target.dataset.cpty:e.target.dataset.cpmc,ty?"ty":"mc",e.target.value);return}if(e.target.id==="ppl-hxfile"&&e.target.files&&e.target.files[0]){pplHXInAll(e.target.files[0]);return}if(e.target.id==="ppl-msfile"&&e.target.files&&e.target.files[0]){pplMSIn(e.target.files[0]);return}if(e.target.id==="qf-xfile"&&e.target.files&&e.target.files[0]){pplHXInPlan(e.target.files[0]);return}if(e.target.id==="ppl-bomfile"&&e.target.files&&e.target.files[0]){pplBomIn(e.target.files[0]);return}if(e.target.dataset&&e.target.dataset.hoded!=null&&e.target.closest("#view-ppl")){if(!pplHodOk())return;const a=e.target.dataset.hoded.split("|");pplHodEdit(a[0],a[1],a[2],e.target.value);setTimeout(renderPpl,0);return}if(e.target.dataset&&e.target.dataset.pplopw!=null&&e.target.closest("#view-ppl")){if(!pplEd())return;pplOpSet(e.target.dataset.pplopw,e.target.value,e.target.dataset.auto);setTimeout(renderPpl,0);return}if(e.target.dataset&&(e.target.dataset.mca!=null||((e.target.dataset.mt!=null||e.target.dataset.mc!=null)&&(e.target.tagName==="SELECT"||e.target.type==="checkbox")))||e.target.id==="pplm-xfile"){pplMEvent(e);return}if(e.target.id==="ppl-dday"&&/^\d{4}-\d\d-\d\d$/.test(e.target.value)){pplDay=e.target.value;renderPpl();return}if(e.target.id==="ppl-dep"){pplDep=e.target.value;renderPpl()}if(e.target.id==="ppl-pdep"){pplEffD=e.target.value;renderPpl()}if(e.target.id==="ppl-men"){pplMeN=e.target.value;renderPpl()}if(e.target.dataset&&e.target.dataset.pplmc!=null){pplMacFix(+e.target.dataset.pplmc,e.target.value)}});
 /* Data check (owner 2026-12-08 "people, machines, processes, departments mostly match with existing data in ERP, put a check point for mismatch or any gap"):
    every name used in planning is checked against the ERP's own lists: Employee master (people), Maintenance machines, departments
    (Masters > Departments + employees' departments) and processes (job card route, in-house budget lines, Masters > Machines, outside job work).

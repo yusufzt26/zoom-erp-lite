@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 const app = readFileSync(new URL("../app.html", import.meta.url), "utf8");
 const body = (name, next) => { const i = app.indexOf(name); assert.ok(i > 0, name); return app.slice(i, app.indexOf(next, i + name.length)); };
 const AF = body("function pplAutoFill(p,v){", "function pplAutoMac(");
-assert.ok(AF.includes('!s.mac&&+s.hrs>0&&!s.done&&!s.st&&!s.out&&!s.hold'), "only steps with hours and no machine, not started / outside / held");
+assert.ok(AF.includes('!s.mac&&!s.mNo&&+s.hrs>0&&!s.done&&!s.st&&!s.out&&!s.hold'), "only steps with hours and no machine, not started / outside / held");
 assert.ok(AF.includes("s.mA=1"), "auto-picked machines are marked");
 assert.ok(app.includes("function pplPut(p,o){try{pplPdiAdd(p)}catch(e){console.error(e)}try{pplDbomApply(p);if(p&&!p.hold&&!(o&&o.noAuto))pplAutoFill(p)}"), "every save fills machines (Excel, BOM, hours sheet, quick fill)");
 assert.ok(app.includes("const an=pplAutoFill(W.p,W.v)"), "plan window fills as soon as hours are typed");
