@@ -44,7 +44,7 @@ assert.equal(G.wkdPeriod("2026-12-14", "2026-12-20", t).n, 1, "taken off ZT5 cou
 assert.ok(app.includes("wkd:{id:x=>String(x.id)}") && api.includes('"wkd"'), "synced and stored on the server");
 assert.ok(app.includes('<div id="homeWkd"></div>') && app.includes('W.innerHTML=h'), "strip at the top of Home for every user");
 assert.ok(app.includes('const T=[["wkd","🚚 Week\'s dispatch"]]'), "Planning tab for everyone");
-assert.ok(ess.includes("async function wkdFor(e)") && ess.includes("wkd, //") && my.includes("wkdCard()+NT"), "MY ZT card");
+assert.ok(ess.includes("async function wkdFor(e)") && ess.includes("wkd, //") && my.includes("P.hero+wkdCard()"), "MY ZT card");
 // never customer names or values on the strip, the page or the MY ZT card
 const mod = cut('let wkds=store.get("wkd"', "/* Owner's Project Plan sheet");
 assert.ok(!/\bcust\b|\.pa\b|pa\.value|budSum|fmt0|₹/.test(mod), "no customer or money in the week's dispatch code");
@@ -53,8 +53,10 @@ console.log("wkd ok");
 // owner 2026-12-12 "only for planner (sarvesh) it is 40% of weightage"
 { const W = JSON.parse(app.match(/const EFF_WD0=(\{[^}]+\})/)[1].replace(/(\w+):/g, '"$1":')); assert.deepEqual(W, { pln: 40 }, "only the planner is scored on it, 40%") }
 // owner 2026-12-12: "or auto hide after scrolling down", then "minimise is not required": folds by itself when scrolled down, opens at the top, no button
-assert.ok(app.includes("if(wkdAuto)return") && /addEventListener\("scroll",[^]*?window\.scrollY<=4[^]*?wkdAuto=true[^]*?\{passive:true\}/.test(app), "folds when scrolled past, opens back at the top");
-assert.ok(!app.includes("data-wkdmin") && !my.includes("wkdMin"), "no minimise button");
+assert.ok(app.includes("if(one)return") && app.includes("one=wkdAuto||um") && /addEventListener\("scroll",[^]*?window\.scrollY<=4[^]*?wkdAuto=true[^]*?\{passive:true\}/.test(app), "folds when scrolled past, opens back at the top");
+// owner 2026-12-16 "make this minimisable in mobile and pc": – folds to one line, ▾ opens, kept per user on this device; scrolling to the top does not re-open a minimised strip
+assert.ok(app.includes('data-wkdmin="1"') && app.includes('data-wkdmin="0"') && app.includes('"zt.wkdMin."+') && app.includes("if(!wkdMinU())W.innerHTML"), "minimise button, remembered");
+{ const f = app.slice(app.indexOf("function wkdStripHTML("), app.indexOf("/* Planning > 🚚 Week's dispatch */")); assert.equal((f.match(/\$\{WKD_MINB\}/g) || []).length, 2, "– on both full strips"); assert.equal((f.match(/\$\{WKD_MAXB\}/g) || []).length, 2, "▾ on both one-line strips") }
 // why missed = the ERP's finding (owner 2026-12-12 option A); a Director/Admin correction shows the same way, with no name
 {
   const cc = app.slice(app.indexOf("const WKD_CK="), app.indexOf("function wkdLog("));
@@ -100,7 +102,7 @@ assert.match(app, /x\.dataset\.wkdaddd\)\{const c=x\.closest\("\.wkda"\)\.queryS
 console.log("wkd add day ok");
 // owner 2026-12-13: Home strip opens full even with no list yet; one line only after scrolling away
 { const f = app.slice(app.indexOf("function wkdStripHTML"), app.indexOf("/* Planning > 🚚 Week's dispatch */"));
-  assert.match(f, /if\(!wkdAuto\)return`<div class="wkdban"><div class="wkdt"><b class="wkdbig">🚚 This week's dispatch/, "empty week opens full");
+  assert.match(f, /if\(!one\)return`<div class="wkdban"><div class="wkdt"><b class="wkdbig">🚚 This week's dispatch/, "empty week opens full");
   assert.match(f, /No list made for this week yet[\s\S]*return`<div class="wkdban wkd0 wkdmin">/, "one line only when folded");
   assert.match(app, /if\(window\.scrollY<=4\)wkdAuto=false;try\{h=wkdStripHTML\(\)\}/, "back at top on opening Home = open"); }
 console.log("wkd open strip ok");
