@@ -17,7 +17,7 @@ const D1 = { ...D0, leaves: [{ ...D0.leaves[0], status: "Approved" }], advs: [{ 
   notices: [{ id: "N1", title: "Holiday on 25 Dec", text: "Christmas" }], paidList: [{ m: "2026-11" }, { m: "2026-10" }] };
 r = newsDiff(snap, newsItems(D1, T));
 assert.deepEqual(r.out.map((x) => x.title), ["Leave LV-5 approved ✅", "Advance ADV-2 paid 💰", "Kaizen KZ-3 approved 🎉", "Machine report MR-9 done 🛠️", "RCA to write: CAPA-7 📋", "RCA for CAPA-7 is due tomorrow", "📢 Holiday on 25 Dec", "Salary slip for Nov 2026 is ready 💰"]);
-assert.deepEqual(r.out.map((x) => x.t), ["apply", "pay", "kz", "mnt", "home", "home", "home", "pay"], "each alert opens its own screen");
+assert.deepEqual(r.out.map((x) => x.t), ["apply", "pay", "kz", "mnt", "home", "home", "news", "pay"], "each alert opens its own screen (HR notice -> Notices tab, owner 2026-12-16)");
 assert.match(r.out[2].body, /Reward ₹500/); assert.match(r.out[0].body, /4 Dec to 5 Dec/);
 assert.deepEqual(newsDiff(r.snap, newsItems(D1, T)).out, [], "nothing new: nothing shown again");
 // own new applications (waiting) never alert; a rejection does, with the reason

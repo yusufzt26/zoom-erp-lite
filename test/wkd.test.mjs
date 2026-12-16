@@ -44,7 +44,7 @@ assert.equal(G.wkdPeriod("2026-12-14", "2026-12-20", t).n, 1, "taken off ZT5 cou
 assert.ok(app.includes("wkd:{id:x=>String(x.id)}") && api.includes('"wkd"'), "synced and stored on the server");
 assert.ok(app.includes('<div id="homeWkd"></div>') && app.includes('W.innerHTML=h'), "strip at the top of Home for every user");
 assert.ok(app.includes('const T=[["wkd","🚚 Week\'s dispatch"]]'), "Planning tab for everyone");
-assert.ok(ess.includes("async function wkdFor(e)") && ess.includes("wkd, //") && my.includes("wkdCard()+NT"), "MY ZT card");
+assert.ok(ess.includes("async function wkdFor(e)") && ess.includes("wkd, //") && my.includes("P.hero+wkdCard()"), "MY ZT card");
 // never customer names or values on the strip, the page or the MY ZT card
 const mod = cut('let wkds=store.get("wkd"', "/* Owner's Project Plan sheet");
 assert.ok(!/\bcust\b|\.pa\b|pa\.value|budSum|fmt0|₹/.test(mod), "no customer or money in the week's dispatch code");
