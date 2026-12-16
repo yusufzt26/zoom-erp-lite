@@ -47,7 +47,7 @@ export function newsItems(D, today, hour = 12) {
   }
   for (const n of D.notices || []) {
     if (!n) continue; const id = n.id || n.at || n.title;
-    add({ key: "ntc:" + id, sig: "1", notify: true, t: "home", title: `📢 ${cut(n.title || "Notice from HR", 60)}`, body: cut(n.text, 140) });
+    add({ key: "ntc:" + id, sig: "1", notify: true, t: "news", title: `📢 ${cut(n.title || "Notice from HR", 60)}`, body: cut(n.text, 140) });
   }
   for (const p of D.paidList || []) {
     if (!p || !p.m) continue;

@@ -392,7 +392,7 @@
     { id: "my-alerts", app: "my", sec: "Start", t: "How do I get alerts on my phone?", k: "alerts notification whatsapp like popup",
       s: ["Tap **Turn on alerts** (Home or More) and allow notifications.", "You get an alert when your leave, OT, advance or machine request is approved or changed."], go: ["more", "", "Open More"] },
     { id: "my-att", app: "my", sec: "Attendance", t: "How do I see my attendance and what P, A!, late mean?", k: "attendance hajeri present absent late punching codes a! half day night shift moon swap",
-      s: ["**Home** shows your month day by day.", "**P** present, **½** half day, **A** absent with leave applied, **A!** absent without information (red), **WO** weekly off, **H** holiday.", "An orange number is minutes **late**; blue is **extra working**.", "**🌙?** today: you are on a day / night group and have not punched for the day shift. If you swapped to the night shift, punch in at the night start time; nothing is cut till 2 hours after it.", "Wrong day (missed punch)? Tell **HR**; they correct it."], go: ["home", "", "Open Home"] },
+      s: ["Tap **📅 Attendance** in the bottom bar: it shows your month day by day.", "**P** present, **½** half day, **A** absent with leave applied, **A!** absent without information (red), **WO** weekly off, **H** holiday.", "An orange number is minutes **late**; blue is **extra working**.", "**🌙?** today: you are on a day / night group and have not punched for the day shift. If you swapped to the night shift, punch in at the night start time; nothing is cut till 2 hours after it.", "Wrong day (missed punch)? Tell **HR**; they correct it."], go: ["att", "", "Open Attendance"] },
     { id: "my-leave", app: "my", sec: "Leave", img: 1, t: "How do I apply for leave?", k: "leave apply chutti holiday off sick casual",
       s: ["Tap **Apply** (or Home > **Apply leave**).", "Pick **Leave**, the **From** and **To** dates (or half day).", "Write the **reason** (must).", "Tap **Send to HOD and HR**."], next: "Your HOD and HR approve it. You see the status under **My applications** and get an alert.", go: ["apply", "leave", "Apply for leave"] },
     { id: "my-short", app: "my", sec: "Leave", t: "How do I apply for short leave (come late or leave early)?", k: "short leave come late leave early few hours",
@@ -420,7 +420,7 @@
     { id: "my-score", app: "my", sec: "More", t: "How is my score and rank worked out?", k: "score rank points badges steps move up",
       s: ["**Home > ⭐ My score** (out of 100): attendance, on time, no absence without information, kaizen, RCA on time, steps and extra work.", "**🚀 How to move up** shows what adds the most points."], go: ["home", "", "Open Home"] },
     { id: "my-holidays", app: "my", sec: "More", t: "Where do I see holidays and notices?", k: "holiday list notices announcement",
-      s: ["Notices from HR show on **Home**.", "The holiday list is under **More**."], go: ["more", "", "Open More"] },
+      s: ["Notices from HR, the absent-without-information warning, what is waiting for approval and your next holiday are under **📢 Notices** in the bottom bar. A red number on it counts new ones.", "The full holiday list is under **More**."], go: ["news", "", "Open Notices"] },
   ];
 
   /* ---------- search ---------- */

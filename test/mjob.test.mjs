@@ -55,6 +55,6 @@ assert.ok(!/cust|customer/i.test(ess.slice(ess.indexOf("async function mjobFor")
 assert.ok(!/cust/i.test(app.slice(app.indexOf("function opjBuild("), app.indexOf("function opjRun("))), "the ERP copy holds no customer");
 assert.ok(app.includes("const saveOpj=()=>store0.set(\"opj\",opjs)"), "saving the copy does not clear the kept figures");
 assert.ok(app.includes("opjKick(60000)") && app.includes("requestAnimationFrame(()=>setTimeout(opjRun,30))"), "made after the first screen, never on a click");
-assert.ok(my.includes("$(\"#app\").innerHTML=mjobCard()+dash(R)"), "card at the top of Home");
+assert.ok(my.includes("$(\"#app\").innerHTML=mjobCard()+P.hero"), "card at the top of Home");
 assert.ok(app.includes("Operators say done (${OD.length})"), "HOD board lists operator Done to confirm");
 console.log("mjob ok");
