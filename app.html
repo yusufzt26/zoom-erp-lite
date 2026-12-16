@@ -12069,7 +12069,15 @@ function pplLinks(p,T){T=T||pplSet();pplRenPlan(p);const S=p.steps||[],aft=pplAf
   /* PDI (2026-12-14): inspection of the assembled mould, alongside Child parts suiting / Ready for dispatch: after Core + Cavity assembly
      (else Pre assembly) unless Masters says otherwise; Dispatched also waits for it */
   {const pd=post.filter(pplIsPdi);if(pd.length){const ca=post.filter(s=>/^(core|cavity) assembly/i.test(String(s.op||"").trim())).map(s=>s.id),pa=ca.length?ca:post.filter(s=>/^pre assembly/i.test(String(s.op||"").trim())).map(s=>s.id);pd.forEach(s=>{const af=aft(s.op);if(!(af&&String(af).trim())&&pa.length)L.set(s.id,pa.slice())});
-    post.filter(pplIsDsp).forEach(s=>{const l=(L.get(s.id)||[]).slice();pd.forEach(x=>{if(!l.includes(x.id))l.push(x.id)});L.set(s.id,l)})}}
+    post.filter(pplIsDsp).forEach(s=>{const l=(L.get(s.id)||[]).slice();pd.forEach(x=>{if(!l.includes(x.id))l.push(x.id)});L.set(s.id,l)});
+    /* owner 2026-12-16 "gap between ready for dispatch and dispatched is 7 to 8 days, whereas it is not dependent on any activity": the PDI is
+       planned on the Ready for dispatch day (both close the assembly), so it waits for what Ready for dispatch waits for, not for its own chain
+       (Masters "Starts after" of the PDI is not used when the plan has Ready for dispatch)
+       (with the assemblies taken out of a plan it fell back to every step before, e.g. Raw steel received, and Dispatched waited for it).
+       Ready for dispatch never waits for the PDI. Dispatched = Ready for dispatch + Masters dispatch days. */
+    const rf=post.find(s=>/^ready for dispatch/i.test(String(s.op||"").trim()));if(rf){const P=new Set(pd.map(x=>x.id)),rl=(L.get(rf.id)||[]).filter(id=>!P.has(id));
+      if(rl.length||(L.get(rf.id)||[]).length){const ok=rl.length?rl:(()=>{const i=post.indexOf(rf),b=post.slice(0,i).filter(x=>!P.has(x.id));return b.length?[b[b.length-1].id]:allOp.concat(allPre)})();L.set(rf.id,ok);
+        pd.forEach(x=>L.set(x.id,ok.slice()))}}}}
   post.filter(s=>/child parts? suiting/i.test(String(s.op||""))).forEach(s=>{const l=(L.get(s.id)||[]).slice();cpS.forEach(pl=>{const P=ops.filter(y=>y.plate===pl),z=P[P.length-1];if(z&&!l.includes(z.id))l.push(z.id)});L.set(s.id,l)});
   /* an order with every step after what it waits for; a loop (A after B after A) is cut where it closes and reported */
   const by=new Map(S.map(x=>[x.id,x])),st=new Map(),order=[];const visit=x=>{if(st.get(x.id)===2)return false;if(st.get(x.id)===1)return true;st.set(x.id,1);
@@ -13514,8 +13522,17 @@ function pplQueue0(over){pplWhoOff.c=null;const PL=(over?plans.filter(x=>key(x.i
   const fixed=(r,d,h)=>{const x=q(r),C=capOf(r);let left=h;for(let k=0;k<C.length&&left>0.01;k++){const room=C[k]-(x.u.get(d+"|"+k)||0);if(room<=0.01)continue;const p=Math.min(room,left);use(x,d,k,p);left-=p}if(left>0.01)use(x,d,C.length-1,left)};
   const E=[],N=[];PL.forEach(p=>{const S=p.steps||[],cols=pplCols(S),LK=pplLinks(p,T);(S).forEach((s,ix)=>{if(!s.ps||(s.hold&&!s.done))return;const r=res(s);
     if(s.done){if(r&&+s.hrs){const D=pplDays(s.ps,s.pe||s.ps);D.forEach(d=>fixed(r,d,+s.hrs/D.length))}return}
-    const b0=s.q0&&s.ps===s.qps&&s.pe===s.qpe?s.q0:{ps:s.ps,pe:s.pe||s.ps},w=LK.L.get(s.id)||[];
+    const bOf=y=>y.q0&&y.ps===y.qps&&y.pe===y.qpe?y.q0:{ps:y.ps,pe:y.pe||y.ps},w=LK.L.get(s.id)||[];let b0=bOf(s);
+    /* the PDI sits on the Ready for dispatch day (owner 2026-12-16: dispatch right after Ready for dispatch) */
+    if(pplIsPdi(s)&&!s.st){const rf=S.find(y=>y.g==="post"&&/^ready for dispatch/i.test(String(y.op||"").trim()));if(rf&&rf.ps){const rb=rf.done?{ps:rf.done,pe:rf.done}:bOf(rf);b0={ps:rb.pe||rb.ps,pe:rb.pe||rb.ps}}}
     /* a step with hours on a machine / person queues; any other open dated step (no hours, no one, outside work, steps before plates) only waits for its links */
+    /* MACHINE SHEET JOBS STAY PUT (owner 2026-12-15 "rescheduling messing up in every machine, send dates 10 12 days apart"): a job set from the
+       VMC machine sheet (s.msh) and not started keeps the sheet's dates on its machine: its hours are booked on those days (like a done job) and
+       it does not wait for its linked steps (programming / grinding dated later in the ERP pushed whole machines 10-18 days). Steps after it
+       still wait for it; Data check shows the linked step that is planned later. */
+    if(r&&+s.hrs&&s.msh&&!s.st&&!pplDspStep(s)){const D=pplDays(b0.ps,b0.pe&&b0.pe>=b0.ps?b0.pe:b0.ps),x=q(r),C=capOf(r),fx=[];D.forEach(d=>{let left=+s.hrs/D.length;
+        for(let k=0;k<C.length&&left>0.01;k++){const room=C[k]-(x.u.get(d+"|"+k)||0);if(room<=0.01)continue;const put=Math.min(room,left);use(x,d,k,put);fx.push([d,k,put]);left-=put}
+        if(left>0.01){use(x,d,C.length-1,left);fx.push([d,C.length-1,left])}});N.push({p,s,b0,w:[],fx});return}
     if(r&&+s.hrs&&!pplDspStep(s))E.push({p,s,r,ix,ci:s.g==="op"?cols.indexOf(s.op):-1,e0:b0.ps,w,pr:r[0]==="m"?pplPri(p):3});else N.push({p,s,b0,w})})});
   pplUrg().forEach(u=>{if(u.st==="wait"||u.st==="no"||!u.mac)return;const D=pplDays(u.from,u.to||u.from);D.forEach(d=>fixed("m|"+u.mac,d,+u.hrs/D.length))});
   const pin=s=>Math.max(0,SH.findIndex(x=>x[0]===s.sh));
@@ -13543,8 +13560,8 @@ function pplQueue0(over){pplWhoOff.c=null;const PL=(over?plans.filter(x=>key(x.i
   const ready=x=>{if(x.rd)return;x.rd=1;if(x.q){const C=capOf(x.r),s=x.s;const w0=wait(x,s.st&&s.st<x.e0?s.st:x.e0,x.r[0]==="m"?Math.min(pin(s),C.length-1):0,C);x.d0=w0.d;x.k0=w0.k;x.o0=w0.o;x.by=w0.by;hpush(x);return}
     const{s,b0}=x;let ps=b0.ps,pe=b0.pe<b0.ps?b0.ps:b0.pe,by=null;
     if(!s.st&&!(s.out&&s.out.rc)){const w0=wait(x,ps,0,null);if(pplIsDsp(s)){const w1=wait(x,"0000-00-00",0,null);if(w1.by){ps=pplWdAdd(w1.d,T.dsp);pe=ps;by=ps>b0.ps?w1.by:null}}else if(w0.d>ps){const len=Math.max(1,pplDays(ps,pe).length);ps=pplWd(w0.d);pe=pplWdAdd(ps,len-1);by=w0.by}
-      R.set(s.id,{seg:[],ps,pe,r:"",by:by?nm(x,by):"",byE:by?end.get(by)[0]:""})}
-    else pe=s.pe||s.ps;end.set(s.id,[pe,0,0]);fin(x)};
+      R.set(s.id,{seg:x.fx||[],ps,pe,r:x.fx?"m|"+s.mac:"",by:by?nm(x,by):"",byE:by?end.get(by)[0]:""})}
+    else pe=s.pe||s.ps;const lf=x.fx&&x.fx[x.fx.length-1];end.set(s.id,lf?[lf[0],lf[1],0]:[pe,0,0]);fin(x)};
   E.concat(N).forEach(x=>{if(!x.n)ready(x)});
   for(let g=0;g<1e7;g++){let x=G.H.length?G.pop():null;if(!x){/* safety: should not happen (links have no loops) */x=E.find(y=>!y.f&&!y.inH);if(!x)break;x.d0=x.e0;x.k0=0;x.o0=0;x.by=null}
     else if(x.tq){/* only the newest token of a machine counts: the older ones were pushed before it last changed */const qq=x.tq;if(x.v!==qq.tv||!qq.W.H.length)continue;x=qq.W.pop()}
@@ -14749,6 +14766,9 @@ function pplIssues(p,o){o=o||{};const EB=o.EB||pplEmpBy(),D=o.D||pplErpDepts(),o
   if((p.steps||[]).length){const LK=pplLinks(p),by=new Map(p.steps.map(x=>[x.id,x])),mv=p.steps.filter(s=>s.qw&&!s.done&&!s.st);
     if(mv.length)add("g",`⏩ ${mv.length} step${mv.length===1?"":"s"} moved later to start after the step${mv.length===1?"":"s"} they wait for: ${mv.slice(0,3).map(s=>pplStepName(s)+" after "+String(s.qw).split("|")[0]+" ("+pplD(s.ps)+")").join("; ")}${mv.length>3?"; …":""}`);
     p.steps.forEach(s=>{if(!s.st||s.done)return;const b=(LK.L.get(s.id)||[]).map(id=>by.get(id)).find(y=>y&&!y.done&&y.pe&&y.pe>s.st);if(b)add("g",`Started before what it waits for: ${pplStepName(s)} started ${pplD(s.st)}, ${pplStepName(b)} ends ${pplD(b.pe)}`)})}
+  /* machine sheet jobs keep the sheet's dates even when a step they wait for (programming, grinding, material) is planned later: say which */
+  if((p.steps||[]).length){const LK=pplLinks(p),by=new Map(p.steps.map(x=>[x.id,x])),E=[];p.steps.forEach(s=>{if(!s.msh||s.st||s.done||!s.ps)return;const b=(LK.L.get(s.id)||[]).map(id=>by.get(id)).find(y=>y&&!y.done&&y.pe&&y.pe>=s.ps);if(b)E.push(`${pplStepName(s)} ${pplD(s.ps)} but ${pplStepName(b)} ends ${pplD(b.pe)}`)});
+    if(E.length)add("g",`Machine sheet date before the step it waits for (${E.length}): ${E.slice(0,3).join("; ")}${E.length>3?"; …":""}. Bring that step earlier, or the VMC job will wait.`)}
   const S=p.steps||[];S.forEach(s=>{who(s.who,s.plate?s.op:s.op);if(s.mac&&!pplMacOk(s.mac,pplOpPl(s.op,pl))){const n=pplMacFind(s.mac,pplOpPl(s.op,pl)).length;add("m",n>1?`${s.mac}: ${n} machines have this name in Maintenance, pick one (${s.op})`:`${s.mac}: not in Maintenance > machines (${s.op})`)}if(s.dept&&!pplDeptOk(s.dept,D))add("d",`${s.dept}: no such department in the ERP (${s.op})`)});
   const T=pplSet();pplCols(S).forEach(c=>{const L=S.filter(s=>s.g==="op"&&s.op===c&&!s.done),mt=(T.ops.find(a=>a[0]===c)||[])[3]||"";
     if(L.some(s=>!s.who))add("g",`${c}: ${L.filter(s=>!s.who).length} plate${L.filter(s=>!s.who).length===1?"":"s"} with no person`);if(mt&&L.some(s=>!s.mac))add("g",`${c}: no machine picked`);const opl=pplOpPl(c,pl),opa=T.ops.find(a=>a[0]===c)||[];if(mt&&!pplMacs(opl,mt).length&&!String(opa[4]||"").split(",").some(x=>x.trim()&&pplMacFind(x,opl).length))add("m",`${c}: no ${mt} machine in Maintenance for ${plantName(pl)||pl}`)});
