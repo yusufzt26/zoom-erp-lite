@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#1d3346">
-<meta name="zt-build" content="4d8be2a31ba4">
+<meta name="zt-build" content="567529b24ae0">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/favicon.png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
@@ -12149,6 +12149,19 @@ function pplPdiAdd(p){const S=p&&p.steps;if(!S||!S.length||S.some(pplIsPdi))retu
 function pplPdiFill(){if(!me||!plans.length||!(pplEd()||isRole("Admin","Director")))return 0;let n=0;const at=new Date().toISOString();
   pplLive().forEach(p=>{try{if(pplPdiAdd(p)){n++;p.at=at;p.by=me.name}}catch(e){console.error(e)}});if(n){savePlans();PDI_C=null}return n}
 setTimeout(()=>{try{pplPdiFill()}catch(e){console.error(e)}},3000);
+/* CLOCK HOURS IN SAVED PLANS (owner 2026-12-16 "after clock hour change is deployed, whether our existing projects will get update or we have
+   manually change it"): once per plan (p.clk), a few seconds after the app opens, a planner / Admin / Director re-dates every open person step
+   with hours whose end date is still the old one worked out from its hours on the first shift (11-12 h a day); the end becomes start + clock
+   hours, steps linked after it move up (pplFlow), then the person / machine queue runs again. An end date the planner typed himself (not the old
+   worked-out one) is kept. Done and started steps, machine steps and outside work are not touched. */
+function pplClockFill(){if(!me||!plans.length||!(pplEd()||isRole("Admin","Director")))return 0;const T=pplSet(),SH=T.shifts&&T.shifts.length?T.shifts:[["Day","08:00","20:00"]],c1=pplShH(SH[0])||T.hpd||22;
+  const old=(ps,h)=>pplWdAdd(ps,Math.max(1,Math.ceil(h/c1-1e-9))-1),at=new Date().toISOString();let n=0;
+  pplLive().forEach(p=>{if(p.clk)return;try{const ids=[];(p.steps||[]).forEach(s=>{const h=+s.hrs;if(!(h>0)||s.done||s.st||s.out||s.mac||!s.ps)return;
+      const fix=o=>{if(!o||!o.ps)return false;const e=pplEndOf(s,o.ps,h),w=pplWaitStep(s);if(!e||o.pe===e)return false;if(o.pe===old(o.ps,h)||w&&String(o.pe||"")>e){o.pe=e;return true}return false};
+      const a=fix(s.q0);if(fix(s)){if(s.q0&&a){s.qpe=s.pe}ids.push(s.id)}else if(a)ids.push(s.id)});
+    p.clk=1;n++;if(ids.length){p.at=at;p.by=me.name;let mv=[];try{mv=pplFlow(p,ids)}catch(e){console.error(e)}pplLog(p,`Clock hours: ${ids.length} step${ids.length===1?"":"s"} with hours re-dated (24 h a day)${mv.length?`, ${mv.length} linked step${mv.length===1?"":"s"} moved up`:""}`)}}catch(e){console.error(e)}});
+  if(n){savePlans();try{pplRequeue()}catch(e){console.error(e)}}return n}
+setTimeout(()=>{try{pplClockFill()}catch(e){console.error(e)}},3500);
 /* a Done tick on the PDI step opens the PDI window; Dispatched waits for the PDI. false = stop the tick */
 function pplDoneGate(p,s){if(pplIsPdi(s)){setTimeout(()=>pdiWin(p.id),0);return false}if(pplIsDsp(s)&&!pdiOk(pplRec(p.id)||p)){pdiStop(p.id);return false}return true}
 const pdiWhoTxt=p=>{const s=pdiStep(p),w=s?s.who:(()=>{const r=pdiRows().find(r=>r.p===p);return r?pdiSug(r):""})();return`QC${w?" · "+w:""}`};

@@ -19,3 +19,9 @@ assert.ok(F.includes("||T.hpd||22:24,E=new Map()") && F.includes("else if(h>0&&p
 assert.ok(body("function pplRequeue(){", "function pplLoad(").includes("o.pe=pplClockEnd(o.ps,s.hrs)"), "old longer end dates of waiting steps corrected on the next save");
 assert.ok(body("function pplFit(p,v){", "/* STEEL").includes("if(pplWaitStep(s)&&+s.hrs>0)return Math.ceil(+s.hrs/24-1e-9)"), "dates from final data take the typed hours of a waiting step");
 console.log("clock hours ok");
+// saved plans re-dated once after deploy (owner 2026-12-16 "whether our existing projects will get update or we have manually change it")
+const CF = body("function pplClockFill(){", "setTimeout(()=>{try{pplClockFill()}");
+assert.ok(CF.includes("if(p.clk)return") && CF.includes("p.clk=1") && CF.includes("o.pe===old(o.ps,h)"), "once per plan, only ends still worked out by the old rule");
+assert.ok(CF.includes("mv=pplFlow(p,ids)") && CF.includes("pplRequeue()") && CF.includes("Clock hours: "), "linked steps follow, queue runs again, logged");
+assert.ok(app.includes("setTimeout(()=>{try{pplClockFill()}catch(e){console.error(e)}},3500);"), "runs a few seconds after the app opens");
+console.log("clock hours saved plans ok");
