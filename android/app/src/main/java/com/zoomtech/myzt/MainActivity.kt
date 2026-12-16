@@ -117,8 +117,8 @@ class MainActivity : ComponentActivity() {
         else web.loadUrl(BuildConfig.SITE + "/my" + (if (tab != null) "#t=$tab" else ""))
     }
 
-    /** MY ZT tab an alert asks to open (home, pay, apply, kz, mnt, more), or null. */
-    private fun tabOf(i: Intent?): String? = i?.getStringExtra("t")?.takeIf { it.matches(Regex("home|pay|apply|kz|mnt|more")) }
+    /** MY ZT tab an alert asks to open (home, pay, apply, kz, mnt, att, news, more), or null. */
+    private fun tabOf(i: Intent?): String? = i?.getStringExtra("t")?.takeIf { it.matches(Regex("home|pay|pout|apply|kz|mnt|att|news|more")) }
 
     // an alert tapped while the app is already open: switch to its screen
     override fun onNewIntent(intent: Intent) {
