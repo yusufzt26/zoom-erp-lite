@@ -11615,11 +11615,11 @@ const PPL_OPS0=[["Roughing programming","Programmer","prog",""],["VMC roughing",
   ["Gun drilling","Projects","plan","Gun drilling","","","P1"],["Bench work","Tool Room","tre","","CORMAX Z3040X13 (RD/01), KITCHEN WALKER KWM32/1000 (RD/02), TAPPING MACHINE (TM/01), TAPPING MACHINE (TM/02)"],
   ["Final grinding","Grinding","","Surface grinder","OKAMOTO ACC64DX (SG/04), OKAMOTO 155DX (SG/02), FREE PORT SGS1512 AHD (SG/03), KURODA GS-BMH (SG/05), DOWEL M7 125A (SG/06), OKAMOTO (SG/07)"],
   ["Cylindrical grinding","Grinding","","Cylindrical grinder",""],
-  ["Feature inspection","QC","",""],["CMM","QC","","CMM","ACCURATE CNC (CMM/01)"],["Side setting / Angular","Tool Room","tre","","M1TR 4KS (VTM/01)"]];
+  ["Feature inspection","QC","",""],["CMM","QC","","CMM","ACCURATE CNC (CMM/01)"],["Side setting / Angular","VMC","","VMC",""]];
 /* who can do each operation / step (sheet 1 "Can do" + sheet 6). Used for steps that have no Stage 1 person: the least busy one is filled in.
    Owner: operators later; for now the supervisor or HOD marks Start / Done. */
 const PPL_OPTEAM0={"VMC roughing":["Durgesh"],"VMC finishing":["Durgesh"],"Bench work":["Mustakeen","Sandeep","Durgesh","Surendra","Ranjan","Dinesh","Deepu"],"Final grinding":["Sunil","Janardan","Jagtap","Vishnu","Pratigya"],
-  "Feature inspection":["Nilesh","Hemant","Sudeep","Nargis","Mayuri","Akhilesh"],"Program cross checking":["Binay","Randhir","Santosh","Pramesh"],"CMM":["Nilesh","Sudeep"],"Side setting / Angular":["Deepu","Surendra","Ranjan","Dinesh","Durgesh"],"2D child part checking":["Hemant","Mayuri","Nargis","Akhilesh"],
+  "Feature inspection":["Nilesh","Hemant","Sudeep","Nargis","Mayuri","Akhilesh"],"Program cross checking":["Binay","Randhir","Santosh","Pramesh"],"CMM":["Nilesh","Sudeep"],"2D child part checking":["Hemant","Mayuri","Nargis","Akhilesh"],
   "Pre assembly":["Deepu","Surendra","Ranjan","Dinesh","Durgesh"],"Core assembly":["Deepu","Surendra","Ranjan","Dinesh","Durgesh"],"Cavity assembly":["Deepu","Surendra","Ranjan","Dinesh","Durgesh"],"Child parts suiting":["Deepu","Surendra","Ranjan","Dinesh","Durgesh"],
   "Ready for dispatch":["Deepu","Surendra","Ranjan","Dinesh","Durgesh"],"PDI report to customer":["Hemant","Nargis","Mayuri","Akhilesh","Sudeep","Nilesh"],"Dispatched":["Anupma"],"Delivered to customer":["Anupma"]};
 /* time to close in working days, per class A / B / C / D (sheet 5) */
@@ -11711,13 +11711,18 @@ const pplPlCyl=(s,L)=>{if(!(s.plates&&s.plates.length))return L;const R=Array.is
    Outer clean cut used to carry department "Programmer" and the Stage 1 Planning person, so plans showed the planner or a CAM programmer on
    machine work. Masters saved that way are read as department VMC with no Stage 1 person (the VMC team in Masters > Operation people, else the
    least busy VMC person, is filled in); programming steps stay with CAM (Stage 1 Programming / Program checking). */
-const pplVmcOpN=op=>/^\s*vmc\s+(roughing|finishing)\b/i.test(String(op||""))||pplOccOp(op);
+const pplVmcOpN=op=>/^\s*vmc\s+(roughing|finishing)\b/i.test(String(op||""))||pplOccOp(op)||pplSideOp(op);
+/* SIDE SETTING / ANGULAR (owner 2026-12-16 "side setting and angular machining is part vmc department, and vmc machining job, presently it is
+   showing in tool room people"): a VMC machine job like roughing / finishing. Masters used to say Tool Room, Stage 1 Tool room person and the
+   vertical turret mill (VTM/01, a Bench milling machine); saved masters are read as VMC, no Stage 1 person, machine type VMC, non-VMC machines dropped. */
+const pplSideOp=op=>/side\s*setting|^\s*angular\b/i.test(String(op||""));
 const pplProgD=d=>/^\s*(prog|cam\b)/i.test(String(d||""));
 /* speed: pplSet runs many times a click, so each list is worked out once per saved list (same array = same answer) and kept as it is when nothing changes */
 const PPL_VMC_M=new WeakMap(),pplVmcMap=(L,k,f)=>{if(!Array.isArray(L))return L;let m=PPL_VMC_M.get(L);if(!m)PPL_VMC_M.set(L,m={});if(m[k])return m[k];let ch=0;
   const r=L.map(a=>{const b=f(a);if(b!==a)ch=1;return b});return m[k]=ch?r:L};
 function pplVmcSet(T){const fx=a=>!/program/i.test(a[0])&&(pplProgD(a[1])||!String(a[1]||"").trim())?[a[0],"VMC",["plan","prog","pchk"].includes(a[2])?"":a[2]].concat(a.slice(3)):a;
-  T.pre=pplVmcMap(T.pre,"p",a=>pplVmcOpN(a[0])?fx(a):a);T.post=pplVmcMap(T.post,"p",a=>pplVmcOpN(a[0])?fx(a):a);T.ops=pplVmcMap(T.ops,"o",a=>pplVmcOpN(a[0])||key(a[3])==="VMC"?fx(a):a);
+  const sx=a=>{const b=a.slice();b[1]="VMC";b[2]="";b[3]="VMC";b[4]=String(b[4]||"").split(",").map(x=>x.trim()).filter(x=>x&&!/\((VTM|RD|TM)\//i.test(x)).join(", ");return b.length===a.length&&b.every((v,i)=>v===a[i])?a:b};
+  T.pre=pplVmcMap(T.pre,"p",a=>pplVmcOpN(a[0])?fx(a):a);T.post=pplVmcMap(T.post,"p",a=>pplVmcOpN(a[0])?fx(a):a);T.ops=pplVmcMap(T.ops,"o",a=>pplSideOp(a[0])?sx(a):pplVmcOpN(a[0])||key(a[3])==="VMC"?fx(a):a);
   T.cproute=pplVmcMap(T.cproute,"c",a=>pplVmcOpN(a[2])&&pplProgD(a[3])?a.slice(0,3).concat(["VMC"],a.slice(4)):a);T.ops=pplVmcMap(T.ops,"g",pplGunFix);return T}
 /* gun drilling is done only on Plant 1's gun drills and Plant 1 people pick the machine (owner 2026-12-16 "in planning, for gun drilling show
    only plant 1"): a gun drilling operation always takes its machines from Plant 1 (Masters "Machines from"), and machine type Gun drilling when
@@ -11730,7 +11735,9 @@ const pplGunFix=a=>{if(!pplGunOp(a)||(a[6]===PPL_GUN_PL&&String(a[3]||"").trim()
 const pplOpRow=(T,op)=>T.ops.find(a=>a[0]===op)||(pplGunOp([op])?pplGunFix([op]):null);
 /* a saved step that is VMC machine work (not programming), and the department it belongs to (old "Programmer" = VMC) */
 const pplVmcWork=(s,T)=>!!s&&!/program/i.test(String(s.op||""))&&(pplVmcOpN(s.op)||(s.g==="op"&&pplIsVmcOp(s.op,T)));
-const pplStepDept=(s,T)=>pplVmcWork(s,T)&&(pplProgD(s.dept)||!String(s.dept||"").trim())?"VMC":String(s.dept||"");
+const pplStepDept=(s,T)=>pplVmcWork(s,T)&&(pplProgD(s.dept)||!String(s.dept||"").trim()||pplSideOp(s.op))?"VMC":String(s.dept||"");
+/* a side setting step not started yet on a machine that is not a VMC (the old default VTM/01): the machine is taken off, auto-fill picks a VMC */
+const pplSideMacBad=(s,pl)=>{if(!pplSideOp(s.op)||!s.mac||s.st||s.done)return false;const f=pplMacFind(s.mac,pl);return!!f.length&&!f.some(m=>key(m.type)==="VMC")};
 /* roughing on every plate (owner 2026-12-16): masters saved before that carry the sheet's "no roughing" on 12 plates; those three are dropped
    from "Operations a plate does not need" until the masters are saved again (s.rgAll), after which the planner's own list is kept as saved */
 const PPL_RGH=["Roughing programming","VMC roughing","Rough grinding"];
@@ -11954,6 +11961,16 @@ const pplDeptKeys=d=>{const k=String(d||"").trim();return!k||/program/i.test(k)?
 const pplInDept=(ed,d)=>pplDeptIs(ed,d)||(/^project|^planning/i.test(String(d).trim())&&/^project|^planning/i.test(String(ed||"").trim()));
 function pplDeptPeople(d,pl){if(!pplDeptKeys(d))return null;const C=idx("emps:pplDP",emps,()=>new Map()),ck=key(d)+"\u0001"+(pl||"");if(C.has(ck))return C.get(ck);const r=pplDeptPeople0(d,pl);C.set(ck,r);return r}
 function pplDeptPeople0(d,pl){const t=today();return[...new Set(emps.filter(e=>e.name&&pplInDept(e.dept,d)&&(!pl||!e.plant||e.plant===pl)&&!(e.dol&&e.dol<t)).map(e=>String(e.name).trim()))].sort((a,b)=>a.localeCompare(b))}
+/* VMC HOD (owner 2026-12-16 "vmc machine roughing and finishing is selecting operator name, where as it is required as VMC hod name, hod will
+   allot operator name later"): VMC machine steps (roughing, finishing, outer clean cut, side setting / angular) are given to the VMC HOD of the plant,
+   not to an operator; the HOD allots the operator later (👷 shift plan). HOD = VMC employee whose designation says HOD / head / in charge, else the
+   Masters department HOD or a "Department head" user of VMC matched to a VMC employee. "" = none known: the old least-busy VMC person is used. */
+function pplVmcHod(pl){const C=idx("emps:pplVH",emps,()=>new Map()),k=pl||"";if(C.has(k))return C.get(k);const t=today();
+  const E=emps.filter(e=>e.name&&pplInDept(e.dept,"VMC")&&(!pl||!e.plant||e.plant===pl)&&!(e.dol&&e.dol<t)&&!/^left/i.test(String(e.status||"")));
+  let h=E.find(e=>/\bhod\b|\bhead\b|in\s*-?\s*charge/i.test(String(e.desig||"")));
+  if(!h){const H=[hodOf("VMC")].concat((M.users||[]).filter(u=>u.role==="Department head"&&pplDeptIs(u.dept,"VMC")&&(!pl||!u.plant||u.plant===pl)).map(u=>u.name)).filter(Boolean);
+    for(const n of H){h=E.find(e=>key(e.name)===key(n))||E.find(e=>pplW1(e.name)===pplW1(n));if(h)break}}
+  const r=h?String(h.name).trim():"";C.set(k,r);return r}
 /* strict (for suggestions): a name not in the Employee master is not suggested for a department that has people.
    Otherwise false only when the name is a known employee of another department and that department has people; unknown names are the Data check's job */
 function pplInDeptOk(n,d,pl,EB,strict){if(!String(n||"").trim())return true;const L=pplDeptPeople(d,pl);if(!L||!L.length)return true;const r=pplWho(n,pl,EB);
@@ -11999,7 +12016,7 @@ function pplTemplate(p,v){const T=pplSet(),s1=p.s1||{},pb=(v&&v.pb)||{},no=x=>/^
 const pplOpCnt=()=>{const c=new Map();pplLive().forEach(o=>(o.steps||[]).forEach(s=>{if(!s.done&&s.who)c.set(pplW1(s.who),(c.get(pplW1(s.who))||0)+1)}));return c};
 function pplOpWho(steps,pl,skipId,cnt0){const T=pplSet(),Tm=new Map(Object.keys(T.opTeam||{}).map(k=>[key(k),T.opTeam[k]]));const cnt=cnt0||new Map(),EB=pplEmpBy(),t=today();
   if(!cnt0)pplLive().forEach(o=>{if(skipId&&key(o.id)===key(skipId))return;(o.steps||[]).forEach(s=>{if(!s.done&&s.who)cnt.set(pplW1(s.who),(cnt.get(pplW1(s.who))||0)+1)})});
-  steps.forEach(s=>{if(s.who||s.done)return;let L=Tm.get(key(s.op));if(pplProgStep(s)){L=(L||[]).filter(n=>pplCamOk(n,pl,EB));if(!L.length)L=pplCamPeople(pl)}
+  steps.forEach(s=>{if(s.who||s.done)return;if(pplVmcWork(s,T)){const h=pplVmcHod(pl);if(h){s.who=h;return}}let L=Tm.get(key(s.op));if(pplProgStep(s)){L=(L||[]).filter(n=>pplCamOk(n,pl,EB));if(!L.length)L=pplCamPeople(pl)}
     else{const sd=pplStepDept(s,T),DP=pplDeptPeople(sd,pl);if(DP&&DP.length){L=(L||[]).filter(n=>pplInDeptOk(n,sd,pl,EB,1));if(!L.length)L=DP}}if(!L||!L.length)return;const C=L.map((n,i)=>{const w=pplWho(n,pl,EB);return{n:w.e&&w.k==="ok"?String(w.e.name).trim():n,left:w.k==="left",i,c:cnt.get(pplW1(n))||0}}).filter(x=>!x.left);
     if(!C.length)return;C.sort((a,b)=>a.c-b.c||a.i-b.i);s.who=C[0].n;cnt.set(pplW1(C[0].n),C[0].c+1)})}
 /* dates fitted back from the planned dispatch: first 30% of the working days for design / purchase / programming (one after another),
@@ -12495,18 +12512,21 @@ function pplVmcWrong(n,pl,EB){n=String(n||"").trim();if(!n)return false;const w=
   if(w.k==="many"?w.L.some(o=>!o.left&&pplCamDept(o.e.dept)):(w.k==="ok"||w.k==="plant")&&pplCamDept(w.e.dept))return true;return!pplInDeptOk(n,"VMC",pl,EB)}
 function pplVmcFix(p,T,EB,cnt){T=T||pplSet();EB=EB||pplEmpBy();const pl=p.plant,s1=p.s1||{},C=[];
   (p.steps||[]).forEach(s=>{if(s.done)return;
-    if(pplVmcWork(s,T)){const d=pplStepDept(s,T),bad=pplVmcWrong(s.who,pl,EB);if(bad||d!==s.dept)C.push({s,c:Object.assign({},s,{who:bad?"":s.who,dept:d})});return}
+    if(pplVmcWork(s,T)){const d=pplStepDept(s,T),h=pplVmcHod(pl),bad=h?!pplSame(s.who,h):pplVmcWrong(s.who,pl,EB),mb=pplSideMacBad(s,pl);if(bad||mb||d!==s.dept)C.push({s,c:Object.assign({},s,{who:bad?h:s.who,dept:d,mac:mb?"":s.mac})});return}
     if(!pplProgStep(s)||!String(s.who||"").trim()||pplWho(s.who,pl,EB).k==="miss")return;const ck=/check/i.test(s.op),n=String(s1[ck?"pchk":"prog"]||"").trim(),nOk=!!n&&pplCamOk(n,pl,EB)&&pplWho(n,pl,EB).k!=="miss";
     /* not CAM -> the Stage 1 person; cross checking on the plan's own programmer (checking their own program) -> the Stage 1 Program checking person */
     if(!pplCamOk(s.who,pl,EB))C.push({s,c:Object.assign({},s,{who:nOk?n:"",dept:pplProgD(s.dept)?s.dept:"Programmer"})});
     else if(ck&&nOk&&!pplSame(s.who,n)&&pplSame(s.who,s1.prog))C.push({s,c:Object.assign({},s,{who:n})})});
   const E=C.filter(x=>!x.c.who).map(x=>x.c);if(E.length)pplOpWho(E,pl,p.id,cnt);
-  return C.filter(x=>x.c.who!==x.s.who||x.c.dept!==x.s.dept).map(x=>[x.s,x.c.who||x.s.who,x.c.dept])}
+  /* no new person found (e.g. no CAM people in the plant) and nothing else changes = not listed, so the count can reach 0 */
+  return C.filter(x=>(x.c.who||x.s.who)!==x.s.who||x.c.dept!==x.s.dept||x.c.mac!==x.s.mac).map(x=>x.c.mac!==x.s.mac?[x.s,x.c.who||x.s.who,x.c.dept,""]:[x.s,x.c.who||x.s.who,x.c.dept])}
 async function pplVmcFixAll(){if(!pplEd())return;const T=pplSet(),EB=pplEmpBy(),CN=pplOpCnt(),F=pplOpenRows().filter(x=>x.p).map(x=>({p:x.p,L:pplVmcFix(x.p,T,EB,CN)})).filter(x=>x.L.length);if(!F.length)return;
   const n=F.reduce((a,x)=>a+x.L.length,0),w=F.reduce((a,x)=>a+x.L.filter(([s,nw])=>nw!==s.who).length,0);
-  if(!(await zAsk(`Correct ${n} open step${n===1?"":"s"} in ${F.length} plan${F.length===1?"":"s"}? ${w} get a new person (VMC work to the VMC team, programming to CAM); the rest only move to department VMC. Steps already Done are not changed.`,"Correct steps")))return;
+  if(!(await zAsk(`Correct ${n} open step${n===1?"":"s"} in ${F.length} plan${F.length===1?"":"s"}? ${w} get a new person (VMC work to the VMC HOD, programming to CAM); the rest only move to department VMC (side setting / angular steps on a non-VMC machine get a VMC machine). Steps already Done are not changed.`,"Correct steps")))return;
   F.forEach(({p,L})=>{const W=L.filter(([s,nw])=>nw!==s.who);if(W.length)pplLog(p,`VMC / programming steps given to the right person: ${W.slice(0,10).map(([s,nw])=>pplStepName(s)+" "+(s.who||"-")+" → "+nw).join(", ")}${W.length>10?" …":""}`);
-    if(L.length>W.length)pplLog(p,`${L.length-W.length} VMC step${L.length-W.length===1?"":"s"} moved from department Programmer to VMC`);L.forEach(([s,nw,d])=>{s.who=nw;s.dept=d});
+    if(L.length>W.length)pplLog(p,`${L.length-W.length} VMC step${L.length-W.length===1?"":"s"} moved to department VMC`);const MC=L.filter(x=>x.length>3);
+    if(MC.length)pplLog(p,`Side setting / Angular taken off a non-VMC machine (VMC picked by auto-fill): ${MC.slice(0,10).map(([s])=>pplStepName(s)+" "+(s.mac||"-")).join(", ")}`);
+    L.forEach(x=>{const[s,nw,d]=x;s.who=nw;s.dept=d;if(x.length>3){s.mac="";delete s.mA}});
     if(pplW&&key(pplW.p.id)===key(p.id))pplW.p=p;pplPut(p)});toast(`${n} step${n===1?"":"s"} corrected`);renderPpl();if(pplW&&$("#pplWin"))pplDraw()}
 /* ROUGHING ON EVERY PLATE (owner 2026-12-16 "vmc roughing is not showing for some plates, it is required plates, if not required planner will press
    cross mark and remove it"). Plans made before that left Roughing programming > VMC roughing > Rough grinding out of 12 plates (Top plate, Spacer,
@@ -14889,7 +14909,7 @@ function pplCheckHTML(){const T=pplSet(),D=pplErpDepts(),P=pplErpProcs(),EB=pplE
   /* VMC / programming steps on the wrong person (owner 2026-12-13) */
   const CN=pplEd()?pplOpCnt():null,vmcL=pplEd()?R.filter(x=>x.p).map(x=>({no:x.r.no,L:pplVmcFix(x.p,T,EB,CN)})).filter(x=>x.L.length):[],vmcN=vmcL.reduce((a,x)=>a+x.L.length,0),
     vmcW=vmcL.map(x=>({no:x.no,L:x.L.filter(([s,nw])=>nw!==s.who)})).filter(x=>x.L.length),vmcP=vmcW.reduce((a,x)=>a+x.L.length,0);
-  const vmcBox=vmcN?`<div class="pplbox" style="border-color:var(--warn)"><div class="pplh" style="color:var(--warn)">⚠ VMC and programming steps on the wrong person <span class="chip pl-a">${vmcN} to look at</span></div><div style="padding:6px 10px"><div class="note">VMC roughing, VMC finishing and Outer clean cut are VMC work: they go to the VMC team (Masters &gt; Operation people, else the least busy VMC person), not to the programmer or the planner. Programming and program cross checking stay with CAM: the plan's Stage 1 Programming / Program checking person.${vmcN>vmcP?` ${vmcN-vmcP} VMC step${vmcN-vmcP===1?"":"s"} only move from department Programmer to VMC (same person).`:""}</div>
+  const vmcBox=vmcN?`<div class="pplbox" style="border-color:var(--warn)"><div class="pplh" style="color:var(--warn)">⚠ VMC and programming steps on the wrong person <span class="chip pl-a">${vmcN} to look at</span></div><div style="padding:6px 10px"><div class="note">VMC roughing, VMC finishing, Outer clean cut and Side setting / Angular are VMC work: they go to the VMC HOD (the HOD allots the operator later in the 👷 shift plan), not to an operator, the programmer or the planner. Programming and program cross checking stay with CAM: the plan's Stage 1 Programming / Program checking person.${vmcN>vmcP?` ${vmcN-vmcP} VMC step${vmcN-vmcP===1?"":"s"} only move to department VMC (same person).`:""}</div>
     ${vmcW.length?`<ul style="margin:4px 0 0 18px;padding:0">${vmcW.slice(0,10).map(x=>`<li><b>${esc(x.no)}</b>: ${x.L.slice(0,6).map(([s,w])=>`${esc(pplStepName(s))} <span class="note">${esc(s.who||"-")} → </span><b>${esc(w)}</b>`).join(", ")}${x.L.length>6?` <span class="note">and ${x.L.length-6} more</span>`:""}</li>`).join("")}</ul>${vmcW.length>10?`<div class="note">and ${vmcW.length-10} more plans (${vmcP} people to change in all)</div>`:""}`:""}
     <div class="row" style="gap:8px;margin-top:6px"><button class="btn primary" type="button" id="ppl-vmcfix">Correct ${vmcN} step${vmcN===1?"":"s"}</button></div></div></div>`:"";
   /* plates with no VMC roughing (owner 2026-12-16) */
