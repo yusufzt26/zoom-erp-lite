@@ -11817,8 +11817,16 @@ function pplProj(p,t,fin){t=t||today();if(!p)return{k:"np",t:"Not planned",c:"pl
   const d=S.filter(s=>s.done).length,L=S.filter(s=>pplSt(s,t)==="late"),mx=Math.max(0,...L.map(s=>pplDiff(t,s.pe))),nx=S.filter(s=>!s.done).sort((a,b)=>String(a.ps||"9").localeCompare(String(b.ps||"9")))[0]||null;
   const k=d===S.length?"ok":L.length&&mx>=2?"late":L.length?"risk":"ok";return{k,t:d===S.length?"All done":k==="late"?"Late":k==="risk"?"At risk":"On time",c:k==="late"?"pl-r":k==="risk"?"pl-a":"pl-g",n:S.length,d,late:L.length,mx,nx}}
 /* END DATE FROM START + HOURS (owner 2026-12-10 "when we enter hours and start date, if job finishing in same day, end date is not calculating"):
-   a machine step gets all the shifts of a day (Masters > Calendar), a person the first shift; same day when the hours fit; weekly off + holidays skipped */
-function pplEndOf(s,ps,hrs){const h=+hrs;if(!ps||!(h>0))return"";const T=pplSet(),SH=T.shifts&&T.shifts.length?T.shifts:[["Day","08:00","20:00"]],cap=(s&&s.mac?SH.reduce((a,x)=>a+pplShH(x),0):pplShH(SH[0]))||T.hpd||22;
+   a machine step gets all the shifts of a day (Masters > Calendar); a person step counts CLOCK hours, 24 a day (owner 2026-12-16 "if hours are
+   entered it should take clock hours for all the activities": 48 h = 2 days; before it was the first shift, 12 h a day = 4 days); same day when
+   the hours fit; holidays skipped */
+/* WAITING STEPS COUNT CLOCK HOURS (owner 2026-12-16 "raw steel receival is only 72 hours, where as it is showing 6 days"): a step before the plates
+   that only waits for a supplier / vendor (Raw steel received, Pre-machining (vendor), Material received, BOP / child part receival) runs day and
+   night: 72 h = 3 days, 48 h = 2 days, Sundays and holidays included. It is not the Purchase person's work, so it does not queue behind his
+   other steps (before: hours were laid on the person's first shift, 12 h a day, one job after another). The next step starts the day after. */
+const pplWaitStep=s=>!!s&&s.g==="pre"&&!s.out&&/receiv|pre-?machining|\(vendor\)/i.test(String(s.op||""));
+const pplClockEnd=(ps,h)=>pplAdd(ps,Math.max(1,Math.ceil(+h/24-1e-9))-1);
+function pplEndOf(s,ps,hrs){const h=+hrs;if(!ps||!(h>0))return"";if(pplWaitStep(s))return pplClockEnd(ps,h);const T=pplSet(),SH=T.shifts&&T.shifts.length?T.shifts:[["Day","08:00","20:00"]],cap=s&&s.mac?SH.reduce((a,x)=>a+pplShH(x),0)||T.hpd||22:24;
   return pplWdAdd(ps,Math.max(1,Math.ceil(h/cap-1e-9))-1)}
 const pplAutoEnd=s=>{if(!s||s.out||s.done)return false;const e=pplEndOf(s,s.ps,s.hrs);if(!e||e===s.pe)return false;s.pe=e;return true};
 /* Quick fill column filters (owner 2026-12-10 "add filter here", "i wanted to type option"): type a few letters in a box under a heading;
@@ -11835,19 +11843,19 @@ function pplQfFilterDom(d,p){const W=pplW;if(!W)return;const QF=W.qflt||{},by=ne
 /* LIVE RE-FLOW (owner 2026-12-10 "as we enter any operation date or update, next operation connected should take next date possible as
    immediate as possible and it should happen live during planning"): after a date / hours change, every step linked after it (pplLinks, all the
    way down) moves to the first slot after the last step it waits for, earlier or later. Hours are counted to the part of the day (machine: all
-   shifts, person: first shift), so short jobs follow in the same day; a step with no hours keeps its working days; after a step with no hours
+   shifts, person: 24 clock hours a day), so short jobs follow in the same day; a step with no hours keeps its working days; after a step with no hours
    the next one may start the day it ends (same rule as the machine queue). The edited step keeps what was typed; done, started and sent-outside steps stay. Machine capacity is applied on Save (queue).
    Returns the steps moved. */
 function pplFlow(p,ids){const T=pplSet(),LK=pplLinks(p,T),by=new Map((p.steps||[]).map(s=>[s.id,s])),kids=new Map();
   LK.L.forEach((w,id)=>w.forEach(x=>(kids.get(x)||kids.set(x,[]).get(x)).push(id)));
   const D=new Set(),stk=ids.slice();while(stk.length){const id=stk.pop();(kids.get(id)||[]).forEach(k=>{if(!D.has(k)){D.add(k);stk.push(k)}})}ids.forEach(i=>D.delete(i));if(!D.size)return[];
-  const SH=T.shifts&&T.shifts.length?T.shifts:[["Day","08:00","20:00"]],cap=s=>(s.mac?SH.reduce((a,x)=>a+pplShH(x),0):pplShH(SH[0]))||T.hpd||22,E=new Map(),mv=[];
-  const endOf=s=>{if(E.has(s.id))return E.get(s.id);if(s.done)return[s.done,1];const e=s.pe||s.ps;if(!e)return null;const h=+s.hrs;let f=1;
+  const SH=T.shifts&&T.shifts.length?T.shifts:[["Day","08:00","20:00"]],cap=s=>s.mac?SH.reduce((a,x)=>a+pplShH(x),0)||T.hpd||22:24,E=new Map(),mv=[];
+  const endOf=s=>{if(E.has(s.id))return E.get(s.id);if(s.done)return[s.done,1];const e=s.pe||s.ps;if(!e)return null;const h=+s.hrs;let f=1;if(h>0&&pplWaitStep(s))return[pplAdd(e,1),0];
     if(h>0&&!s.out&&s.ps&&pplEndOf(s,s.ps,h)===e){const x=h/cap(s),r=x-Math.floor(x);if(r>1e-6)f=r}return[e,f]};
   LK.order.forEach(s=>{if(!D.has(s.id)||s.done||s.st||(s.out&&s.out.rc)||s.hold)return;let d="",f=0;
     (LK.L.get(s.id)||[]).forEach(id=>{const y=by.get(id),e=y&&endOf(y);if(e&&(e[0]>d||(e[0]===d&&e[1]>f))){d=e[0];f=e[1]}});if(!d)return;
     /* after a step with no hours (whole days, e.g. Steel receival) the next one can start that same day, as the machine queue does */if(f>=1-1e-6)f=0;d=pplWd(d);const h=+s.hrs;let ps=d,pe,fe=1;
-    if(pplIsDsp(s)){ps=pplWdAdd(d,T.dsp);pe=ps}else if(h>0&&!s.out&&!pplDspStep(s)){const x=f+h/cap(s),n=Math.max(1,Math.ceil(x-1e-6));pe=pplWdAdd(ps,n-1);fe=x-(n-1)}
+    if(pplIsDsp(s)){ps=pplWdAdd(d,T.dsp);pe=ps}else if(h>0&&pplWaitStep(s)){pe=pplClockEnd(ps,h);E.set(s.id,[pplAdd(pe,1),0]);if(ps!==s.ps||pe!==s.pe){s.ps=ps;s.pe=pe;delete s.qw;mv.push(s)}return}else if(h>0&&!s.out&&!pplDspStep(s)){const x=f+h/cap(s),n=Math.max(1,Math.ceil(x-1e-6));pe=pplWdAdd(ps,n-1);fe=x-(n-1)}
     else{const len=Math.max(1,s.ps&&s.pe?pplDays(s.ps,s.pe).length:s.out?pplOutDays(s.out):1);pe=pplWdAdd(ps,len-1)}
     E.set(s.id,[pe,fe]);if(ps!==s.ps||pe!==s.pe){s.ps=ps;s.pe=pe;delete s.qw;mv.push(s)}});
   return mv}
@@ -12030,7 +12038,7 @@ function pplOpWho(steps,pl,skipId,cnt0){const T=pplSet(),Tm=new Map(Object.keys(
 function pplFit(p,v){const pb=(v&&v.pb)||{},a=pb.final;if(!a)return -1;const T=pplSet(),TT=T.tt,hpd=T.hpd;let b=pb.plan||pplAdd(a,21);if(b<=a)b=pplAdd(a,7);const N=Math.max(1,pplDays(a,b).length);
   const W=pplDays(a,pplAdd(a,399)),at=x=>W[Math.min(W.length-1,Math.max(0,x))];let n=0;
   const S=p.steps||[],pre=S.filter(s=>s.g==="pre"),post=S.filter(s=>s.g==="post"),cols=pplCols(S);
-  const dur=(s,share)=>{if(s.out)return pplOutDays(s.out);if(pplSteelStep(s,p))return pplSteelDays(p,pb,T).d;/* hourly jobs (owner 2026-12-10: CMM, bench work, feature inspection) take their hours, not a whole day */if(s.g==="op"&&+s.hrs>0)return +s.hrs/hpd;const t=pplTT(s.op,s.who,TT,pb.cls);if(t)return t.d;return share};
+  const dur=(s,share)=>{if(s.out)return pplOutDays(s.out);if(pplWaitStep(s)&&+s.hrs>0)return Math.ceil(+s.hrs/24-1e-9);if(pplSteelStep(s,p))return pplSteelDays(p,pb,T).d;/* hourly jobs (owner 2026-12-10: CMM, bench work, feature inspection) take their hours, not a whole day */if(s.g==="op"&&+s.hrs>0)return +s.hrs/hpd;const t=pplTT(s.op,s.who,TT,pb.cls);if(t)return t.d;return share};
   /* put a step at working-day position c for d days; returns where the next one can start */
   const put=(s,c,d)=>{const d0=Math.max(0,d);if(s.done)return c+d0;if(!d0){s.ps=s.pe=at(Math.max(0,Math.ceil(c)-1));n++;return c}s.ps=at(Math.floor(c));s.pe=at(Math.max(Math.floor(c),Math.ceil(c+d0)-1));n++;return c+d0};
   /* every step starts when all the steps it waits for are done (pplLinks); time to close per step as before */
@@ -12164,6 +12172,19 @@ function pplPdiAdd(p){const S=p&&p.steps;if(!S||!S.length||S.some(pplIsPdi))retu
 function pplPdiFill(){if(!me||!plans.length||!(pplEd()||isRole("Admin","Director")))return 0;let n=0;const at=new Date().toISOString();
   pplLive().forEach(p=>{try{if(pplPdiAdd(p)){n++;p.at=at;p.by=me.name}}catch(e){console.error(e)}});if(n){savePlans();PDI_C=null}return n}
 setTimeout(()=>{try{pplPdiFill()}catch(e){console.error(e)}},3000);
+/* CLOCK HOURS IN SAVED PLANS (owner 2026-12-16 "after clock hour change is deployed, whether our existing projects will get update or we have
+   manually change it"): once per plan (p.clk), a few seconds after the app opens, a planner / Admin / Director re-dates every open person step
+   with hours whose end date is still the old one worked out from its hours on the first shift (11-12 h a day); the end becomes start + clock
+   hours, steps linked after it move up (pplFlow), then the person / machine queue runs again. An end date the planner typed himself (not the old
+   worked-out one) is kept. Done and started steps, machine steps and outside work are not touched. */
+function pplClockFill(){if(!me||!plans.length||!(pplEd()||isRole("Admin","Director")))return 0;const T=pplSet(),SH=T.shifts&&T.shifts.length?T.shifts:[["Day","08:00","20:00"]],c1=pplShH(SH[0])||T.hpd||22;
+  const old=(ps,h)=>pplWdAdd(ps,Math.max(1,Math.ceil(h/c1-1e-9))-1),at=new Date().toISOString();let n=0;
+  pplLive().forEach(p=>{if(p.clk)return;try{const ids=[];(p.steps||[]).forEach(s=>{const h=+s.hrs;if(!(h>0)||s.done||s.st||s.out||s.mac||!s.ps)return;
+      const fix=o=>{if(!o||!o.ps)return false;const e=pplEndOf(s,o.ps,h),w=pplWaitStep(s);if(!e||o.pe===e)return false;if(o.pe===old(o.ps,h)||w&&String(o.pe||"")>e){o.pe=e;return true}return false};
+      const a=fix(s.q0);if(fix(s)){if(s.q0&&a){s.qpe=s.pe}ids.push(s.id)}else if(a)ids.push(s.id)});
+    p.clk=1;n++;if(ids.length){p.at=at;p.by=me.name;let mv=[];try{mv=pplFlow(p,ids)}catch(e){console.error(e)}pplLog(p,`Clock hours: ${ids.length} step${ids.length===1?"":"s"} with hours re-dated (24 h a day)${mv.length?`, ${mv.length} linked step${mv.length===1?"":"s"} moved up`:""}`)}}catch(e){console.error(e)}});
+  if(n){savePlans();try{pplRequeue()}catch(e){console.error(e)}}return n}
+setTimeout(()=>{try{pplClockFill()}catch(e){console.error(e)}},3500);
 /* a Done tick on the PDI step opens the PDI window; Dispatched waits for the PDI. false = stop the tick */
 function pplDoneGate(p,s){if(pplIsPdi(s)){setTimeout(()=>pdiWin(p.id),0);return false}if(pplIsDsp(s)&&!pdiOk(pplRec(p.id)||p)){pdiStop(p.id);return false}return true}
 const pdiWhoTxt=p=>{const s=pdiStep(p),w=s?s.who:(()=>{const r=pdiRows().find(r=>r.p===p);return r?pdiSug(r):""})();return`QC${w?" · "+w:""}`};
@@ -13582,8 +13603,8 @@ function pplWhoOff(n){const C=pplWhoOff.c||(pplWhoOff.c={EB:pplEmpBy(),hs:typeof
   C.m.set(k,f);return f}
 /* speed (2026-12-12): the whole-plant queue (no plan being edited) is kept until data or the day changes */
 function pplQueue(over){if(over)return pplQueue0(over);const k=DGEN+"|"+today();if(pplQueue.k!==k){pplQueue.v=pplQueue0();pplQueue.k=k}return pplQueue.v}
-function pplQueue0(over){pplWhoOff.c=null;const PL=(over?plans.filter(x=>key(x.id)!==key(over.id)).concat([over]):plans).filter(x=>x===over||!pplShut(x));const T=pplSet(),SH=T.shifts&&T.shifts.length?T.shifts:[["Day","08:00","20:00"]],CAP=SH.map(pplShH),PCAP=[CAP[0]||T.hpd],O=pplOffK(),Q=new Map(),R=new Map();
-  const res=s=>s.out?"":s.mac?"m|"+s.mac:s.who&&String(s.who).trim()?"w|"+key(s.who):"",capOf=r=>r[0]==="m"?CAP:PCAP;
+function pplQueue0(over){pplWhoOff.c=null;const PL=(over?plans.filter(x=>key(x.id)!==key(over.id)).concat([over]):plans).filter(x=>x===over||!pplShut(x));const T=pplSet(),SH=T.shifts&&T.shifts.length?T.shifts:[["Day","08:00","20:00"]],CAP=SH.map(pplShH),PCAP=[24],O=pplOffK(),Q=new Map(),R=new Map();
+  const res=s=>s.out||pplWaitStep(s)?"":s.mac?"m|"+s.mac:s.who&&String(s.who).trim()?"w|"+key(s.who):"",capOf=r=>r[0]==="m"?CAP:PCAP;
   const q=r=>Q.get(r)||Q.set(r,{u:new Map(),cd:"",ck:0}).get(r),use=(x,d,k,h)=>x.u.set(d+"|"+k,(x.u.get(d+"|"+k)||0)+h);
   const fixed=(r,d,h)=>{const x=q(r),C=capOf(r);let left=h;for(let k=0;k<C.length&&left>0.01;k++){const room=C[k]-(x.u.get(d+"|"+k)||0);if(room<=0.01)continue;const p=Math.min(room,left);use(x,d,k,p);left-=p}if(left>0.01)use(x,d,C.length-1,left)};
   const E=[],N=[];PL.forEach(p=>{const S=p.steps||[],cols=pplCols(S),LK=pplLinks(p,T);(S).forEach((s,ix)=>{if(!s.ps||(s.hold&&!s.done))return;const r=res(s);
@@ -13612,7 +13633,7 @@ function pplQueue0(over){pplWhoOff.c=null;const PL=(over?plans.filter(x=>key(x.i
      shift, so the next step starts right after it in the same shift / day when there is room, not the next day. */
   const after=(a,b,c,e,o1,o2)=>a>c||(a===c&&(b>e||(b===e&&(o1||0)>(o2||0)))),node=new Map(),kids=new Map(),H=[];E.forEach((x,i)=>{x.q=1;x.rank=i});
   E.concat(N).forEach(x=>node.set(x.s.id,x));E.concat(N).forEach(x=>{x.n=0;x.w.forEach(id=>{if(!node.has(id))return;x.n++;(kids.get(id)||kids.set(id,[]).get(id)).push(x)})});
-  const wait=(x,d,k,C)=>{let by=null,o=0;x.w.forEach(id=>{if(!end.has(id))return;let[pd,pk2,po]=end.get(id);if(C&&pk2>C.length-1){pd=pplAdd(pd,1);pk2=0;po=0}else if(!C){pk2=0;po=0}if(after(pd,pk2,d,k,po,o)){d=pd;k=pk2;o=po;by=id}});return{d,k,o,by}};
+  const wait=(x,d,k,C)=>{let by=null,o=0;x.w.forEach(id=>{if(!end.has(id))return;let[pd,pk2,po]=end.get(id);if(C&&pk2>C.length-1||!C&&pk2>=99){pd=pplAdd(pd,1);pk2=0;po=0}else if(!C){pk2=0;po=0}if(after(pd,pk2,d,k,po,o)){d=pd;k=pk2;o=po;by=id}});return{d,k,o,by}};
   const nm=(x,id)=>{const y=node.get(id);return y?pplStepName(y.s):""};
   /* PROJECT PRIORITY: a step that becomes ready while its machine / person is still busy waits in that machine's own list (qq.W), sorted by
      project priority, then ready time and the order above. When the machine frees (a token in H at its free time), the first of that list goes.
@@ -13625,9 +13646,10 @@ function pplQueue0(over){pplWhoOff.c=null;const PL=(over?plans.filter(x=>key(x.i
   const fin=x=>{x.f=1;(kids.get(x.s.id)||[]).forEach(y=>{if(--y.n===0)ready(y)})};
   const ready=x=>{if(x.rd)return;x.rd=1;if(x.q){const C=capOf(x.r),s=x.s;const w0=wait(x,s.st&&s.st<x.e0?s.st:x.e0,x.r[0]==="m"?Math.min(pin(s),C.length-1):0,C);x.d0=w0.d;x.k0=w0.k;x.o0=w0.o;x.by=w0.by;hpush(x);return}
     const{s,b0}=x;let ps=b0.ps,pe=b0.pe<b0.ps?b0.ps:b0.pe,by=null;
-    if(!s.st&&!(s.out&&s.out.rc)){const w0=wait(x,ps,0,null);if(pplIsDsp(s)){const w1=wait(x,"0000-00-00",0,null);if(w1.by){ps=pplWdAdd(w1.d,T.dsp);pe=ps;by=ps>b0.ps?w1.by:null}}else if(w0.d>ps){const len=Math.max(1,pplDays(ps,pe).length);ps=pplWd(w0.d);pe=pplWdAdd(ps,len-1);by=w0.by}
+    const wt=pplWaitStep(s)&&+s.hrs>0;if(wt)pe=pplClockEnd(ps,s.hrs);
+    if(!s.st&&!(s.out&&s.out.rc)){const w0=wait(x,ps,0,null);if(wt){if(w0.d>ps){ps=w0.d;pe=pplClockEnd(ps,s.hrs);by=w0.by}}else if(pplIsDsp(s)){const w1=wait(x,"0000-00-00",0,null);if(w1.by){ps=pplWdAdd(w1.d,T.dsp);pe=ps;by=ps>b0.ps?w1.by:null}}else if(w0.d>ps){const len=Math.max(1,pplDays(ps,pe).length);ps=pplWd(w0.d);pe=pplWdAdd(ps,len-1);by=w0.by}
       R.set(s.id,{seg:x.fx||[],ps,pe,r:x.fx?"m|"+s.mac:"",by:by?nm(x,by):"",byE:by?end.get(by)[0]:""})}
-    else pe=s.pe||s.ps;const lf=x.fx&&x.fx[x.fx.length-1];end.set(s.id,lf?[lf[0],lf[1],0]:[pe,0,0]);fin(x)};
+    else pe=s.pe||s.ps;const lf=x.fx&&x.fx[x.fx.length-1];end.set(s.id,lf?[lf[0],lf[1],0]:wt&&!s.done?[pe,99,0]:[pe,0,0]);fin(x)};
   E.concat(N).forEach(x=>{if(!x.n)ready(x)});
   for(let g=0;g<1e7;g++){let x=G.H.length?G.pop():null;if(!x){/* safety: should not happen (links have no loops) */x=E.find(y=>!y.f&&!y.inH);if(!x)break;x.d0=x.e0;x.k0=0;x.o0=0;x.by=null}
     else if(x.tq){/* only the newest token of a machine counts: the older ones were pushed before it last changed */const qq=x.tq;if(x.v!==qq.tv||!qq.W.H.length)continue;x=qq.W.pop()}
@@ -13648,6 +13670,7 @@ function pplQueueApply(p){const R=pplQueue(p);let n=0;(p.steps||[]).forEach(s=>{
 function pplRequeue(){if(!me)return 0;const R=pplQueue();let n=0;const ch=new Set();
   plans.forEach(p=>{let c=0,lk=0,ex="",z=0;(p.steps||[]).forEach(s=>{const x=R.get(s.id);if(!x||s.done)return;
     if(s.q0&&(s.ps!==s.qps||s.pe!==s.qpe)){delete s.q0;delete s.qps;delete s.qpe;delete s.qw}const o=s.q0||{ps:s.ps,pe:s.pe||s.ps};
+    /* a waiting step (steel / vendor) ends its clock hours after it starts, never the longer end laid earlier on the person's shift */if(!s.st&&+s.hrs>0&&pplWaitStep(s)&&o.ps)o.pe=pplClockEnd(o.ps,s.hrs);
     const ps=s.st?s.ps:x.ps,pe=x.ps===o.ps&&String(o.pe||"")>x.pe?o.pe:x.pe;
     /* s.qw = "step it waits for|its end": moved later because a linked step ends later (shown as ⏩ on the step) */
     const qw=x.by&&ps>o.ps?x.by+"|"+x.byE:"";if((s.qw||"")!==qw){if(qw)s.qw=qw;else delete s.qw;z=1}
