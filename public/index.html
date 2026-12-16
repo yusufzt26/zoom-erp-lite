@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#1d3346">
-<meta name="zt-build" content="0dd6d8b7686d">
+<meta name="zt-build" content="218a4a7df446">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/favicon.png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
@@ -11725,7 +11725,16 @@ const PPL_VMC_M=new WeakMap(),pplVmcMap=(L,k,f)=>{if(!Array.isArray(L))return L;
   const r=L.map(a=>{const b=f(a);if(b!==a)ch=1;return b});return m[k]=ch?r:L};
 function pplVmcSet(T){const fx=a=>!/program/i.test(a[0])&&(pplProgD(a[1])||!String(a[1]||"").trim())?[a[0],"VMC",["plan","prog","pchk"].includes(a[2])?"":a[2]].concat(a.slice(3)):a;
   T.pre=pplVmcMap(T.pre,"p",a=>pplVmcOpN(a[0])?fx(a):a);T.post=pplVmcMap(T.post,"p",a=>pplVmcOpN(a[0])?fx(a):a);T.ops=pplVmcMap(T.ops,"o",a=>pplVmcOpN(a[0])||key(a[3])==="VMC"?fx(a):a);
-  T.cproute=pplVmcMap(T.cproute,"c",a=>pplVmcOpN(a[2])&&pplProgD(a[3])?a.slice(0,3).concat(["VMC"],a.slice(4)):a);return T}
+  T.cproute=pplVmcMap(T.cproute,"c",a=>pplVmcOpN(a[2])&&pplProgD(a[3])?a.slice(0,3).concat(["VMC"],a.slice(4)):a);T.ops=pplVmcMap(T.ops,"g",pplGunFix);return T}
+/* gun drilling is done only on Plant 1's gun drills and Plant 1 people pick the machine (owner 2026-12-16 "in planning, for gun drilling show
+   only plant 1"): a gun drilling operation always takes its machines from Plant 1 (Masters "Machines from"), and machine type Gun drilling when
+   none is set, so the machine lists, ⚙ Auto machines and Data check of every plan (Plant 2 too) offer only Plant 1 gun drills */
+const PPL_GUN_PL="P1",pplGunOp=a=>!!a&&(/\bGUN ?DRILL/.test(key(a[0]))||/\bGUN ?DRILL/.test(key(a[3])));
+/* the machine type name of Plant 1's gun drills in Maintenance (live "Gun drilling") */
+const pplGunTy=()=>idx("macs:gunty",macs,L=>{const m=L.find(q=>q.status!=="Scrapped"&&(q.plant||"P1")===PPL_GUN_PL&&/\bGUN ?DRILL/.test(key(q.type)));return m?m.type:"Gun drilling"});
+const pplGunFix=a=>{if(!pplGunOp(a)||(a[6]===PPL_GUN_PL&&String(a[3]||"").trim()))return a;const b=a.slice();while(b.length<7)b.push("");if(!String(b[3]||"").trim())b[3]=pplGunTy();b[6]=PPL_GUN_PL;return b};
+/* a plan step whose operation is not (or no longer) in Masters: a gun drilling step still gets Plant 1 gun drills */
+const pplOpRow=(T,op)=>T.ops.find(a=>a[0]===op)||(pplGunOp([op])?pplGunFix([op]):null);
 /* a saved step that is VMC machine work (not programming), and the department it belongs to (old "Programmer" = VMC) */
 const pplVmcWork=(s,T)=>!!s&&!/program/i.test(String(s.op||""))&&(pplVmcOpN(s.op)||(s.g==="op"&&pplIsVmcOp(s.op,T)));
 const pplStepDept=(s,T)=>pplVmcWork(s,T)&&(pplProgD(s.dept)||!String(s.dept||"").trim())?"VMC":String(s.dept||"");
@@ -11974,7 +11983,7 @@ function pplMacFind0(x,pl){const M=macs.filter(q=>q.status!=="Scrapped"&&(!pl||(
 /* an operation can use machines of another plant (owner 2026-12-09: gun drilling of Plant 2 projects is done at Plant 1): Masters "Machines from" = ops a[6] */
 /* a step's machine load belongs to the plant of its machine (Plant 2 work sent to a Plant 1 gun drill shows in Plant 1's Machine load); unknown machine = the plan's plant */
 const pplMacPlOk=(mac,p,pl)=>{if(!pl)return true;const f=pplMacFind(mac);return f.length?f.some(m=>(m.plant||"P1")===pl):(!p.plant||p.plant===pl)};
-const pplOpPl=(op,pl)=>{const a=pplSet().ops.find(x=>x[0]===op);return a&&a[6]||pl};
+const pplOpPl=(op,pl)=>{const a=pplOpRow(pplSet(),op);return a&&a[6]||pl};
 function pplMacs(pl,type){const L=macs.filter(m=>m.status!=="Scrapped"&&(!pl||(m.plant||"P1")===pl)&&(!type||key(m.type)===key(type))).map(pplMacN).filter(Boolean);return[...new Set(L)]}
 /* the steps a new plan starts with: from the Masters lists and the project's scope (no child parts / no CMM = those steps left out) */
 /* operation columns in the Masters order (a plate that skips an operation must not push its column to the end) */
@@ -13386,7 +13395,7 @@ function pplMacFit(m,z){if(!z)return"?";const q=(m.plant==="P2"&&pplSet().msz[St
 /* preferred machine list item: "NAME (ASSET ID)" or a plain name / asset ID */
 const pplPrefL=txt=>String(txt||"").split(",").map(x=>x.trim()).filter(Boolean).map(x=>{const m=x.match(/^(.*?)\s*\(([^)]+)\)\s*$/);return m?{n:key(m[1]),c:key(m[2])}:{n:key(x),c:key(x)}});
 const pplPrefIx=(P,m)=>P.findIndex(x=>(x.c&&x.c===key(m.code))||x.n===key(m.name)||x.n===key(m.code)||pplNk(x.n)===pplNk(pplMacD(m)));
-function pplMacPick(p,s,v,busy,free){const T=pplSet(),op=T.ops.find(a=>a[0]===s.op)||[],ty=op[3]||"",P=pplPrefL(op[4]),pl=op[6]||p.plant;if(!ty&&!P.length)return null;
+function pplMacPick(p,s,v,busy,free){const T=pplSet(),op=pplOpRow(T,s.op)||[],ty=op[3]||"",P=pplPrefL(op[4]),pl=op[6]||p.plant;if(!ty&&!P.length)return null;
   const O=new Map(Object.keys(T.only||{}).map(k=>[key(k),String(T.only[k]||"")])),oK=key(s.op),bad=m=>{const o=O.get(key(m.code))||O.get(key(m.name))||"";return(/ROUGH/.test(oK)&&/^fin/i.test(o))||(/FINISH|FINAL/.test(oK)&&/^rou/i.test(o))};
   {const z=pplPlSize(p,s.plate,v),r=pplSzRule(T,s.op,z,pl);if(r&&!bad(r.m))return{n:pplMacN(r.m),st:free?pplFreeAt(free,pplMacN(r.m),s):"",why:"",rule:r.i+1}}
   const M=macs.filter(m=>m.status!=="Scrapped"&&(!pl||(m.plant||"P1")===pl)&&(ty?(key(m.type)===key(ty)||pplPrefIx(P,m)>=0):pplPrefIx(P,m)>=0)&&!bad(m));if(!M.length)return null;
@@ -13941,7 +13950,7 @@ function pplHodDeptHTML(){const D=pplHodDepts();if(!D.length)return"";if(!D.some
   const L=[];pplLive().forEach(p=>(p.steps||[]).forEach(s=>{if(s.done||s.hold||!pplDeptIs(s.dept,dep))return;if(!(s.pe&&s.pe<t)&&!(s.ps&&s.ps<=lim))return;L.push({p,s})}));
   L.sort((a,b)=>(a.s.pri??999)-(b.s.pri??999)||String(a.s.ps||"").localeCompare(String(b.s.ps||""))||String(a.p.id).localeCompare(String(b.p.id)));
   const PE=emps.filter(e=>!(e.dol&&e.dol<t)&&pplDeptIs(e.dept,dep)).map(e=>String(e.name).trim()),PL=PE.length?PE:pplPeople(curPlant),V=L.slice(0,pplHodDAll?300:25);
-  const macO=(x,p)=>{const a=T.ops.find(o=>key(o[0])===key(x.op))||[];const ty=a[3]||"";if(!ty&&!x.mac)return null;return[...new Set(pplMacs(pplOpPl(x.op,p.plant),ty).concat(x.mac?[x.mac]:[]))]};
+  const macO=(x,p)=>{const a=T.ops.find(o=>key(o[0])===key(x.op))||pplOpRow(T,x.op)||[];const ty=a[3]||"";if(!ty&&!x.mac)return null;return[...new Set(pplMacs(pplOpPl(x.op,p.plant),ty).concat(x.mac?[x.mac]:[]))]};
   return`<div class="panel stack"><div class="row" style="gap:8px;flex-wrap:wrap"><h3 class="sec" style="margin:0">3. Department work: person, machine, priority</h3>${D.length>1?`<div class="row" style="gap:4px;flex-wrap:wrap">${D.map(d=>`<button type="button" class="chip${key(d)===key(dep)?" pl-b":""}" data-hoddep="${esc(d)}" style="cursor:pointer;border:0">${esc(d)}</button>`).join("")}</div>`:`<span class="chip pl-b">${esc(dep)}</span>`}<span class="note">Open steps late or starting in the next 14 days. Top = do first (also the order in My tasks). Changes are logged and the planner sees them.</span></div>
     ${L.length?`<div class="tablebox"><table class="mt"><thead><tr><th>Priority</th><th>Project · step</th><th>Planned</th><th>Person</th><th>Machine</th><th></th></tr></thead><tbody>${V.map(({p,s},n)=>{const id=esc(p.id)+"|"+esc(s.id),late=s.pe&&s.pe<t,M=macO(s,p);
       return`<tr><td style="white-space:nowrap"><b>${n+1}</b> <button class="btn" type="button" data-hodpri="${id}|-1"${n?"":" disabled"} title="Do earlier">▲</button><button class="btn" type="button" data-hodpri="${id}|1"${n<V.length-1?"":" disabled"} title="Do later">▼</button></td>
@@ -14236,7 +14245,7 @@ function pplMastHTML(){if(!pplMW)pplMW=pplMFrom(pplSet());const W=pplMW,C=pplMCt
   const after=()=>[["Final data","Final data"]].concat(C.all.map(x=>[x,x])),dept={f:"dept",l:"Department",t:"sel",o:()=>deps,bad:C.badDept},role={f:"role",l:"Who (Stage 1)",t:"sel",o:()=>roles};
   const rfMiss=ED&&!W.ops.some(r=>/roughing programming/i.test(r.op));
   const tab=pplMTab==="ops"?`${rfMiss?`<div class="note" style="background:var(--b-fff8e6,#fff8e6);border:1px solid var(--l-f0c36d,#f0c36d);border-radius:8px;padding:8px 10px;margin-bottom:8px">Roughing and finishing each come in 3 processes: <b>Programming → VMC → Grinding</b>, per plate. These masters still have one Programming for the whole mould and no grinding between roughing and finishing.
-      <button class="btn" type="button" id="pplm-rf" style="margin-left:6px">Add Roughing programming, Rough grinding, Finishing programming</button></div>`:""}<div class="note">One row per column of the plates grid, in this order. Each plate goes column by column; Starts after (same plate) changes that, e.g. VMC finishing waits for Rough grinding + Finishing programming, so the finishing program is made while the plate is on roughing. Preferred machines are tried first by ⚙ Auto machines. Usual hours fill Hours in a new plan, so Machine load shows the load. Machines from: empty = the project's own plant; pick another plant when that work is done there (e.g. gun drilling at Plant 1).</div>
+      <button class="btn" type="button" id="pplm-rf" style="margin-left:6px">Add Roughing programming, Rough grinding, Finishing programming</button></div>`:""}<div class="note">One row per column of the plates grid, in this order. Each plate goes column by column; Starts after (same plate) changes that, e.g. VMC finishing waits for Rough grinding + Finishing programming, so the finishing program is made while the plate is on roughing. Preferred machines are tried first by ⚙ Auto machines. Usual hours fill Hours in a new plan, so Machine load shows the load. Machines from: empty = the project's own plant; pick another plant when that work is done there (e.g. gun drilling at Plant 1). Gun drilling always takes Plant 1 machines, as Plant 1 people pick the gun drill.</div>
       ${pplMTbl("ops",[{f:"op",l:"Operation",t:"txt",w:"160px"},dept,role,{f:"mt",l:"Machine type",t:"sel",o:()=>C.types},{f:"pref",l:"Preferred machines (in order)",t:"chips",o:r=>C.macsOf(r&&r.pl),bad:C.badMac},{f:"hrs",l:"Usual hours / plate",t:"num"},{f:"pl",l:"Machines from",t:"sel",o:()=>plants().map(x=>[x.id,x.short||x.id])},{f:"after",l:"Starts after (same plate)",t:"chips",o:r=>W.ops.map(x=>x.op).filter(n=>n&&(!r||n!==r.op)),bad:x=>W.ops.some(o=>o.op===x)||C.all.includes(x)?"":"No such operation"}],{add:"operation"})}`
     :pplMTab==="steps"?`<h3 class="sec" style="margin:0">Before the plates (design, purchase, programming)</h3><div class="note">Starts after: the step(s) it waits for, or Final data. Two or more = waits for all of them (e.g. Core assembly after CMM + 2D child part receival); a plate operation = that operation on every plate. Empty = the step above. "Child parts only" steps are left out when the project has no child parts.</div>
       ${pplMTbl("pre",[{f:"op",l:"Step",t:"txt",w:"200px"},dept,role,{f:"child",l:"Child parts only",t:"chk"},{f:"after",l:"Starts after",t:"chips",o:r=>after().filter(x=>!r||x[0]!==r.op),bad:v=>v&&v!=="Final data"&&!C.all.includes(v)?"No such step":""}],{add:"step"})}
@@ -14524,7 +14533,7 @@ function pplDraw(){const W=pplW;if(!W)return;pplOpMemo=new Map();if(pplEd()&&ppl
   /* child part columns: every part's steps in its own order, merged (a step new to the list goes after the part's step before it) */
   const cpCols=()=>{const O=[];CPL.forEach(pl=>{let last=-1;rowL("op").filter(s=>key(s.plate)===key(pl)).forEach(s=>{let i=O.indexOf(s.op);if(i<0){O.splice(last+1,0,s.op);i=last+1}last=i})});return O};
   const cols=CPV?cpCols():pplCols(rowL("op").filter(inV)),plates=CPV?CPL:(p.plates&&p.plates.length?p.plates:[...new Set(rowL("op").map(s=>s.plate))]).filter(pl=>!pplIsCp(p,pl));
-  const colHead=c=>{const L=rowL("op").filter(s=>s.op===c&&inV(s)),w=L[0]?L[0].who:"",m=L[0]?L[0].mac:"",mt=(T.ops.find(a=>a[0]===c)||[])[3]||"",ML=mt?pplMacs(pplOpPl(c,p.plant),mt):[];
+  const colHead=c=>{const L=rowL("op").filter(s=>s.op===c&&inV(s)),w=L[0]?L[0].who:"",m=L[0]?L[0].mac:"",mt=(pplOpRow(T,c)||[])[3]||"",ML=mt?pplMacs(pplOpPl(c,p.plant),mt):[];
     const nd=L.filter(s=>!s.done).length;return`<th>${esc(c)}${ED&&nd?` <button type="button" class="linkbtn note" data-qcol="${esc(c)}" title="Mark all ${nd} open ${esc(c)} steps done">✓ all</button>`:""}<br>${pplIn("",w,{list:"ppl-names",ro:!ED,w:"140px",ph:"person"}).replace("<input ",`<input data-colw="${esc(c)}" `)}${mt||m?`<br><select data-colm="${esc(c)}" style="width:140px;margin-top:2px"${ED?"":" disabled"}><option value="">machine</option>${[...new Set(ML.concat(m?[m]:[]))].map(x=>`<option${x===m?" selected":""}>${esc(x)}</option>`).join("")}</select>`:""}</th>`};
   const grid=cols.length?`<div class="tablebox"><table class="mt pplgridt"><thead><tr><th>${CPV?"VMC child part":"Plate"}</th>${cols.map(colHead).join("")}${ED?"<th></th>":""}</tr></thead><tbody>${plates.map((pl,ri)=>`<tr><td><b>${esc(pl)}</b>${ED&&rowL("op").some(s=>s.plate===pl&&!s.done)?` <button type="button" class="linkbtn note" data-qpl="${esc(pl)}" title="Mark all open steps of this plate done">✓ all</button>`:""}${CPV?pplCpLbl(p,pl,ED):""}${(()=>{if(CPV&&(p.cgang||{})[pl])return"";if(!CPV&&pplIsRound(pl))return`<br><span class="note" title="Round part: bought in, gets only the cylindrical grinding step; waits for BOP receival">⭕ Round part</span>${(p.pqty||{})[pl]?` <span class="note">× ${esc((p.pqty||{})[pl])}</span>`:""}`;const z=pplPlSize(p,pl,v);return`<br><input data-plsz="${esc(pl)}" value="${esc((p.psz||{})[pl]||"")}" placeholder="${esc(z?z.L+"×"+z.W+" (mould)":"L×W×T mm")}" title="Plate size L × W × T in mm (for machine auto-allot)" style="width:130px;font-size:12px;padding:2px 6px;margin-top:2px"${ED?"":" disabled"} autocomplete="off"><input data-plmt="${esc(pl)}" value="${esc((p.pmat||{})[pl]||"")}" placeholder="Steel" title="Steel grade, e.g. C-45, P20 (sets the Material received (after pre-machining) days)" style="width:64px;font-size:12px;padding:2px 6px;margin:2px 0 0 4px"${ED?"":" disabled"} autocomplete="off">${z&&z.kg?` <span class="note">${z.kg} kg</span>`:""}${(p.pqty||{})[pl]?` <span class="note">× ${esc((p.pqty||{})[pl])}</span>`:""}`})()}</td>${cols.map((c,ci)=>{const s=rowL("op").find(x=>x.op===c&&x.plate===pl);
       const hin=s&&ED&&!s.done&&!s.out&&(!CPV||(s.cst||"p")==="p"),hg=hin&&!(+s.hrs>0)?pplHrsSug(p,s):null;
@@ -14674,7 +14683,7 @@ function pplQf(t){const W=pplW;if(!W||!pplEd())return false;const p=W.p,d=$("#pp
   return false}
 /* one step (grid cell or My tasks Details): the planner changes person, machine, hours, dates; the person / HOD marks Start / Done */
 function pplStepWin(no,sid,inPlan,opt){opt=opt||{};{const o=mmFind("pplStep",no+"|"+sid);if(o){mmSet(o,false);return}}$("#pplStep")&&$("#pplStep").remove();const W=pplW,p=inPlan&&W&&key(W.p.id)===key(no)?W.p:pplRec(no);if(!p)return;const s=(p.steps||[]).find(x=>x.id===sid);if(!s)return;
-  const ED=pplEd(),OK=pplDoneOk(s),VOK=pplOutVOk(p,s),T=pplSet(),mt=(T.ops.find(a=>a[0]===s.op)||[])[3]||(pplOccOp(s.op)?"VMC":""),ML=[...new Set(pplMacs(pplOpPl(s.op,p.plant),mt||"").concat(s.mac?[s.mac]:[]))],k=pplSt(s);
+  const ED=pplEd(),OK=pplDoneOk(s),VOK=pplOutVOk(p,s),T=pplSet(),mt=(pplOpRow(T,s.op)||[])[3]||(pplOccOp(s.op)?"VMC":""),ML=[...new Set(pplMacs(pplOpPl(s.op,p.plant),mt||"").concat(s.mac?[s.mac]:[]))],k=pplSt(s);
   const OD=s.out||Object.assign({v:"",d:3,t:1},pplOutOf(s.op,T)||{}),oEd=!s.done&&!(s.out&&s.out.rc),oRo=!(ED||VOK)||!oEd?" disabled":"";
   const outH=s.g!=="op"?"":`<div class="mpw" style="border:1px solid var(--l-f0c36d,#f0c36d);background:var(--b-fff8e6,#fff8e6);border-radius:8px;padding:8px 10px;margin-bottom:4px">
     <label class="row" style="gap:8px;align-items:center;font-weight:600"><input type="checkbox" id="pps-out"${s.out?" checked":""}${ED&&oEd?"":" disabled"} style="width:18px;height:18px"> 🚚 Send outside: done by a vendor</label>
