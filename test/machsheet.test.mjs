@@ -81,3 +81,7 @@ assert.equal(nw.op, "VMC roughing"); assert.equal(nw.mac, "Macpower (VMC/07)"); 
 assert.ok(app.includes('id="ppl-msin"') && app.includes('id="ppl-msfile"') && app.includes("pplMSIn(e.target.files[0])"), "button + file input");
 assert.ok(app.includes('!s.mac&&!s.mNo&&+s.hrs>0') && app.includes("if((s.mac||s.mNo)&&!force)return;"), "auto fill leaves taken-off steps");
 console.log("machsheet ok");
+// owner 2026-12-16: Dispatched right after Ready for dispatch; the PDI sits on the RFD day and waits for what RFD waits for
+assert.ok(app.includes("pd.forEach(x=>L.set(x.id,ok.slice()))"), "PDI links = Ready for dispatch links");
+assert.ok(app.includes("if(pplIsPdi(s)&&!s.st){const rf=S.find("), "PDI planned on the RFD day in the queue");
+console.log("pdi on rfd day ok");
