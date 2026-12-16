@@ -7,7 +7,7 @@ assert.ok(app.includes('["Rough grinding","Grinding","","Surface grinder"') && a
 assert.ok(app.includes('"Finishing programming":"Roughing programming","VMC finishing":"Rough grinding + Program cross checking"'), "finishing program made while the plate is on roughing; VMC finishing waits for rough grinding + the checked program");
 assert.ok(!/\["Programming","Programmer","prog"\]/.test(app.split("const PPL_OPS0")[0].split("const PPL_PRE0")[1]), "no mould-level Programming step");
 assert.ok(app.includes('const PPL_OPAFTER0="Colour coding data release"'), "plates start after the colour coding data release");
-assert.ok(app.includes('push("Roughing programming","VMC roughing","Rough grinding")'), "plates with no roughing skip roughing program + rough grinding");
+assert.ok(!app.includes('push("Roughing programming","VMC roughing","Rough grinding")'), "owner 2026-12-16: no plate is left without roughing by default (planner removes it with ×)");
 assert.ok(app.includes("String(af).split(/\\s*\\+\\s*/)") && app.includes("L.set(x.id,r||pv.get(key(c)))"), "plate operation Starts after (same plate, A + B)");
 assert.ok(app.includes('{f:"after",l:"Starts after (same plate)",t:"chips"'), "Masters column");
 assert.ok(app.includes("function pplMRF(W)") && app.includes('id="pplm-rf"'), "one-click upgrade of saved masters");

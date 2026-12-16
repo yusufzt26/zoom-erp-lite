@@ -19,4 +19,27 @@ assert.deepEqual(T.ops[1][4], "x");
 assert.deepEqual(T.post[0], ["Outer clean cut", "VMC", ""]);
 assert.deepEqual(T.pre[0], ["VMC child part order", "Purchase", "mord"], "VMC child part order stays Purchase");
 assert.deepEqual(T.cproute.map(a => a[3]), ["VMC", "Programmer"]);
+// side setting / angular is VMC work (owner 2026-12-16): old saved masters (Tool Room, Tool room person, VTM/01) read as VMC
+assert.ok(app.includes('["Side setting / Angular","VMC","","VMC",""]]'), "default: side setting is a VMC machine job");
+assert.ok(!/"Side setting \/ Angular":\["Deepu"/.test(app), "no tool room people on side setting by default");
+const T2 = f({ pre: [], post: [], cproute: [], ops: [["Side setting / Angular", "Tool Room", "tre", "", "M1TR 4KS (VTM/01)"], ["Bench work", "Tool Room", "tre", "", "CORMAX Z3040X13 (RD/01)"]] });
+assert.deepEqual(T2.ops[0], ["Side setting / Angular", "VMC", "", "VMC", ""]);
+assert.deepEqual(T2.ops[1], ["Bench work", "Tool Room", "tre", "", "CORMAX Z3040X13 (RD/01)"], "bench work stays Tool Room");
+const T3 = f({ pre: [], post: [], cproute: [], ops: [["Side setting / Angular", "VMC", "", "VMC", "MAKINO PS105 (VMC/10), M1TR 4KS (VTM/01)"]] });
+assert.deepEqual(T3.ops[0][4], "MAKINO PS105 (VMC/10)", "VMC machine picks kept, turret mill dropped");
+const T4in = [["Side setting / Angular", "VMC", "", "VMC", ""]], T4 = f({ pre: [], post: [], cproute: [], ops: T4in });
+assert.equal(T4.ops, T4in, "already right: same list (no new array each call)");
+const dep = new Function(`const key=x=>String(x||"").toUpperCase().trim(),pplOccOp=op=>/outer clean cut/i.test(String(op||"")),pplIsVmcOp=()=>false;${src};${grab("const pplVmcWork=", "const pplSet=()=>")};return pplStepDept`)();
+assert.equal(dep({ g: "op", op: "Side setting / Angular", dept: "Tool Room" }), "VMC", "saved side setting step -> VMC department");
+assert.equal(dep({ g: "op", op: "Bench work", dept: "Tool Room" }), "Tool Room");
+// VMC machine steps go to the VMC HOD, not an operator (owner 2026-12-16)
+const hodSrc = grab("function pplVmcHod(pl){", "function pplS1For(");
+const mkHod = (emps, users, hod) => new Function("emps", "M", "hodOf", `const key=x=>String(x||"").toUpperCase().trim(),today=()=>"2026-12-16",idx=(n,a,b)=>b(a),pplW1=s=>key(String(s||"").trim().split(/\\s+/)[0]),pplDeptIs=(a,b)=>key(a)===key(b),pplInDept=pplDeptIs;${hodSrc};return pplVmcHod`)(emps, { users }, () => hod);
+const E = [{ name: "Anil Tengale", dept: "VMC", plant: "P2", desig: "Operator" }, { name: "Vishwas Sale", dept: "VMC", plant: "P2", desig: "HOD" }, { name: "Old Hod", dept: "VMC", plant: "P2", desig: "HOD", dol: "2026-01-01" }];
+assert.equal(mkHod(E, [], "")("P2"), "Vishwas Sale", "designation HOD");
+assert.equal(mkHod(E, [], "")("P1"), "", "no VMC HOD in P1: old rule");
+const E2 = E.map(e => Object.assign({}, e, { desig: "Operator" }));
+assert.equal(mkHod(E2, [{ name: "VISHWAS", role: "Department head", dept: "VMC", plant: "P2" }], "")("P2"), "Vishwas Sale", "Department head user matched by first name");
+assert.ok(app.includes("if(pplVmcWork(s,T)){const h=pplVmcHod(pl);if(h){s.who=h;return}}"), "new steps: VMC HOD");
+assert.ok(app.includes("bad=h?!pplSame(s.who,h):pplVmcWrong(s.who,pl,EB)"), "Data check corrects VMC steps to the HOD");
 console.log("ok");
