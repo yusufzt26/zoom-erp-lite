@@ -114,14 +114,16 @@ export function adjOf(s, m) { const p = s && s.adj && s.adj[m]; if (!p) return n
 // ok with back tests we shall deploy updates to my zt"), so nothing shows until Admin, Director or HR turns it on for someone.
 // MY ZT pages per employee: HRC.myPgOn(emp, key), keys in HRC.MYPG. A page that is off is hidden in MY ZT and refused here.
 export const pgOn = (e, k) => HRC.myPgOn(e, k);
-// MY MACHINE JOBS (owner 2026-12-13): the operator's planned jobs on their machine for the shift, shown only once the shift has started or they have
-// punched in (whichever is first), until an hour after the shift ends. The list itself is made in the ERP by the planner / HOD browsers (coll "opj",
+// MY MACHINE JOBS (owner 2026-12-13): the operator's planned jobs on their machine for the shift, until an hour after the shift ends.
+// Other machines: from the shift start or punch-in (whichever is first). VMC machines (L.v, owner 2026-12-17 "only VMC machines"): only once the operator is inside the company (owner 2026-12-17: no live punch feed; "HOD should be able to control it, when they should see it"):
+// the HOD marked them "At work" for that date + shift on the HOD board (opj record "w|<date>|<shift no.>|<employee id>", atw below; from 3 h before
+// the shift), or a punch-in reached the ERP. The shift start alone opens nothing any more: until then the slot comes back in `lock` (no jobs, only a count). The list itself is made in the ERP by the planner / HOD browsers (coll "opj",
 // record "plan-<plant>", see opjBuild in app.html); this picks the employee's slots. rec.sh = [[name,start,end]], rec.d = {date: [{mac,k,n,eid,J}]}.
 const hmMin = (t) => { const a = String(t || "").split(":"); return (+a[0] || 0) * 60 + (+a[1] || 0); };
 const dayN = (d) => Math.round(Date.parse(d + "T00:00:00Z") / 864e5);
-export function mjobPick(rec, e, nowD, nowM, inOf) {
+export function mjobPick(rec, e, nowD, nowM, inOf, atw) {
   if (!rec || !rec.d || !Array.isArray(rec.sh) || !e) return null;
-  const now = dayN(nowD) * 1440 + nowM, nk = ukey(e.name), vis = [], up = [];
+  const now = dayN(nowD) * 1440 + nowM, nk = ukey(e.name), vis = [], up = [], lock = [];
   Object.keys(rec.d).sort().forEach((d) => (rec.d[d] || []).forEach((L) => {
     if (!L || !(L.eid ? String(L.eid) === String(e.id) : nk && ukey(L.n) === nk)) return;
     const sh = rec.sh[L.k] || rec.sh[0]; if (!sh) return;
@@ -129,10 +131,14 @@ export function mjobPick(rec, e, nowD, nowM, inOf) {
     const p = inOf ? String(inOf(d) || "") : "", pm = /^\d{1,2}[:.]\d{2}/.test(p) ? dayN(d) * 1440 + hmMin(p.replace(".", ":")) : null, punched = pm != null && pm >= S - 180 && pm <= E && pm <= now;
     // only what the HOD has allotted on the HOD board (owner 2026-12-14); urgent jobs always. na = jobs on the machine not allotted yet
     const J0 = L.J || [], x = { date: d, sh: sh[0], s: sh[1], e: sh[2], night: b <= a, mac: L.mac, J: J0.filter((j) => j && (j.u || j.al)), na: J0.filter((j) => j && !j.u && !j.al).length };
-    if (now <= E + 60 && (now >= S || punched)) vis.push({ ...x, why: punched && pm < S ? "punch" : "shift", inT: punched ? p.slice(0, 5) : "" });
-    else if (S > now && S - now <= 18 * 60) up.push({ ...x, J: undefined, na: undefined });
+    // VMC machines only (owner 2026-12-17 "for rest every machine they can see it live"): v from the ERP copy, else the machine name
+    const gate = L.v != null ? !!L.v : /vmc/i.test(String(L.mac || "")), w = gate && typeof atw === "function" ? atw(d, L.k) : null, hod = !!(w && w.at) && now >= S - 180;
+    if (!gate && now <= E + 60 && (now >= S || punched)) vis.push({ ...x, k: L.k, why: punched && pm < S ? "punch" : "shift", inT: punched ? p.slice(0, 5) : "" });
+    else if (gate && now <= E + 60 && now >= S - 180 && (punched || hod)) vis.push({ ...x, k: L.k, why: punched ? "punch" : "hod", inT: punched ? p.slice(0, 5) : "", wAt: hod ? String(w.at) : "", wBy: hod ? String(w.by || "") : "" });
+    else if (gate && now <= E && now >= S - 180) lock.push({ ...x, k: L.k, n: x.J.length, J: undefined, na: undefined });
+    else if (S > now && S - now <= 18 * 60) up.push({ ...x, v: gate ? 1 : 0, J: undefined, na: undefined });
   }));
-  return { vis, next: vis.length ? null : up.sort((x, y) => (x.date + x.s).localeCompare(y.date + y.s))[0] || null };
+  return { vis, lock, next: vis.length || lock.length ? null : up.sort((x, y) => (x.date + x.s).localeCompare(y.date + y.s))[0] || null };
 }
 // a job's state for the phone: done by the HOD, said done by the operator, started, or not started
 export function mjobState(s, a) { if (s && s.done) return "done"; if ((s && s.opDone) || (a && a.dn)) return "said"; if ((s && s.st) || (a && a.st)) return "run"; return ""; }
@@ -335,12 +341,15 @@ export function essApi(ctx) {
     if (!pgOn(e, "mjob")) return null;
     const rec = await one("opj", "plan-" + (e.plant || "P1")); if (!rec) return null;
     const ist = new Date(Date.now() + 330 * 60000), nowD = ist.toISOString().slice(0, 10), nowM = ist.getUTCHours() * 60 + ist.getUTCMinutes();
-    const mine = mjobPick(rec, e, nowD, nowM, null); if (!mine || (!mine.vis.length && !mine.next)) return null;
+    const mine = mjobPick(rec, e, nowD, nowM, null, null); if (!mine || (!mine.vis.length && !mine.lock.length && !mine.next)) return null;
+    // the HOD's "At work" marks for the slots that could open now
+    const W = new Map((await q("SELECT id, data FROM records WHERE coll='opj' AND NOT deleted AND id=ANY($1)", [mine.lock.map((v) => `w|${v.date}|${v.k}|${e.id}`)])).map((r) => [r.id, r.data]));
+    const atw = (d, k) => W.get(`w|${d}|${k}|${e.id}`) || null;
     // punches: HR's upload or the biometric machine (live when it is linked), for the slot dates
     const dates = [...new Set(Object.keys(rec.d || {}))], months = [...new Set(dates.map((d) => d.slice(0, 7)))], A = {};
     await Promise.all(months.map(async (m) => { const [a, b] = await Promise.all([one("att", attId(e.code, m)), one("bio", attId(e.code, m))]); A[m] = HRC.withBio(a, b); }));
     const inOf = (d) => { const r = A[d.slice(0, 7)]; const x = r && r.d && r.d[d.slice(8, 10)]; return (x && x.in) || ""; };
-    const R = mjobPick(rec, e, nowD, nowM, inOf);
+    const R = mjobPick(rec, e, nowD, nowM, inOf, atw);
     // a job this operator started stays on their card until it is done, even when the machine queue has since moved it off this shift
     if (R.vis.length) {
       const y = new Date(Date.parse(nowD + "T00:00:00Z") - 2 * 864e5).toISOString().slice(0, 10), have = new Set(R.vis.flatMap((v) => v.J.map((j) => j.sid)));
