@@ -131,6 +131,8 @@ table.lt tr.revold td{opacity:.72}table.lt tr.revold td.act{opacity:1}
 .vchips{display:flex;flex-wrap:wrap;gap:4px;align-items:center}.vchip{display:inline-flex;align-items:center;gap:2px;border:1px solid var(--line);border-radius:999px;padding:1px 2px 1px 9px;font-size:13px;white-space:nowrap}.vchip.first{font-weight:600}.vchip .x{padding:0 6px;min-height:0}.bvend{margin-top:2px}
 .chip.sugg{background:var(--sugg-bg);color:var(--sugg)}
 .chip.calc{background:var(--bg);color:var(--muted)}
+.chip.apme{background:var(--accent-solid);color:#fff}
+.aptag{white-space:normal;margin-top:2px;max-width:260px}.aptag.mine{font-weight:700;color:var(--accent)}
 .chip.man{background:var(--bg);color:var(--accent)}
 .x{background:none;border:none;color:var(--muted);cursor:pointer;font-size:16px;padding:2px 6px}
 .x:hover{color:var(--danger)}
@@ -5441,11 +5443,14 @@ const pcrNext=()=>Math.max(0,...pcrs.map(x=>+x.no||0))+1;
 const pcrBoss=()=>isRole("Admin","Director");
 const pcrAcc=x=>!!me&&(isRole("Admin")||hasIn("acct.create",x.plant)||hasIn("acct.edit",x.plant));
 const pcrSees=x=>pcrBoss()||(inPlant(x)&&(hasIn("hr.view",x.plant)||pcrAcc(x)));
+/* petty cash steps by name: Director or Admin approve, then Accounts give the cash */
+const pcrSteps=x=>{if(!x)return[];if(x.status==="Pending")return[{r:"Director or Admin",n:apRole(["Director","Admin"]),mine:pcrBoss(),can:pcrBoss()}];
+  if(x.status==="Approved"){const n=apPerm(["acct.create","acct.edit"],x.plant||"P1");return[{r:"Accounts",v:"give the cash",n,mine:!!me&&n.includes(me.name),can:pcrAcc(x)}]}return[]};
 const pcrToMe=()=>pcrBoss()?pcrs.filter(x=>x.status==="Pending"&&inPlant(x)):[];
 const pcrToPay=()=>pcrs.filter(x=>x.status==="Approved"&&inPlant(x)&&pcrAcc(x));
 const pcrLog=(x,st,note)=>{x.log=(x.log||[]).concat([{st,by:me.name,at:new Date().toISOString(),...(note?{note}:{})}])};
 function pcrRows(L,acct){if(!L.length)return"";const pc=!curPlant&&plants().length>1;
-  const chip=x=>x.status==="Pending"?`<span class="chip sugg">Waiting: Director or Admin</span>`:x.status==="Approved"?`<span class="chip sugg">Waiting: Accounts</span>`:`<span class="chip ${x.status==="Closed"?"calc":"st-Back"}">${esc(x.status==="Closed"?"Closed: cash given":x.status)}</span>`;
+  const chip=x=>x.status==="Pending"||x.status==="Approved"?apChip(pcrSteps(x)):`<span class="chip ${x.status==="Closed"?"calc":"st-Back"}">${esc(x.status==="Closed"?"Closed: cash given":x.status)}</span>`;
   const acts=x=>{let s="";if(x.status==="Pending"&&pcrBoss())s+=`<button class="btn primary" type="button" data-pcrok="${esc(x.no)}">✓ Approve</button> <button class="btn" type="button" data-pcrno="${esc(x.no)}">✗ Reject</button>`;
     if(x.status==="Approved"&&pcrAcc(x))s+=`<button class="btn primary" type="button" data-pcrpay="${esc(x.no)}" data-pcrw="${acct?"acct":"hr"}">Give cash and close</button>`;
     if(!acct&&x.status==="Pending"&&(x.by===(me&&me.name)||has("hr.edit")))s+=` <button class="btn" type="button" data-pcrcx="${esc(x.no)}">Cancel</button>`;return s};
@@ -5735,7 +5740,31 @@ const empCo=e=>!!e&&e.otm==="co";
 const coBalOf=e=>{const H=HC();return H&&H.coBal?H.coBal(lvs.filter(a=>a.eid===e.id),e,H.forEmp(hrSet(),e)):null};
 const coDays=(mins,day)=>{const d=Math.round(mins/(day||480)*10)/10;return`${d} day${d===1?"":"s"}`};
 const lvWhat=a=>a.kind==="leave"?`${esc(a.type==="L"?"Leave":a.type==="CO"?"Comp off":a.type||"")} · ${dmy(a.from)}${a.to&&a.to!==a.from?" to "+dmy(a.to):a.half?" (half day)":""} · ${a.days} day${+a.days===1?"":"s"}`:`${dmy(a.from)} · ${esc(a.tFrom||"")} to ${esc(a.tTo||"")}${a.gpType?" · "+esc(a.gpType):""}${a.kind==="ot"?` · ${HC()?HC().dur(HC().otApplied(a)):""}${a.fin?` · <b>final ${HC().dur(a.fin.mins)||"0"}</b>${a.fin.co?" (to comp off)":""}`:""}`:""}`;
-const lvStChip=a=>{const H=HC(),w=H?H.waitingOn(a):[];return a.status==="Pending"?`<span class="chip sugg">Waiting: ${esc(w.join(" and "))}</span>`:`<span class="chip ${a.status==="Approved"?"calc":"st-Back"}">${esc(a.status)}</span>`};
+/* ---------- who an approval waits for, by name (owner 2026-12-17: "not clear whether these are waiting for me or HOD or HR") ----------
+   A step: {r: role, n: [names], mine: the person looking is the one to act, can: may act anyway (Admin / Director in someone's place), v: verb}.
+   apChip: "👉 Waiting for you (HOD)" in a strong colour when it is your turn, else "Waiting for HOD Vishwas and HR (Amol)";
+   a step you may only do in someone's place gets a line "You can approve in place of HOD Vishwas". People lists are cached per click (idx). */
+const apPerm=(perms,pl)=>idx("masters:apr:"+perms.join("+")+":"+(pl||"P1"),M.users,U=>U.filter(u=>u&&u.name&&!["Admin","Director"].includes(u.role)&&okPlants(u).includes(pl||"P1")&&perms.some(k=>rightsIn(u,pl||"P1").includes(k))).map(u=>u.name));
+const apRole=roles=>idx("masters:aprole:"+roles.join("+"),M.users,U=>U.filter(u=>u&&u.name&&roles.includes(u.role)).map(u=>u.name));
+const apNames=n=>{n=[...new Set((n||[]).filter(Boolean))];return n.length>3?n.slice(0,3).join(", ")+" +"+(n.length-3):n.join(", ")};
+const apWho=s=>{const n=apNames(s.n);return s.r==="HOD"?"HOD"+(n?" "+n:""):s.r+(n?` (${n})`:"")};
+const apLbl=s=>s.mine?`you (${s.r})`:apWho(s);
+function apChip(S){if(!S||!S.length)return"";const mine=S.some(s=>s.mine),fo=S.filter(s=>!s.mine&&s.can);
+  return`<span class="chip ${mine?"apme":"sugg"}" title="${mine?"Your turn: you are the one to act on this":"Waiting for someone else to act"}">${mine?"👉 ":""}Waiting for ${esc(S.map(apLbl).join(" and "))}</span>`
+    +(fo.length?`<div class="note apfor">You can ${esc(fo[0].v||"approve")} in place of ${esc(fo.map(apWho).join(" and "))}</div>`:"")}
+/* the approve button: "as HOD" when it is your step, "for HOD Vishwas" when you approve in someone's place */
+function apBtnT(S,as,gate){const L=(as||[]).map(r=>S.find(s=>s.r===r)||(gate?S[0]:null)||{r,mine:true}),own=L.filter(s=>s.mine),oth=L.filter(s=>!s.mine);
+  const sh=s=>s.r==="Admin or Director"?"final":s.r;
+  return oth.length?"Approve for "+oth.map(apWho).join(" + ")+(own.length?" + "+own.map(sh).join(" + "):""):own.length===1&&!gate?"Approve as "+own[0].r:"Approve"}
+/* who to name: the HOD on the application, HR = people with Leave edit in that plant (not Admin / Director) */
+const lvSteps=a=>{const H=HC(),w=H&&a&&a.status==="Pending"?H.waitingOn(a):[];if(!w.length)return[];const hrN=apPerm(["lv.edit"],a.plant),hrMe=!!me&&hrN.includes(me.name),hodMe=lvHodOf(a),hrCan=hasIn("lv.edit",a.plant);
+  return w.map(r=>r==="HOD"?{r,n:[a.hod],mine:hodMe,can:hodMe||isRole("Admin")}:r==="HR"?{r,n:hrN,mine:hrMe,can:hrCan}:{r,n:[a.hod].concat(hrN),mine:hodMe||hrMe,can:hodMe||hrCan})};
+/* one short line for the To approve list (Waiting column): your turn, or whose turn it is */
+const apTag=S=>!S||!S.length?"":S.some(s=>s.mine)?`<div class="aptag mine">👉 Your turn (${esc(S.filter(s=>s.mine).map(s=>s.r).join(" + "))})</div>`:`<div class="aptag note">With ${esc(S.map(apWho).join(" and "))}${S.some(s=>s.can)?" · you can act in their place":""}</div>`;
+const lvOkT=a=>apBtnT(lvSteps(a),lvAs(a),a.kind==="gate");
+const apMineFirst=(L,F)=>{const m=new Map(L.map(x=>[x,F(x).some(s=>s.mine)?0:1]));return L.sort((a,b)=>m.get(a)-m.get(b))};
+const apSum=(L,F)=>{if(!L.length)return"";const n=L.filter(x=>F(x).some(s=>s.mine)).length,o=L.length-n;return o?`<div class="note apsum">👉 <b>${n}</b> waiting for you · <b>${o}</b> waiting for someone else (HOD / HR): you can approve ${o===1?"it":"them"} in their place</div>`:""};
+const lvStChip=a=>{return a.status==="Pending"?apChip(lvSteps(a)):`<span class="chip ${a.status==="Approved"?"calc":"st-Back"}">${esc(a.status)}</span>`};
 
 /* ---------- Employee master: app logins (mobile / code + PIN) ---------- */
 let essL=null,essMade=null,essOpen=false;
@@ -6236,13 +6265,13 @@ function renderLv(){const B=$("#lvBody");if(!B)return;const H=HC();if(!H){B.inne
   if(!tabs.some(x=>x[0]===lvTab))lvTab=tabs[0][0];
   $("#lvTabs").innerHTML=tabs.map(([k,l])=>`<button type="button" data-lvt="${k}" aria-pressed="${k===lvTab}">${esc(l)}</button>`).join("");$("#btn-lv-new").hidden=!hr;
   const row=(a,act)=>{const e=empById(a.eid);return`<tr><td style="white-space:nowrap"><b>LV-${esc(a.no)}</b><div class="note">${esc(KINDL[a.kind]||"")}</div></td><td>${e?empPic(e,34):""}</td><td><b>${esc(a.name||"")}</b> <span class="note">${esc(a.emp||"")}</span><div class="note">${esc(a.dept||"")}${a.hod?" · HOD "+esc(a.hod):""}</div></td><td>${lvWhat(a)}<div class="note">${esc(a.reason||"")}</div>${a.by&&a.by!=="self"?`<div class="note">Entered by ${esc(a.by)}</div>`:""}</td><td>${lvStChip(a)}${lvCallChip(a)}${a.hodOk?`<div class="note">HOD ✓ ${esc(a.hodOk.by)}${a.hodOk.call?" · spoke on call":""}</div>`:""}${a.hrOk?`<div class="note">HR ✓ ${esc(a.hrOk.by)}</div>`:""}${a.kind==="ot"&&a.status==="Approved"?`<div class="note">${a.fin?`Final ${HC().dur(a.fin.mins)||"0"} · HR ${esc(a.fin.by)}`:"HR to check against the punch"}</div>`:""}${a.note?`<div class="note">${esc(a.note)}</div>`:""}${a.gOut?`<div class="note">Out ${esc(a.gOut)}${a.gIn?" · in "+esc(a.gIn):""}</div>`:""}</td><td style="white-space:nowrap">${act||""}</td></tr>`};
-  const acts=a=>{const as=lvAs(a);let s=as.length?`<button class="btn primary" type="button" data-lvok="${esc(a.no)}">✓ Approve${as.length===1&&a.kind!=="gate"?" as "+as[0]:""}</button> <button class="btn" type="button" data-lvno="${esc(a.no)}">✗ Reject</button>`:"";
+  const acts=a=>{const as=lvAs(a);let s=as.length?`<button class="btn primary" type="button" data-lvok="${esc(a.no)}">✓ ${esc(lvOkT(a))}</button> <button class="btn" type="button" data-lvno="${esc(a.no)}">✗ Reject</button>`:"";
     if(a.kind==="gate"&&a.status==="Approved"&&hasIn("gate.edit",a.plant)){if(!a.gOut)s+=`<button class="btn primary" type="button" data-gout="${esc(a.no)}">Went out now</button>`;else if(!a.gIn)s+=`<button class="btn" type="button" data-gin="${esc(a.no)}">Came back now</button>`}
     if(hr&&a.status==="Approved"&&a.from>=today())s+=` <button class="btn" type="button" data-lvcx="${esc(a.no)}">Cancel</button>`;return s};
   const tbl=L=>L.length?`<div class="tablebox"><table class="mt" style="min-width:0"><thead><tr><th>No.</th><th></th><th>Employee</th><th>What</th><th>Status</th><th></th></tr></thead><tbody>${L.map(a=>row(a,acts(a))).join("")}</tbody></table></div>`:"";
   if(lvTab==="ot"){otTab(B);$("#lvFilt").hidden=true;renderLvForm();return}
   if(lvTab==="co"){coTab(B,tbl);$("#lvFilt").hidden=true;renderLvForm();return}
-  if(lvTab==="me")B.innerHTML=tbl(mine.sort((a,b)=>String(a.from).localeCompare(String(b.from))))||`<div class="empty">Nothing waiting for you. 👍</div>`;
+  if(lvTab==="me")B.innerHTML=apSum(mine,lvSteps)+tbl(apMineFirst(mine.sort((a,b)=>String(a.from).localeCompare(String(b.from))),lvSteps))||`<div class="empty">Nothing waiting for you. 👍</div>`;
   else if(lvTab==="gate")B.innerHTML=tbl(gt.concat(lvs.filter(a=>a.kind==="gate"&&a.status==="Pending"&&a.from===today()&&lvSees(a))))||`<div class="empty">No gate passes for today.</div>`;
   else if(lvTab==="all"){const q=key($("#lv-q").value||""),st=$("#lv-st").value;const L=lvs.filter(lvSees).filter(a=>(!st||a.status===st)&&(!q||key([a.no,a.name,a.emp,a.dept,a.type,a.reason,KINDL[a.kind]].join(" ")).includes(q))).sort((a,b)=>String(b.from).localeCompare(String(a.from))||(+b.no-+a.no));B.innerHTML=tbl(L.slice(0,300))||`<div class="empty">No applications yet. Employees apply from the MY ZT app on their phone.</div>`}
   else{const ed=hr;const E=emps.filter(inPlant).filter(e=>(e.status||"Active")!=="Left").sort((a,b)=>String(a.code||"").localeCompare(String(b.code||""),undefined,{numeric:true}));
@@ -7016,6 +7045,11 @@ const advSees=a=>advHod(a)||isRole("Admin","Director")||(inPlant(a)&&(hasIn("adv
 const advCan=()=>!!me&&(isRole("Admin","Director")||has("adv.view")||has("adv.edit")||advAccAny()||advs.some(advHod));
 const advAs=a=>{if(!me||!a||a.status!=="Pending")return[];const r=[],ad=isRole("Admin");if(a.hod&&!a.hodOk&&(advHod(a)||ad))r.push("HOD");if(!a.hrOk&&(ad||hasIn("adv.edit",a.plant)))r.push("HR");if(!a.admOk&&(ad||(isRole("Director")&&(!a.hod||a.hodOk)&&a.hrOk)))r.push("Admin or Director");return r};
 const advWait=a=>a.status==="Approved"?"Accounts to pay":a.status!=="Pending"?"":[a.hod&&!a.hodOk?"HOD ("+a.hod+")":"",!a.hrOk?"HR":"",(!a.hod||a.hodOk)&&a.hrOk?"Admin or Director":""].filter(Boolean).join(" and ");
+/* advance steps by name: HOD, HR (Advance edit in the plant), then Admin or Director (after HOD + HR), then Accounts to pay */
+const advSteps=a=>{if(!a)return[];const pl=a.plant||"P1";if(a.status==="Approved"){const n=apPerm(["acct.create","acct.edit"],pl);return[{r:"Accounts",v:"pay",n,mine:!!me&&n.includes(me.name),can:advAcc(a)}]}
+  if(a.status!=="Pending")return[];const S=[],ad=isRole("Admin");if(a.hod&&!a.hodOk)S.push({r:"HOD",n:[a.hod],mine:advHod(a),can:advHod(a)||ad});
+  if(!a.hrOk){const n=apPerm(["adv.edit"],pl);S.push({r:"HR",n,mine:!!me&&n.includes(me.name),can:ad||hasIn("adv.edit",pl)})}
+  if((!a.hod||a.hodOk)&&a.hrOk&&!a.admOk)S.push({r:"Admin or Director",n:apRole(["Admin","Director"]),mine:isRole("Admin","Director"),can:isRole("Admin","Director")});return S};
 const advToMe=()=>advs.filter(a=>advAs(a).length&&advSees(a));
 const advToPay=()=>advs.filter(a=>a.status==="Approved"&&advAcc(a)&&inPlant(a));
 const advLeft=a=>{const H=HC();if(!H)return 0;if(a.status==="Approved"||a.status==="Pending")return +a.amt||0;return H.advDue([a],today().slice(0,7)).left};
@@ -7041,8 +7075,8 @@ function renderSadv(){const B=$("#advBody");if(!B)return;const H=HC();if(!H){B.i
   const T=advs.filter(advSees),cm=today().slice(0,7);
   $("#advKpi").innerHTML=kpi("Waiting for approval",T.filter(a=>a.status==="Pending").length,"")+kpi("With Accounts, to pay",T.filter(a=>a.status==="Approved").length,"",{tone:T.some(a=>a.status==="Approved")?"warn":""})+kpi("Still to recover",inr0(T.filter(a=>a.status==="Paid").reduce((t,a)=>t+advLeft(a),0)),"all running advances")+kpi("Recovered this month",inr0(T.reduce((t,a)=>t+H.advDue([a],cm).due,0)),monName(cm));
   const plan=a=>{const P=H.advPlan(a);if(!P.length)return"";const nx=P.find(p=>p.m>=cm);return`${inr0(P[0].amt)} a month from ${monName(P[0].m)}${nx?` · next ${monName(nx.m)}`:""} · <b>${inr0(advLeft(a))} left</b>`};
-  const chip=a=>{const s=advStatus(a);return s==="Pending"||s==="Approved"?`<span class="chip sugg">Waiting: ${esc(advWait(a))}</span>`:`<span class="chip ${["Approved","Paid","Recovered"].includes(s)?"calc":"st-Back"}">${esc(s)}</span>`};
-  const acts=a=>{const as=advAs(a);let s=as.length?`<button class="btn primary" type="button" data-advok="${esc(a.no)}">✓ Approve${as.length===1?" as "+as[0]:""}</button> <button class="btn" type="button" data-advno="${esc(a.no)}">✗ Reject</button>`:"";
+  const chip=a=>{const s=advStatus(a);return s==="Pending"||s==="Approved"?apChip(advSteps(a)):`<span class="chip ${["Approved","Paid","Recovered"].includes(s)?"calc":"st-Back"}">${esc(s)}</span>`};
+  const acts=a=>{const as=advAs(a);let s=as.length?`<button class="btn primary" type="button" data-advok="${esc(a.no)}">✓ ${esc(apBtnT(advSteps(a),as))}</button> <button class="btn" type="button" data-advno="${esc(a.no)}">✗ Reject</button>`:"";
     if(a.status==="Approved"&&advAcc(a))s+=`<button class="btn primary" type="button" data-advpay="${esc(a.no)}">Pay and close</button>`;
     if(a.status==="Paid"&&advLeft(a)>0&&hasIn("adv.edit",a.plant))s+=` <button class="btn" type="button" data-advskip="${esc(a.no)}" title="No recovery in the next month that has one">Skip a month</button> <button class="btn" type="button" data-advclose="${esc(a.no)}">Settled</button>`;
     if(hr&&["Pending","Approved"].includes(a.status))s+=` <button class="btn" type="button" data-advcx="${esc(a.no)}">Cancel</button>`;return s};
@@ -10778,11 +10812,11 @@ function todoItems(){if(!me)return[];const T=[],IP=A=>A.filter(inPlant),ds=x=>St
   if(has("po.approve"))IP(ocWaitList()).forEach(g=>T.push({k:"oc",ic:"🚚",kind:"Other charges on GRN",no:"GRN "+g.no,who:esc(g.sup||""),what:esc(ocTxt(g))+`<br><span class="note">Not on PO ${esc(g.poNo)}${g.inv?" · invoice "+esc(g.inv):""} · item rates match the PO</span>`,amt:ocCalc(g).total,d:ds(g.createdAt||g.date),ws:String(g.createdAt||g.date||""),
     ok:()=>ocDecide(g,true),okT:"Approve charges",backT:"Not agreed",back:()=>ocDecide(g,false),open:()=>{acctSel=g.no;show(can("acct")?"acct":"grn")}}));
   if(typeof lvToMe==="function"&&lvCan())lvToMe().forEach(a=>T.push({k:"lv",ic:a.kind==="ot"?"⏱️":a.kind==="gate"?"🚪":"🌴",kind:KINDL[a.kind]||"Leave",no:"LV-"+a.no,who:esc([a.name,a.dept].filter(Boolean).join(" · ")),what:lvWhat(a)+(a.reason?`<br><span class="note">${esc(a.reason)}</span>`:"")+(lvCallNeed(a,lvAs(a))?`<br><span class="chip st-Back">📞 Short notice: call before approving</span>`:""),d:ds(a.at||a.from),ws:waitStart("leaves",a),
-    ok:()=>lvDo(a,lvAs(a),true),okT:lvAs(a).length===1&&a.kind!=="gate"?"Approve as "+lvAs(a)[0]:"Approve",backT:"Reject",back:()=>{const n=askWhy(`Reject ${KINDL[a.kind]} LV-${a.no} of ${a.name}? Reason (the employee sees it):`);if(n!=null)lvDo(a,[],false,n)},open:()=>show("lv")}));
+    wf:lvSteps(a),ok:()=>lvDo(a,lvAs(a),true),okT:lvOkT(a),backT:"Reject",back:()=>{const n=askWhy(`Reject ${KINDL[a.kind]} LV-${a.no} of ${a.name}? Reason (the employee sees it):`);if(n!=null)lvDo(a,[],false,n)},open:()=>show("lv")}));
   if(typeof otWait==="function"&&lvCan())otWait().forEach(a=>T.push({k:"lv",ic:"⏱️",kind:"Overtime: final time",no:"LV-"+a.no,who:esc([a.name,a.dept].filter(Boolean).join(" · ")),what:lvWhat(a)+`<br><span class="note">Check against the punch and type the final time</span>`,d:ds(a.from),open:()=>show("lv")}));
   if(typeof advToMe==="function"&&advCan())advToMe().forEach(a=>T.push({k:"adv",ic:"💸",kind:"Salary advance",no:"ADV-"+a.no,who:esc([a.name,a.dept].filter(Boolean).join(" · ")),what:`${a.months} month${a.months>1?"s":""} · ${esc(a.reason||"")}${a.gName?`<br><span class="note">Guarantor: ${esc(a.gName)}</span>`:""}`,amt:+a.amt||0,d:ds(a.at),ws:waitStart("adv",a),
-    ok:()=>advDo(a,true),okT:advAs(a).length===1?"Approve as "+advAs(a)[0]:"Approve",backT:"Reject",back:()=>{const n=askWhy(`Reject ADV-${a.no} of ${a.name}? Reason (the employee sees it):`);if(n!=null)advDo(a,false,n)},open:()=>show("adv")}));
-  if(typeof pcrToMe==="function")pcrToMe().forEach(x=>{const fk=d=>({target:{dataset:d,id:""}});T.push({k:"pcr",ic:"💵",kind:"Petty cash",no:"PC-"+x.no,who:esc(x.by||""),what:esc(x.purpose||""),amt:+x.amt||0,d:ds(x.date||x.at),ws:waitStart("pcr",x),
+    wf:advSteps(a),ok:()=>advDo(a,true),okT:apBtnT(advSteps(a),advAs(a)),backT:"Reject",back:()=>{const n=askWhy(`Reject ADV-${a.no} of ${a.name}? Reason (the employee sees it):`);if(n!=null)advDo(a,false,n)},open:()=>show("adv")}));
+  if(typeof pcrToMe==="function")pcrToMe().forEach(x=>{const fk=d=>({target:{dataset:d,id:""}});T.push({k:"pcr",ic:"💵",kind:"Petty cash",no:"PC-"+x.no,who:esc(x.by||""),what:esc(x.purpose||""),amt:+x.amt||0,d:ds(x.date||x.at),ws:waitStart("pcr",x),wf:pcrSteps(x),
     ok:()=>pcrClick(fk({pcrok:x.no})),backT:"Reject",back:()=>pcrClick(fk({pcrno:x.no})),open:()=>show("hr")})});
   mreqs.filter(r=>mrAmHod(r)&&mrHodWait(r)).forEach(r=>T.push({k:"mnt",ic:"🛠️",kind:"Maintenance (HOD confirm)",no:mrNo(r),who:esc([r.by,r.dept].filter(Boolean).join(" · ")),what:esc([r.macName,r.prob].filter(Boolean).join(" · ")),d:ds(r.at),ws:String(r.at||""),ok:()=>mrHodOk(r),okT:"👍 Confirm",open:()=>show("mnt")}));
   if(typeof kzToMe==="function")kzToMe().forEach(k=>T.push({k:"kz",ic:"💡",kind:"Kaizen",no:"KZ-"+k.no,who:esc([k.name,k.dept].filter(Boolean).join(" · ")),what:esc(k.title||k.idea||k.what||"")+`<br><span class="note">Score or approve on the Kaizen page</span>`,d:ds(k.at),ws:waitStart("kz",k),open:()=>show("kz")}));
@@ -10796,7 +10830,7 @@ function renderTodo(){const all=todoItems(),q=key($("#todo-q").value||"");if(tod
   const tabs=TODO_K.filter(([k])=>!k||all.some(t=>t.k===k));$("#todoTabs").innerHTML=tabs.map(([k,l])=>{const n=k?all.filter(t=>t.k===k).length:all.length;return`<button type="button" role="tab" data-tdk="${k}" aria-selected="${k===todoK}">${l} <span class="gtn">${n}</span></button>`}).join("");$("#todoTabs").hidden=tabs.length<3;
   const L=all.filter(t=>(!todoK||t.k===todoK)&&(!q||key([t.no,t.kind,t.who,t.what].join(" ").replace(/<[^>]+>/g," ")).includes(q)));todoRows=L;
   $("#todo-n").textContent=all.length?`${all.length} waiting`:"";
-  const age0=d=>{if(!d)return"-";const n=Math.round((new Date(today())-new Date(d))/864e5);return`${dmy(d)}<br><span class="note"${n>3?' style="color:var(--danger)"':""}>${n<=0?"today":n===1?"1 day":n+" days"}</span>`},age=t=>t.ws?`${dmy(String(t.ws).slice(0,10))}<br>${waitChipAt(t.ws)}`:age0(t.d);
+  const age0=d=>{if(!d)return"-";const n=Math.round((new Date(today())-new Date(d))/864e5);return`${dmy(d)}<br><span class="note"${n>3?' style="color:var(--danger)"':""}>${n<=0?"today":n===1?"1 day":n+" days"}</span>`},age=t=>(t.ws?`${dmy(String(t.ws).slice(0,10))}<br>${waitChipAt(t.ws)}`:age0(t.d))+apTag(t.wf);
   $("#todoList").innerHTML=L.length?ltT([["What"],["From"],["Details"],["Amount ₹","tdamt"],["Waiting"],["Actions","act"]],L.map((t,i)=>({c:[`<span aria-hidden="true">${t.ic}</span> ${esc(t.kind)}`,t.who,`<b style="font-family:var(--mono)">${esc(t.no)}</b> · ${t.what}`,t.amt?fmt(t.amt):"-",age(t),
     `<span class="tdacts">${t.ok?`<button class="btn primary" type="button" data-tdo="${i}" title="${esc(t.okT||"Approve")}">${t.k==="mnt"?"👍 Confirm":"✓ Approve"}</button>`:""}${t.back?`<button class="btn" type="button" data-tdb="${i}">${t.backT?"✗ "+esc(t.backT):"↩ Send back"}</button>`:""}<button class="btn" type="button" data-tdv="${i}">Open</button></span>`]}))):
     `<div class="empty">${all.length?"Nothing matches that search.":"Nothing is waiting for your approval. 🎉"}</div>`}
