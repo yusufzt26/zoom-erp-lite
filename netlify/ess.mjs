@@ -209,6 +209,16 @@ export function advOver(sal, paidAdvs, amt, today) {
   const owed = HRC.advDue((paidAdvs || []).filter((a) => a && a.status === "Paid"), HRC.addMon(String(today).slice(0, 7), -1)).left;
   return Math.round(+amt || 0) + owed > lim;
 }
+// owner 2026-12-17: amount asked + still to recover from earlier advances, against the monthly salary in force (a day wage counts as
+// hrset.otDiv days, 26 by default): up to 90% no guarantor needed; above 90% a guarantor is a must; above 1.5 times it cannot be asked.
+// MY ZT gets only yes / no and a message, never an amount. No salary set: only HR's own eligibility (sal.advLim, advOver) counts.
+export const ADV_G_PCT = 90, ADV_MAX_PCT = 150, ADV_CAP_MSG = "Eligible limit crossed. You cannot ask for this amount.";
+export function advCheck(sal, paidAdvs, amt, today, set) {
+  const need0 = advOver(sal, paidAdvs, amt, today), r = salFor(sal, String(today).slice(0, 7)); if (!r) return { need: need0, cap: false };
+  const mon = r.type === "Daily" ? r.rate * (+(set && set.otDiv) > 0 ? +set.otDiv : 26) : r.rate;
+  const tot = Math.round(+amt || 0) + HRC.advDue((paidAdvs || []).filter((a) => a && a.status === "Paid"), HRC.addMon(String(today).slice(0, 7), -1)).left;
+  const cap = tot > Math.floor(mon * ADV_MAX_PCT / 100); return { need: !cap && (need0 || tot > Math.floor(mon * ADV_G_PCT / 100)), cap };
+}
 export const guarList = (emps, e) => (emps || []).filter((g) => g && String(g.id) !== String(e.id) && (g.status || "Active") !== "Left" && (g.plant || "P1") === (e.plant || "P1"))
   .map((g) => ({ id: String(g.id), name: String(g.name || ""), code: String(g.code || ""), dept: String(g.dept || "") })).sort((a, b) => a.name.localeCompare(b.name));
 // an advance this employee stands guarantee for, as their own MY ZT shows it: who, how much and how far it is paid back, never the reason
@@ -483,20 +493,22 @@ export function essApi(ctx) {
       return json({ ok: true });
     }
     // is this amount above the employee's eligibility? Only yes or no goes back (with the people who can stand guarantee), never the limit
-    const advIsOver = async (amt) => { const [sal, pd] = await Promise.all([one("sal", String(e.id)), q("SELECT data FROM records WHERE coll='adv' AND NOT deleted AND data->>'eid'=$1 AND data->>'status'='Paid'", [String(e.id)])]); return advOver(sal, pd.map((x) => x.data), amt, todayIST()); };
+    // need: a guarantor is a must (above 90% of the salary or HR's eligibility); cap: above 1.5 times the salary, cannot be asked at all
+    const advIsOver = async (amt) => { const [sal, pd, set] = await Promise.all([one("sal", String(e.id)), q("SELECT data FROM records WHERE coll='adv' AND NOT deleted AND data->>'eid'=$1 AND data->>'status'='Paid'", [String(e.id)]), one("hrset", "_")]); return advCheck(sal, pd.map((x) => x.data), amt, todayIST(), set); };
     const guars = async () => guarList((await q("SELECT id,data FROM records WHERE coll='emps' AND NOT deleted")).map((r) => ({ ...r.data, id: r.id })), e);
     if ((path === "ess/advneed" || path === "ess/adv") && m === "POST" && !pgOn(e, "adv")) return json({ error: PG_OFF }, 403);
     if (path === "ess/kz" && m === "POST" && !pgOn(e, "kz")) return json({ error: PG_OFF }, 403);
     if ((path === "ess/mr" || path === "ess/mrclose") && m === "POST" && !pgOn(e, "mnt")) return json({ error: PG_OFF }, 403);
     if (path === "ess/fb" && m === "POST" && !pgOn(e, "fb")) return json({ error: PG_OFF }, 403);
     if (path === "ess/advneed" && m === "POST") {
-      const b = await body(req); const need = await advIsOver(b && b.amt);
+      const b = await body(req); const o = await advIsOver(b && b.amt);
       // the list always comes back: the employee may name a guarantor for any amount; it is a must only above the eligibility
-      return json({ need, list: await guars() });
+      return json({ need: o.need, cap: o.cap, msg: o.cap ? ADV_CAP_MSG : "", list: await guars() });
     }
     if (path === "ess/adv" && m === "POST") {
       const b = await body(req); const r = cleanAdv(b, e); if (r.error) return json({ error: r.error }, 400);
-      const over = await advIsOver(r.adv.amt), g = b && b.g ? (await guars()).find((x) => x.id === String(b.g)) : null;
+      const o = await advIsOver(r.adv.amt), over = o.need; if (o.cap) return json({ error: ADV_CAP_MSG }, 400);
+      const g = b && b.g ? (await guars()).find((x) => x.id === String(b.g)) : null;
       if (over && !g) return json({ error: "This amount needs a guarantor. Pick the employee who stands guarantee for you." }, 400);
       if (g) Object.assign(r.adv, { gEid: g.id, gName: g.name, gCode: g.code, gDept: g.dept });
       const open = await q("SELECT data FROM records WHERE coll='adv' AND NOT deleted AND data->>'eid'=$1 AND data->>'status' IN ('Pending','Approved')", [String(e.id)]);
