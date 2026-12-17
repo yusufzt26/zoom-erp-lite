@@ -4,13 +4,29 @@ import { readFileSync, readdirSync } from "node:fs";
 import { createHash } from "node:crypto";
 import pg from "pg";
 import webpush from "web-push";
-import { cleanApp, hodFor, mob10, salFor, userInPlant, hrHasIn, advOver, guarList } from "../netlify/ess.mjs";
+import { cleanApp, hodFor, mob10, salFor, userInPlant, hrHasIn, advOver, advCheck, guarList } from "../netlify/ess.mjs";
 // advance above HR's eligibility needs a guarantor: amount asked + still to recover from earlier advances
 assert.equal(advOver({}, [], 90000, "2026-12-03"), false, "no eligibility set: never");
 assert.equal(advOver({ advLim: 10000 }, [], 10000, "2026-12-03"), false, "up to the limit: no guarantor");
 assert.equal(advOver({ advLim: 10000 }, [], 10001, "2026-12-03"), true);
 assert.equal(advOver({ advLim: 10000 }, [{ status: "Paid", amt: 6000, months: 3, from: "2026-11" }], 5000, "2026-12-03"), false, "4000 still owed (Dec and Jan parts) + 5000 = 9000");
 assert.equal(advOver({ advLim: 10000 }, [{ status: "Paid", amt: 6000, months: 3, from: "2026-11" }], 6001, "2026-12-03"), true, "4000 owed + 6001");
+// owner 2026-12-17: asked + still to recover vs monthly salary: up to 90% free, above 90% guarantor a must, above 1.5x blocked
+{ const S = { hist: [{ from: "2026-01", type: "Monthly", rate: 20000 }, { from: "2027-01", type: "Monthly", rate: 50000 }] }, T = "2026-12-17";
+  assert.deepEqual(advCheck(null, [], 99999, T), { need: false, cap: false }, "no salary set: no cap");
+  assert.deepEqual(advCheck({ advLim: 5000 }, [], 6000, T), { need: true, cap: false }, "no salary: HR's eligibility still asks a guarantor");
+  assert.deepEqual(advCheck(S, [], 18000, T), { need: false, cap: false }, "exactly 90%");
+  assert.deepEqual(advCheck(S, [], 18001, T), { need: true, cap: false });
+  assert.deepEqual(advCheck(S, [], 30000, T), { need: true, cap: false }, "exactly 1.5x");
+  assert.deepEqual(advCheck(S, [], 30001, T), { need: false, cap: true });
+  assert.deepEqual(advCheck({ ...S, advLim: 10000 }, [], 12000, T), { need: true, cap: false }, "HR's lower eligibility still counts");
+  const P = [{ status: "Paid", amt: 6000, months: 3, from: "2026-11" }];
+  assert.deepEqual(advCheck(S, P, 14000, T), { need: false, cap: false }, "4000 still to recover + 14000 = 90%");
+  assert.deepEqual(advCheck(S, P, 14001, T), { need: true, cap: false });
+  assert.deepEqual(advCheck(S, P, 26001, T), { need: false, cap: true }, "4000 + 26001 above 1.5x");
+  const W = { hist: [{ from: "2026-01", type: "Daily", rate: 700 }] }; // 700 x 26 = 18200
+  assert.deepEqual(advCheck(W, [], 16380, T, { otDiv: 26 }), { need: false, cap: false });
+  assert.deepEqual(advCheck(W, [], 27301, T), { need: false, cap: true }); }
 assert.deepEqual(guarList([{ id: "a", name: "Me", plant: "P1" }, { id: "b", name: "Zed", plant: "P1" }, { id: "c", name: "Ali", plant: "P1", status: "Left" }, { id: "d", name: "Bob", plant: "P2" }, { id: "e", name: "Amy" }], { id: "a", plant: "P1" }).map((g) => g.id), ["e", "b"], "same plant, working, not self");
 
 // pure parts first (no database)
@@ -182,6 +198,19 @@ pushed.length = 0; r = await call(t1, "ess/adv", { amt: 5000, months: 2, reason:
 assert.ok(pushed.length && pushed.every((x) => /Guarantor: Anil More \(E009\)/.test(x.body)), "approvers are told who stands guarantee");
 assert.equal((await call(t1, "ess/advcancel", { no: r.j.adv.no })).j.ok, true);
 r = await call(t1, "ess/adv", { amt: 3000, months: 1, reason: "Small need at home", g: "e9" }); assert.equal(r.j.adv.gName, "Anil More", "within limit: optional guarantor kept (PR #292)"); await call(t1, "ess/advcancel", { no: r.j.adv.no });
+// owner 2026-12-17: salary 31000 -> 90% = 27900, 1.5x = 46500; 6000 still to recover; above 1.5x no guarantor helps, and no amount is sent
+r = await call(t1, "ess/advneed", { amt: 40500 }); assert.equal(r.j.cap, false); assert.equal(r.j.need, true);
+r = await call(t1, "ess/advneed", { amt: 40501 }); assert.equal(r.j.cap, true); assert.equal(r.j.need, false); assert.match(r.j.msg, /Eligible limit crossed/); assert.ok(!/27900|46500|40500|31000|10000/.test(JSON.stringify(r.j)), "no limit is ever sent");
+r = await call(t1, "ess/adv", { amt: 40501, months: 6, reason: "House repair work", g: "e9" }); assert.equal(r.status, 400); assert.equal(r.j.error, "Eligible limit crossed. You cannot ask for this amount.");
+await sql(`UPDATE records SET data=data-'advLim' WHERE coll='sal' AND id='e1'`);
+r = await call(t1, "ess/advneed", { amt: 21900 }); assert.deepEqual([r.j.need, r.j.cap], [false, false], "6000 + 21900 = 90%, no guarantor");
+r = await call(t1, "ess/advneed", { amt: 21901 }); assert.deepEqual([r.j.need, r.j.cap], [true, false], "above 90%: guarantor a must, as before");
+assert.match((await call(t1, "ess/adv", { amt: 21901, months: 6, reason: "House repair work" })).j.error, /guarantor/);
+// the guarantor is told in MY ZT: Notices card data (gfor) and a pop-up / Android alert (news)
+const t9 = (await call("", "ess/login", { id: "E009", pin: (await call(tok.Priya, "esslogins", { action: "make", ids: ["e9"] })).j.made[0].pin })).j.token; await call(t9, "ess/news?ch=app");
+r = await call(t1, "ess/adv", { amt: 21901, months: 6, reason: "House repair work", g: "e9" }); assert.equal(r.j.adv.gName, "Anil More");
+{ const n = (await call(t9, "ess/news?ch=app")).j.items; assert.equal(n.length, 1); assert.match(n[0].title, /guarantor for Suresh Patil's advance/); assert.match(n[0].body, /ADV-\d+ · ₹21,901/); assert.ok(!/House repair/.test(JSON.stringify(n)), "never the reason"); }
+assert.equal((await call(t9, "ess/me?m=2026-12")).j.gfor[0].status, "Pending"); await call(t1, "ess/advcancel", { no: r.j.adv.no });
 await sql(`UPDATE records SET data=data-'advLim' WHERE coll='sal' AND id='e1'`); await sql("DELETE FROM records WHERE coll='emps' AND id='e9'");
 r = await call(t1, "ess/me?m=2026-12");
 // kaizen: needs both photos; goes to HOD and that plant's HR; photos not in /api/sync

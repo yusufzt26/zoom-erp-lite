@@ -12,7 +12,7 @@ assert.ok(app.includes("Advance up to ${inr0(advLimOf(e.id))}"), "salary list sh
 // MY ZT: box always shown (not hidden), any amount may carry a guarantor, a must above eligibility
 assert.ok(my.includes('<div id="av-gbox"><label for="av-g">') && !my.includes('id="av-gbox" hidden'));
 assert.ok(my.includes('g:$("#av-g").value||""') && my.includes("guarCard()"));
-assert.ok(ess.includes("return json({ need, list: await guars() });") && ess.includes("if (over && !g) return json"));
+assert.ok(ess.includes("return json({ need: o.need, cap: o.cap, msg: o.cap ? ADV_CAP_MSG : \"\", list: await guars() });") && ess.includes("if (over && !g) return json"));
 // guarantor sees who, how much, status; never the reason
 const g = guarFor({ no: 14, name: "Ramesh Patil", emp: "ZT-014", amt: 30000, months: 6, status: "Pending", reason: "private" });
 assert.equal(g.name, "Ramesh Patil"); assert.equal(g.reason, undefined);
