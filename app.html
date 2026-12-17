@@ -13999,9 +13999,10 @@ function pplHodHTML(){if(!pplHodOk())return`<div class="empty">The HOD board is 
   const sec2=`<div class="panel stack"><div class="row" style="gap:8px;flex-wrap:wrap"><h3 class="sec" style="margin:0">2. Machines this shift</h3><button class="btn" type="button" data-hodd="-1">◀</button><b>${esc(["Sun","Mon","Tue","Wed","Thu","Fri","Sat"][new Date(d+"T00:00:00Z").getUTCDay()])} ${esc(pplD(d))}</b><button class="btn" type="button" data-hodd="1">▶</button><button class="btn" type="button" data-hodd="0">Now</button>
       <div class="dseg">${SH.map((x,n)=>`<button type="button" data-hodk="${n}" aria-pressed="${n===k}">${esc(x[0])} ${esc(x[1])}–${esc(x[2])}</button>`).join("")}</div><span style="flex:1"></span><span class="note">${nJ} jobs · ${nRun} running · ${nWait} waiting for program</span></div>
     ${OD.length?`<div class="row" style="gap:6px;flex-wrap:wrap;background:var(--b-fff4e0,#fff4e0);border-radius:8px;padding:6px 10px"><b style="color:var(--t-7a4b00,#7a4b00)">👷 Operators say done (${OD.length}), please confirm:</b>${OD.slice(0,30).map(({p,s})=>`<button class="btn" type="button" data-hoddn="${esc(p.id)}|${esc(s.id)}" title="${esc((s.opDone.by||"")+" · "+(s.mac||""))}">✓ ${esc(p.id)} ${esc(s.plate||"")} · ${esc(s.op)}${s.opDone.act?" · "+esc(s.opDone.act)+"h":""}</button>`).join("")}</div>`:""}
+    ${off?"":opjAtwHTML(d,k,SH,ent.map(x=>x[0]),OP)}
     ${off?`<div class="empty">${O.h.has(d)?"Holiday":"Weekly off"}.</div>`:cards?`<div class="pplhg">${cards}</div>`:`<div class="empty">No VMC jobs booked in this shift. Jobs need a machine, hours and dates in the plan (Stage 2).</div>`}
     ${free.length&&!off?`<div class="note">No job this shift: ${esc(free.join(", "))}</div>`:""}
-    <div class="note">📲 Allot shows a job to the machine's operator in MY ZT (from their shift start or punch-in); nothing shows there until you allot it. ✓ Done asks for the actual run and setting hours, the machine used and the operator: they go to the plan, the job card Actual hrs and the Daily production log (VMC). ⇄ Move needs a reason; the planner sees every move on the Board.</div></div>`;
+    <div class="note">📲 Allot shows a job to the machine's operator in MY ZT once you have marked them ✓ At work (or their punch-in has reached the ERP); nothing shows there until you allot it. ✓ Done asks for the actual run and setting hours, the machine used and the operator: they go to the plan, the job card Actual hrs and the Daily production log (VMC). ⇄ Move needs a reason; the planner sees every move on the Board.</div></div>`;
   /* sections 1-2 are the VMC + programming HOD's; other HODs see only their department work */
   const vmc=pplEd()||isRole("Director","Admin")||pplHodDepts().some(x=>/prog|cam|vmc|machin/i.test(x));
   return(vmc?sec1+sec2:"")+pplHodDeptHTML()}
@@ -14048,16 +14049,17 @@ function pplHodPri(pid,sid,dir){const dep=pplHodDep,t=today(),lim=pplAdd(t,14),L
 const pplAlOk=s=>!!(s&&s.allot&&s.allot.mac&&s.allot.mac===s.mac);
 function pplHodAllot(L,on){const ch=new Set();L.forEach(([pid,sid])=>{const{p,s}=pplStep(pid,sid);if(!s||s.done||pplAlOk(s)===!!on)return;
     s.allot=on?{at:new Date().toISOString(),by:me.name,mac:s.mac||""}:"";pplLog(p,`${on?"Allotted to the operator (MY ZT)":"Allotment taken back"} by ${me.name}: ${pplStepName(s)} on ${s.mac||"–"}`);ch.add(p)});
-  ch.forEach(p=>pplPut(p));if(ch.size)toast(on?"Allotted: the operator sees it in MY ZT from the shift start":"Taken back from MY ZT");renderPpl()}
+  ch.forEach(p=>pplPut(p));if(ch.size)toast(on?"Allotted: the operator sees it in MY ZT once you mark them ✓ At work":"Taken back from MY ZT");renderPpl()}
 let opjs=store.get("opj",[]);const saveOpj=()=>store0.set("opj",opjs);
 function opjBuild(pl){return withPlant(pl,()=>{const T=pplSet(),SH=T.shifts&&T.shifts.length?T.shifts:[["Day","08:00","20:00"]],t=today(),d0=pplAdd(t,-1),O=pplOffK(),EB=pplEmpBy(),r1=x=>Math.round(x*100)/100;
-  const{days,by}=pplLoad(d0,3),ent=[...by.entries()],OP=pplShOps(days,ent.map(x=>x[0]),SH,T),D={};
+  const{days,by}=pplLoad(d0,3),ent=[...by.entries()],OP=pplShOps(days,ent.map(x=>x[0]),SH,T),D={},VM=new Map(),isV=m=>VM.has(m)?VM.get(m):VM.set(m,(()=>{const f=pplMacFind(m);return f.length?f.every(x=>key(x.type)==="VMC"):/vmc/i.test(m)})()).get(m);
   days.forEach((d,i)=>{const L=[];if(!pplIsOff(d,O))ent.forEach(([m,o])=>{const{slots}=pplFillSlots((o.j&&o.j[i])||[],SH);SH.forEach((sh,k)=>{const r=(OP.get(m)||[])[i]&&OP.get(m)[i][k];if(!r||!r.n)return;
       const w=pplWho(r.n,pl,EB),J=[],seen=new Map();((slots[k]&&slots[k].L)||[]).forEach(([j,h])=>{const id=j.urg?"u"+J.length:j.sid;if(seen.has(id)){seen.get(id).h=r1(seen.get(id).h+h);return}
         const x=j.urg?{u:1,pl:String(j.plate||""),h:r1(h)}:{p:String(j.p),pl:String(j.plate||""),op:String(j.op||""),h:r1(h),sid:String(j.sid)};if(j.prog)x.prog=1;if(j.al)x.al=1;seen.set(id,x);J.push(x)});
-      L.push({mac:m,k,n:r.n,eid:w.k==="ok"&&w.e&&w.e.id?String(w.e.id):"",J})})});D[d]=L});
+      L.push({mac:m,k,n:r.n,eid:w.k==="ok"&&w.e&&w.e.id?String(w.e.id):"",v:isV(m)?1:0,J})})});D[d]=L});
   return{id:"plan-"+pl,plant:pl,sh:SH.map(x=>[x[0],x[1],x[2]]),d:D}})}
 function opjRun(){try{if(!CLOUD||!me||!pplHodOk()||!plans.length)return;opjRun.day=today();opjApply();let ch=false;
+  const old=pplAdd(today(),-2);for(let i=opjs.length-1;i>=0;i--){const x=opjs[i];if(x&&/^w\|/.test(x.id||"")&&String(x.date||"")<old){opjs.splice(i,1);ch=true}}
   okPlants(me).forEach(pl=>{const o=opjBuild(pl),r=opjs.find(x=>x&&x.id===o.id);if(r&&poutJs(r.d)===poutJs(o.d)&&poutJs(r.sh)===poutJs(o.sh))return;
     o.at=new Date().toISOString();o.by=me.name;if(r)Object.assign(r,o);else opjs.push(o);ch=true});if(ch)saveOpj()}catch(e){console.error("MY ZT machine jobs",e)}}
 /* a few seconds after a change, never on the click itself */
@@ -14070,6 +14072,28 @@ function opjApply(){const A=opjs.filter(x=>x&&/^a\|/.test(x.id||""));if(!A.lengt
       pplLog(p,`Operator ${a.n||""} says done in MY ZT: ${pplStepName(s)}${a.dn.act?" · "+a.dn.act+"h":""} (HOD to confirm ✓ Done)`);ch.add(p)}});
   ch.forEach(p=>pplPut(p))}
 const opjChip=s=>!s||s.done||!s.opDone?"":`<span class="chip pl-a" title="${esc("Operator "+(s.opDone.by||"")+" pressed Done in MY ZT on "+new Date(s.opDone.at).toLocaleString("en-IN",{timeZone:"Asia/Kolkata",day:"2-digit",month:"short",hour:"2-digit",minute:"2-digit"})+". Press ✓ Done to confirm the hours.")}">👷 Operator says done${s.opDone.act?" · "+esc(s.opDone.act)+"h":""}</span>`;
+/* AT WORK, VMC machines only (owner 2026-12-17: "only VMC machines, for rest every machine they can see it live"; no live biometric punches, "we dont want operator to see the jobs allotted to him till when he enter the company",
+   "HOD should be able to control it, when they should see it"): MY ZT keeps the operator's machine jobs locked until the HOD board marks them
+   ✓ At work for that date + shift (or a punch-in reaches the ERP); opjBuild marks VMC slots v:1. Mark = opj record "w|<date>|<shift no.>|<employee id>" = {eid,n,date,k,plant,at,by};
+   untick = the record goes. Marking opens 3 h before the shift and closes at its end; every shift starts locked again. Old marks are dropped in opjRun. */
+const opjNowM=()=>{const x=new Date(Date.now()+330*60000);return Math.round(Date.parse(x.toISOString().slice(0,10)+"T00:00:00Z")/864e5)*1440+x.getUTCHours()*60+x.getUTCMinutes()};
+function opjWin(d,sh){const hm=t=>{const a=String(t||"").split(":");return(+a[0]||0)*60+(+a[1]||0)},a=hm(sh[1]),b=hm(sh[2]),D=Math.round(Date.parse(d+"T00:00:00Z")/864e5)*1440,S=D+a,E=D+b+(b<=a?1440:0),n=opjNowM();
+  return{open:n>=S-180&&n<=E,soon:n<S-180,S,E}}
+function opjAtwHTML(d,k,SH,macs,OP){const sh=SH[k];if(!sh)return"";const W=opjWin(d,sh),EB=pplEmpBy(),P=new Map();
+  macs.forEach(m=>{const r=((OP.get(m)||[])[0]||[])[k];if(!r||!r.n)return;const x=P.get(key(r.n))||{n:r.n,m:[]};x.m.push(m);P.set(key(r.n),x)});
+  if(!P.size)return"";const L=[...P.values()].sort((a,b)=>a.n.localeCompare(b.n)),M=new Map(opjs.filter(x=>x&&/^w\|/.test(x.id||"")).map(x=>[x.id,x]));
+  const tm=a=>new Date(a).toLocaleTimeString("en-IN",{timeZone:"Asia/Kolkata",hour:"2-digit",minute:"2-digit",hour12:false});let nOn=0;const todo=[];
+  const B=L.map(o=>{const w=pplWho(o.n,curPlant,EB),eid=w.k==="ok"&&w.e&&w.e.id?String(w.e.id):"",id=`w|${d}|${k}|${eid}`,r=eid&&M.get(id);if(r)nOn++;else if(eid)todo.push(eid);
+    const lab=`<b>${esc(o.n)}</b> <span class="note">${esc(o.m.join(", "))}</span>`;
+    if(!eid)return`<span class="btn" style="opacity:.7;cursor:default" title="Not found in the Employee master, so MY ZT cannot show this person's jobs">${lab} · ⚠ not in Employee master</span>`;
+    return`<button class="btn" type="button" data-opjatw="${esc(d)}|${k}|${esc(eid)}|${r?0:1}"${W.open?"":" disabled"} ${r?`style="background:var(--b-e3f4ea,#e3f4ea);color:var(--t-16794a,#16794a);border-color:var(--ok)" title="${esc("Marked by "+(r.by||"")+". Tap to take it back.")}"`:`title="Tap when you see this person inside the company: their jobs open in MY ZT"`}>${r?"✓":"○"} ${lab}${r?" · at work "+esc(tm(r.at)):""}</button>`}).join("");
+  return`<div class="stack" style="gap:6px;border:1px solid var(--line);border-radius:8px;padding:8px 10px"><div class="row" style="gap:8px;flex-wrap:wrap"><b>👷 Operators at work · ${esc(sh[0])}</b><span class="chip ${nOn===L.length?"pl-g":"pl-a"}">${nOn} of ${L.length}</span>${W.open&&todo.length>1?`<button class="btn primary" type="button" data-opjatw="${esc(d)}|${k}|${esc(todo.join(","))}|1">✓ All here (${todo.length})</button>`:""}<span class="note">${W.open?"Tap a name when you see the person inside the company. Their jobs open in MY ZT only after this, until the shift ends.":W.soon?"Marking opens 3 hours before this shift starts.":"This shift is over."}</span></div>
+    <div class="row" style="gap:6px;flex-wrap:wrap">${B}</div></div>`}
+function opjAtw([d,k,ids,on]){const sh=(pplSet().shifts||[])[+k];if(!sh||!opjWin(d,sh).open){toast("Marking is open from 3 hours before the shift until it ends");renderPpl();return}
+  const at=new Date().toISOString();let n=0;String(ids).split(",").filter(Boolean).forEach(eid=>{const id=`w|${d}|${k}|${eid}`,i=opjs.findIndex(x=>x&&x.id===id);
+    if(on==="1"){if(i>=0)return;const e=emps.find(x=>String(x.id)===eid);opjs.push({id,eid,n:e?String(e.name||""):"",date:d,k:+k,plant:curPlant,at,by:me.name});n++}
+    else if(i>=0){opjs.splice(i,1);n++}});
+  if(n){saveOpj();toast(on==="1"?(n>1?n+" operators marked at work: their jobs open in MY ZT":"Marked at work: their jobs open in MY ZT"):"Taken back: their jobs are locked in MY ZT again")}renderPpl()}
 /* popups for Done and Move */
 function pplHodWin(kind,pid,sid){const{p,s}=pplStep(pid,sid);if(!s)return;const T=pplSet(),SH=T.shifts,d=pplHodD||today(),k=Math.max(0,pplHodK),pl=p.plant||curPlant,ML=pplMacs(pplOpPl(s.op,pl),"VMC"),opr=(pplShOps([d],[s.mac],SH,T).get(s.mac)||[[]])[0][k]||{},late=s.pe&&today()>s.pe,PE=pplPeople(pl);
   $("#pplHodW")&&$("#pplHodW").remove();const w=document.createElement("div");w.id="pplHodW";w.className="modal";
@@ -14178,6 +14202,7 @@ function pplHodClick(t){if(!t.closest("#view-ppl"))return false;
   const pr=t.closest("[data-hodpr]");if(pr){const[pid,sid]=pr.dataset.hodpr.split("|"),{p,s}=pplStep(pid,sid);if(!s)return true;const h=pplNums(($("#hodh-"+sid)||{}).value)[0];s.prog={at:new Date().toISOString(),by:me.name,hrs:h??""};if(h!=null&&h>0)s.hrs=String(h);
     pplLog(p,`Program ready: ${pplStepName(s)}${h?` · ${h}h`:""} (HOD board)`);pplPut(p);toast(`Program ready: ${p.id} ${s.plate}`);renderPpl();return true}
   const al=t.closest("[data-hodal]");if(al){const a=al.dataset.hodal.split("|");pplHodAllot([[a[0],a[1]]],a[2]==="1");return true}
+  const aw=t.closest("[data-opjatw]");if(aw){opjAtw(aw.dataset.opjatw.split("|"));return true}
   const aa=t.closest("[data-hodall]");if(aa){pplHodAllot(aa.dataset.hodall.split(",").map(x=>x.split("|")),true);return true}
   const st=t.closest("[data-hodst]");if(st){const[pid,sid]=st.dataset.hodst.split("|"),{p,s}=pplStep(pid,sid);if(!s)return true;s.st=today();s.stT=nowHM();pplLog(p,"Started on HOD board: "+pplStepName(s));pplPut(p);renderPpl();return true}
   const dn=t.closest("[data-hoddn]");if(dn){const[pid,sid]=dn.dataset.hoddn.split("|");pplHodWin("done",pid,sid);return true}
