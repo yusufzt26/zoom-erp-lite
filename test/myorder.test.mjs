@@ -8,7 +8,7 @@ assert.ok(my.includes("$(\"#app\").innerHTML=mjobCard()+P.hero+wkdCard()+capaCar
 const home = my.slice(my.indexOf("function home(){"), my.indexOf("function newsPage(){"));
 assert.ok(!home.includes('<div class="cal">') && !home.includes("ABSENT WITHOUT") && !home.includes("Next holiday"), "calendar, absent warning, notices, holiday left Home");
 const news = my.slice(my.indexOf("function newsPage(){"), my.indexOf("function attPage(){"));
-assert.ok(news.indexOf("alarm+NT+") > 0 && news.indexOf("Waiting for approval") < news.indexOf("Next holiday"), "Notices: absent warning, HR notices, waiting, next holiday");
+assert.ok(news.indexOf("alarm+GN+NT+") > 0 && news.indexOf("Waiting for approval") < news.indexOf("Next holiday"), "Notices: absent warning, HR notices, waiting, next holiday");
 assert.ok(my.slice(my.indexOf("function attPage(){")).includes('<div class="cal">'), "Attendance page holds the calendar");
 assert.ok(my.includes("att:attPage,news:newsPage") && my.includes("newsBadge();"), "both pages drawn, red count on Notices");
 assert.ok(/nav\.tabs button\{flex:1 1 auto;min-width:0;[^}]*font-size:min\(11px,2\.75vw\)/.test(my), "nine buttons fit a 360 px phone");

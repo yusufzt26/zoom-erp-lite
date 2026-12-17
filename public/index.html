@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#1d3346">
-<meta name="zt-build" content="0f6649371871">
+<meta name="zt-build" content="5bd2c2127888">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/favicon.png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
@@ -6552,7 +6552,7 @@ function renderSalForm(){const F=$("#salForm");if(!F)return;F.hidden=!salF;if(!s
   F.innerHTML=`<h2 class="sec" style="margin:0">Salary: ${esc(e.code)} ${esc(e.name)}</h2><div class="row" style="gap:10px;flex-wrap:wrap"><label>Pay type<select id="sf-t"><option${s.type==="Monthly"?" selected":""}>Monthly</option><option value="Daily"${s.type==="Daily"?" selected":""}>Daily wage</option></select></label><label>Gross salary a month, or rate a day (₹)<input type="number" min="0" id="sf-r" value="${esc(s.rate)}" style="width:140px"></label><label>From month<input type="month" id="sf-f" value="${esc(salMon)}"></label></div>
     <div class="row" style="gap:16px;flex-wrap:wrap"><span>Deduct:</span>${[["pf","PF"],["esic","ESIC"],["pt","Professional tax"]].map(([k,l])=>`<label class="row" style="gap:6px"><input type="checkbox" id="sf-${k}"${(salRec(e)||{})[k]?" checked":""}> ${l}</label>`).join("")}</div>
     <div class="row" style="gap:16px;flex-wrap:wrap" title="Employee not covered (opted out): nothing is deducted, and Slip readiness does not ask for the UAN / ESI number or the PF tick"><span>Opted out:</span>${[["pfOut","PF opted out"],["esiOut","ESIC opted out"]].map(([k,l])=>`<label class="row" style="gap:6px"><input type="checkbox" id="sf-${k}"${(salRec(e)||{})[k]?" checked":""}> ${l}</label>`).join("")}</div>
-    <div class="row" style="gap:10px;flex-wrap:wrap"><label>Salary advance eligibility (₹)<input type="number" min="0" id="sf-al" value="${esc((salRec(e)||{}).advLim||"")}" placeholder="No limit" style="width:140px"></label><span class="note" style="align-self:end;white-space:normal;flex:1;min-width:220px">Never shown in MY ZT. If an advance asked (plus what is still to recover) is more than this, the employee must pick a guarantor. Blank: no limit.</span></div>
+    <div class="row" style="gap:10px;flex-wrap:wrap"><label>Salary advance eligibility (₹)<input type="number" min="0" id="sf-al" value="${esc((salRec(e)||{}).advLim||"")}" placeholder="No limit" style="width:140px"></label><span class="note" style="align-self:end;white-space:normal;flex:1;min-width:220px">Never shown in MY ZT. Above 90% of the monthly salary, or above this if lower, an advance asked (plus what is still to recover) needs a guarantor; above 1.5 × salary MY ZT does not allow it. Blank: 90% only.</span></div>
     ${h.length?`<div class="note">History: ${h.map(x=>`${esc(x.from)}: ₹${fmt0(x.rate)} ${x.type==="Daily"?"a day":"a month"}`).join(" · ")}</div>`:""}
     <div class="row"><button class="btn primary" type="button" id="sf-save">Save</button><button class="btn" type="button" id="sf-x">Cancel</button></div>`;
   $("#sf-x").onclick=()=>{salF=null;renderSalForm()};
@@ -7069,11 +7069,17 @@ const advToMe=()=>advs.filter(a=>advAs(a).length&&advSees(a));
 const advToPay=()=>advs.filter(a=>a.status==="Approved"&&advAcc(a)&&inPlant(a));
 const advLeft=a=>{const H=HC();if(!H)return 0;if(a.status==="Approved"||a.status==="Pending")return +a.amt||0;return H.advDue([a],today().slice(0,7)).left};
 /* eligibility HR set on the salary (sal.advLim) and whether this advance, with what is still to recover, is above it */
-const advLimOf=eid=>{const s=sals.find(x=>String(x.id)===String(eid));return s&&+s.advLim>0?Math.round(+s.advLim):0};
+const advSal=eid=>idx("sals:id",sals,a=>new Map(a.map(x=>[String(x.id),x]))).get(String(eid));
+const advLimOf=eid=>{const s=advSal(eid);return s&&+s.advLim>0?Math.round(+s.advLim):0};
+/* owner 2026-12-17 (same as netlify/ess.mjs advCheck): asked + still to recover above 90% of the monthly salary needs a guarantor,
+   above 1.5 times it cannot be asked in MY ZT. A day wage counts as hrset.otDiv days (26). advGLim = the lower of 90% and HR's eligibility */
+const advMon=eid=>{const s=advSal(eid),m=today().slice(0,7),H=s?(s.hist||[]).filter(h=>h&&+h.rate>0&&(!h.from||h.from<=m)).sort((a,b)=>String(a.from||"").localeCompare(String(b.from||""))):[],h=H[H.length-1],r=h&&{type:h.type==="Daily"?"Daily":"Monthly",rate:+h.rate};if(!r)return 0;const d=+hrSet().otDiv>0?+hrSet().otDiv:26;return r.type==="Daily"?r.rate*d:r.rate};
+const advGLim=eid=>{const m=advMon(eid),l=advLimOf(eid),g=m?Math.floor(m*0.9):0;return l&&g?Math.min(l,g):l||g};
+const advMaxOf=eid=>{const m=advMon(eid);return m?Math.floor(m*1.5):0};
 const advOwed=(eid,skip)=>{const H=HC();if(!H)return 0;return H.advDue(advs.filter(x=>x!==skip&&String(x.eid)===String(eid)&&x.status==="Paid"),H.addMon(today().slice(0,7),-1)).left};
-const advOverE=a=>{const l=advLimOf(a.eid);return l>0&&(+a.amt||0)+advOwed(a.eid,a)>l};
+const advOverE=a=>{const l=advGLim(a.eid);return l>0&&(+a.amt||0)+advOwed(a.eid,a)>l};
 const advGcell=a=>a.gName?`<b>${esc(a.gName)}</b> <span class="note">${esc(a.gCode||"")}</span>${a.gDept?`<div class="note">${esc(a.gDept)}</div>`:""}${advOverE(a)?`<div class="note" style="color:var(--warn)">Above eligibility</div>`:""}`
-  :advOverE(a)&&["Pending","Approved"].includes(a.status)?`<span style="color:var(--danger)"><b>Needed, none given</b></span><div class="note">Above eligibility ${inr0(advLimOf(a.eid))}</div>`:`<span class="note">None</span>`;
+  :advOverE(a)&&["Pending","Approved"].includes(a.status)?`<span style="color:var(--danger)"><b>Needed, none given</b></span><div class="note">Above eligibility ${inr0(advGLim(a.eid))}</div>`:`<span class="note">None</span>`;
 const guarOpts=(e,sel)=>emps.filter(g=>g.id!==e.id&&(g.status||"Active")!=="Left"&&(g.plant||"P1")===(e.plant||"P1")).sort((x,y)=>String(x.name).localeCompare(String(y.name))).map(g=>`<option value="${esc(g.id)}"${g.id===sel?" selected":""}>${esc(g.name)} (${esc(g.code||"")})${g.dept?" · "+esc(g.dept):""}</option>`).join("");
 const advG=a=>a.gName?`<div class="note" style="color:var(--warn)">🤝 Above eligibility · Guarantor: <b>${esc(a.gName)}</b> ${esc(a.gCode||"")}${a.gDept?" · "+esc(a.gDept):""}</div>`:"";
 const advStatus=a=>a.status==="Paid"&&advLeft(a)<=0?"Recovered":a.status;
@@ -7115,9 +7121,9 @@ function renderAdvForm(){const F=$("#advForm");if(!F)return;F.hidden=!advPay&&!a
       <div class="row"><button class="btn primary" type="button" id="af-save">Send for approval</button><button class="btn" type="button" id="af-x">Cancel</button></div>`;
     $("#af-x").onclick=()=>{advF=null;renderAdvForm()};
     /* HR sees the eligibility and what is still to recover; above it a guarantor is a must, as in MY ZT */
-    const afNeed=()=>{const e=empById($("#af-e").value),amt=Math.round(+$("#af-a").value||0);if(!e)return false;const l=advLimOf(e.id);return l>0&&amt+advOwed(e.id)>l};
+    const afNeed=()=>{const e=empById($("#af-e").value),amt=Math.round(+$("#af-a").value||0);if(!e)return false;const l=advGLim(e.id);return l>0&&amt+advOwed(e.id)>l};
     const afG=()=>{const e=empById($("#af-e").value),S=$("#af-g"),was=S.value;S.innerHTML=`<option value="">${afNeed()?"Choose the employee":"No guarantor"}</option>`+(e?guarOpts(e,was||f.g):"");S.value=e&&[...S.options].some(o=>o.value===(was||f.g))?(was||f.g):"";
-      const l=e?advLimOf(e.id):0,ow=e?advOwed(e.id):0,amt=Math.round(+$("#af-a").value||0);$("#af-gn").innerHTML=!e?"Pick the employee first.":l?`Eligibility ${inr0(l)}${ow?` · still to recover ${inr0(ow)}`:""}${amt?` · ${afNeed()?`<b style="color:var(--danger)">above eligibility: a guarantor is a must</b>`:"within eligibility: guarantor not needed"}`:""}`:`No eligibility set for ${esc(e.name)} (HR > Salary > Change). Guarantor not needed.`};
+      const l=e?advGLim(e.id):0,mx=e?advMaxOf(e.id):0,ow=e?advOwed(e.id):0,amt=Math.round(+$("#af-a").value||0);$("#af-gn").innerHTML=!e?"Pick the employee first.":l?`Without guarantor up to ${inr0(l)}${mx?` · most ${inr0(mx)} (1.5 × salary)`:""}${ow?` · still to recover ${inr0(ow)}`:""}${amt?` · ${mx&&amt+ow>mx?`<b style="color:var(--danger)">above 1.5 × salary: MY ZT would not allow this</b>`:afNeed()?`<b style="color:var(--danger)">above eligibility: a guarantor is a must</b>`:"within eligibility: guarantor not needed"}`:""}`:`No salary or eligibility set for ${esc(e.name)} (HR > Salary > Change). Guarantor not needed.`};
     $("#af-e").onchange=afG;$("#af-a").oninput=afG;afG();
     $("#af-save").onclick=()=>{const e=empById($("#af-e").value),amt=Math.round(+$("#af-a").value||0),n=Math.round(+$("#af-n").value||0),r=$("#af-r").value.trim(),g=empById($("#af-g").value);if(!e){toast("Pick the employee");return}if(!(amt>=100)){toast("Type the amount");return}if(!(n>=1&&n<=12)){toast("Months: 1 to 12");return}if((r.match(/\p{L}/gu)||[]).length<4){toast("Write the reason (at least a few words)");return}if(afNeed()&&!g){toast("Above eligibility: pick the guarantor");return}
       const at=new Date().toISOString(),hod=empHod(e),a={no:advNext(),amt,months:n,reason:r,eid:e.id,emp:e.code,name:e.name,dept:e.dept||"",plant:e.plant||"P1",hod:hod===me.name?"":hod,status:"Pending",at,by:me.name,hodOk:null,hrOk:{by:me.name,at},admOk:null,log:[{st:"Entered by HR",by:me.name,at}]};if(g)Object.assign(a,{gEid:g.id,gName:g.name,gCode:g.code||"",gDept:g.dept||""});
