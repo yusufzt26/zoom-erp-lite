@@ -1,0 +1,26 @@
+// time Dashboard > On-time delivery (as Director); args url throttle [phone]; SHOT=dir writes screenshots
+import {createRequire} from "node:module";const {chromium}=createRequire(import.meta.url)("playwright");
+const [url,thr,phone]=[process.argv[2],+process.argv[3]||1,process.argv[4]==="phone"];
+const b=await chromium.launch();const ctx=await b.newContext(phone?{viewport:{width:390,height:800},isMobile:true,hasTouch:true,deviceScaleFactor:2}:{viewport:{width:1400,height:900},deviceScaleFactor:process.env.SHOT?2:1});const pg=await ctx.newPage();
+await pg.route(/cdn|cloudflare|googleapis|gstatic/,r=>r.fulfill({status:200,contentType:"text/javascript",body:""}));
+pg.on("dialog",d=>d.accept());const errs=[];pg.on("pageerror",e=>errs.push(String(e).slice(0,160)));
+await pg.addInitScript(d=>{localStorage.setItem("zpo:token","t");localStorage.removeItem("zpo:otdPer");if(d)localStorage.setItem("zpo:theme","dark")},!!process.env.DARK);
+const cdp=await ctx.newCDPSession(pg);
+await pg.goto(url);await pg.waitForFunction(()=>document.body.classList.contains("ready"),null,{timeout:300000});await new Promise(r=>setTimeout(r,4000));
+if(process.env.DARK)await pg.evaluate(()=>document.documentElement.setAttribute("data-theme","dark"));
+await cdp.send("Emulation.setCPUThrottlingRate",{rate:thr});
+const out=[];const time=async(l,src,settle)=>{let r;try{r=await pg.evaluate(async s=>{const t=performance.now();window.__ev(s);await new Promise(r=>requestAnimationFrame(()=>setTimeout(r,0)));return performance.now()-t},src)}catch(e){r=NaN;errs.push(l+": "+String(e).slice(0,100))}out.push([l,Math.round(r)]);console.log(l.padEnd(44),Math.round(r)+" ms");if(settle)await new Promise(r=>setTimeout(r,settle))};
+const shot=async n=>{if(!process.env.SHOT)return;await cdp.send("Emulation.setCPUThrottlingRate",{rate:1});await new Promise(r=>setTimeout(r,600));await pg.screenshot({path:process.env.SHOT+"/"+n+".png",fullPage:true});await cdp.send("Emulation.setCPUThrottlingRate",{rate:thr})};
+await time("Projects dashboard (first)",`show("pjd")`,2500);await shot("pjd");
+await time("Dashboard > On-time delivery (first)",`dashTab="otd";show("dash")`,500);await shot("otd");
+await time("Period: All",`otdPer="all";renderDash()`);await shot("otd-all");
+await time("Click a month",`document.querySelector("[data-otdm]").dispatchEvent(new MouseEvent("click",{bubbles:true}))`);await shot("otd-month");
+await time("All months again",`otdMon="";renderDash()`);
+await time("Search ZT18 (list only)",`otdQ="ZT18";$("#otdLst").innerHTML=otdListHTML()`);
+await time("Late only",`otdQ="";otdBy="late";renderDash()`);
+await time("Period: Last 3 months",`otdBy="";otdPer="3";renderDash()`);
+await time("Period: This year",`otdPer="fy";renderDash()`);
+await time("Dashboard tab again",`renderDash()`);
+console.log("errors",JSON.stringify(errs.slice(0,5)));
+if(process.env.OUT)(await import("node:fs")).writeFileSync(process.env.OUT,JSON.stringify(out));
+await b.close();process.exit(0);
