@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#1d3346">
+<meta name="color-scheme" content="light dark">
+<title>ZT Shop floor</title>
+<link rel="icon" href="/favicon.png">
+<style>
+/* SHOP FLOOR PAGE (owner 2026-12-17): one shared ERP login per department + plant (Users & rights job "Shop PC") for a PC on the shop floor.
+   Each person taps their own name (no PIN, owner picked option B) and sees only their machine jobs and plan steps, with Start / Stop.
+   VMC people can be picked only after the HOD marked them At work (HOD board), as in MY ZT. Every press is saved with this PC's login name.
+   Back to the name list after "Done" or 60 seconds untouched. Server: /api/floor/* (netlify/ess.mjs shop()). No ERP data comes to this page. */
+:root{--bg:#eef1f3;--panel:#fff;--ink:#1b2328;--muted:#5d6b74;--line:#cfd7dc;--hdr:#1d3346;--acc:#0b6e8a;--acc-solid:#0b6e8a;--ok:#16794a;--ok-solid:#16794a;--ok-bg:#e3f4ea;
+  --bad:#b3261e;--bad-solid:#b3261e;--warn:#b54708;--warn-bg:#fff1dc;--sel:#e3f3f8;--run:#e4eefa;--runi:#1f66a8}
+@media (prefers-color-scheme:dark){:root{--bg:#0e1820;--panel:#16232d;--ink:#e3eaef;--muted:#9aabb7;--line:#2a3a46;--acc:#4fb3d1;--acc-solid:#1d7d99;--ok:#5fd39a;--ok-solid:#1f7f4f;--ok-bg:#163828;
+  --bad:#ff8a80;--bad-solid:#c62828;--warn:#ffb35c;--warn-bg:#3b2a14;--sel:#173444;--run:#1b2c42;--runi:#7fb2ec}}
+*{box-sizing:border-box}
+body{margin:0;font:16px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--ink)}
+header{background:var(--hdr);color:#fff;padding:10px 18px;display:flex;align-items:center;gap:12px;position:sticky;top:0;z-index:5;flex-wrap:wrap}
+header b{font-size:19px}header .sp{flex:1}header .clock{font-size:20px;font-weight:700;font-variant-numeric:tabular-nums}
+header button{background:none;border:1px solid #ffffff55;color:#fff;border-radius:8px;padding:8px 14px;font:inherit;font-size:15px;cursor:pointer}
+header button.done{background:var(--ok-solid);border-color:var(--ok-solid);font-weight:700}
+main{max-width:1100px;margin:0 auto;padding:16px 18px 40px}
+.lab{font-size:13px;color:var(--muted);text-transform:uppercase;letter-spacing:.05em;margin:6px 0 10px}
+.names{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:10px}
+.nm{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px 10px;text-align:center;font:inherit;color:var(--ink);cursor:pointer;min-height:78px}
+.nm b{display:block;font-size:18px}.nm small{display:block;color:var(--muted);font-size:13px;margin-top:3px}
+.nm:hover:not(:disabled){border-color:var(--acc);background:var(--sel)}.nm:disabled{opacity:.42;cursor:default}
+.dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--ok);margin-right:6px;vertical-align:2px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin-bottom:12px}
+.card h2{font-size:17px;margin:0 0 2px}.muted{color:var(--muted);font-size:14px}
+.job{border:1px solid var(--line);border-radius:8px;padding:10px 12px;margin-top:8px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.job .grow{flex:1;min-width:220px}.job .t{font-weight:700;font-size:17px}.job.run{border-left:6px solid var(--ok)}.job.dn{opacity:.6}
+.st{display:inline-block;border-radius:6px;padding:1px 8px;font-size:13px;font-weight:600;margin-top:3px}
+.btn{border:1px solid var(--line);background:var(--panel);color:var(--ink);border-radius:8px;padding:10px 18px;font:inherit;font-weight:700;cursor:pointer;min-width:110px}
+.btn.go{background:var(--ok-solid);border-color:var(--ok-solid);color:#fff}.btn.stop{background:var(--bad-solid);border-color:var(--bad-solid);color:#fff}
+.btn.pri{background:var(--acc-solid);border-color:var(--acc-solid);color:#fff}.btn:disabled{opacity:.5}
+.form{width:100%;display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap;background:var(--warn-bg);border-radius:8px;padding:10px}
+.form label{font-size:14px;color:var(--muted);display:flex;flex-direction:column;gap:3px}.form input{font:inherit;width:110px;padding:7px 8px;border:1px solid var(--line);border-radius:6px;background:var(--panel);color:var(--ink)}
+.gate{max-width:380px;margin:60px auto;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:22px;display:flex;flex-direction:column;gap:12px}
+.gate input{font:inherit;padding:10px;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:var(--ink)}
+.err{background:var(--warn-bg);color:var(--warn);border-radius:8px;padding:8px 10px;font-size:14px}
+.empty{color:var(--muted);padding:18px 4px}
+#toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#1b2328;color:#fff;padding:10px 18px;border-radius:8px;font-size:15px;display:none;z-index:9;max-width:90vw}
+</style>
+<body>
+<header id="hdr"><b>ZT Shop floor</b><span id="hsub"></span><span class="sp"></span><span class="clock" id="clock"></span><span id="hbtn"></span></header>
+<main id="main"><div class="empty">Loading…</div></main>
+<div id="toast" role="status"></div>
+<script>
+"use strict";
+const $=s=>document.querySelector(s),esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+let TOK="";try{TOK=localStorage.getItem("zfl:token")||""}catch(e){}
+const setTok=t=>{TOK=t;try{t?localStorage.setItem("zfl:token",t):localStorage.removeItem("zfl:token")}catch(e){}};
+function toast(m){const t=$("#toast");t.textContent=m;t.style.display="block";clearTimeout(toast.h);toast.h=setTimeout(()=>t.style.display="none",3500)}
+async function api(p,b){const r=await fetch("/api/"+p,{method:b?"POST":"GET",headers:{"content-type":"application/json",...(TOK?{authorization:"Bearer "+TOK}:{})},body:b?JSON.stringify(b):undefined,cache:"no-store"});
+  const j=await r.json().catch(()=>({}));if(r.status===401&&p!=="login"){setTok("");gate();throw new Error(j.error||"Please log in")}
+  if(!r.ok){const e=new Error(j.error||"Something went wrong. Check the internet and try again.");e.j=j;e.s=r.status;throw e}return j}
+const tick=()=>{$("#clock").textContent=new Date().toLocaleTimeString("en-IN",{timeZone:"Asia/Kolkata",hour:"2-digit",minute:"2-digit",hour12:false})};tick();setInterval(tick,15000);
+let N=null,ME=null,J=null,OPEN="";
+/* ---- sign in this PC (once; the Admin gives the department login) ---- */
+function gate(msg){N=ME=J=null;$("#hsub").textContent="";$("#hbtn").innerHTML="";
+  $("#main").innerHTML=`<form class="gate" autocomplete="on"><h2 style="margin:0">Sign in this shop PC</h2>${msg?`<div class="err">${esc(msg)}</div>`:""}
+    <label>Department login<br><input id="g-name" autocomplete="username" required style="width:100%"></label><label>Password<br><input id="g-pass" type="password" autocomplete="current-password" required style="width:100%"></label>
+    <button class="btn pri" id="g-go">Sign in</button><div class="muted">The Admin makes this login in ZT-ERP LITE › Users &amp; rights with the job <b>Shop PC</b>. Employees: open <a href="/my">MY ZT</a> on your phone.</div></form>`;
+  $("#g-name").focus();
+  $("#main form").onsubmit=async e=>{e.preventDefault();$("#g-go").disabled=true;
+    try{const j=await api("login",{name:$("#g-name").value.trim(),password:$("#g-pass").value});
+      if(!j.floor){await fetch("/api/logout",{method:"POST",headers:{authorization:"Bearer "+j.token}}).catch(()=>{});gate("This is a personal ERP login, not a shop PC login. Open the ERP instead.");return}
+      setTok(j.token);names()}catch(err){gate(err.message)}}}
+/* ---- 1. the department's names ---- */
+async function names(quiet){ME=J=null;OPEN="";idle(false);
+  if(!quiet)$("#main").innerHTML=`<div class="empty">Loading names…</div>`;
+  try{N=await api("floor/names")}catch(e){if(e.s===401)return;$("#main").innerHTML=`<div class="err">${esc(e.message)}</div><p><button class="btn" onclick="names()">Try again</button></p>`;return}
+  $("#hsub").textContent=`${N.dept} · ${N.plant}`;
+  $("#hbtn").innerHTML=`<button type="button" id="h-ref">↻ Refresh</button> <button type="button" id="h-out" title="Sign this PC out of the department login">Sign out PC</button>`;
+  $("#h-ref").onclick=()=>names();$("#h-out").onclick=async()=>{if(!confirm("Sign this PC out? The department login and password are needed to sign in again."))return;
+    await fetch("/api/logout",{method:"POST",headers:{authorization:"Bearer "+TOK}}).catch(()=>{});setTok("");gate()};
+  const P=N.people||[];
+  $("#main").innerHTML=`<div class="lab">Tap your name</div>${P.length?`<div class="names">${P.map(p=>`<button type="button" class="nm" data-eid="${esc(p.id)}"${p.ok?"":" disabled"} title="${esc(p.ok?"See your work":p.why)}"><b>${p.ok?'<span class="dot"></span>':""}${esc(p.name)}</b><small>${esc(p.ok?[p.mac,p.at].filter(Boolean).join(" · ")||p.code:p.why)}</small></button>`).join("")}</div>
+    <p class="muted" style="margin-top:14px">Only your own work shows after you tap your name. Everything you press is saved with your name and "${esc(N.pc)}", and your HOD sees it.${P.some(p=>!p.ok)?" A name in grey opens when your HOD marks you at work.":""}</p>`
+    :`<div class="empty">Nobody of ${esc(N.dept)} in ${esc(N.plant)} is in the Employee master. HR adds people there.</div>`}`}
+/* names refresh every 2 minutes while the list is on screen (the HOD may mark people at work) */
+setInterval(()=>{if(TOK&&!ME&&N&&!document.hidden)names(true)},120000);
+/* ---- 2. one person's work ---- */
+async function open1(eid){const p=(N&&N.people||[]).find(x=>x.id===eid);if(!p||!p.ok)return;ME=p;OPEN="";
+  $("#hsub").textContent=`${p.name}${p.code?" · "+p.code:""}`;$("#hbtn").innerHTML=`<button type="button" class="done" id="h-done">✓ Done (back to names)</button>`;$("#h-done").onclick=()=>names();
+  $("#main").innerHTML=`<div class="empty">Loading your work…</div>`;
+  try{J=await api("floor/jobs?eid="+encodeURIComponent(eid))}catch(e){if(e.s===401)return;toast(e.message);names();return}
+  draw();idle(true)}
+const ST={run:["Running","var(--run)","var(--runi)"],said:["Stopped · HOD to check","var(--warn-bg)","var(--warn)"],done:["✓ Done","var(--ok-bg)","var(--ok)"]};
+const hh=x=>String(Math.round((+x||0)*10)/10),dmy=d=>d?(+d.slice(8))+"/"+(+d.slice(5,7)):"";
+function jobH(j,mach){if(j.u)return`<div class="job"><div class="grow"><div class="t">⚡ Urgent job ${esc(j.pl)}</div><div class="muted">${hh(j.h)} h · ask your HOD what to do</div></div></div>`;
+  const s=ST[j.st],form=OPEN===j.sid&&!["done","said"].includes(j.st);
+  return`<div class="job${j.st==="run"?" run":""}${j.st==="done"?" dn":""}"><div class="grow"><div class="t">${[j.p,j.pl,j.op].filter(Boolean).map(esc).join(" · ")}</div>
+    <div class="muted">${mach?(j.kept?"started earlier":hh(j.h)+" h this shift")+(j.prog?" · program ready":""):(j.mac?esc(j.mac)+" · ":"")+(j.ps?"planned "+esc(dmy(j.ps))+(j.pe&&j.pe!==j.ps?"–"+esc(dmy(j.pe)):""):"")+(j.late?' · <b style="color:var(--bad)">late</b>':"")}</div>
+    ${s?`<span class="st" style="background:${s[1]};color:${s[2]}">${s[0]}${j.act?" · "+esc(j.act)+" h":""}</span>`:""}</div>
+    ${form?`<div class="form">${mach?`<label>Hours run<input id="f-run" inputmode="decimal" placeholder="${hh(j.h)}"></label><label>Setting hours<input id="f-set" inputmode="decimal" placeholder="0"></label>`:`<span class="muted" style="flex:1">Is this work finished? Your HOD will check it.</span>`}
+      <button class="btn" type="button" data-x="1">Cancel</button><button class="btn stop" type="button" data-dn="${esc(j.sid)}">■ Stop · finished</button></div>`
+    :["done","said"].includes(j.st)?"":`${j.st?"":`<button class="btn go" type="button" data-st="${esc(j.sid)}">▶ Start</button>`}<button class="btn stop" type="button" data-op="${esc(j.sid)}">■ Stop</button>`}</div>`}
+function draw(){if(!J||!ME)return;const M=J.mjob,V=(M&&M.vis)||[],S=J.steps||[];let h="";
+  V.forEach(v=>{h+=`<div class="card"><h2>⚙️ ${esc(v.mac)} · ${v.night?"🌙":"☀️"} ${esc(v.sh)} ${esc(v.s)}–${esc(v.e)}</h2>${v.J.length?v.J.map(j=>jobH(j,1)).join(""):`<div class="muted" style="margin-top:6px">${v.na?"Your HOD has not given you the jobs for this shift yet.":"No job planned on your machine this shift. Ask your HOD."}</div>`}${v.J.length&&v.na?`<div class="muted" style="margin-top:8px">More jobs show here when your HOD allots them.</div>`:""}</div>`});
+  if(M&&M.lock&&M.lock.length&&!V.length)h+=`<div class="card"><h2>🔒 ${esc(M.lock[0].mac)}</h2><div class="muted">Your machine jobs open when your HOD marks you at work.</div></div>`;
+  if(S.length)h+=`<div class="card"><h2>📋 My plan steps</h2><div class="muted">Steps with your name in the project plans: late, due by tomorrow, or started.</div>${S.map(j=>jobH(j,0)).join("")}</div>`;
+  if(!h)h=`<div class="card"><h2>Nothing for you right now</h2><div class="muted">No machine job and no plan step with your name is due. Ask your HOD.</div></div>`;
+  $("#main").innerHTML=h}
+async function act(sid,a){const b={eid:ME.id,sid,act:a};if(a==="done"){const r=$("#f-run"),s=$("#f-set");if(r)b.run=r.value;if(s)b.set=s.value}
+  document.querySelectorAll("#main button").forEach(x=>x.disabled=true);
+  try{await api("floor/act",b);toast(a==="start"?`Started. Saved for ${ME.name}.`:`Stopped as finished. ${ME.name}'s HOD will check it.`);OPEN="";J=await api("floor/jobs?eid="+encodeURIComponent(ME.id));draw()}
+  catch(e){if(e.s===401)return;toast(e.message);if(e.s===403){names();return}draw()}}
+document.addEventListener("click",e=>{const t=e.target.closest("[data-eid],[data-st],[data-op],[data-dn],[data-x]");if(!t)return;idle(!!ME);
+  if(t.dataset.eid){open1(t.dataset.eid);return}if(t.dataset.st){act(t.dataset.st,"start");return}if(t.dataset.dn){act(t.dataset.dn,"done");return}
+  if(t.dataset.op){OPEN=t.dataset.op;draw();const r=$("#f-run");if(r)r.focus();return}if(t.dataset.x){OPEN="";draw()}});
+/* back to the names after 60 seconds untouched, so the next person never works as the last one */
+function idle(on){clearTimeout(idle.h);if(on)idle.h=setTimeout(()=>{if(ME){names();toast("Back to the names (60 seconds untouched)")}},60000)}
+["keydown","pointerdown","input"].forEach(k=>document.addEventListener(k,()=>{if(ME)idle(true)},{passive:true}));
+TOK?names():gate();
+</script>
+</body>
+</html>
