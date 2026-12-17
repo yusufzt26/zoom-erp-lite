@@ -26,6 +26,12 @@ export function newsItems(D, today, hour = 12) {
     const st = a.status, msg = { Approved: ["approved ✅", "Accounts will pay it to you."], Closed: ["paid 💰", "The advance is paid. It comes back from your salary."], Rejected: ["not approved ❌", a.note ? cut(a.note, 80) : ""] }[st];
     add({ key: "adv:" + a.no, sig: st, notify: !!msg, t: "pay", title: `Advance ADV-${a.no} ${msg ? msg[0] : ""}`.trim(), body: `${rs(a.amt)}${msg && msg[1] ? " · " + msg[1] : ""}` });
   }
+  // named as guarantor on another employee's advance (owner 2026-12-17): told once, when it is asked
+  for (const g of D.gfor || []) {
+    if (!g || g.no == null) continue;
+    add({ key: "gfor:" + g.no, sig: "1", notify: true, t: "news", title: `🤝 You are guarantor for ${cut(g.name, 40)}'s advance`,
+      body: `ADV-${g.no} · ${rs(g.amt)}${g.emp ? " · " + g.emp : ""}. If they leave without paying back, the company may ask you.` });
+  }
   for (const k of D.kz || []) {
     if (!k || k.no == null) continue; const rw = (k.fin && +k.fin.reward) || 0;
     const ok = k.status === "Approved", no = k.status === "Rejected";

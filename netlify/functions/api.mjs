@@ -18,7 +18,7 @@ import { pcaApi } from "../pcact.mjs";
 import { helpApi } from "../help.mjs";
 import { REMIND_COLLS, remindAlerts, remindCheck } from "../remind.mjs";
 import { doOwner } from "../claude-do.mjs";
-import { essApi, hrHas, hrHasIn, acctIn, todayIST, imgOk, MRIMG_RE, mrImgId } from "../ess.mjs";
+import { essApi, hrHas, hrHasIn, acctIn, todayIST, imgOk, MRIMG_RE, mrImgId, isShopPc } from "../ess.mjs";
 
 const COLLS = new Set(["reqs", "saved", "grns", "pays", "rgps", "slips", "deletedPOs", "suppliers", "rates", "bins", "masters", "costing", "items", "customers", "deals", "fups", "sorders", "dchallans", "invoices", "jobs", "dnotes", "cnotes", "obills", "bank", "jwins", "tallymap", "tallyout", "cash", "emps", "macs", "mreqs", "pms", "capa", "att", "leaves", "lvbal", "hols", "hrset", "sal", "adv", "kz", "kzimg", "fb", "ntc", "pcr", "pout", "plog", "plans", "plset", "stask", "wkd", "opj", "cdraft"]);
 // salary rates: sent to and saved by HR / Admin / Director only (sal.view / sal.edit), never to everyone's browser
@@ -727,7 +727,7 @@ export default async (req, context) => {
       const { name, password } = await body(req); const n = normName(name);
       const r = await q("SELECT name,pass_hash,active FROM logins WHERE lower(name)=lower($1)", [n]);
       if (!r[0] || !r[0].active || !checkPass(String(password || ""), r[0].pass_hash)) { await new Promise((s) => setTimeout(s, 600)); return json({ error: "Wrong name or password" }, 401); }
-      return json({ token: await newSession(r[0].name), name: r[0].name });
+      return json({ token: await newSession(r[0].name), name: r[0].name, ...(isShopPc(await profile(r[0].name)) ? { floor: true } : {}) });
     }
 
     // Tally sync program (accounts PC): signs in with its own sync key, not a user login. It can only write the read-only Tally copy.
@@ -761,6 +761,10 @@ export default async (req, context) => {
 
     const me = await auth(req);
     if (!me) return json({ error: "Please log in" }, 401);
+    // a shared department PC login (job "Shop PC") reaches only the shop floor page: never the ERP data
+    { const u = await profile(me); if (isShopPc(u)) { if (path.startsWith("floor/")) return await ESS().shop(u, path, m, req, url);
+        if (path === "logout" && m === "POST") { const t = (req.headers.get("authorization") || "").slice(7); await q("DELETE FROM sessions WHERE token_hash=$1", [sha(t)]); return json({ ok: true }); }
+        return json({ error: "This is a shop PC login: open the shop floor page", floor: true }, 403); } }
     if (path === "esslogins" && (m === "GET" || m === "POST")) return await ESS().logins(me, m, req);
     // Help: answers added by the Admin, and questions nobody found an answer for (only the Admin reads them)
     if (path === "help" && (m === "GET" || m === "POST")) return await HELP().erp(me, await isAdmin(me), m, req);
