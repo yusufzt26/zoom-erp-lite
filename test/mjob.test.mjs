@@ -58,7 +58,7 @@ assert.ok(hrc.includes('["mjob", "My machine jobs", "⚙️"]'), "MY ZT page on/
 assert.ok(api.includes('"wkd", "opj", "cdraft"'), "opj syncs through the server");
 assert.ok(app.includes('plset:{doc:1},opj:{id:x=>String(x.id)}'), "opj in the browser sync list");
 assert.ok(ess.includes('if (path === "ess/mjob" && m === "POST") {\n      if (!pgOn(e, "mjob"))'), "Start / Done respect the MY ZT page switch");
-assert.ok(ess.includes('async function mjobFor(e) {\n    if (!pgOn(e, "mjob")) return null;'), "no jobs when the page is off");
+assert.ok(ess.includes('async function mjobFor(e, shop) {\n    if (!shop && !pgOn(e, "mjob")) return null;'), "no jobs when the page is off");
 assert.ok(/This job is not on your machine in this shift/.test(ess), "only a job of the shift on show can be started or done");
 assert.ok(!/cust|customer/i.test(ess.slice(ess.indexOf("async function mjobFor"), ess.indexOf("async function me("))), "no customer in machine jobs");
 assert.ok(!/cust/i.test(app.slice(app.indexOf("function opjBuild("), app.indexOf("function opjRun("))), "the ERP copy holds no customer");

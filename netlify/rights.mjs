@@ -30,6 +30,9 @@ const ROLE_RIGHTS=Object.fromEntries(Object.entries(ROLE_RIGHTS_OLD).map(([r,a])
 const dashDef=role=>{const r=String(role||"");return["mydash.view","eff.view",...(/^(Department head|HOD|Checker)$/i.test(r)?["eff.team"]:[]),...(/^(Director|Approver)$/i.test(r)?["eff.team","eff.all","eff.edit"]:[])]};
 const dashAdd=(a,u)=>[...new Set(a.concat(dashDef(u&&u.role)))];
 Object.keys(ROLE_RIGHTS).forEach(r=>{if(r!=="Admin")ROLE_RIGHTS[r]=dashAdd(ROLE_RIGHTS[r],{role:r})});
+/* SHOP PC (owner 2026-12-17): one shared login per department + plant for a PC on the shop floor. It opens only /floor (public/floor.html), where
+   each person of that department picks their name and sees their own machine jobs and plan steps with Start / Done. The server gives it no ERP data. */
+const SHOP_PC="Shop PC";ROLE_RIGHTS[SHOP_PC]=[];
 const baseRights=u=>{if(!u)return[];if(Array.isArray(u.rights)&&u.rights.includes("db2"))return baseRights0(u);const c=DBC.get(u),h=dbHods();
   if(c&&c.r===u.rights&&c.ro===u.role&&c.d===u.dept&&c.h===h)return c.v;const v=Array.isArray(u.rights)&&u.rights.includes("db1")?dbOtdAdd(baseRights0(u),u):dbAdd(baseRights0(u),u);DBC.set(u,{r:u.rights,ro:u.role,d:u.dept,h,v});return v};
 /* has() runs this many times a click: the added dashboard ticks are kept per person until their rights, job, department or the HOD list change */

@@ -141,6 +141,22 @@ export function mjobPick(rec, e, nowD, nowM, inOf, atw) {
   return { vis, lock, next: vis.length || lock.length ? null : up.sort((x, y) => (x.date + x.s).localeCompare(y.date + y.s))[0] || null };
 }
 // a job's state for the phone: done by the HOD, said done by the operator, started, or not started
+// SHOP PC helpers (see shop() in essApi). The job "Shop PC" in Users & rights; department match like the ERP's pplDeptIs
+export const SHOP_ROLE = "Shop PC";
+export const isShopPc = (u) => !!u && u.role === SHOP_ROLE;
+const dk = (s) => ukey(s).toLowerCase();
+export function deptIs(a, b) { const x = dk(a), y = dk(b); return !!x && !!y && (x === y || x.startsWith(y) || y.startsWith(x) || (/tool/.test(x) && /tool/.test(y)) || (/qc|quality/.test(x) && /qc|quality/.test(y)) || (/stor/.test(x) && /stor/.test(y)) || (/prog|cam/.test(x) && /prog|cam/.test(y))); }
+// a plan step's person (typed, often only the first name) is this employee: full name, or the first word when only one person of the department has it
+export function whoIs(who, e, E) { const w = ukey(who), n = ukey(e && e.name); if (!w || !n) return false; if (w === n) return true;
+  if (w.includes(" ")) return false; const f = (x) => ukey(x).split(" ")[0]; return f(n) === w && (E || []).filter((x) => f(x.name) === w).length === 1; }
+// can this person be picked on the shop PC now: a gated (VMC) machine slot opens only with the HOD's At work mark or a punch-in (mjobPick);
+// a VMC person with no machine this shift has nothing to open; other departments are open
+export function shopGate(R, e, dep) {
+  if (R && R.vis && R.vis.length) return { ok: true, why: "", mac: R.vis.map((v) => v.mac).join(", "), at: R.vis.map((v) => v.why === "punch" ? "punched in " + v.inT : v.why === "hod" ? "at work" : "").filter(Boolean)[0] || "" };
+  if (R && R.lock && R.lock.length) return { ok: false, why: "Waiting for your HOD to mark you at work", mac: R.lock.map((v) => v.mac).join(", ") };
+  if (/vmc/i.test(String(dep || "")) || /vmc/i.test(String((e && e.dept) || ""))) return { ok: false, why: R && R.next ? `Your shift on ${R.next.mac} starts at ${R.next.s}` : "No machine for you in this shift", mac: R && R.next ? R.next.mac : "" };
+  return { ok: true, why: "", mac: "" };
+}
 export function mjobState(s, a) { if (s && s.done) return "done"; if ((s && s.opDone) || (a && a.dn)) return "said"; if ((s && s.st) || (a && a.st)) return "run"; return ""; }
 
 export const PG_OFF = "This is turned off for you in MY ZT. Speak to HR.";
@@ -337,8 +353,8 @@ export function essApi(ctx) {
   }
 
   // the employee's machine jobs now (pick above), with each job's state from the plan step and their own Start / Done
-  async function mjobFor(e) {
-    if (!pgOn(e, "mjob")) return null;
+  async function mjobFor(e, shop) {
+    if (!shop && !pgOn(e, "mjob")) return null;
     const rec = await one("opj", "plan-" + (e.plant || "P1")); if (!rec) return null;
     const ist = new Date(Date.now() + 330 * 60000), nowD = ist.toISOString().slice(0, 10), nowM = ist.getUTCHours() * 60 + ist.getUTCMinutes();
     const mine = mjobPick(rec, e, nowD, nowM, null, null); if (!mine || (!mine.vis.length && !mine.lock.length && !mine.next)) return null;
@@ -369,6 +385,84 @@ export function essApi(ctx) {
     }
     R.vis.forEach((v) => { v.J = v.J.filter((j) => !j.drop); });
     return { ...R, at: rec.at || "" };
+  }
+
+  // ▶ Start / ✓ Done of one job or plan step, kept apart from the plan ("a|<step>"); the planner / HOD browsers copy it onto the step (opjApply).
+  // via = the shared department PC it was pressed on ("" = MY ZT)
+  async function opjPut(e, job, slot, act, b, by, via) {
+    const hr = (v) => { const n = Math.round((+v || 0) * 2) / 2; return n > 0 && n <= 36 ? String(n) : ""; };
+    const ex = (await one("opj", "a|" + job.sid)) || {}, at = new Date().toISOString(), ist = new Date(Date.now() + 330 * 60000);
+    const a = { ...ex, id: "a|" + job.sid, sid: job.sid, p: job.p, pl: job.pl || "", op: job.op || "", h: job.h || 0, eid: String(e.id), n: e.name || "", mac: (slot && slot.mac) || job.mac || "", date: (slot && slot.date) || ist.toISOString().slice(0, 10), sh: (slot && slot.sh) || "" };
+    if (via) a.via = via; else delete a.via;
+    if (!a.st) a.st = { at, d: ist.toISOString().slice(0, 10), t: ist.toISOString().slice(11, 16) };
+    if (act === "done") a.dn = { at, act: hr(b.run), set: hr(b.set) };
+    await put("opj", a.id, a, by);
+  }
+
+  /* SHOP PC (owner 2026-12-17): one shared ERP login per department and plant (Users & rights job "Shop PC") for people with no ERP login.
+     It opens only /floor: the department's people, each picks their own name and sees only their own machine jobs + plan steps with Start / Done.
+     No PIN (owner picked "B. Name only"): a person whose machine is gated (VMC, see mjobPick) can be picked only once the HOD marked them At work
+     for the shift (or a punch-in reached the ERP); everyone else follows the MY ZT rule. Every press is saved with the PC's login name (a.via). */
+  async function shopPeople(u) {
+    const pl = u.plant || "P1", dep = u.dept || "", t = todayIST();
+    const E = (await q("SELECT id,data FROM records WHERE coll='emps' AND NOT deleted")).map((r) => ({ ...r.data, id: r.id }))
+      .filter((e) => working(e) && !(e.dol && e.dol < t) && (e.plant || "P1") === pl && deptIs(e.dept, dep)).sort((a, b) => String(a.name || "").localeCompare(String(b.name || "")));
+    if (!E.length) return { E, G: new Map() };
+    const rec = await one("opj", "plan-" + pl), ist = new Date(Date.now() + 330 * 60000), nowD = ist.toISOString().slice(0, 10), nowM = ist.getUTCHours() * 60 + ist.getUTCMinutes();
+    const y = new Date(Date.parse(nowD + "T00:00:00Z") - 864e5).toISOString().slice(0, 10), ms = [...new Set([y.slice(0, 7), nowD.slice(0, 7)])];
+    const [W, A] = await Promise.all([
+      q("SELECT id,data FROM records WHERE coll='opj' AND NOT deleted AND id LIKE 'w|%' AND data->>'date'>=$1", [y]),
+      q("SELECT coll,id,data FROM records WHERE coll IN ('att','bio') AND NOT deleted AND id=ANY($1)", [E.flatMap((e) => ms.map((m) => attId(e.code, m)))]),
+    ]);
+    const WM = new Map(W.map((r) => [r.id, r.data])), AM = new Map(A.map((r) => [r.coll + "|" + r.id, r.data])), G = new Map();
+    E.forEach((e) => {
+      const inOf = (d) => { const m = d.slice(0, 7), r = HRC.withBio(AM.get("att|" + attId(e.code, m)), AM.get("bio|" + attId(e.code, m))), x = r && r.d && r.d[d.slice(8, 10)]; return (x && x.in) || ""; };
+      const R = rec ? mjobPick(rec, e, nowD, nowM, inOf, (d, k) => WM.get(`w|${d}|${k}|${e.id}`) || null) : null;
+      G.set(String(e.id), shopGate(R, e, dep));
+    });
+    return { E, G };
+  }
+  async function shopOne(u, eid) {
+    const { E, G } = await shopPeople(u), e = E.find((x) => String(x.id) === String(eid));
+    if (!e) return { error: "This name is not in this department any more. Pick your name again." };
+    const g = G.get(String(e.id)); if (!g.ok) return { error: g.why };
+    return { e, E };
+  }
+  // plan steps with the person's name (tool room, drilling, QC, grinding, CAM...): open, not on hold, late or due by tomorrow, or already started
+  async function shopSteps(e, E, skip) {
+    const t = todayIST(), lim = new Date(Date.parse(t + "T00:00:00Z") + 864e5).toISOString().slice(0, 10), pl = e.plant || "P1";
+    const R = await q(`SELECT r.id AS p, s FROM records r, jsonb_array_elements(CASE WHEN jsonb_typeof(r.data->'steps')='array' THEN r.data->'steps' ELSE '[]'::jsonb END) s
+      WHERE r.coll='plans' AND NOT r.deleted AND coalesce(r.data->>'plant','P1')=$1 AND coalesce(r.data->>'shut','') IN ('','false') AND coalesce(s->>'who','')<>''
+        AND coalesce(s->>'done','') IN ('','false') AND coalesce(s->>'hold','') IN ('','false') AND (coalesce(s->>'st','')<>'' OR coalesce(s->>'ps','')<=$2)`, [pl, lim]);
+    const L = R.filter((r) => r.s && r.s.id && !skip.has(String(r.s.id)) && whoIs(r.s.who, e, E)).map((r) => ({ p: String(r.p), sid: String(r.s.id), pl: String(r.s.plate || ""), op: String(r.s.op || ""), mac: String(r.s.mac || ""), h: +r.s.hrs || 0, ps: r.s.ps || "", pe: r.s.pe || "", s: r.s }))
+      .sort((a, b) => String(a.s.st ? "0" : "1").localeCompare(b.s.st ? "0" : "1") || (a.s.pri ?? 999) - (b.s.pri ?? 999) || String(a.ps).localeCompare(String(b.ps))).slice(0, 40);
+    const AC = L.length ? new Map((await q("SELECT data FROM records WHERE coll='opj' AND NOT deleted AND id=ANY($1)", [L.map((x) => "a|" + x.sid)])).map((r) => [String(r.data.sid), r.data])) : new Map();
+    return L.map(({ s, ...x }) => { const a = AC.get(x.sid), st = mjobState(s, a); return { ...x, st, late: !!(x.pe && x.pe < t), act: st === "said" ? (a && a.dn && a.dn.act) || (s.opDone && s.opDone.act) || "" : "" }; });
+  }
+  async function shop(u, path, m, req, url) {
+    if (!u.dept) return json({ error: "This shop PC login has no department. Ask the Admin to set it in Users & rights." }, 400);
+    const md = await mastersDoc(), pn = ((md?.plants || []).find((p) => p && p.id === (u.plant || "P1")) || {}).name || u.plant || "P1";
+    if (path === "floor/names" && m === "GET") {
+      const { E, G } = await shopPeople(u);
+      return json({ pc: u.name, dept: u.dept, plant: pn, people: E.map((e) => ({ id: String(e.id), name: String(e.name || ""), code: String(e.code || ""), ...G.get(String(e.id)) })) });
+    }
+    if (path === "floor/jobs" && m === "GET") {
+      const r = await shopOne(u, url.searchParams.get("eid")); if (r.error) return json({ error: r.error }, 403);
+      const mj = await mjobFor(r.e, true), skip = new Set(); (mj ? mj.vis : []).forEach((v) => v.J.forEach((j) => j.sid && skip.add(j.sid)));
+      return json({ name: r.e.name, code: r.e.code || "", mjob: mj, steps: await shopSteps(r.e, r.E, skip) });
+    }
+    if (path === "floor/act" && m === "POST") {
+      const b = await body(req), sid = String((b && b.sid) || ""), act = String((b && b.act) || ""); if (!sid || !["start", "done"].includes(act)) return json({ error: "Bad request" }, 400);
+      const r = await shopOne(u, b.eid); if (r.error) return json({ error: r.error }, 403);
+      const e = r.e, mj = await mjobFor(e, true); let job = null, slot = null; (mj ? mj.vis : []).forEach((v) => v.J.forEach((j) => { if (j.sid === sid) { job = j; slot = v; } }));
+      if (!job) job = (await shopSteps(e, r.E, new Set())).find((x) => x.sid === sid) || null;
+      if (!job) return json({ error: "This job is not yours in this shift any more. Tap Refresh." }, 400);
+      if (job.st === "done") return json({ error: "Your HOD has already marked this job done." }, 400);
+      if (act === "start" && job.st) return json({ error: "Already started." }, 400);
+      await opjPut(e, job, slot, act, b, `${u.name} for ${label(e)}`, u.name);
+      return json({ ok: true });
+    }
+    return json({ error: "Not found" }, 404);
   }
 
   async function me(e, m) {
@@ -573,12 +667,7 @@ export function essApi(ctx) {
       const M = await mjobFor(e); let job = null, slot = null; (M ? M.vis : []).forEach((v) => v.J.forEach((j) => { if (j.sid === sid) { job = j; slot = v; } }));
       if (!job) return json({ error: "This job is not on your machine in this shift any more. Pull down to refresh." }, 400);
       if (job.st === "done") return json({ error: "Your HOD has already marked this job done." }, 400);
-      const hr = (v) => { const n = Math.round((+v || 0) * 2) / 2; return n > 0 && n <= 36 ? String(n) : ""; };
-      const ex = (await one("opj", "a|" + sid)) || {}, at = new Date().toISOString(), ist = new Date(Date.now() + 330 * 60000);
-      const a = { ...ex, id: "a|" + sid, sid, p: job.p, pl: job.pl || "", op: job.op || "", h: job.h || 0, eid: String(e.id), n: e.name || "", mac: slot.mac, date: slot.date, sh: slot.sh };
-      if (!a.st) a.st = { at, d: ist.toISOString().slice(0, 10), t: ist.toISOString().slice(11, 16) };
-      if (act === "done") a.dn = { at, act: hr(b.run), set: hr(b.set) };
-      await put("opj", a.id, a, by);
+      await opjPut(e, job, slot, act, b, by, "");
       return json({ ok: true, mjob: await mjobFor(e) });
     }
     if (path === "ess/rank" && m === "GET") {
@@ -797,7 +886,7 @@ export function essApi(ctx) {
     }
     return { emps: by.size, sent };
   }
-  return { emp, logins, kzNew, newsRun, ranks };
+  return { emp, logins, kzNew, newsRun, ranks, shop };
 }
 
 // ---------- MY ZT steps walked: typed by the employee, or read from Health Connect by the MY ZT Android app ----------
