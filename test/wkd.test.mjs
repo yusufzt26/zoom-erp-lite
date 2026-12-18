@@ -157,6 +157,12 @@ console.log("wkd compact ok");
   const F3 = mk([]); PJ.Q = { no: "Q", act: "2026-12-17" }; PJ.R = { no: "R", act: "2026-12-19" };
   assert.equal(F3.wkdSt({ no: "Q", day: "2026-12-18", cf: "2026-12-11" }, "2026-12-19"), "pv");
   assert.equal(F3.wkdSt({ no: "R", day: "2026-12-18", cf: "2026-12-11" }, "2026-12-19"), "late");
+  // owner 2026-12-18: any project (carried or not) with Ready on before this Friday goes to last week's list only; a date in this week keeps it here
+  PJ.S = { no: "S", act: "2026-12-15" }; PJ.T = { no: "T", act: "2026-12-18" };
+  assert.equal(F3.wkdSt({ no: "S", day: "2026-12-18" }, "2026-12-19"), "pv");
+  assert.equal(F3.wkdSt({ no: "S", day: "2026-12-16" }, "2026-12-19"), "ok", "on last week's own list it counts");
+  assert.equal(F3.wkdSt({ no: "T", day: "2026-12-18" }, "2026-12-19"), "ok");
+  assert.ok(app.includes('if(rdv&&rdv<r.a){const o=wkdRec(wkdA(rdv))') && ess.includes("if (act && (it.vc || act < a)) return;"), "✎ Dates moves it to that week; MY ZT hides it");
   assert.deepEqual([F3.wkdScore({ items: [{ no: "Q", day: "2026-12-18", cf: "2026-12-11" }] }, "2026-12-19").n], [0]);
   assert.ok(ess.includes("if (!w || !w.cf) {") && my.includes("it.cf?'<span"), "MY ZT shows the carried ones too");
 }
