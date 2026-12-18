@@ -359,7 +359,7 @@ export function essApi(ctx) {
       let act = ""; /* owner 2026-12-13: only "Ready for dispatch" ticked by a person counts */
       if (p) (p.steps || []).forEach((s) => { if (s && s.done && s.doneBy !== "Sheet import" && /^ready for dispatch/i.test(s.op || "")) { const d = String(s.done).slice(0, 10); if (!act || d < act) act = d; } });
       if (!act && !hold) hold = "Ready for dispatch not ticked";
-      if (it.cf && act && (it.vc || act < (() => { const x = new Date(it.cf + "T00:00:00Z"); x.setUTCDate(x.getUTCDate() + 7); return x.toISOString().slice(0, 10); })())) return; // ready last week: not this week's
+      if (act && (it.vc || act < a)) return; // owner 2026-12-18: ready before this Friday = last week's list only, not this week's
       items.push({ no, day: it.day, act, hold, mine, add: !!it.add, cf: it.cf ? 1 : 0, rm: it.rm ? (it.rm.kind === "Customer hold" && it.rm.boss ? "ex" : "rm") : "" });
     });
     return items.length ? { a, b: w.b, lock: !!w.lock, items } : null;
