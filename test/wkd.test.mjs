@@ -125,8 +125,8 @@ console.log("wkd cause before lock ok");
 assert.match(app, /if\(!L\.length&&hasP&&!P\.act\)\{const rs=\(pplRec\(it\.no\)\.steps\|\|\[\]\)\.find\(x=>WKD_RDY\.test/, "Ready not ticked -> that step's department");
 console.log("wkd ready cause ok");
 // owner 2026-12-13: Admin corrects Ready / Dispatched / Delivered dates, first 5 days only (13-17 Dec 2026)
-assert.match(app, /const WKD_DT_TILL="2026-12-17",WKD_DT_OPS=\["Ready for dispatch","Dispatched","Delivered to customer"\]/);
-assert.match(app, /function wkdDtOk\(\)\{return wkdBoss\(\)&&today\(\)<=WKD_DT_TILL\}/);
+assert.match(app, /const WKD_DT_TILL="",WKD_DT_OPS=\["Ready for dispatch","Dispatched","Delivered to customer"\]/);
+assert.match(app, /function wkdDtOk\(\)\{return wkdBoss\(\)&&\(!WKD_DT_TILL\|\|today\(\)<=WKD_DT_TILL\)\}/); // owner 2026-12-18 "Yes bring back": no end date
 assert.match(app, /if\(v\)\{y\.done=v;y\.doneBy=me\.name;/, "a date saved by Admin counts as a person's tick");
 console.log("wkd admin dates ok");
 // owner 2026-12-13: Ready for dispatch -> Dispatched same day or max next day (setting dsp, default 1); dispatch steps not on the person queue
@@ -138,3 +138,26 @@ console.log("ready->dispatched gap ok");
 // owner 2026-12-13: "reduce max possible verticle scrolling": one-line rows
 assert.match(app, /\.wkdtb th,\.wkdtb td\{white-space:nowrap;/); assert.match(app, /data-wkddt="\$\{esc\(it\.no\)\}"[^>]*>📅<\/button>/);
 console.log("wkd compact ok");
+// owner 2026-12-18 "remaining projects of last week should automatically continue for present week, showing carry forward from last week"
+{
+  const cc = cut("function wkdCarry(", "const wkdCfT=");
+  const recs = [{ id: "2026-12-11", a: "2026-12-11", items: [{ no: "A", day: "2026-12-14" }, { no: "B", day: "2026-12-15" }, { no: "C", day: "2026-12-15", rm: { kind: "Other" } }, { no: "D", day: "2026-12-16", cf: "2026-12-04", was: "2026-12-08" }] }];
+  const pj = { B: { act: "2026-12-15" } }, saved = [];
+  const G = new Function("wkdRec", "wkdPj", "pplAdd", "wkdA", "today", "me", "wkdEd", "key", "wkdGet", "wkdLog", "saveWkd", "wkdRedraw", "setTimeout", cc + "return{wkdCarry,wkdView,wkdCarryIn}")(
+    (a) => recs.find((x) => x.id === a) || null, (no) => pj[no] || { no, act: "" }, pplAdd, () => "2026-12-18", () => "2026-12-18", { name: "Planner" }, () => G.ed, (x) => String(x).toLowerCase(),
+    (a) => { let r = recs.find((x) => x.id === a); if (!r) { r = { id: a, a, items: [], log: [] }; recs.push(r) } return r }, () => {}, () => saved.push(1), () => {}, () => {});
+  G.ed = false;
+  assert.deepEqual(G.wkdCarry("2026-12-18").map((x) => [x.no, x.day, x.cf, x.was]), [["A", "2026-12-18", "2026-12-11", "2026-12-14"], ["D", "2026-12-18", "2026-12-11", "2026-12-08"]], "not ready, not taken off; first committed day kept");
+  const v = G.wkdView("2026-12-18"); assert.equal(v.items.length, 2, "everyone sees them before the planner's ERP writes them"); assert.equal(recs.length, 1, "not written by a non-planner");
+  assert.equal(G.wkdView("2026-12-11"), recs[0], "older weeks are not changed");
+  G.ed = true; G.wkdCarryIn("2026-12-18"); const r = recs.find((x) => x.id === "2026-12-18");
+  assert.equal(r.items.length, 2); assert.equal(r.cf.n, 2); assert.equal(saved.length, 1);
+  G.wkdCarryIn("2026-12-18"); assert.equal(r.items.length, 2, "once a week: a removed carried project stays removed");
+  // a carried one ticked ready before this week = "pv", not counted
+  const F3 = mk([]); PJ.Q = { no: "Q", act: "2026-12-17" }; PJ.R = { no: "R", act: "2026-12-19" };
+  assert.equal(F3.wkdSt({ no: "Q", day: "2026-12-18", cf: "2026-12-11" }, "2026-12-19"), "pv");
+  assert.equal(F3.wkdSt({ no: "R", day: "2026-12-18", cf: "2026-12-11" }, "2026-12-19"), "late");
+  assert.deepEqual([F3.wkdScore({ items: [{ no: "Q", day: "2026-12-18", cf: "2026-12-11" }] }, "2026-12-19").n], [0]);
+  assert.ok(ess.includes("if (!w || !w.cf) {") && my.includes("it.cf?'<span"), "MY ZT shows the carried ones too");
+}
+console.log("wkd carry ok");

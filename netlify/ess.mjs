@@ -329,7 +329,19 @@ export function essApi(ctx) {
   // Week = Friday to Thursday (record id = the Friday). Each project: committed day, Part B actual dispatch, the step holding it, whether this employee has an open step on it.
   async function wkdFor(e) {
     const t = todayIST(), d = new Date(t + "T00:00:00Z"); d.setUTCDate(d.getUTCDate() - (d.getUTCDay() + 2) % 7); const a = d.toISOString().slice(0, 10);
-    const w = await one("wkd", a); if (!w || !Array.isArray(w.items) || !w.items.length) return null;
+    let w = await one("wkd", a);
+    // carry forward (owner 2026-12-18): last list's projects not ready and not taken off come onto this week, until the ERP writes them (w.cf), same as wkdView in app.html
+    if (!w || !w.cf) {
+      const F = [1, 2, 3, 4, 5, 6, 7, 8].map((k) => { const x = new Date(a + "T00:00:00Z"); x.setUTCDate(x.getUTCDate() - 7 * k); return x.toISOString().slice(0, 10); });
+      const R = new Map((await q("SELECT id, data FROM records WHERE coll='wkd' AND NOT deleted AND id=ANY($1)", [F])).map((r) => [r.id, r.data]));
+      const pid = F.find((id) => { const x = R.get(id); return x && Array.isArray(x.items) && x.items.length; });
+      if (pid) {
+        const have = new Set(((w && w.items) || []).map((it) => String(it.no || "").toUpperCase()));
+        const C = R.get(pid).items.filter((it) => it && !it.rm && !have.has(String(it.no || "").toUpperCase())).map((it) => ({ no: it.no, day: a, cf: pid, was: it.was || it.day, add: !!(w && w.lock), vc: 1 }));
+        if (C.length) { const b = new Date(a + "T00:00:00Z"); b.setUTCDate(b.getUTCDate() + 6); w = Object.assign({ a, b: b.toISOString().slice(0, 10) }, w || {}, { items: ((w && w.items) || []).concat(C) }); }
+      }
+    }
+    if (!w || !Array.isArray(w.items) || !w.items.length) return null;
     const nos = w.items.map((it) => String(it.no || "").toUpperCase()), pl = e.plant || "P1", w1 = (n) => String(n || "").trim().split(/\s+/)[0].toLowerCase().replace(/[^a-z0-9]/g, "");
     const [J, P] = await Promise.all([
       q("SELECT upper(id) AS id, data->'pb' AS pb, data->>'plant' AS plant FROM records WHERE coll='jobs' AND NOT deleted AND upper(id)=ANY($1)", [nos]),
@@ -347,7 +359,8 @@ export function essApi(ctx) {
       let act = ""; /* owner 2026-12-13: only "Ready for dispatch" ticked by a person counts */
       if (p) (p.steps || []).forEach((s) => { if (s && s.done && s.doneBy !== "Sheet import" && /^ready for dispatch/i.test(s.op || "")) { const d = String(s.done).slice(0, 10); if (!act || d < act) act = d; } });
       if (!act && !hold) hold = "Ready for dispatch not ticked";
-      items.push({ no, day: it.day, act, hold, mine, add: !!it.add, rm: it.rm ? (it.rm.kind === "Customer hold" && it.rm.boss ? "ex" : "rm") : "" });
+      if (it.cf && act && (it.vc || act < (() => { const x = new Date(it.cf + "T00:00:00Z"); x.setUTCDate(x.getUTCDate() + 7); return x.toISOString().slice(0, 10); })())) return; // ready last week: not this week's
+      items.push({ no, day: it.day, act, hold, mine, add: !!it.add, cf: it.cf ? 1 : 0, rm: it.rm ? (it.rm.kind === "Customer hold" && it.rm.boss ? "ex" : "rm") : "" });
     });
     return items.length ? { a, b: w.b, lock: !!w.lock, items } : null;
   }

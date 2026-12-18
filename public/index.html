@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#1d3346">
-<meta name="zt-build" content="3636f78cba59">
+<meta name="zt-build" content="564d797a55ee">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/favicon.png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
@@ -12763,11 +12763,11 @@ function wkdPj(no){const g=DGEN+"|"+today();if(wkdPj.g!==g){wkdPj.g=g;wkdPj.m=ne
 const wkdExempt=it=>!!(it.rm&&it.rm.kind==="Customer hold"&&it.rm.boss);
 /* state of one listed project: ok (ready on time), late (ready after its day, or day passed and not ready), rm (taken off, missed), ex (taken off, not counted),
    due (due in 2 days or less), plan (later) */
-function wkdSt(it,t){if(it.rm)return wkdExempt(it)?"ex":"rm";const P=wkdPj(it.no);if(P.act)return P.act<=it.day?"ok":"late";if(it.day<t)return"late";return pplDiff(it.day,t)<=2?"due":"plan"}
-const WKD_ST={ok:["On time","d"],late:["Late","l"],rm:["Taken off","l"],ex:["Customer hold","w"],due:["Due","r"],plan:["Planned","w"]};
+function wkdSt(it,t){if(it.rm)return wkdExempt(it)?"ex":"rm";const P=wkdPj(it.no);if(P.act){if(it.cf&&P.act<pplAdd(it.cf,7))return"pv";return P.act<=it.day?"ok":"late"}if(it.day<t)return"late";return pplDiff(it.day,t)<=2?"due":"plan"}
+const WKD_ST={pv:["Ready last week","w"],ok:["On time","d"],late:["Late","l"],rm:["Taken off","l"],ex:["Customer hold","w"],due:["Due","r"],plan:["Planned","w"]};
 const wkdInPl=it=>{const P=wkdPj(it.no);return!curPlant||!P.plant||P.plant===curPlant};
 /* score of one week (or the part decided so far): counted = committed (not extra, not exempt) whose day has passed or which is out, + extras that are out on time */
-function wkdScore(r,t,pl){const o={n:0,ok:0,out:0,all:0,late:0,bad:[]};if(!r)return o;(r.items||[]).forEach(it=>{if(pl&&!wkdInPl(it))return;const s=wkdSt(it,t);if(s==="ex")return;
+function wkdScore(r,t,pl){const o={n:0,ok:0,out:0,all:0,late:0,bad:[]};if(!r)return o;(r.items||[]).forEach(it=>{if(pl&&!wkdInPl(it))return;const s=wkdSt(it,t);if(s==="ex"||s==="pv")return;
     if(it.add&&s!=="ok")return;o.all++;if(s==="ok"||(s==="late"&&wkdPj(it.no).act))o.out++;if(s==="ok"||s==="late"||s==="rm"){o.n++;if(s==="ok")o.ok++;else{o.late++;if(o.bad.length<12){const P=wkdPj(it.no);o.bad.push(`${P.no}: committed ${dmy(it.day)}, ${s==="rm"?"taken off the list ("+(it.rm.why||it.rm.kind||"")+")":P.act?"ready "+dmy(P.act):"not ready yet"}`)}}}});
   o.v=o.n?Math.round(o.ok*100/o.n):null;return o}
 /* for Efficiency: committed projects whose day falls in A..B (one team figure, same for every role) */
@@ -12807,21 +12807,36 @@ function wkdCause(it,r,t){const g=DGEN+"|"+t;if(wkdCause.g!==g){wkdCause.g=g;wkd
 function wkdMisses(weeks,t){const L=[];weeks.forEach(wa=>{const r=wkdRec(wa);if(!r||!r.lock)return;(r.items||[]).forEach(it=>{if(!wkdInPl(it)||(it.add&&wkdSt(it,t)!=="ok"))return;const c=wkdCause(it,r,t);if(c)L.push({wk:wa,r,it,c})})});return L}
 function wkdLog(r,what){r.log=(r.log||[]).concat([{by:me.name,at:new Date().toISOString(),what}]).slice(-200)}
 function wkdGet(a,mk){let r=wkdRec(a);if(!r&&mk){r={id:a,a,b:pplAdd(a,6),items:[],log:[]};wkds.push(r)}return r}
+/* carry forward (owner 2026-12-18 "remaining projects of last week should automatically continue for present week, showing carry forward from last week"):
+   every project on the last list (the nearest earlier week with a list, up to 8 back) that is not ready and was not taken off comes onto this week's list by itself:
+   it.cf = that week's Friday, it.was = the day it was first committed, day = this Friday until the meeting sets its day. Written once a week (r.cf) by the first
+   planner / Admin / Director whose ERP opens in the new week; everyone else sees the same list worked out on screen until then (MY ZT: ess.mjs wkdFor).
+   Last week's row stays as it was (late). A carried one ticked ready before this week began = "pv": shown, not counted. */
+function wkdCarry(a){let pr=null;for(let k=1;k<=8&&!pr;k++){const x=wkdRec(pplAdd(a,-7*k));if(x&&(x.items||[]).length)pr=x}if(!pr)return[];
+  return pr.items.filter(it=>{if(!it||it.rm)return false;const P=wkdPj(it.no);return!P.act&&P.st!=="Cancelled"}).map(it=>({no:it.no,day:a,cf:pr.id,was:it.was||it.day}))}
+function wkdView(a){const r=wkdRec(a);if(a!==wkdA(today())||(r&&r.cf))return r;
+  if(me&&wkdEd()&&!wkdView.busy){wkdView.busy=true;setTimeout(()=>{wkdView.busy=false;wkdCarryIn(a)},0)}
+  const C=wkdCarry(a),I=r&&r.items||[],have=new Set(I.map(x=>key(x.no))),add=C.filter(x=>!have.has(key(x.no)));if(!add.length)return r;
+  return Object.assign({id:a,a,b:pplAdd(a,6),log:[]},r||{},{items:I.concat(add.map(x=>r&&r.lock?Object.assign(x,{add:true}):x))})}
+function wkdCarryIn(a){if(!me||!wkdEd()||a!==wkdA(today()))return;let r=wkdRec(a);if(r&&r.cf)return;const C=wkdCarry(a);if(!C.length&&!r)return;
+  r=wkdGet(a,true);const have=new Set((r.items||[]).map(x=>key(x.no))),add=C.filter(x=>!have.has(key(x.no)));add.forEach(x=>{if(r.lock)x.add=true;r.items.push(x)});
+  r.cf={from:C.length?C[0].cf:"",n:add.length,at:new Date().toISOString()};if(add.length)wkdLog(r,"Carried from last week (not ready): "+add.map(x=>String(x.no).toUpperCase()).join(", "));saveWkd();if(add.length)wkdRedraw()}
+const wkdCfT=it=>`Not ready last week (committed ${dmy(it.was||it.cf)}): carried to this week`;
 const wkdChip=(it,t,st)=>{const P=wkdPj(it.no),s=st||wkdSt(it,t),c=WKD_ST[s][1],ic=s==="ok"?"✔ ":s==="late"||s==="rm"?"⚠ ":"";
-  const tx=s==="ok"?"ready "+wkdDD(P.act||it.day):s==="late"?(P.act?"ready "+wkdDD(P.act)+", was "+wkdDD(it.day):"was "+wkdDD(it.day)):s==="rm"?"taken off":s==="ex"?"customer hold":wkdDD(it.day);
-  return`<button type="button" class="wkdc ${c}" data-wkdgo="1" title="${esc(P.no+" · committed "+dmy(it.day)+(P.hold&&!P.act?" · now at "+P.hold:""))}">${ic}${esc(P.no)} · ${esc(tx)}${P.hold&&!P.act&&s!=="ex"?` · <span class="wkdh">${esc(P.hold)}</span>`:""}${P.mine&&!P.act?" <b>(you)</b>":""}</button>`};
+  const tx=s==="ok"?"ready "+wkdDD(P.act||it.day):s==="late"?(P.act?"ready "+wkdDD(P.act)+", was "+wkdDD(it.day):"was "+wkdDD(it.day)):s==="rm"?"taken off":s==="ex"?"customer hold":s==="pv"?"ready "+wkdDD(P.act)+", last week":wkdDD(it.day);
+  return`<button type="button" class="wkdc ${c}" data-wkdgo="1" title="${esc(P.no+" · committed "+dmy(it.day)+(it.cf?" · "+wkdCfT(it):"")+(P.hold&&!P.act?" · now at "+P.hold:""))}">${ic}${it.cf?"↪ ":""}${esc(P.no)} · ${esc(tx)}${P.hold&&!P.act&&s!=="ex"?` · <span class="wkdh">${esc(P.hold)}</span>`:""}${P.mine&&!P.act?" <b>(you)</b>":""}</button>`};
 /* owner 2026-12-16: – folds the strip to one line, ▾ opens it; kept per user on this device */
 const wkdMinK=()=>"zt.wkdMin."+(me&&me.name||""),wkdMinU=()=>{try{return localStorage.getItem(wkdMinK())==="1"}catch(e){return false}};
 const WKD_MINB=`<button type="button" class="wkdtg" data-wkdmin="1" aria-label="Minimise this week's dispatch" title="Minimise">–</button>`,WKD_MAXB=`<button type="button" class="wkdtg" data-wkdmin="0" aria-label="Open this week's dispatch" title="Open">▾</button>`;
 /* Home strip, every user, above the Home tabs */
-function wkdStripHTML(){if(!me)return"";const um=wkdMinU(),one=wkdAuto||um;const t=today(),a=wkdA(t),r=wkdRec(a),L=r?(r.items||[]).filter(wkdInPl):[];
+function wkdStripHTML(){if(!me)return"";const um=wkdMinU(),one=wkdAuto||um;const t=today(),a=wkdA(t),r=wkdView(a),L=r?(r.items||[]).filter(wkdInPl):[];
   if(!r||!L.length){const fri=t===a;if(!fri&&!wkdEd())return"";
     /* owner 2026-12-13: open (full) on opening the screen, one line only once scrolled away */
     if(!one)return`<div class="wkdban"><div class="wkdt"><b class="wkdbig">🚚 This week's dispatch</b><span class="wkdp">${esc(wkdDL(a))} → ${esc(wkdDL(pplAdd(a,6)))}</span><span style="flex:1"></span><span class="wkdsm">${fri?"Meeting today 9:30":(pplDiff(pplAdd(a,6),t)+1)+" days left"}</span>${WKD_MINB}</div>
     <div class="wkdt"><b class="wkdn">${fri?"List is fixed in the Friday 9:30 meeting":"No list made for this week yet"}</b></div>
     <div class="wkdcs"><span class="wkdsm">Each mould base gets the day it must be ready. ${wkdEd()?"Tick the projects and pick their day in Planning › Week's dispatch.":"Planning makes the list."}</span>${wkdEd()?`<button type="button" class="wkdl" data-wkdgo="1">Make the list →</button>`:""}</div></div>`;
     return`<div class="wkdban wkd0 wkdmin"><b>🚚 This week's dispatch</b> <span class="wkdp wkdmd">${esc(wkdDL(a))} → ${esc(wkdDL(pplAdd(a,6)))}</span> <span class="wkdmd">${fri?"List is fixed in the Friday 9:30 meeting.":"No list made for this week yet."}</span><span style="flex:1"></span>${wkdEd()?`<button type="button" class="wkdl" data-wkdgo="1">Make the list →</button>`:""}${WKD_MAXB}</div>`}
-  const S=wkdScore(r,t,true),left=pplDiff(r.b,t),pct=S.all?Math.round(S.out*100/S.all):0,ord=["late","rm","due","plan","ok","ex"];
+  const S=wkdScore(r,t,true),left=pplDiff(r.b,t),pct=S.all?Math.round(S.out*100/S.all):0,ord=["late","rm","due","plan","ok","ex","pv"];
   /* one line while Home is scrolled down (wkdAuto, see the scroll watcher below) */
   if(one)return`<div class="wkdban wkd0 wkdmin"><b>🚚 ${S.out} of ${S.all} ready</b><span class="wkdbar" style="max-width:160px"><i style="width:${pct}%"></i></span>${S.late?`<span class="wkdsm">${S.late} late ⚠</span>`:""}<span class="wkdsm wkdmd">${left>0?left+" day"+(left>1?"s":"")+" left":left===0?"Last day":"Week over"}</span><span style="flex:1"></span><button type="button" class="wkdl" data-wkdgo="1">Open list →</button>${WKD_MAXB}</div>`;
   const its=L.slice().sort((x,y)=>ord.indexOf(wkdSt(x,t))-ord.indexOf(wkdSt(y,t))||x.day.localeCompare(y.day));
@@ -12829,7 +12844,7 @@ function wkdStripHTML(){if(!me)return"";const um=wkdMinU(),one=wkdAuto||um;const
     <div class="wkdt"><b class="wkdn">${S.out} of ${S.all} ready</b><span class="wkdbar"><i style="width:${pct}%"></i></span><span class="wkdsm">${S.v==null?"Nothing due yet":S.v+"% on time so far"}${S.late?` · ${S.late} late ⚠`:""}</span></div>
     <div class="wkdcs">${its.map(it=>wkdChip(it,t)).join("")}<button type="button" class="wkdl" data-wkdgo="1">Open list →</button></div></div>`}
 /* Planning > 🚚 Week's dispatch */
-function wkdHTML(){const t=today(),a=wkdWk||wkdA(t),b=pplAdd(a,6),r=wkdRec(a),ED=wkdEd(),lk=!!(r&&r.lock),L=r?(r.items||[]):[],S=wkdScore(r,t,false);
+function wkdHTML(){const t=today(),a=wkdWk||wkdA(t),b=pplAdd(a,6),r=wkdView(a),ED=wkdEd(),lk=!!(r&&r.lock),L=r?(r.items||[]):[],S=wkdScore(r,t,false);
   const days=[0,1,2,3,4,5,6].map(i=>pplAdd(a,i)),dsel=(it,i)=>`<select data-wkdday="${i}" aria-label="Committed day"${lk&&!wkdBoss()?" disabled":""}>${days.map(d=>`<option value="${d}"${d===it.day?" selected":""}>${esc(wkdDL(d))}</option>`).join("")}</select>`;
   const head=`<div class="row" style="gap:8px;flex-wrap:wrap;align-items:center"><span class="dseg"><button type="button" data-wkdw="-7" aria-label="Week before">‹</button><button type="button" data-wkdw="0" title="This week">${esc(wkdDL(a))} → ${esc(wkdDL(b))}</button><button type="button" data-wkdw="7" aria-label="Next week">›</button></span>
     <span class="note">Fri → Thu · fixed in the Friday 9:30 meeting${ED&&!lk&&L.length?" · tick, set each day, then 🔒 Lock (nothing counts until locked)":""}</span><span style="flex:1"></span>${L.length?`<button class="btn" type="button" data-wkdpr="1">🖨 Print</button>`:""}
@@ -12837,10 +12852,10 @@ function wkdHTML(){const t=today(),a=wkdWk||wkdA(t),b=pplAdd(a,6),r=wkdRec(a),ED
   const lock=lk?`<div class="wkdlock">🔒 Locked by <b>${esc(r.lock.by)}</b> on ${esc(dmy(r.lock.at.slice(0,10)))}, ${esc(new Date(r.lock.at).toLocaleTimeString("en-IN",{hour:"2-digit",minute:"2-digit"}))}. ${L.filter(x=>!x.add).length} projects committed. ${S.n?`So far ${S.ok} of ${S.n} on time (${S.v}%).`:""} Added now = Extra (counts only when ready on time); taken off = missed, except Customer hold taken off by the Director.</div>`
     :ED?"":`<div class="note">${L.length?"The list is not locked yet.":"No list for this week yet."}</div>`;
   const rows=L.map((it,i)=>{const P=wkdPj(it.no),s=wkdSt(it,t),st=WKD_ST[s],miss=s==="late"||s==="rm";
-    return`<tr><td>${i+1}</td><td><b>${esc(P.no)}</b>${P.plant&&plants().length>1?` <span class="note">${esc(P.plant)}</span>`:""}${it.add?' <span class="chip">Extra</span>':""}</td><td>${ED&&(!lk||wkdBoss())&&!it.rm?dsel(it,i):esc(wkdDL(it.day))}</td><td>${P.plan?esc(dmy(P.plan)):"–"}</td><td class="wkdhs" title="${esc(P.act?"":P.hold||"")}">${P.act?"–":esc(P.hold||"–")}${P.mine&&!P.act?" <b>(you)</b>":""}</td><td>${P.act?esc(dmy(P.act)):"–"}</td>
+    return`<tr><td>${i+1}</td><td><b>${esc(P.no)}</b>${P.plant&&plants().length>1?` <span class="note">${esc(P.plant)}</span>`:""}${it.add?' <span class="chip">Extra</span>':""}${it.cf?` <span class="chip wkdcf" title="${esc(wkdCfT(it))}">↪ From last week${it.was?" · was "+esc(wkdDD(it.was)):""}</span>`:""}</td><td>${ED&&(!lk||wkdBoss())&&!it.rm?dsel(it,i):esc(wkdDL(it.day))}</td><td>${P.plan?esc(dmy(P.plan)):"–"}</td><td class="wkdhs" title="${esc(P.act?"":P.hold||"")}">${P.act?"–":esc(P.hold||"–")}${P.mine&&!P.act?" <b>(you)</b>":""}</td><td>${P.act?esc(dmy(P.act)):"–"}</td>
       <td><span class="wkds ${st[1]}">${esc(st[0])}${s==="late"&&P.act?" "+pplDiff(P.act,it.day)+" d":""}</span>${it.rm?` <span class="note" title="${esc((it.rm.kind||"")+(it.rm.why?": "+it.rm.why:"")+" · "+it.rm.by)}">${esc(it.rm.kind||"")}</span>`:""}</td>
       <td>${(()=>{const c=miss?wkdCause(it,r,t):null;if(!c)return"";const why=(c.why||"")+(lk?"":" (list not locked yet: not counted)");return`<div class="wkdcz">${wkdCkChip(c)}${wkdBoss()?`<select data-wkdfix="${i}" aria-label="Correct the finding" title="Correct the finding" class="wkdfx"><option value="">✎</option>${wkdFixOpts().map(([v,l])=>`<option value="${esc(v)}"${it.cfix&&wkdCkKey(it.cfix)===v?" selected":""}>${esc(l)}</option>`).join("")}${it.cfix?'<option value="-">Back to the first finding</option>':""}</select>`:""} <span class="note" title="${esc(why)}">${esc(why)}</span></div>`})()}</td>
-      <td><div class="wkdact">${wkdDtOk()&&pplRec(it.no)?`<button class="btn wkdib" type="button" data-wkddt="${esc(it.no)}" title="Admin: correct Ready for dispatch / Dispatched / Delivered dates (first days only)" aria-label="Correct dispatch dates">📅</button>`:""}${miss&&pplRec(it.no)?`<button class="btn wkdib" type="button" data-wkdst="${esc(it.no)}" aria-expanded="${wkdOpen===it.no}" title="Steps planned vs done" aria-label="Steps">☰</button>`:""}${ED&&!it.rm&&!P.act?`<button class="btn wkdib" type="button" data-wkdrm="${i}" title="${lk?"Take off the list (needs a reason)":"Remove"}" aria-label="${lk?"Take off":"Remove"}">×</button>`:""}</div></td></tr>${wkdOpen===it.no&&miss?`<tr class="wkdsub"><td></td><td colspan="8">${wkdStepsHTML(it,r,t)}</td></tr>`:""}`}).join("");
+      <td><div class="wkdact">${wkdDtOk()&&pplRec(it.no)?`<button class="btn wkdib" type="button" data-wkddt="${esc(it.no)}" title="Admin: correct Ready for dispatch / Dispatched / Delivered dates (forgotten tick)" aria-label="Correct dispatch dates">📅</button>`:""}${miss&&pplRec(it.no)?`<button class="btn wkdib" type="button" data-wkdst="${esc(it.no)}" aria-expanded="${wkdOpen===it.no}" title="Steps planned vs done" aria-label="Steps">☰</button>`:""}${ED&&!it.rm&&!P.act?`<button class="btn wkdib" type="button" data-wkdrm="${i}" title="${lk?"Take off the list (needs a reason)":"Remove"}" aria-label="${lk?"Take off":"Remove"}">×</button>`:""}</div></td></tr>${wkdOpen===it.no&&miss?`<tr class="wkdsub"><td></td><td colspan="8">${wkdStepsHTML(it,r,t)}</td></tr>`:""}`}).join("");
   const tbl=L.length?`<div class="tablebox"><table class="mt wkdtb"><thead><tr><th>#</th><th>Project</th><th>Day</th><th>Part B plan</th><th>Holding step</th><th>Ready on</th><th>Result</th><th>Cause (ERP finding)</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>`:"";
   /* projects to add: open projects whose Part B planned dispatch is on or before the week's Thursday (late ones too), or any open project found by number */
   let add="";if(ED){const q=wkdAddQ.trim().toUpperCase().replace(/\s+/g,""),have=new Set(L.map(x=>key(x.no)));
@@ -12884,11 +12899,12 @@ function wkdHodHTML(WK,t){if(!me||!effIsHod(me)||!me.dept)return"";const L=wkdMi
 /* owner 2026-12-13: Admin can correct / untick the Ready for dispatch, Dispatched and Delivered to customer dates "initially for 5 days, so that team
    can start entering and after getting used to it". Open to Admin / Director until WKD_DT_TILL (13-17 Dec 2026), then the button goes away;
    after that the step's person ticks it (My tasks) and the planner / HOD still correct dates in the step window. A date saved here counts as a person's tick. */
-const WKD_DT_TILL="2026-12-17",WKD_DT_OPS=["Ready for dispatch","Dispatched","Delivered to customer"];
-function wkdDtOk(){return wkdBoss()&&today()<=WKD_DT_TILL}
+/* owner 2026-12-18 "Yes bring back": ✎ Dates stays for Admin / Director for good, to correct a forgotten Ready tick at the Friday meeting (was 13-17 Dec only) */
+const WKD_DT_TILL="",WKD_DT_OPS=["Ready for dispatch","Dispatched","Delivered to customer"];
+function wkdDtOk(){return wkdBoss()&&(!WKD_DT_TILL||today()<=WKD_DT_TILL)}
 function wkdDtOpen(no){const p=pplRec(no);if(!p||!wkdDtOk())return;const S=WKD_DT_OPS.map(op=>(p.steps||[]).find(x=>String(x.op||"").toLowerCase()===op.toLowerCase())||null);
   const d=document.createElement("div");d.className="modal zask";d.setAttribute("role","dialog");d.setAttribute("aria-modal","true");
-  d.innerHTML=`<div class="zask-box" style="max-width:440px"><div class="zask-q">✎ ${esc(String(no).toUpperCase())}: dispatch dates</div><div class="note" style="margin:4px 0 10px">Empty = not ticked. A date saved here counts as ticked by you. Open to Admin till ${esc(wkdDD(WKD_DT_TILL))}.</div>
+  d.innerHTML=`<div class="zask-box" style="max-width:440px"><div class="zask-q">✎ ${esc(String(no).toUpperCase())}: dispatch dates</div><div class="note" style="margin:4px 0 10px">Empty = not ticked. A date saved here counts as ticked by you. Admin / Director only; written to the plan log.</div>
     ${S.map((x,i)=>`<label class="f">${esc(WKD_DT_OPS[i])}${x&&x.doneBy==="Sheet import"?' <span class="note" style="text-transform:none">(was ticked by the sheet upload)</span>':""}<input type="date" data-wkddtv="${i}" value="${esc(x&&x.done&&x.doneBy!=="Sheet import"?x.done:"")}"${x?"":" disabled title=\"No such step in this plan\""}></label>`).join("")}
     <div class="zask-b"><button type="button" class="btn" data-zno>Cancel</button><button type="button" class="btn primary" data-zyes>Save</button></div></div>`;
   document.body.appendChild(d);
@@ -12902,8 +12918,8 @@ function wkdDtOpen(no){const p=pplRec(no);if(!p||!wkdDtOk())return;const S=WKD_D
     pplLog(L,`Dispatch dates corrected by ${me.name}: ${ch.join(", ")}`);pplPut(L);
     const r=wkdRec(wkdWk||wkdA(today()));if(r){wkdLog(r,`${String(no).toUpperCase()}: dates corrected (${ch.join(", ")})`);saveWkd()}
     toast("Saved");wkdRedraw()}}
-function wkdXl(){const t=today(),a=wkdWk||wkdA(t),r=wkdRec(a);if(!r)return;const rows=[["Week",`${a} to ${r.b}`],[],["#","Project No.","Committed day","Extra","Part B planned dispatch","Holding step","Ready on","Result","Cause (ERP finding)","Details","Taken off"]];
-  (r.items||[]).forEach((it,i)=>{const P=wkdPj(it.no);rows.push([i+1,P.no,it.day,it.add?"Extra":"",P.plan,P.act?"":P.hold,P.act,WKD_ST[wkdSt(it,t)][0],...(c=>c?[wkdCkL(c),c.why||""]:["",""])(r.lock?wkdCause(it,r,t):null),it.rm?(it.rm.kind+(it.rm.why?": "+it.rm.why:"")):""])});
+function wkdXl(){const t=today(),a=wkdWk||wkdA(t),r=wkdRec(a);if(!r)return;const rows=[["Week",`${a} to ${r.b}`],[],["#","Project No.","Committed day","Extra","Part B planned dispatch","Holding step","Ready on","Result","Cause (ERP finding)","Details","Taken off","Carried from last week"]];
+  (r.items||[]).forEach((it,i)=>{const P=wkdPj(it.no);rows.push([i+1,P.no,it.day,it.add?"Extra":"",P.plan,P.act?"":P.hold,P.act,WKD_ST[wkdSt(it,t)][0],...(c=>c?[wkdCkL(c),c.why||""]:["",""])(r.lock?wkdCause(it,r,t):null),it.rm?(it.rm.kind+(it.rm.why?": "+it.rm.why:"")):"",it.cf?"Yes, first committed "+(it.was||""):""])});
   const ws=XLSX.utils.aoa_to_sheet(rows),wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,"Week's dispatch");XLSX.writeFile(wb,`Weeks-dispatch-${a}.xlsx`)}
 function wkdPrint(){const t=today(),a=wkdWk||wkdA(t),r=wkdRec(a);if(!r)return;const w=window.open("","_blank");if(!w)return;
   w.document.write(`<!DOCTYPE html><title>Week's dispatch ${esc(a)}</title><style>body{font:13px Arial;margin:18px}table{border-collapse:collapse;width:100%}th,td{border:1px solid #999;padding:6px;text-align:left}</style><h2>Week's dispatch: ${esc(wkdDL(a))} to ${esc(wkdDL(r.b))}</h2><p>${r.lock?"Locked by "+esc(r.lock.by)+" on "+esc(dmy(r.lock.at.slice(0,10))):"Not locked"}</p><table><tr><th>#</th><th>Project No.</th><th>Committed day</th><th>Holding step</th><th>Result</th><th>Remarks</th></tr>${(r.items||[]).map((it,i)=>{const P=wkdPj(it.no);return`<tr><td>${i+1}</td><td>${esc(P.no)}${it.add?" (Extra)":""}</td><td>${esc(wkdDL(it.day))}</td><td>${esc(P.act?"":P.hold)}</td><td>${esc(WKD_ST[wkdSt(it,t)][0])}</td><td style="width:30%"></td></tr>`}).join("")}</table>`);w.document.close();w.print()}
