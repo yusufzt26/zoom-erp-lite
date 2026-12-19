@@ -21,7 +21,7 @@ assert.ok(R.includes("if(v.st===\"Cancelled\"||(v.plant&&!inPlant(v)))return;") 
 assert.ok(R.includes("const t=today(),k=[DGEN,t,curPlant].join(\"|\");if(otdC.k===k)return otdC.R;"), "speed: worked out once per data change / day / plant");
 assert.ok(app.includes("otdStat=") || app.includes("function otdStat(L,f){const V=L.map(f).filter(x=>x!=null&&!isNaN(x));return{n:V.length,avg:V.length?V.reduce((a,x)=>a+x,0)/V.length:null,on:V.filter(x=>x<=0).length}}"), "average days and on-time count (≤ 0 = on time)");
 // customer date only for Part A viewers
-assert.ok(app.includes("const otdSee=()=>!!me&&(otdCo()||otdMyAny()),otdCu=()=>pjCan(\"a\",\"view\");") && app.includes("const otdCo=()=>!!me&&isBoss();"), "company view = Director/Admin, others with own steps + Part A rule");
+assert.ok(app.includes("const otdSee=()=>!!me&&(otdCo()||otdMyAny()),otdCu=()=>pjCan(\"a\",\"view\");") && app.includes('const otdCo=()=>!!me&&has("dbotd.view");'), "tick = company view, own steps = Mine; Part A rule");
 assert.ok(H.includes("${CU?`<div class=\"otdk\"><span class=\"t\">OTD · customer date</span>") && LS.includes("...(CU?[[\"Customer date\"]]:[])") && LS.includes("...(CN?[[\"Customer\"]]:[])"), "customer date and customer name hidden without the right");
 assert.ok(body("function otdLine(", "/* department bars").includes("const ser=[[\"i\",\"otd-pi\"]].concat(CU?[[\"e\",\"otd-pc\"]]:[]);"), "month chart: plan line, customer line only with Part A");
 // four parts like the owner's sheet: month-wise OTD, by department, month-wise dispatched, plus the list
@@ -29,11 +29,14 @@ assert.ok(H.includes("Month-wise OTD") && H.includes("OTD by department") && H.i
 assert.ok(body("function otdDept(", "const otdSg=").includes("const d=otdDd(s.done,s.pe);") && app.includes("const D=otdDept(L,f+\"|\"+t);"), "department = plan steps of those moulds, done − planned end");
 // where + who: Dashboard tab, tick in Users & rights, defaults
 assert.ok(app.includes('<button type="button" data-dtab="otd" aria-pressed="false">On-time delivery</button>') && app.includes('if(dashTab==="otd"){'), "Dashboard > On-time delivery tab");
-// owner 2026-12-19 "add on time delivery chart of the user to them, not companies On time chart": no tick, company view only Director/Admin
-assert.ok(!app.includes('["Dashboard","dbotd",'), "no On-time delivery tick in Users & rights");
-assert.ok(app.includes('has("dbemp.view")||otdSee()))'), "own steps alone open the Dashboard page");
-assert.ok(app.includes("<div data-otdgo=\"1\"") && app.includes('if(e.target.closest("[data-otdgo]")&&otdCo()){dashTab="otd"'), "Projects dashboard 'Dispatched this month' tile opens it (company view)");
-assert.ok(app.includes('if(dashTab==="otd"&&!otdCo()){') && app.includes('b.textContent=otdCo()?"On-time delivery":"My on-time"'), "everyone else: My on-time tab");
+assert.ok(app.includes('["Dashboard","dbotd","Dashboard: On-time delivery of dispatched moulds'), "tick in Users & rights > Dashboard");
+assert.ok(app.includes('on("dbotd",J.some(x=>/^sales\\b/.test(x))||hs("ppl.create")||hs("ppl.edit")||hs("req.check")'), "default: boss, sales, planner, HODs");
+assert.ok(app.includes('u.rights.includes("db2")') && app.includes('"db1","db2",') && app.includes("u.prDb2?x:dbOtdAdd(x,u)"), "rights saved before the tick still get its default");
+assert.ok(app.includes('has("dbemp.view")||otdSee()))'), "the tick or own steps alone open the Dashboard page");
+assert.ok(app.includes("<div data-otdgo=\"1\"") && app.includes('if(e.target.closest("[data-otdgo]")&&otdCo()){dashTab="otd";otdV="co"'), "Projects dashboard 'Dispatched this month' tile opens it");
+// owner 2026-12-19 "add on time delivery chart of the user to them" + "let this also be present" (company charts): Mine | Company switch
+assert.ok(app.includes('if(dashTab==="otd"&&otdMine()){') && app.includes('P.innerHTML=otdSw()+otdMyHTML();') && app.includes('P.innerHTML=otdSw()+otdHTML();'), "Mine view, switch on both");
+assert.ok(app.includes('const otdMine=()=>otdMyAny()&&(!otdCo()||(otdV||(isBoss()?"co":"me"))==="me");'), "Director/Admin open on Company, others on Mine");
 // My on-time rows: only my steps (pplMine), planned end, done − pe, open past end = not ticked, sheet import + future + closed-plan open steps left out
 { const src = body("function otdMyRows(){", "function otdMyHTML(");
   const pplW1 = s => String(s || "").trim().split(/\s+/)[0].toUpperCase(), me = { name: "Ravi Kumar" };

@@ -2217,8 +2217,8 @@ const MODS=[["Purchase","req","Purchase requests","vced"],["Purchase","est","Mak
   ["Dashboard","dbpur","Home: Purchases this year, purchase chart","v"],["Dashboard","dbstk","Home: Stock alerts, stock value, items to reorder","v"],["Dashboard","dbprd","Home: Production this week","v"],
   ["Dashboard","dbhqm","Home: HR, Maintenance and QC right now","v"],["Dashboard","dbflow","Home: Request flow (with checker, approver, POs)","v"],
   ["Dashboard","dbco","Dashboard: Company performance","v"],["Dashboard","dbemp","Dashboard: Employees (whole plant needs Efficiency: see everyone; else own team)","v"],
-  ["Dashboard","dbpj","Projects dashboard (also needs Project list Part A or Part B View)","v"],["Dashboard","dbpjm","Projects dashboard: order value, budget used, money (also needs Part A View)","v"]];
-/* owner 2026-12-19: no "dbotd" tick any more: company On-time delivery = Director/Admin, everyone else with plan steps sees My on-time (otdSee) */
+  ["Dashboard","dbpj","Projects dashboard (also needs Project list Part A or Part B View)","v"],["Dashboard","dbpjm","Projects dashboard: order value, budget used, money (also needs Part A View)","v"],
+  ["Dashboard","dbotd","Dashboard: On-time delivery of dispatched moulds (customer date also needs Project list Part A View)","v"]];
 const ACTS=[["v","view","View"],["c","create","Create"],["e","edit","Edit"],["d","delete","Delete"]];
 const APPROVALS=[["req.check","Approve or send back purchase requests (department head)","For their own department"],["req.approve","Approve requests left from the older two-step flow (director)","Any department"],["req.all","See all departments' requests","Check any department if also allowed to check"],["po.approve","Approve and sign POs","Their signature goes on the PO"],["sales.all","See all salespeople's enquiries","Otherwise only their own"],["eff.team","Efficiency: see their team's scores","People of their own department and whose requests they approve"],["eff.all","Efficiency: see everyone's scores","Company score, each role and every person"],["st.give","Give special tasks to HODs","On My dashboard; Admin and Director always can"]];
 const ALL_KEYS=[...MODS.flatMap(([,m,,a])=>ACTS.filter(([c])=>a.includes(c)).map(([,x])=>m+"."+x)),...APPROVALS.map(a=>a[0])];
@@ -15102,7 +15102,7 @@ function pplCheckHTML(){const T=pplSet(),D=pplErpDepts(),P=pplErpProcs(),EB=pplE
 /* Machine load Week: ← → keys move the 7 days one day (owner 2026-12-12 "as we press arrow it should continue showing next days ... day by day") */
 document.addEventListener("keydown",e=>{if(e.key!=="ArrowLeft"&&e.key!=="ArrowRight"||e.ctrlKey||e.altKey||e.metaKey||e.shiftKey)return;if(pplTab!=="load"||pplCalV!=="w"||pplOpV)return;const v=document.getElementById("view-ppl");if(!v||v.hidden)return;const el=e.target;if(el&&el.closest&&el.closest("input,textarea,select,[contenteditable],.modal,dialog,[role=dialog]"))return;if(document.body.classList.contains("fpop-on")||document.querySelector(".modal:not([hidden]):not(.mmin)"+(document.body.classList.contains("pplside")?":not(#pplWin)":"")+",[role=dialog]:not([hidden]):not(.mmin)"+(document.body.classList.contains("pplside")?":not(#pplWin)":"")))return;e.preventDefault();pplWk=pplAdd(pplWk||pplMon(today()),e.key==="ArrowLeft"?-1:1);renderPpl()});
 if(!CLOUD)window.zptPpl={x:()=>({store,emps,lvs,renderPpl,pplAdd,wk:pplWk,pplSet,pplOpw,pplOpen,hod:(d,k)=>{pplHodD=d;pplHodK=k},plogs:()=>plogs,jobs:()=>jobs}),pjAll,pplTemplate,pplFit,pplLinks,pplQueue,pplFlow,pplPut,pplStepWin,plans:()=>plans,savePlans,go:(t,o)=>{show("ppl");pplTab=t||"board";if(o){if("dep" in o)pplDep=o.dep;if(o.my)pplMyT=o.my}renderPpl()},today};
-$("#view-pjd").addEventListener("click",e=>{if(e.target.closest("[data-otdgo]")&&otdCo()){dashTab="otd";dashUser="";show("dash");window.scrollTo(0,0);return}const o=e.target.closest("[data-pjo]");if(o)pjOpen(o.dataset.pjo)});
+$("#view-pjd").addEventListener("click",e=>{if(e.target.closest("[data-otdgo]")&&otdCo()){dashTab="otd";otdV="co";dashUser="";show("dash");window.scrollTo(0,0);return}const o=e.target.closest("[data-pjo]");if(o)pjOpen(o.dataset.pjo)});
 $("#pj-q").addEventListener("input",e=>{pjQ=e.target.value;const p=e.target.selectionStart;renderPj();const i=$("#pj-q");i.focus();try{i.setSelectionRange(p,p)}catch(_){}});
 $("#view-pj").addEventListener("click",e=>{const f=e.target.closest("[data-pjf]");if(f){pjF=f.dataset.pjf;renderPj();return}const pv=e.target.closest("[data-pjview]");if(pv){pjVw=pv.dataset.pjview;renderPj();return}const pf=e.target.closest("[data-pcdf]");if(pf){pcdF=pf.dataset.pcdf;renderPj();return}if(e.target.id==="btn-pj-gs"){pjSheetAuto();renderPj();return}
   const o=e.target.closest("[data-pjo]");if(o&&!e.target.closest("[data-ltx]"))pjOpen(o.dataset.pjo)});
@@ -18277,13 +18277,16 @@ function dashCompany(){const MS=dashMonths(),inP=inMS(MS),t=today();
   h+=`<h2 class="sec dsec">HR, Maintenance and QC right now</h2>${hqmHtml(true)}`;
   return h+`<div class="dgrid">${ch.join("")}${team}</div>`}
 
-/* My on-time (owner 2026-12-19: "add on time delivery chart of the user to them, not companies On time chart"): everyone but Director/Admin sees, on
-   Dashboard > My on-time, only the plan steps where they are the Person (same name match as Planning "My steps", pplMine), not the company OTD.
+/* My on-time (owner 2026-12-19: "add on time delivery chart of the user to them, not companies On time chart", then "let this also be present" for the
+   company charts): everyone who is the Person on plan steps gets "Mine" in Dashboard > On-time delivery, with a Mine | Company switch when they also have
+   the company tick (dbotd); Director/Admin open on Company, everyone else on Mine. Mine = only the plan steps where they are the Person (same name match as Planning "My steps", pplMine), not the company OTD.
    On time = ticked Done on or before the step's planned end (pe); a step past its planned end that nobody ticked Done counts as not on time;
    old "Sheet import" ticks (done = pe) are left out, as in OTD by department. Period = the planned end, same period picker as the company view.
    Speed: one index of all plan steps by the Person's first word (plans:otdwho, rebuilt only when plans change); my rows kept per DGEN/day/plant/user. */
-let otdMyMon="",otdMyQ="",otdMyC={k:""};
-const otdCo=()=>!!me&&isBoss();
+let otdMyMon="",otdMyQ="",otdMyC={k:""},otdV="";
+const otdCo=()=>!!me&&has("dbotd.view");
+const otdMine=()=>otdMyAny()&&(!otdCo()||(otdV||(isBoss()?"co":"me"))==="me");
+const otdSw=()=>otdCo()&&otdMyAny()?`<div class="row" style="gap:6px;margin-bottom:8px"><span class="dseg" role="group" aria-label="Whose on-time"><button type="button" data-otdv="me" aria-pressed="${otdMine()}">Mine</button><button type="button" data-otdv="co" aria-pressed="${!otdMine()}">Company</button></span></div>`:"";
 function otdWho(){return idx("plans:otdwho",plans,A=>{const m=new Map();A.forEach(p=>(p.steps||[]).forEach(s=>{if(!s.who)return;const w=pplW1(s.who);let L=m.get(w);if(!L)m.set(w,L=[]);L.push({p,s})}));return m})}
 const otdMyAny=()=>!!me&&(otdWho().get(pplW1(me.name))||[]).some(x=>pplMine(x.s));
 function otdMyRows(){const t=today(),k=[DGEN,t,curPlant,me?me.name:""].join("|");if(otdMyC.k===k)return otdMyC.R;const R=[],pl=curPlant;
@@ -18328,7 +18331,7 @@ function otdMyWire(P){P.onclick=e=>{const m=e.target.closest("[data-otdmm]");if(
    Speed: the dispatched list is worked out once per DGEN/day/plant (otdC); a period change only filters it. */
 let otdPer=(()=>{try{return localStorage.getItem("zpo:otdPer")||"fy"}catch(e){return"fy"}})(),otdF="",otdT="",otdMon="",otdQ="",otdBy="";let otdC={k:""};
 const OTD_PER=[["tm","This month"],["3","Last 3 months"],["fy","This year (Apr-Mar)"],["ly","Last year (Apr-Mar)"],["12","Last 12 months"],["all","All"],["cus","From – To dates"]];
-/* owner 2026-12-19: the company view is for Director/Admin only; everyone else with plan steps of their own sees My on-time */
+/* owner 2026-12-19: the tick gives the company view; anyone with plan steps of their own also gets Mine */
 const otdSee=()=>!!me&&(otdCo()||otdMyAny()),otdCu=()=>pjCan("a","view");
 const otdDd=(a,b)=>a&&b?Math.round((Date.parse(String(a).slice(0,10))-Date.parse(String(b).slice(0,10)))/864e5):null;
 /* owner 2026-12-18 ("why december showing only 4?"): moulds invoiced but never marked dispatched in Part B count as dispatched on their first invoice date.
@@ -18405,8 +18408,8 @@ function renderDash(){const P=$("#dashBody");if(!P||!me)return;const boss=isBoss
   $("#dashTabs").hidden=false;$("#dashTabs").querySelectorAll("button").forEach(b=>{b.setAttribute("aria-pressed",b.dataset.dtab===dashTab?"true":"false");if(b.dataset.dtab==="co")b.hidden=!coD;if(b.dataset.dtab==="me"){b.textContent=boss?"People":"My dashboard";b.hidden=!myD||(boss&&edD)}if(b.dataset.dtab==="eff")b.hidden=!efD;if(b.dataset.dtab==="emp")b.hidden=!edD;if(b.dataset.dtab==="otd"){b.hidden=!otD;b.textContent=otdCo()?"On-time delivery":"My on-time"}if(b.dataset.dtab==="st"){b.hidden=!stD;const n=stDue(me.name).length;b.innerHTML="Special tasks"+(n?` <span class="gtn">${n}</span>`:"")}});
   if(dashTab==="st"){$("#dashUserSel").hidden=true;$("#dashPer").hidden=true;$("#dashRange").textContent=curPlant?plantName(curPlant)+" only":"";$("#dashTitle").textContent="Special tasks";P.innerHTML=stHTML(me.name)||`<div class="empty">No special tasks for you.</div>`;stWire(P);return}
   if(dashTab==="emp"){$("#dashUserSel").hidden=true;$("#dashPer").hidden=true;$("#dashRange").textContent=curPlant?plantName(curPlant)+" only":"";$("#dashTitle").textContent="Employees";P.innerHTML=edHTML();edWire(P);return}
-  if(dashTab==="otd"&&!otdCo()){$("#dashUserSel").hidden=true;$("#dashPer").hidden=true;$("#dashRange").textContent="";$("#dashTitle").textContent="My on-time";P._otd=1;P.innerHTML=otdMyHTML();otdMyWire(P);requestAnimationFrame(()=>setTimeout(()=>{const x=$("#otdMyLst");if(x&&dashTab==="otd"&&!$("#view-dash").hidden)x.innerHTML=otdMyListHTML()},30));return}
-  if(dashTab==="otd"){$("#dashUserSel").hidden=true;$("#dashPer").hidden=true;$("#dashRange").textContent="";$("#dashTitle").textContent="On-time delivery";P._otd=1;P.innerHTML=otdHTML();otdWire(P);requestAnimationFrame(()=>setTimeout(()=>{const x=$("#otdLst");if(x&&dashTab==="otd"&&!$("#view-dash").hidden)x.innerHTML=otdListHTML()},30));return}
+  if(dashTab==="otd"&&otdMine()){$("#dashUserSel").hidden=true;$("#dashPer").hidden=true;$("#dashRange").textContent="";$("#dashTitle").textContent="My on-time";P._otd=1;P.innerHTML=otdSw()+otdMyHTML();otdMyWire(P);requestAnimationFrame(()=>setTimeout(()=>{const x=$("#otdMyLst");if(x&&dashTab==="otd"&&!$("#view-dash").hidden)x.innerHTML=otdMyListHTML()},30));return}
+  if(dashTab==="otd"){$("#dashUserSel").hidden=true;$("#dashPer").hidden=true;$("#dashRange").textContent="";$("#dashTitle").textContent="On-time delivery";P._otd=1;P.innerHTML=otdSw()+otdHTML();otdWire(P);requestAnimationFrame(()=>setTimeout(()=>{const x=$("#otdLst");if(x&&dashTab==="otd"&&!$("#view-dash").hidden)x.innerHTML=otdListHTML()},30));return}
   if(dashTab==="eff"){$("#dashUserSel").hidden=true;$("#dashPer").hidden=true;$("#dashRange").textContent=curPlant?plantName(curPlant)+" only":"";$("#dashTitle").textContent="Efficiency";P.innerHTML=effHTML();effWire(P);return}
   $("#dashPer").hidden=false;P.onclick=null;P.oninput=null;
   const us=$("#dashUserSel");us.hidden=!boss||dashTab!=="me";if(boss)us.innerHTML=M.users.map(u=>`<option value="${esc(u.name)}"${u.name===(dashUser||me.name)?" selected":""}>${esc(u.name)}${u.name===me.name?" (me)":""}</option>`).join("");
@@ -18425,6 +18428,7 @@ function renderDash(){const P=$("#dashBody");if(!P||!me)return;const boss=isBoss
   V.addEventListener("click",e=>{const bk=e.target.closest("[data-edback]");if(bk){dashTab="emp";edWho=edBack;edBack="";dashUser="";renderDash();window.scrollTo(0,0);return}
     const u=e.target.closest("[data-duser]");if(u&&isBoss()){dashTab="me";dashUser=u.dataset.duser;edBack="";renderDash();window.scrollTo(0,0);return}
     const g=e.target.closest("[data-dgo]");if(g&&g.dataset.dgo&&can(g.dataset.dgo)){if(g.dataset.dgo==="ppl")pplTab="my";if(g.dataset.dgo==="dash"){dashTab="st";dashUser="";renderDash();window.scrollTo(0,0);return}show(g.dataset.dgo);return}
+    const ov=e.target.closest("[data-otdv]");if(ov){otdV=ov.dataset.otdv;renderDash();return}
     const tb=e.target.closest("[data-dtab]");if(tb){dashTab=tb.dataset.dtab;edBack="";if(dashTab==="me")dashUser="";renderDash();return}
     const el=e.target.closest("[data-tip]");if(el&&e.pointerType!=="mouse")showTip(el,e.clientX,e.clientY)});
   $("#dashPer").onchange=e=>{dashPer=e.target.value;try{localStorage.setItem("zpo:dashPer",dashPer)}catch(err){}renderDash()};
