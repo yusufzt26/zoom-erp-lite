@@ -7,7 +7,7 @@ assert.ok(app.includes('const pplCamDept=d=>/\\bcam\\b/i.test(String(d||""))'), 
 assert.ok(app.includes('const PPL_CAM_S1=["prog","pchk"]') && app.includes('const pplProgStep=s=>!!s&&/program/i.test(String(s.op||""))'), "programming roles and steps");
 assert.ok(app.includes("if(cam){team=team.filter(n=>pplCamOk(n,pl,EB));if(!team.length)team=pplCamPeople(pl)}"), "Stage 1 suggestion: CAM people only");
 assert.ok(app.includes("if(pplProgStep(s)){L=(L||[]).filter(n=>pplCamOk(n,pl,EB));if(!L.length)L=pplCamPeople(pl)}"), "step people: CAM only for programming");
-assert.ok(app.includes('list:PPL_CAM_S1.includes(k)?"ppl-cam":"ppl-names"') && app.includes('list:pplProgStep(s)?"ppl-cam":"ppl-names"'), "pick lists show CAM people");
+assert.ok(app.includes('function pplS1Names(k,pl){if(PPL_CAM_S1.includes(k)){const L=pplCamPeople(pl)') && app.includes('function pplWhoNames(s,pl){if(pplProgStep(s)){const L=pplCamPeople(pl)'), "pick lists show CAM people");
 assert.ok(app.includes('if(f==="who"&&v&&pplProgStep(s)&&!pplCamOk(v,p.plant)){toast('), "HOD board refuses a non-CAM programmer");
 assert.ok(app.includes("L=P&&!pplCamOk(to,pl)?L0.filter(x=>!pplProgStep(x.s)):L0"), "Reassign person keeps programming with CAM");
 assert.ok(app.includes("not in CAM, programming is for CAM people only"), "data check flags it");
