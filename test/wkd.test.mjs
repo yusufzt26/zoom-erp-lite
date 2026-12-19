@@ -129,8 +129,9 @@ assert.match(app, /const WKD_DT_TILL="",WKD_DT_OPS=\["Ready for dispatch","Dispa
 assert.match(app, /function wkdDtOk\(\)\{return wkdBoss\(\)&&\(!WKD_DT_TILL\|\|today\(\)<=WKD_DT_TILL\)\}/); // owner 2026-12-18 "Yes bring back": no end date
 assert.match(app, /if\(v\)\{y\.done=v;y\.doneBy=me\.name;/, "a date saved by Admin counts as a person's tick");
 console.log("wkd admin dates ok");
-// owner 2026-12-13: Ready for dispatch -> Dispatched same day or max next day (setting dsp, default 1); dispatch steps not on the person queue
-assert.match(app, /dsp:s\.dsp!=null&&s\.dsp!==""\?Math\.max\(0,\+s\.dsp\):1,/);
+// owner 2026-12-13: Ready for dispatch -> Dispatched same day or max next day (setting dsp); owner 2026-12-19 "immediate activity": default 0
+// (same day), values saved before (no dspV) read as 0; dispatch steps not on the person queue
+assert.match(app, /dsp:s\.dspV&&s\.dsp!=null&&s\.dsp!==""\?Math\.max\(0,\+s\.dsp\):0,/);
 assert.match(app, /if\(r&&\+s\.hrs&&!pplDspStep\(s\)\)E\.push/, "Dispatched / Delivered never queue behind the stores person's hours");
 assert.match(app, /if\(pplIsDsp\(s\)\)\{ps=pplWdAdd\(d,T\.dsp\);pe=ps\}/, "linked re-dating uses the gap");
 assert.match(app, /data-mc="dsp"/, "editable in Masters > Calendar & rules");

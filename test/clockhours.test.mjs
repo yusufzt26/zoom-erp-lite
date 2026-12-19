@@ -8,7 +8,7 @@ const body = (name, next) => { const i = app.indexOf(name); assert.ok(i > 0, nam
 assert.ok(app.includes('const pplWaitStep=s=>!!s&&s.g==="pre"&&!s.out&&/receiv|pre-?machining|\\(vendor\\)/i.test('), "waiting steps found by name");
 assert.ok(app.includes("const pplClockEnd=(ps,h)=>pplAdd(ps,Math.max(1,Math.ceil(+h/24-1e-9))-1)"), "72 h = 3 calendar days");
 const Q = body("function pplQueue0(over){", "function pplQueueApply(");
-assert.ok(Q.includes('const res=s=>s.out||pplWaitStep(s)?"":'), "waiting steps not queued behind the person's other steps");
+assert.ok(Q.includes('const res=s=>s.out||pplWaitStep(s)||pplNowStep(s)?"":'), "waiting steps not queued behind the person's other steps");
 assert.ok(Q.includes("wt&&!s.done?[pe,99,0]:[pe,0,0]") && Q.includes("!C&&pk2>=99"), "step after a waiting step starts the next day");
 assert.ok(Q.includes("PCAP=[24]"), "person steps: 24 clock hours a day");
 // end date from hours: person steps 24 h a day, waiting steps calendar days; same rule in the live re-flow and saved plans
@@ -23,5 +23,5 @@ console.log("clock hours ok");
 const CF = body("function pplClockFill(){", "setTimeout(()=>{try{pplClockFill()}");
 assert.ok(CF.includes("if(p.clk)return") && CF.includes("p.clk=1") && CF.includes("o.pe===old(o.ps,h)"), "once per plan, only ends still worked out by the old rule");
 assert.ok(CF.includes("mv=pplFlow(p,ids)") && CF.includes("pplRequeue()") && CF.includes("Clock hours: "), "linked steps follow, queue runs again, logged");
-assert.ok(app.includes("setTimeout(()=>{try{pplClockFill()}catch(e){console.error(e)}},3500);"), "runs a few seconds after the app opens");
+assert.ok(app.includes("setTimeout(()=>{try{pplClockFill()}catch(e){console.error(e)}try{pplDayFill()}catch(e){console.error(e)}},3500);"), "runs a few seconds after the app opens");
 console.log("clock hours saved plans ok");
