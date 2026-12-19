@@ -8008,6 +8008,33 @@ const capaUserIn=(u,pl)=>seesBoth(u)||(u.plant||"P1")===(pl||"P1");
 function capaRcaList(dept,pl){const E=capaPlEmps(pl),dk=key(dept||"");
   const L=E.slice().sort((a,b)=>(key(b.dept||"")===dk)-(key(a.dept||"")===dk)||String(a.name).localeCompare(String(b.name))).map(e=>({name:e.name,d:[e.code,e.dept,e.desig].filter(Boolean).join(" · ")}));
   capaUsers().filter(u=>capaUserIn(u,pl)).forEach(u=>{if(!L.some(x=>key(x.name)===key(u.name)))L.push({name:u.name,d:["ERP login",u.dept].filter(Boolean).join(" · ")})});return L}
+/* names typed in "What went wrong" (e.g. "Operator: Swapnil Suryawanshi") that are not employees of the CAPA's plant.
+   Owner 2026-12-19: CAPA-347/348 named an operator who does not exist; the Employee responsible was right. Warning only. */
+const CAPA_NSTOP=new Set("BY TO THE AND OF ON IN AT FOR FROM WITH MR MRS MS SHRI OPERATOR OPERATED NAME DONE EMPLOYEE HOD SUPERVISOR PROGRAMMER INSPECTOR CHECKED MADE GIVEN TOLD ASKED SIR".split(" "));
+let capaNameOk=null;
+function capaNameIx(pl){return idx("emps:capanm:"+(pl||"P1"),typeof emps!=="undefined"?emps:[],()=>{const E=capaPlEmps(pl),full=new Map(),fst=new Map(),lst=new Map(),add=(m,k,e)=>{if(k.length<3)return;let L=m.get(k);if(!L)m.set(k,L=[]);if(!L.includes(e))L.push(e)};
+  E.forEach(e=>{const w=key(e.name).split(" ").filter(Boolean);if(!w.length)return;full.set(w.join(" "),e);if(w.length>2)full.set(w[0]+" "+w[w.length-1],e);if(w.length>1){add(fst,w[0],e);add(lst,w[w.length-1],e)}});
+  const oth=new Map();(typeof emps!=="undefined"?emps:[]).forEach(e=>{if(e&&e.name&&(e.status||"Active")!=="Left"&&(e.plant||"P1")!==(pl||"P1"))oth.set(key(e.name),e)});return{full,fst,lst,oth}})}
+function capaNameCheck(text,pl){const t=String(text||"");if(!t.trim())return[];const X=capaNameIx(pl),out=[],seen=new Set(),W=[],re=/[A-Za-z][A-Za-z']*/g;let m;
+  while((m=re.exec(t)))W.push({w:m[0],k:key(m[0]).replace(/ /g,""),i:m.index,e:m.index+m[0].length});
+  const gap=(a,b)=>/^[\s.]*$/.test(t.slice(a.e,b.i));
+  const put=(typed,sugg,why)=>{const k=key(typed);if(seen.has(k))return;seen.add(k);out.push({typed,sugg:[...new Set(sugg.map(e=>e.name))].slice(0,3),why})};
+  for(let i=0;i<W.length-1;i++){const a=W[i];let b=W[i+1],j=i+1;if(!gap(a,b))continue;
+    if(b.w.length===1&&W[i+2]&&gap(b,W[i+2])){b=W[i+2];j=i+2}            /* middle initial: "Sandip B. Suryawanshi" */
+    const k2=a.k+" "+b.k;if(X.full.has(k2)){i=j;continue}
+    if(a.k.length<3||b.k.length<3||CAPA_NSTOP.has(a.k)||CAPA_NSTOP.has(b.k))continue;
+    const byL=X.lst.get(b.k),byF=X.fst.get(a.k);
+    const capB=/^[A-Z]/.test(b.w);
+    if(byL||(byF&&capB)){const typed=t.slice(a.i,b.e).replace(/\s+/g," "),o=X.oth.get(k2);
+      put(typed,(byL||[]).concat(byF||[]),o?`works in ${plantName(o.plant||"P1")}`:"");i=j}}
+  /* "Operator: <name>" with a name that shares nothing with the master */
+  const lab=/\b(?:operator(?:\s+name)?|operated\s+by|done\s+by|name)\s*[:\-–]\s*([A-Za-z][A-Za-z.' ]{2,40})/gi;
+  while((m=lab.exec(t))){const ws=m[1].split(/[^A-Za-z']+/).filter(w=>w.length>1).slice(0,3);if(!ws.length)continue;const K=ws.map(w=>key(w).replace(/ /g,""));
+    if(X.full.has(K.join(" "))||K.length>1&&X.full.has(K[0]+" "+K[1])||X.fst.has(K[0])&&K.length===1)continue;
+    const typed=ws.join(" ");if([...seen].some(s=>key(typed).includes(s)||s.includes(key(typed))))continue;
+    const o=X.oth.get(K.join(" "));put(typed,K.flatMap(k=>(X.lst.get(k)||[]).concat(X.fst.get(k)||[])),o?`works in ${plantName(o.plant||"P1")}`:"")}
+  return out}
+function capaNameWarnHtml(L,pl){if(!L.length)return"";return`<div class="note" style="color:var(--danger)" role="status">⚠ ${L.map(x=>`<b>${esc(x.typed)}</b> is not in the Employee master of ${esc(plantName(pl||"P1"))}${x.why?` (${esc(x.why)})`:""}${x.sugg.length?`. Did you mean ${x.sugg.map(n=>`<b>${esc(n)}</b>`).join(" or ")}?`:"."}`).join(" ")} Check the name before you save.</div>`}
 const capaEmpOf=(n,dept,pl)=>{const E=capaPlEmps(pl).filter(e=>key(e.name||"")===key(n||""));return E.find(e=>key(e.dept||"")===key(dept||""))||E[0]||null};
 const capaNext=()=>Math.max(0,...capa.map(c=>+c.no||0))+1;
 const capaDays=c=>c.status==="Closed"&&c.closed&&c.date?Math.max(0,Math.round((new Date(c.closed+"T00:00:00Z")-new Date(c.date+"T00:00:00Z"))/864e5)):null;
@@ -8108,6 +8135,7 @@ function renderCapaForm(){const F=$("#capaForm");if(!F)return;F.hidden=!capaF;if
     <label>Customer<input id="cp-cust" value="${esc(c.cust||"")}" list="custnames"${dis1}></label>
     <label>Mould / part<input id="cp-part" value="${esc(c.part||"")}" placeholder="Core plate, slider ..."${dis1}></label>
     ${txt("cp-prob","What went wrong *",c.prob,dis1,"Describe the problem in one or two lines")}
+    <div id="cp-probw" style="grid-column:1/-1;margin-top:-6px"></div>
     <label>Department responsible *<input id="cp-dept" value="${esc(c.dept||"")}" list="capaDepts"${dis1}></label>
     <label>Employee responsible<input id="cp-emp" value="${esc(c.emp||"")}" list="capaEmps" placeholder="From Employee master"${dis1}></label>
     ${plants().length>1?`<label>Plant<select id="cp-plant"${dis1}>${plantOpts(capaNoPl(c)?defPlant():(c.plant||defPlant()))}</select>${capaNoPl(c)?`<span class="note">Old sheet CAPA: pick its plant and save</span>`:""}</label>`:""}
@@ -8144,7 +8172,11 @@ function renderCapaForm(){const F=$("#capaForm");if(!F)return;F.hidden=!capaF;if
   const fillEmps=()=>{const E=capaPlEmps(plOf()),dp=key($("#cp-dept").value||""),L=dp&&E.some(e=>key(e.dept||"")===dp)?E.filter(e=>key(e.dept||"")===dp).concat(E.filter(e=>key(e.dept||"")!==dp)):E;
     $("#capaEmps").innerHTML=L.map(e=>`<option value="${esc(e.name||"")}">${esc([e.code,e.dept,e.desig].filter(Boolean).join(" · "))}</option>`).join("");
     $("#capaRca").innerHTML=capaRcaList($("#cp-dept").value||c.dept,plOf()).map(p=>`<option value="${esc(p.name)}">${esc(p.d)}</option>`).join("")};
-  fillEmps();$("#cp-dept").addEventListener("change",fillEmps);if($("#cp-plant"))$("#cp-plant").addEventListener("change",fillEmps);
+  let nmT=0,nmSeen="";const nameWarn=()=>{const pl=plOf(),L=capaNameCheck($("#cp-prob").value,pl);$("#cp-probw").innerHTML=capaNameWarnHtml(L,pl);return L};
+  fillEmps();nameWarn();$("#cp-dept").addEventListener("change",fillEmps);if($("#cp-plant"))$("#cp-plant").addEventListener("change",()=>{fillEmps();nameWarn()});
+  $("#cp-prob").addEventListener("input",()=>{clearTimeout(nmT);nmT=setTimeout(nameWarn,300)});
+  capaNameOk=()=>{if(ro1)return true;const L=nameWarn(),k=L.map(x=>x.typed).join("|");if(!L.length||k===nmSeen)return true;nmSeen=k;
+    toast(`${L.map(x=>x.typed).join(", ")} ${L.length>1?"are":"is"} not in the Employee master. Correct the name, or press again to save as typed.`);$("#cp-prob").focus();return false};
   $("#cp-job").addEventListener("change",()=>{const j=capaJob($("#cp-job").value);$("#cp-job").value=j;const p=(M.projects||[]).find(x=>key(x.no)===key(j));if(p&&p.cust&&!$("#cp-cust").value.trim())$("#cp-cust").value=p.cust});
   /* the RCA person is the employee responsible unless QC picks someone else */
   const rt=$("#cp-rcato");if(rt&&!rt.value&&!roA&&c.emp)rt.value=c.emp
@@ -8167,7 +8199,8 @@ function capaDo(act,o){const F=$("#capaForm"),c=capaF,o2={},now=new Date().toISO
   if(!o.ro1){o2.src=(F.querySelector('input[name="cp-src"]:checked')||{}).value||"Internal";o2.date=$("#cp-date").value;o2.job=capaJob($("#cp-job").value);o2.cust=v("#cp-cust");o2.part=v("#cp-part");
     o2.prob=v("#cp-prob");o2.dept=capaPick($("#cp-dept").value,capaDepts());o2.emp=v("#cp-emp");o2.loss=[...F.querySelectorAll("[data-cploss]:checked")].map(x=>x.dataset.cploss);
     if($("#cp-plant")){o2.plant=$("#cp-plant").value;if(c.old)o2.plantOk=1}const em=capaPlEmps(o2.plant||c.plant||defPlant()).find(e=>key(e.name||"")===key(o2.emp));o2.empCode=em?em.code||"":"";
-    if(!o2.date){toast("Pick the date");return}if(!o2.prob){toast("Type what went wrong");return}if(!o2.dept){toast("Type the department responsible");return}if(o2.src==="Customer"&&!o2.cust){toast("Type the customer for a customer complaint");return}}
+    if(!o2.date){toast("Pick the date");return}if(!o2.prob){toast("Type what went wrong");return}if(!o2.dept){toast("Type the department responsible");return}if(o2.src==="Customer"&&!o2.cust){toast("Type the customer for a customer complaint");return}
+    if(capaNameOk&&!capaNameOk())return}
   if(!o.isNew){if(!o.roA){o2.rcaTo=v("#cp-rcato");o2.due=$("#cp-due").value;if(key(o2.rcaTo)!==key(c.rcaTo||"")){const em=capaEmpOf(o2.rcaTo,o2.dept||c.dept,o2.plant||c.plant);o2.rcaEid=em?String(em.id):"";o2.rcaCode=em?em.code||"":""}}
     if(!o.roR&&$("#cp-root")){o2.root=v("#cp-root");o2.corr=v("#cp-corr");o2.prev=v("#cp-prev")}
     if(o.qc&&$("#cp-cost")){o2.cost=Math.max(0,Math.round((+$("#cp-cost").value||0)*100)/100);o2.qcNote=v("#cp-qcnote");if(c.status==="Closed"&&$("#cp-closed").value)o2.closed=$("#cp-closed").value}}
