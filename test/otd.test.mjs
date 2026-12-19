@@ -27,6 +27,19 @@ assert.ok(body("function otdLine(", "/* department bars").includes("const ser=[[
 // four parts like the owner's sheet: month-wise OTD, by department, month-wise dispatched, plus the list
 assert.ok(H.includes("Month-wise OTD") && H.includes("OTD by department") && H.includes("Month-wise moulds dispatched") && H.includes('<div id="otdLst">'), "charts + list");
 assert.ok(body("function otdDept(", "const otdSg=").includes("const d=otdDd(s.done,s.pe);") && app.includes("const D=otdDept(L,f+\"|\"+t);"), "department = plan steps of those moulds, done − planned end");
+// owner 2026-12-19 "is it correct" (QC 100% on time): sheet-import ticks (done = planned end) left out, dated steps never ticked = not on time
+{ const src = body("function otdDept(", "const otdSg=");
+  const plans = [{ id: "ZT1", steps: [
+    { dept: "QC", pe: "2026-12-10", done: "2026-12-10", doneBy: "Sheet import" }, { dept: "QC", pe: "2026-12-10", done: "2026-12-12", doneBy: "NILESH" },
+    { dept: "QC", pe: "2026-12-11", done: "2026-12-11" }, { dept: "QC", pe: "2026-12-12" }, { dept: "QC", pe: "2026-12-13" }, { dept: "QC" },
+    { dept: "Stores", pe: "2026-12-05" }] }];
+  const D = new Function("idx", "plans", "key", "otdC", "otdDd", src + "return otdDept")((n, a, b) => b(a), plans, x => String(x).toUpperCase(), { D: new Map() },
+    (a, b) => Math.round((Date.parse(a) - Date.parse(b)) / 864e5))([{ no: "zt1" }], "k");
+  const qc = D.find(d => d.d === "QC"), st = D.find(d => d.d === "Stores");
+  assert.deepEqual([qc.n, qc.nt, qc.a, qc.p], [2, 2, 1, 25], "2 real ticks (avg +1 d), 2 never ticked, 1 of 4 on time; sheet import + undated left out");
+  assert.deepEqual([st.n, st.nt, st.a, st.p], [0, 1, null, 0], "only unticked steps: no average, 0% on time");
+  assert.equal(D[D.length - 1].d, "Stores", "no-average rows go last");
+  assert.ok(body("function otdDepHTML(", "/* month bars").includes("*38/m"), "bars leave room for the label after the longest bar"); }
 // where + who: Dashboard tab, tick in Users & rights, defaults
 assert.ok(app.includes('<button type="button" data-dtab="otd" aria-pressed="false">On-time delivery</button>') && app.includes('if(dashTab==="otd"){'), "Dashboard > On-time delivery tab");
 assert.ok(app.includes('["Dashboard","dbotd","Dashboard: On-time delivery of dispatched moulds'), "tick in Users & rights > Dashboard");
