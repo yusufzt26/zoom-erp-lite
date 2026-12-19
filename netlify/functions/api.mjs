@@ -18,7 +18,7 @@ import { pcaApi } from "../pcact.mjs";
 import { helpApi } from "../help.mjs";
 import { REMIND_COLLS, remindAlerts, remindCheck } from "../remind.mjs";
 import { doOwner } from "../claude-do.mjs";
-import { essApi, hrHas, hrHasIn, acctIn, todayIST, imgOk, MRIMG_RE, mrImgId, isShopPc } from "../ess.mjs";
+import { essApi, hrHas, hrHasIn, acctIn, todayIST, imgOk, MRIMG_RE, mrImgId, FBIMG_RE, isShopPc } from "../ess.mjs";
 
 const COLLS = new Set(["reqs", "saved", "grns", "pays", "rgps", "slips", "deletedPOs", "suppliers", "rates", "bins", "masters", "costing", "items", "customers", "deals", "fups", "sorders", "dchallans", "invoices", "jobs", "dnotes", "cnotes", "obills", "bank", "jwins", "tallymap", "tallyout", "cash", "emps", "macs", "mreqs", "pms", "capa", "att", "leaves", "lvbal", "hols", "hrset", "sal", "adv", "kz", "kzimg", "fb", "ntc", "pcr", "pout", "plog", "plans", "plset", "stask", "wkd", "opj", "cdraft"]);
 // salary rates: sent to and saved by HR / Admin / Director only (sal.view / sal.edit), never to everyone's browser
@@ -58,7 +58,7 @@ const CASH_LOCK_MSG = "This cash entry is closed. Only the Admin can change or r
 const pdfOk = (v) => typeof v === "string" && /^data:(application\/pdf|application\/vnd\.openxmlformats-officedocument\.spreadsheetml\.sheet|application\/vnd\.ms-excel(\.sheet\.macroEnabled\.12)?|text\/csv);base64,[A-Za-z0-9+/=]+$/.test(v) && v.length <= 4100000;
 // bump to make every browser reload all data once instead of using its copy on the device
 const SYNC_VER = "1";
-const NOSYNC = ["kzimg", "mrimg", "steps", "essnews", "helpq", "helpadd", "tallyled"]; // tallyled: Tally party ledgers (every entry), read one party at a time by Accounts > Party ledger (/api/tally/ledger); helpq / helpadd: Help questions and Admin-added answers (/api/help); steps: an employee's own walking steps, read only by their MY ZT app; essnews: MY ZT alert snapshots
+const NOSYNC = ["kzimg", "mrimg", "fbimg", "steps", "essnews", "helpq", "helpadd", "tallyled"]; // tallyled: Tally party ledgers (every entry), read one party at a time by Accounts > Party ledger (/api/tally/ledger); helpq / helpadd: Help questions and Admin-added answers (/api/help); steps: an employee's own walking steps, read only by their MY ZT app; essnews: MY ZT alert snapshots
 const SESSION_DAYS = 30;
 let db;
 const pool = () => (db = db || getDatabase(process.env.ZPO_DB_URL ? { connectionString: process.env.ZPO_DB_URL } : {})).pool;
@@ -782,6 +782,10 @@ export default async (req, context) => {
     // a photo of a machine problem (optional, when reporting a breakdown): saved first, then the request carries its key in "img"
     if (path === "mrimg" && m === "POST") { const b = await body(req); if (!imgOk(b && b.img) && !pdfOk(b && b.img)) return json({ error: "That file could not be sent. Try a smaller JPG, PNG, PDF or Excel file (up to 3 MB)." }, 400);
       const id = mrImgId(); await q(HIST("INSERT INTO records(coll,id,data,deleted,rev,created_rev,updated_by) VALUES('mrimg',$1,$2,FALSE,nextval('rev_seq'),currval('rev_seq'),$3)"), [id, JSON.stringify({ img: b.img, plant: String(b.plant || "P1").slice(0, 10), at: new Date().toISOString(), by: me }), me]); return json({ id }); }
+    // a photo sent with anonymous feedback: only someone who may see that feedback (fb.view / fb.edit in its plant, Admin, Director); written only by the phone app
+    if (path === "fbimg" && m === "GET") { const id = String(url.searchParams.get("id") || ""); if (!FBIMG_RE.test(id)) return json({ error: "Not found" }, 404); const r = await q("SELECT data FROM records WHERE coll='fbimg' AND id=$1 AND NOT deleted", [id]);
+      const d = r[0] ? r[0].data : null; if (!d) return json({ img: "" }); const u = await profile(me); if (!(await isAdmin(me)) && !hrHasIn(u, "fb.view", d.plant || "P1") && !hrHasIn(u, "fb.edit", d.plant || "P1")) return json({ error: "Only HR, the Director or the Admin can see feedback" }, 403);
+      return json({ img: d.img || "" }); }
     if (path === "mrimg" && m === "GET") { const id = String(url.searchParams.get("id") || ""); if (!MRIMG_RE.test(id)) return json({ error: "Not found" }, 404); const r = await q("SELECT data FROM records WHERE coll='mrimg' AND id=$1 AND NOT deleted", [id]); return json({ img: r[0] ? r[0].data.img || "" : "" }); }
 
     if (path === "logout" && m === "POST") { const t = (req.headers.get("authorization") || "").slice(7); await q("DELETE FROM sessions WHERE token_hash=$1", [sha(t)]); return json({ ok: true }); }

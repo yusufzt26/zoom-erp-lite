@@ -251,6 +251,11 @@ import { randomBytes as cryptoRandom } from "node:crypto";
 // maintenance request photos (collection mrimg): a random key, so a request that is renumbered keeps its photo
 export const MRIMG_RE = /^m[A-Za-z0-9_-]{10,20}$/;
 export const mrImgId = () => "m" + cryptoRandom(9).toString("base64url");
+// anonymous feedback photos (collection fbimg, owner 2026-12-19: "if somebody wants to send pictures"): up to FB_IMGS photos, a random key each,
+// kept with only the plant (no employee, no time); the app re-draws each photo, so nothing from the camera (place, phone) goes with it
+export const FB_IMGS = 3;
+export const FBIMG_RE = /^f[A-Za-z0-9_-]{10,20}$/;
+export const fbImgId = () => "f" + cryptoRandom(9).toString("base64url");
 export function cleanKz(b, emp) {
   const title = text(b?.title, 120); if ((title.match(/\p{L}/gu) || []).length < 4) return { error: "Give the kaizen a short title" };
   const before = text(b.before, 1500), after = text(b.after, 1500), benefit = text(b.benefit, 800);
@@ -263,7 +268,8 @@ export function cleanKz(b, emp) {
 // anonymous feedback: no employee id, name, code or time of day is kept; only the date, plant, kind and the words
 export function cleanFb(b, emp, today) {
   const t = text(b?.text, 2000); if ((t.match(/\p{L}/gu) || []).length < 10) return { error: "Write your feedback (a sentence or more)" };
-  return { fb: { date: today, plant: String(emp.plant || "P1"), cat: FB_CATS.includes(b.cat) ? b.cat : "Other", text: t, status: "New" } };
+  const imgs = b.imgs == null ? [] : b.imgs; if (!Array.isArray(imgs) || imgs.length > FB_IMGS || !imgs.every(imgOk)) return { error: `A photo could not be sent. Send up to ${FB_IMGS} photos, or send without photos.` };
+  return { fb: { date: today, plant: String(emp.plant || "P1"), cat: FB_CATS.includes(b.cat) ? b.cat : "Other", text: t, status: "New" }, imgs };
 }
 const KL = { leave: "Leave", short: "Short leave", gate: "Gate pass", ot: "Overtime" };
 const dm = (d) => { const [y, m, dd] = String(d).split("-"); return `${dd}/${m}`; };
@@ -703,6 +709,7 @@ export function essApi(ctx) {
     if (path === "ess/fb" && m === "POST") {
       const r = cleanFb(await body(req), e, todayIST()); if (r.error) return json({ error: r.error }, 400);
       const code = randomBytes(6).toString("base64url"); const f = { ...r.fb, key: sha("fb:" + code) };
+      if (r.imgs.length) { f.imgs = r.imgs.map(() => fbImgId()); for (let i = 0; i < f.imgs.length; i++) await put("fbimg", f.imgs[i], { img: r.imgs[i], plant: f.plant }, "anonymous"); }
       const saved = await insertNew("fb", f, "anonymous"); await notify("fb", null, saved, await mastersDoc(), "").catch(() => {});
       return json({ ok: true, code, no: saved.no });
     }
@@ -710,7 +717,7 @@ export function essApi(ctx) {
       const { codes } = await body(req); const K = (Array.isArray(codes) ? codes : []).slice(0, 50).map((c) => sha("fb:" + String(c)));
       if (!K.length) return json({ list: [] });
       const r = await q("SELECT data FROM records WHERE coll='fb' AND NOT deleted AND data->>'key'=ANY($1)", [K]);
-      return json({ list: r.map((x) => x.data).map((f) => ({ no: f.no, date: f.date, cat: f.cat, text: f.text, status: f.status, reply: f.reply || "", rDate: f.rDate || "",
+      return json({ list: r.map((x) => x.data).map((f) => ({ no: f.no, date: f.date, cat: f.cat, text: f.text, status: f.status, nimg: Array.isArray(f.imgs) ? f.imgs.length : 0, reply: f.reply || "", rDate: f.rDate || "",
         replies: (Array.isArray(f.log) ? f.log : f.reply ? [{ reply: f.reply, at: f.rDate }] : []).filter((x) => x && x.reply).map((x) => ({ text: String(x.reply), date: String(x.at || "").slice(0, 10) })) })) });
     }
     if (path === "ess/mr" && m === "POST") {
