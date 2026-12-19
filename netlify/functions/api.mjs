@@ -569,6 +569,31 @@ async function mailSealer() {
   }
   return (mailSeal = sealer(sec));
 }
+// ---------- passwords the Admin can read (Logins tab, owner 2026-12-19): never for an admin login ----------
+let pwSeal = null;
+async function pwSealer() {
+  if (pwSeal) return pwSeal;
+  let r = await q("SELECT v FROM mail_settings WHERE k='pwkey'");
+  if (!r[0]) { await q("INSERT INTO mail_settings(k,v) VALUES('pwkey',$1) ON CONFLICT (k) DO NOTHING", [randomBytes(32).toString("hex")]); r = await q("SELECT v FROM mail_settings WHERE k='pwkey'"); }
+  return (pwSeal = sealer("login-pw:" + r[0].v));
+}
+// admins = Admin job or the Users & rights right (same as isAdmin), plus the owner while nobody is Admin
+async function adminNames() {
+  const ms = await mastersDoc(); const s = new Set(((ms && ms.users) || []).filter((u) => u && (u.role === "Admin" || (Array.isArray(u.rights) && u.rights.includes(ADMIN_RIGHT)))).map((u) => u.name));
+  if (!s.size) { const o = await ownerName(); if (o) s.add(o); }
+  return s;
+}
+async function keepPass(name, p) {
+  try { const v = (await adminNames()).has(name) ? "" : (await pwSealer()).seal(String(p)); await q("UPDATE logins SET pass_seen=$2 WHERE name=$1", [name, v]); }
+  catch (e) { console.error("keepPass", e && e.message); }
+}
+async function loginPasswords(me) {
+  if (!(await isAdmin(me))) return json({ error: "Only the Admin can see passwords" }, 403);
+  const A = await adminNames(); const S = await pwSealer(); const pw = {};
+  for (const r of await q("SELECT name,pass_seen FROM logins")) { if (A.has(r.name) || !r.pass_seen) continue; try { pw[r.name] = S.open(r.pass_seen); } catch { /* sealed with another key */ } }
+  console.log("login passwords shown to", me);
+  return json({ pw, admins: [...A] });
+}
 const mxOf = async (email) => { const d = String(email).split("@")[1]; if (!d) return []; try { return (await Promise.race([dns.resolveMx(d), new Promise((_, j) => setTimeout(() => j(new Error("timeout")), 3000))])).map((x) => x.exchange); } catch { return []; } };
 const smtpOf = (a, pass) => nodemailer.createTransport({ host: a.host, port: a.port, secure: a.secure, requireTLS: !a.secure, auth: { user: a.login, pass }, connectionTimeout: 9000, greetingTimeout: 9000, socketTimeout: 20000 });
 async function mailApi(me, m, req) {
@@ -719,14 +744,16 @@ export default async (req, context) => {
       if (!row || !row.live || row.tries >= 5) return bad();
       if (sha(String(code || "").trim()) !== row.code_hash) { await q("UPDATE reset_codes SET tries=tries+1 WHERE name=$1", [row.name]); await new Promise((s) => setTimeout(s, 600)); return bad(); }
       await q("UPDATE logins SET pass_hash=$2 WHERE name=$1", [row.name, hashPass(password)]);
+      await keepPass(row.name, password);
       await q("DELETE FROM sessions WHERE name=$1", [row.name]); await q("DELETE FROM reset_codes WHERE name=$1", [row.name]);
       return json({ ok: true });
     }
 
     if (path === "login" && m === "POST") {
       const { name, password } = await body(req); const n = normName(name);
-      const r = await q("SELECT name,pass_hash,active FROM logins WHERE lower(name)=lower($1)", [n]);
+      const r = await q("SELECT name,pass_hash,active,pass_seen FROM logins WHERE lower(name)=lower($1)", [n]);
       if (!r[0] || !r[0].active || !checkPass(String(password || ""), r[0].pass_hash)) { await new Promise((s) => setTimeout(s, 600)); return json({ error: "Wrong name or password" }, 401); }
+      if (!r[0].pass_seen) await keepPass(r[0].name, password); // logins made before 2026-12-19: kept at their next login
       return json({ token: await newSession(r[0].name), name: r[0].name, ...(isShopPc(await profile(r[0].name)) ? { floor: true } : {}) });
     }
 
@@ -921,6 +948,7 @@ export default async (req, context) => {
       return json({ estimates, at: j.at || Date.now() });
     }
 
+    if (path === "logins/pw" && m === "GET") return await loginPasswords(me);
     if (path === "logins" && m === "POST") {
       if (!(await isAdmin(me))) return json({ error: "Only the admin can manage logins" }, 403);
       const { action, name, password, newName } = await body(req); const n = normName(name);
@@ -929,6 +957,7 @@ export default async (req, context) => {
         if (String(password || "").length < 6) return json({ error: "Password must be at least 6 characters" }, 400);
         await q("INSERT INTO logins(name,pass_hash,active) VALUES($1,$2,TRUE) ON CONFLICT (name) DO UPDATE SET pass_hash=EXCLUDED.pass_hash,active=TRUE", [n, hashPass(password)]);
         await q("DELETE FROM sessions WHERE name=$1 AND name<>$2", [n, me]);
+        await keepPass(n, password);
         return json({ ok: true });
       }
       if (action === "disable") { if (n === me) return json({ error: "You cannot disable your own login" }, 400); await q("UPDATE logins SET active=FALSE WHERE name=$1", [n]); await q("DELETE FROM sessions WHERE name=$1", [n]); return json({ ok: true }); }
@@ -979,7 +1008,7 @@ export default async (req, context) => {
       const { current, password } = await body(req); const r = await q("SELECT pass_hash FROM logins WHERE name=$1", [me]);
       if (!r[0] || !checkPass(String(current || ""), r[0].pass_hash)) return json({ error: "Current password is wrong" }, 400);
       if (String(password || "").length < 6) return json({ error: "Password must be at least 6 characters" }, 400);
-      await q("UPDATE logins SET pass_hash=$2 WHERE name=$1", [me, hashPass(password)]); return json({ ok: true });
+      await q("UPDATE logins SET pass_hash=$2 WHERE name=$1", [me, hashPass(password)]); await keepPass(me, password); return json({ ok: true });
     }
     return json({ error: "Not found" }, 404);
   } catch (e) {
