@@ -21,7 +21,7 @@ assert.ok(R.includes("if(v.st===\"Cancelled\"||(v.plant&&!inPlant(v)))return;") 
 assert.ok(R.includes("const t=today(),k=[DGEN,t,curPlant].join(\"|\");if(otdC.k===k)return otdC.R;"), "speed: worked out once per data change / day / plant");
 assert.ok(app.includes("otdStat=") || app.includes("function otdStat(L,f){const V=L.map(f).filter(x=>x!=null&&!isNaN(x));return{n:V.length,avg:V.length?V.reduce((a,x)=>a+x,0)/V.length:null,on:V.filter(x=>x<=0).length}}"), "average days and on-time count (≤ 0 = on time)");
 // customer date only for Part A viewers
-assert.ok(app.includes("const otdSee=()=>!!me&&has(\"dbotd.view\"),otdCu=()=>pjCan(\"a\",\"view\");"), "tick + Part A rule");
+assert.ok(app.includes("const otdSee=()=>!!me&&(otdCo()||otdMyAny()),otdCu=()=>pjCan(\"a\",\"view\");") && app.includes('const otdCo=()=>!!me&&has("dbotd.view");'), "tick = company view, own steps = Mine; Part A rule");
 assert.ok(H.includes("${CU?`<div class=\"otdk\"><span class=\"t\">OTD · customer date</span>") && LS.includes("...(CU?[[\"Customer date\"]]:[])") && LS.includes("...(CN?[[\"Customer\"]]:[])"), "customer date and customer name hidden without the right");
 assert.ok(body("function otdLine(", "/* department bars").includes("const ser=[[\"i\",\"otd-pi\"]].concat(CU?[[\"e\",\"otd-pc\"]]:[]);"), "month chart: plan line, customer line only with Part A");
 // four parts like the owner's sheet: month-wise OTD, by department, month-wise dispatched, plus the list
@@ -45,8 +45,23 @@ assert.ok(app.includes('<button type="button" data-dtab="otd" aria-pressed="fals
 assert.ok(app.includes('["Dashboard","dbotd","Dashboard: On-time delivery of dispatched moulds'), "tick in Users & rights > Dashboard");
 assert.ok(app.includes('on("dbotd",J.some(x=>/^sales\\b/.test(x))||hs("ppl.create")||hs("ppl.edit")||hs("req.check")'), "default: boss, sales, planner, HODs");
 assert.ok(app.includes('u.rights.includes("db2")') && app.includes('"db1","db2",') && app.includes("u.prDb2?x:dbOtdAdd(x,u)"), "rights saved before the tick still get its default");
-assert.ok(app.includes('has("dbemp.view")||has("dbotd.view")))'), "the tick alone opens the Dashboard page");
-assert.ok(app.includes("<div data-otdgo=\"1\"") && app.includes('if(e.target.closest("[data-otdgo]")&&otdSee()){dashTab="otd"'), "Projects dashboard 'Dispatched this month' tile opens it");
+assert.ok(app.includes('has("dbemp.view")||otdSee()))'), "the tick or own steps alone open the Dashboard page");
+assert.ok(app.includes("<div data-otdgo=\"1\"") && app.includes('if(e.target.closest("[data-otdgo]")&&otdCo()){dashTab="otd";otdV="co"'), "Projects dashboard 'Dispatched this month' tile opens it");
+// owner 2026-12-19 "add on time delivery chart of the user to them" + "let this also be present" (company charts): Mine | Company switch
+assert.ok(app.includes('if(dashTab==="otd"&&otdMine()){') && app.includes('P.innerHTML=otdSw()+otdMyHTML();') && app.includes('P.innerHTML=otdSw()+otdHTML();'), "Mine view, switch on both");
+assert.ok(app.includes('const otdMine=()=>otdMyAny()&&(!otdCo()||(otdV||(isBoss()?"co":"me"))==="me");'), "Director/Admin open on Company, others on Mine");
+// My on-time rows: only my steps (pplMine), planned end, done − pe, open past end = not ticked, sheet import + future + closed-plan open steps left out
+{ const src = body("function otdMyRows(){", "function otdMyHTML(");
+  const pplW1 = s => String(s || "").trim().split(/\s+/)[0].toUpperCase(), me = { name: "Ravi Kumar" };
+  const plans = [{ id: "ZT1", plant: "P1", steps: [
+    { who: "Ravi Kumar", op: "VMC", pe: "2026-12-10", done: "2026-12-12" }, { who: "RAVI", op: "VMC", pe: "2026-12-10", done: "2026-12-09" },
+    { who: "Ravi Kumar", op: "QC", pe: "2026-12-11", done: "2026-12-11", doneBy: "Sheet import" }, { who: "Ravi Kumar", op: "QC", pe: "2026-12-15" },
+    { who: "Ravi Kumar", op: "QC", pe: "2026-12-25" }, { who: "Sunil", op: "VMC", pe: "2026-12-10" }] }, { id: "ZT2", plant: "P2", steps: [{ who: "Ravi", op: "X", pe: "2026-12-01" }] },
+    { id: "ZT3", plant: "P1", shut: 1, steps: [{ who: "Ravi", op: "Y", pe: "2026-12-01" }] }];
+  const m = new Map(); plans.forEach(p => p.steps.forEach(s => { const w = pplW1(s.who); m.set(w, (m.get(w) || []).concat({ p, s })) }));
+  const R = new Function("today", "DGEN", "curPlant", "me", "otdWho", "pplW1", "pplMine", "pplShut", "otdDd", "otdMyC", src + "return otdMyRows")(() => "2026-12-19", 1, "P1", me, () => m, pplW1,
+    s => pplW1(s.who) === pplW1(me.name), p => !!p.shut, (a, b) => Math.round((Date.parse(a) - Date.parse(b)) / 864e5), { k: "" })();
+  assert.deepEqual(R.map(r => [r.no, r.op, r.d, r.od]).sort(), [["ZT1", "QC", null, 4], ["ZT1", "VMC", -1, null], ["ZT1", "VMC", 2, null]].sort(), "mine only, this plant, open past end = not ticked"); }
 // speed: list after the first screen, 30 rows, search redraws only the list
 assert.ok(app.includes('requestAnimationFrame(()=>setTimeout(()=>{const x=$("#otdLst");if(x&&dashTab==="otd"&&!$("#view-dash").hidden)x.innerHTML=otdListHTML()},30))'), "list drawn after the charts");
 assert.ok(LS.includes('const LN=limN("otd",30)') && app.includes('if(e.target.id==="otdQ"){otdQ=e.target.value;const x=$("#otdLst");if(x)x.innerHTML=otdListHTML()}'), "30 rows, search redraws the list only");
