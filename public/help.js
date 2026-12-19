@@ -419,7 +419,7 @@
     { id: "my-rca", app: "my", sec: "Kaizen", t: "How do I write an RCA for a CAPA given to me?", k: "rca capa root cause quality complaint",
       s: ["Home shows **📋 My RCA** when QC gives you a CAPA.", "Tap **Write RCA**: root cause, corrective action, preventive action.", "Tap **Submit RCA to QC** before the due date."], go: ["home", "", "Open Home"] },
     { id: "my-feedback", app: "my", sec: "More", t: "How do I give feedback or a complaint without my name?", k: "feedback complaint suggestion anonymous harassment canteen",
-      s: ["Tap **More**.", "Under **✉️ Feedback without your name**, pick what it is about and write.", "Tap **Send without my name**. Your name and number are not kept."], next: "HR's reply shows only on your phone.", go: ["more", "", "Open More"] },
+      s: ["Tap **More**.", "Under **✉️ Feedback without your name**, pick what it is about and write.", "To show the problem, tap **Photos** and add up to 3 photos (if you want).", "Tap **Send without my name**. Your name and number are not kept."], next: "HR's reply shows only on your phone.", go: ["more", "", "Open More"] },
     { id: "my-score", app: "my", sec: "More", t: "How is my score and rank worked out?", k: "score rank points badges steps move up",
       s: ["**Home > ⭐ My score** (out of 100): attendance, on time, no absence without information, kaizen, RCA on time, steps and extra work.", "**🚀 How to move up** shows what adds the most points."], go: ["home", "", "Open Home"] },
     { id: "my-holidays", app: "my", sec: "More", t: "Where do I see holidays and notices?", k: "holiday list notices announcement",
