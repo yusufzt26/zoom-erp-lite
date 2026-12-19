@@ -8,7 +8,7 @@ const body = (name, next) => { const i = app.indexOf(name); assert.ok(i > 0, nam
 const Q = body("function pplQueue(over){", "function pplRequeue(){"), RQ = body("function pplRequeue(){", "function pplLoad("), LD = body("function pplLoad(", "function pplFillSlots(");
 // one queue per machine, else per person; jobs fill what is left of the shift, then the next shift, then the next working day
 assert.ok(Q.includes('s.mac?"m|"+s.mac:s.who') , "machine queue, else person queue");
-assert.ok(Q.includes("const u0=qq.u.get(d+\"|\"+k)||0,at0=Math.max(u0,o),room=C[k]-at0") && Q.includes("k++;o=0;if(k>=C.length){k=0;d=pplAdd(d,1)}"), "spills into the next shift / day");
+assert.ok(Q.includes("const u0=qq.u.get(d+\"|\"+k)||0,at0=Math.max(u0,o),room=lim-at0") && Q.includes("lim=!dy?C[k]:") && Q.includes("k++;o=0;if(k>=C.length){k=0;d=pplAdd(d,1)}"), "spills into the next shift / day");
 assert.ok(Q.includes("if(pplIsOff(d,O)||(pOff&&pOff(d))){d=pplAdd(d,1);k=0;o=0;continue}"), "weekly off, holidays and the person's own days off skipped");
 assert.ok(Q.includes("qq.cd=d;qq.ck=k"), "next job starts where the last one ended");
 assert.ok(Q.includes("w.forEach(id=>{if(!end.has(id))return;"), "waits for the steps it is linked to");
@@ -36,7 +36,7 @@ assert.ok(app.includes("const pplQwHTML=s=>") && app.includes("Started before wh
 assert.ok(LK.includes("const mat=pre.filter(pplMatIn)") && LK.includes('if(/program|cross check/i.test(x.op)||rnd.has(x.plate))return'), "every plate operation except programming (and round parts) waits for Steel receival");
 // hourly jobs share a day (CMM, bench work, feature inspection): end kept to the hour, hours win over a day count in dates from final data
 assert.ok(Q.includes("end.set(s.id,[pe,seg[seg.length-1][1],eo])"), "end kept to the hour of the shift");
-assert.ok(body("function pplFit(p,v){", "/* STEEL").includes('if(s.g==="op"&&+s.hrs>0)return +s.hrs/hpd;const t=pplTT('), "plate operation hours before time to close days");
+assert.ok(body("function pplFit(p,v){", "/* STEEL").includes('if(s.g==="op"&&+s.hrs>0)return +s.hrs/(pplDayStep(s)?pplDayH(T,s,a):hpd);const t=pplTT('), "plate operation hours before time to close days");
 // end date from start + hours, same day included
 assert.ok(app.includes("function pplEndOf(s,ps,hrs)") && app.includes("const pplAutoEnd=s=>") && app.includes('/^pps-(ps|hrs)$/'), "end date filled from start + hours");
 console.log("planqueue links ok");
