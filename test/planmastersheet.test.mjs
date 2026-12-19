@@ -10,10 +10,10 @@ const PRE = body("const PPL_PRE0=", "\n/*");
 assert.ok(!PRE.includes("BOM & BOP"), "BOM and BOP are separate steps");
 assert.ok(PRE.indexOf("Steel order") < PRE.indexOf("BOM\""), "steel ordered first");
 const OPS = body("const PPL_OPS0=", "\n/*");
-assert.ok(OPS.indexOf("Finishing programming") < OPS.indexOf("Program cross checking") && OPS.indexOf("Program cross checking") < OPS.indexOf("VMC finishing"), "cross check per plate after finishing programming");
+assert.ok(OPS.indexOf("Finishing programming") < OPS.indexOf("VMC finishing") && !OPS.includes("Program cross checking"), "owner 2026-12-19: no program cross checking step");
 const AF = body("const PPL_AFTER0=", "const PPL_STEEL0");
 [['"VMC roughing":"Roughing programming + Material received (after pre-machining)"', "roughing waits for steel"], ['"Core assembly":"CMM + 2D child part receival"', "core after CMM + child parts"],
- ['"Pre assembly":"2D child part receival"', "pre assembly"], ['"Child parts suiting":"CMM"', "suiting after CMM"], ['"VMC finishing":"Rough grinding + Program cross checking"', "finishing waits for check"],
+ ['"Pre assembly":"2D child part receival"', "pre assembly"], ['"Child parts suiting":"CMM"', "suiting after CMM"], ['"VMC finishing":"Rough grinding + Finishing programming"', "finishing waits for rough grinding + finishing program"],
  ['"BOM":"Final data"', "BOM day 1"], ['"BOP order":"BOP release"', "BOP order"], ['"VMC child part order":"VMC child part gang release"', "gang before order"]].forEach(([s, m]) => assert.ok(AF.includes(s), m));
 assert.ok(app.includes('const PPL_STEEL0={"C-45":2,"P20":3,"Other":4};'), "steel days by grade");
 // links: "A + B" waits for all; bench in idle gap
@@ -26,7 +26,7 @@ assert.ok(SD.includes("p.pmat") && SD.includes("pb.metal") && SD.includes("cut<f
 assert.ok(body("function pplFit(p,v){", "/* STEEL").includes("if(pplSteelStep(s,p))return pplSteelDays(p,pb,T).d"), "steel receival duration by grade");
 // one-click update of saved masters
 const MS = body("function pplMMS(W){", "const PPL_MBLANK");
-assert.ok(MS.includes('"BOM & BOP"') && MS.includes("PPL_PRE0.forEach") && MS.includes('"Program cross checking"') && MS.includes("PPL_STEEL0"), "updater adds the new steps");
+assert.ok(MS.includes('"BOM & BOP"') && MS.includes("PPL_PRE0.forEach") && MS.includes("PPL_STEEL0") && !MS.includes('x.ops.push("Program cross checking")') && !MS.includes('W.opTeam.push({op:"Program cross checking"'), "updater adds the new steps, never program cross checking");
 assert.ok(app.includes('id="pplm-ms"') && app.includes('t.closest("#pplm-ms")'), "Masters button wired");
 assert.ok(!body("function pplMRF(W){", "const PPL_MS_AFTER").includes("gone.has(key(x.act))"), "older updater keeps the cross check time row");
 // BOM Material column + Steel box per plate
