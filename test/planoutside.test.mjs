@@ -14,7 +14,7 @@ assert.ok(SET.includes("receive it back first"), "cannot bring back in while it 
 assert.ok(app.includes("const pplOutVOk=(p,s)=>") && body("const pplOutVOk=(p,s)=>", "\n").includes("/proj|design/i"), "project / design person may choose the vendor");
 // off the machine / person queue; next step waits until due back; dates use the outside days
 const Q = body("function pplQueue(over){", "function pplRequeue(){");
-assert.ok(Q.includes('const res=s=>s.out||pplWaitStep(s)?"":s.mac?"m|"+s.mac:s.who'), "outside steps are on no queue");
+assert.ok(Q.includes('const res=s=>s.out||pplWaitStep(s)||pplNowStep(s)?"":s.mac?"m|"+s.mac:s.who'), "outside steps are on no queue");
 assert.ok(Q.includes("else N.push({p,s,b0,w})") && Q.includes("end.set(s.id,lf?[lf[0],lf[1],0]:wt&&!s.done?[pe,99,0]:[pe,0,0])"), "the step after waits until it is due back (outside work is a step on no queue)");
 assert.ok(body("function pplFit(p,v){", "/* LINKS").includes("if(s.out)return pplOutDays(s.out)"), "dates from final data use the outside days");
 assert.ok(body("function pplFore(", "const pplForeChip").includes("s.out?pplOutDays(s.out)"), "expected dates use the outside days");
