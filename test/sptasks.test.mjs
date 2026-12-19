@@ -42,4 +42,14 @@ assert.ok(app.includes('A(on,"Special tasks to update","dash",stDue(U)'), "To cl
 assert.ok(app.includes('["st","Special tasks: on time × own stars, less {p} per working day late",20,{p:["pct",10]}]'), "HOD measure 20%");
 assert.ok(app.includes("stask:{id:x=>String(x.id)}") && readFileSync(new URL("../netlify/functions/api.mjs", import.meta.url), "utf8").includes('"stask"'), "synced and stored on the server");
 assert.ok(app.includes('["st.give","Give special tasks to HODs"'), "right to give tasks");
+// owner 2026-12-19 "special task alloted by admin are not showing to hods": a task follows its HOD's plant, not the plant the giver had picked
+{ const P = (cp) => new Function("store", "pplAdd", "effWd", "effDay", "dmy", "sameName", "today", "me", "M", "isRole", "has", "effIsHod", "curPlant",
+    code + "return{stPl,stIn}")({ get: () => [], set: () => {} }, pplAdd, effWd, effDay, dmy, sameName, today, { name: "Vishwas" }, { users: [{ name: "VISHWAS", plant: "P2" }, { name: "AMOL", plant: "" }] }, () => false, () => false, () => true, cp);
+  const t = { hod: "Vishwas", plant: "P1" };
+  assert.equal(P("P1").stPl(t), "P2", "HOD's plant wins over the giver's");
+  assert.equal(P("P2").stIn(t), true); assert.equal(P("P1").stIn(t), false); assert.equal(P("").stIn(t), true);
+  assert.equal(P("P2").stPl({ hod: "AMOL", plant: "P2" }), "P2", "HOD without a plant: task's own plant");
+  const h = cut("function stHTML(U)", "/* Dashboard > Special tasks tab (owner");
+  assert.ok(h.includes("mine=stasks.filter(x=>!x.del&&sameName(x.hod,U))") && h.includes("const W=stDue(U),up=[]"), "HOD's own list not cut by the plant picked");
+  assert.ok(app.includes('plant:u.plant||curPlant||"P1",pts'), "new task saved with the HOD's plant") }
 console.log("special tasks ok");

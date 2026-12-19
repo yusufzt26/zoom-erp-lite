@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#1d3346">
-<meta name="zt-build" content="04bc9e8f8e82">
+<meta name="zt-build" content="b2bbb5ebe89d">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/favicon.png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
@@ -17788,7 +17788,7 @@ function clearItems0(){const U=me.name,t=today(),on=[],wait=[],pl=x=>inPlant(x);
   /* project plan steps given to me (Project planning > My tasks): open, planned start come */
   if(typeof plans!=="undefined"){const M=[];pplLive().forEach(p=>(p.steps||[]).forEach(s=>{if(!s.done&&s.ps&&s.ps<=t&&pplMine(s))M.push(s)}));A(on,"Plan steps to close","ppl",M,s=>s.ps)}
   /* special tasks given to me (HOD), due and not marked Done / Not done yet: answered on My dashboard */
-  if(typeof stasks!=="undefined")A(on,"Special tasks to update","dash",stDue(U).filter(o=>pl(o.x)),o=>o.d);
+  if(typeof stasks!=="undefined")A(on,"Special tasks to update","dash",stDue(U),o=>o.d);
   if(has("req.create"))A(on,"My requests sent back","req",reqs.filter(r=>pl(r)&&r.by===U&&r.status==="Sent back"),r=>r.subAt||r.date);
   A(on,"Requests to approve","req",reqs.filter(r=>pl(r)&&(canCheckReq(r)||(!REQ_DIRECT&&canApproveReq(r)))),r=>r.chkAt||r.subAt||r.date);
   if(has("po.create")){const seen=new Set(),R=[];pendToOrder().forEach(x=>{if(pl(x.r)&&!seen.has(x.r.no)){seen.add(x.r.no);R.push(x.r)}});
@@ -17999,7 +17999,7 @@ function effRole(C,rk,u,A,B){const U=u.name,t=C.t,inR=d=>!!d&&d>=A&&d<=B,cur=B>=
     const E=C.eff(A,B).filter(o=>team.has(key(o.nm))||(dep&&pplDeptIs(o.dept,dep)));const pe=E.reduce((a,o)=>a+o.withPe,0),on=E.reduce((a,o)=>a+o.onT,0);if(pe)out.team={v:Math.round(on*100/pe),n:pe,bad:E.filter(o=>o.withPe>o.onT).slice(0,8).map(o=>`${o.nm}: ${o.withPe-o.onT} of ${o.withPe} step(s) late`)};
     if(dep)capa.forEach(c=>{if(!capaInPl(c)||!c.due||!inR(c.due)||c.due>t||!pplDeptIs(c.dept,dep))return;const g=effDay(c.rcaFirst||c.rcaAt);add("capa",!!g&&g<=c.due,`CAPA-${c.no}: RCA ${g?"given "+dmy(g):"not given"}, target ${dmy(c.due)}`)});
     mreqs.forEach(r=>{if(!r.hodOk||!me_(r.hodOk.by,U)||!inR(effDay(r.hodOk.at))||(r.closed&&r.closed.at===r.hodOk.at&&r.closed.how==="HOD"))return;const h=effWh(r.at,r.hodOk.at);add("mnt",h<=L("mnt","wh"),`${typeof mrNo==="function"?mrNo(r):r.no}: confirmed after ${Math.round(h*10)/10} working hour(s)`)});
-    {const pen=+L("st","p")||0;let w=0,sv=0,n=0;const bad=[];stasks.forEach(x=>{if(x.del||!me_(x.hod,U)||!inPlant(x))return;stOcc(x,B<t?B:t).forEach(d=>{if(!inR(d))return;const r=stScore(x,d,t,pen);if(r.v==null)return;const W=+x.pts||1;w+=W;sv+=W*r.v;n++;if(r.why&&bad.length<12)bad.push(r.why)})});if(n)out.st={v:Math.round(sv/w),n,bad}}}
+    {const pen=+L("st","p")||0;let w=0,sv=0,n=0;const bad=[];stasks.forEach(x=>{if(x.del||!me_(x.hod,U)||!stIn(x))return;stOcc(x,B<t?B:t).forEach(d=>{if(!inR(d))return;const r=stScore(x,d,t,pen);if(r.v==null)return;const W=+x.pts||1;w+=W;sv+=W*r.v;n++;if(r.why&&bad.length<12)bad.push(r.why)})});if(n)out.st={v:Math.round(sv/w),n,bad}}}
   if(rk==="qc"&&!boss&&hasU(u,"qc.edit")){const Cp=capa.filter(capaInPl);
     Cp.forEach(c=>{if(c.due&&inR(c.due)&&c.due<=t)add("cls",c.status==="Closed"&&!!c.closed&&c.closed<=c.due,`CAPA-${c.no}: ${c.status==="Closed"?"closed "+dmy(c.closed):"open"}, target ${dmy(c.due)}`);
       if(c.apprAt&&inR(effDay(c.apprAt))){const n=effWd(c.rcaAt,c.apprAt);add("rca",n<=L("rca","d"),`CAPA-${c.no}: RCA approved after ${n} working day(s)`)}
@@ -18291,6 +18291,11 @@ function edQgo(q){{edQ=q.value;const pos=q.selectionStart;renderDash();const q2=
 let stasks=store.get("stask",[]);const saveSt=()=>store.set("stask",stasks);let stF=null,stHod="",stShowStop=false;
 const stGive=()=>!!me&&(isRole("Admin","Director")||has("st.give"));
 const stMine=x=>!!me&&sameName(x.hod,me.name);
+/* a task belongs to its HOD's plant (owner 2026-12-19 "special task alloted by admin are not showing to hods"): it used to take the
+   plant picked at the top by the giver, so a task given from Plant 1 to a Plant 2 HOD never showed to them. The HOD's own list and
+   To clear show every task of theirs, whatever plant is picked; givers' list and efficiency go by the HOD's plant. */
+const stPl=x=>{const u=M.users.find(y=>sameName(y.name,x.hod));return(u&&u.plant)||x.plant||"P1"};
+const stIn=x=>!curPlant||stPl(x)===curPlant;
 const stRep={once:"One time",d:"Daily",w:"Weekly",m:"Monthly"};
 const stHods=()=>M.users.filter(u=>effIsHod(u)).sort((a,b)=>a.name.localeCompare(b.name));
 /* due dates of a task up to `to` (daily = working days, Sunday off; weekly = same weekday; monthly = same date, or the month's last day) */
@@ -18315,10 +18320,10 @@ const stDue=U=>{const t=today(),L=[];stasks.forEach(x=>{if(x.del||!sameName(x.ho
 function stAnswer(x,d,st,stars,why){const r=stasks.find(y=>y.id===x.id);if(!r)return;r.ans=Object.assign({},r.ans||{});r.ans[d]={st,...(st==="done"?{stars:+stars}:{why}),by:me.name,at:new Date().toISOString()};saveSt()}
 /* Dashboard > Special tasks tab, beside My dashboard and Efficiency (owner: "not individual dashboard required", then "shift my special task here as a separate tab").
    U = me: the HOD answers their own tasks; givers see every task they gave, with a HOD filter */
-function stHTML(U){U=U||me.name;const self=U===me.name,t=today(),give=stGive(),mine=stasks.filter(x=>!x.del&&sameName(x.hod,U)&&inPlant(x)),pen=+effL("hod",EFF_R.find(r=>r[0]==="hod")[3].find(m=>m[0]==="st"),"p")||10;
+function stHTML(U){U=U||me.name;const self=U===me.name,t=today(),give=stGive(),mine=stasks.filter(x=>!x.del&&sameName(x.hod,U)),pen=+effL("hod",EFF_R.find(r=>r[0]==="hod")[3].find(m=>m[0]==="st"),"p")||10;
   const chip=(s)=>`<span class="sttag ${stStLbl[s][1]}">${stStLbl[s][0]}</span>`,pts=n=>`<span title="${n} point${n>1?"s":""}">${"●".repeat(+n||1)}</span>`;
   let h="";
-  if(mine.length&&(self||!give)){const W=stDue(U).filter(o=>inPlant(o.x)),up=[];mine.forEach(x=>{const n=stNext(x,t);if(n&&n<=pplAdd(t,7))up.push({x,d:n})});up.sort((a,b)=>a.d.localeCompare(b.d));
+  if(mine.length&&(self||!give)){const W=stDue(U),up=[];mine.forEach(x=>{const n=stNext(x,t);if(n&&n<=pplAdd(t,7))up.push({x,d:n})});up.sort((a,b)=>a.d.localeCompare(b.d));
     const hist=[];mine.forEach(x=>Object.entries(x.ans||{}).forEach(([d,a])=>hist.push({x,d,a})));hist.sort((a,b)=>String(b.a.at).localeCompare(String(a.a.at)));
     const row=({x,d},act)=>{const late=d<t;return`<div class="panel strow"><div style="flex:1;min-width:220px"><div>${chip(late?"miss":d>t?"soon":"open")} <b style="font-size:15.5px">${esc(x.title)}</b> <span class="note">ST-${x.no} · ${pts(x.pts)} ${x.pts} pt · ${esc(stRep[x.rep]||"One time")}</span></div>
       <div class="note">Due ${esc(dmy(d))}${late?` · <b style="color:var(--danger,#d64545)">${dd(d,t)} day(s) ago, update it now</b>`:d===t?" · today":""}${x.det?" · "+esc(x.det):""} · given by ${esc(x.by||"")}</div></div>
@@ -18327,7 +18332,7 @@ function stHTML(U){U=U||me.name;const self=U===me.name,t=today(),give=stGive(),m
       ${W.length?W.map(o=>row(o,self)).join(""):`<div class="note">Nothing to update now.</div>`}
       ${up.length?`<h4 style="margin:6px 0 0">Coming up (7 days)</h4>${up.map(o=>row(o,false)).join("")}`:""}
       ${hist.length?`<details><summary>Answered earlier (${hist.length})</summary><div class="tablebox"><table class="mt"><thead><tr><th>Due</th><th>Task</th><th>Answer</th><th>Stars</th><th>Score</th></tr></thead><tbody>${hist.slice(0,60).map(({x,d,a})=>{const s=stScore(x,d,t,pen);return`<tr><td>${esc(dmy(d))}</td><td>${esc(x.title)}</td><td>${chip(s.st)} ${a.why?`<span class="note">${esc(a.why)}</span>`:s.late?`<span class="note">${s.late} working day(s) late</span>`:""}</td><td>${a.stars?"★".repeat(a.stars):""}</td><td>${s.v==null?"–":s.v+"%"}</td></tr>`}).join("")}</tbody></table></div></details>`:""}</div>`}
-  if(give&&(self||mine.length)){const H=stHods(),fh=self?stHod:U,L=stasks.filter(x=>!x.del&&inPlant(x)&&(stShowStop||!x.stop)&&(!fh||sameName(x.hod,fh)));
+  if(give&&(self||mine.length)){const H=stHods(),fh=self?stHod:U,L=stasks.filter(x=>!x.del&&stIn(x)&&(stShowStop||!x.stop)&&(!fh||sameName(x.hod,fh)));
     const m0=t.slice(0,7)+"-01";
     const cnt=s=>L.reduce((a,x)=>a+(x.stop?0:stOcc(x,t).filter(d=>{const r=stScore(x,d,t,pen);return r.st===s&&(s!=="done"||d>=m0)}).length),0);
     const tile=(l,v,c)=>`<div class="panel" style="flex:1;min-width:140px;padding:10px 14px;margin:0"><div class="note">${l}</div><b style="font-size:26px;color:${c}">${v}</b></div>`;
@@ -18353,8 +18358,8 @@ function stFormHTML(){const x=stF,H=stHods();return`<div class="panel stack" id=
 function stSaveForm(P){const g=id=>(P.querySelector(id)||{}).value||"",title=g("#st-title").trim(),hod=g("#st-hod"),rep=g("#st-rep")||"once",from=g("#st-from"),until=rep==="once"?"":g("#st-until");
   if(!title){toast("Write the task");return false}if(!hod){toast("Pick the HOD");return false}if(!/^\d{4}-\d{2}-\d{2}$/.test(from)){toast("Pick the due date");return false}if(until&&until<from){toast("Until is before the first due date");return false}
   const u=M.users.find(x=>x.name===hod)||{},o=stF.id?stasks.find(x=>x.id===stF.id):null;
-  if(o){Object.assign(o,{title,det:g("#st-det").trim(),hod,dept:u.dept||o.dept||"",pts:+g("#st-pts")||1,rep,from,until,edBy:me.name,edAt:new Date().toISOString()})}
-  else{const no=Math.max(0,...stasks.map(x=>+x.no||0))+1;stasks.push({id:"st"+Date.now().toString(36)+Math.random().toString(36).slice(2,6),no,title,det:g("#st-det").trim(),hod,dept:u.dept||"",plant:curPlant||u.plant||"P1",pts:+g("#st-pts")||1,rep,from,until,by:me.name,at:new Date().toISOString(),ans:{}})}
+  if(o){Object.assign(o,{title,det:g("#st-det").trim(),hod,dept:u.dept||o.dept||"",plant:u.plant||o.plant||curPlant||"P1",pts:+g("#st-pts")||1,rep,from,until,edBy:me.name,edAt:new Date().toISOString()})}
+  else{const no=Math.max(0,...stasks.map(x=>+x.no||0))+1;stasks.push({id:"st"+Date.now().toString(36)+Math.random().toString(36).slice(2,6),no,title,det:g("#st-det").trim(),hod,dept:u.dept||"",plant:u.plant||curPlant||"P1",pts:+g("#st-pts")||1,rep,from,until,by:me.name,at:new Date().toISOString(),ans:{}})}
   saveSt();toast(o?`ST-${o.no} saved`:`Special task given to ${hod}`);return true}
 function stWire(P){P.onclick=e=>{const x=e.target.closest("[data-stdone],[data-stnot],[data-sthod],[data-sted],[data-ststop],#stNew,#stCancel,#stSave");if(!x)return;
     const T=k=>{const [id,d]=x.dataset[k].split("|");return[stasks.find(y=>y.id===id),d]};
