@@ -65,4 +65,21 @@ assert.ok(app.includes('const otdMine=()=>otdMyAny()&&(!otdCo()||(otdV||(isBoss(
 // speed: list after the first screen, 30 rows, search redraws only the list
 assert.ok(app.includes('requestAnimationFrame(()=>setTimeout(()=>{const x=$("#otdLst");if(x&&dashTab==="otd"&&!$("#view-dash").hidden)x.innerHTML=otdListHTML()},30))'), "list drawn after the charts");
 assert.ok(LS.includes('const LN=limN("otd",30)') && app.includes('if(e.target.id==="otdQ"){otdQ=e.target.value;const x=$("#otdLst");if(x)x.innerHTML=otdListHTML()}'), "30 rows, search redraws the list only");
+// sector pie (owner 2026-12-19): moulds dispatched in the period by Part A sector, Part A viewers only; sized by project value (default) or moulds
+{ const src = body("const otdSk=", "function otdHTML(){");
+  const mk = (R, sb) => new Function("key", "esc", "otdStat", "otdRows", "otdC", "otdSec", "otdSB", "fmtL", src + "return{otdPie,otdSecN}")(s => String(s || "").trim().toLowerCase(), s => String(s),
+    (L, f) => { const V = L.map(f).filter(v => v != null); return { n: V.length, on: V.filter(v => v <= 0).length } }, () => R, {}, "", sb, v => "₹ " + (v / 100000).toFixed(1) + " L");
+  const A = [{ s: "Automotive", e: 2, v: 300000 }, { s: "AUTOMOTIVE", e: 0, v: 100000 }, { s: "Automotive", e: null }, { s: "Toys", e: -1, v: 600000 }, { s: "", e: null }];
+  const n = mk(A, "n").otdPie(A);
+  assert.ok(n.includes("<span>Automotive</span><b>₹ 4.0 L</b><b>3</b><b>60%</b><b>1 of 2</b>"), "moulds: capitals merged, amount, count, share, on time"); assert.ok(!n.includes("AUTOMOTIVE"));
+  assert.ok(n.includes("<span>Sector not filled</span><b>–</b><b>1</b><b>20%</b><b>–</b>"), "projects with no sector are shown"); assert.equal((n.match(/<path /g) || []).length, 3);
+  const a = mk(A, "amt").otdPie(A);
+  assert.ok(a.includes("<span>Toys</span><b>₹ 6.0 L</b><b>1</b><b>60%</b>") && a.includes("<span>Automotive</span><b>₹ 4.0 L</b><b>3</b><b>40%</b>"), "amount: share of the value");
+  assert.ok(a.indexOf("<span>Toys</span>") < a.indexOf("<span>Automotive</span>"), "biggest amount first"); assert.equal((a.match(/<path /g) || []).length, 2, "no slice for a sector with no value");
+  assert.ok(a.includes("<span>Total</span><b>₹ 10.0 L</b><b>5</b>") && a.includes("2 moulds have no value in Part A"), "total + moulds without value");
+  assert.ok(mk([A[2]], "amt").otdPie([A[2]]).includes("Switch to Moulds"), "no value at all");
+  const one = mk(A, "amt").otdPie([A[3]]); assert.ok(one.includes("<span>Toys</span><b>₹ 6.0 L</b><b>1</b><b>100%</b>") && !one.includes("NaN") && one.includes('class="otd-s1"'), "one sector = full ring, same colour as before");
+  const many = Array.from({ length: 10 }, (_, i) => ({ s: "S" + i, e: 0 })); assert.equal([...mk(many, "n").otdSecN().values()].filter(o => !o.c).length, 3, "7 colours, the rest grey"); }
+assert.ok(H.includes("${CU?`<div class=\"panel stack otdc\"><h3 class=\"sec\" style=\"margin:0\">Sector-wise moulds dispatched</h3>") && LS.includes("if(CU&&otdSec)LL=LL.filter(r=>otdSk(r)===otdSec);"), "Part A only; a click lists that sector's moulds");
+assert.ok(app.includes('otdSB=sb.dataset.otdsb;try{localStorage.setItem("zpo:otdSB",otdSB)}'), "Amount | Moulds switch kept per browser");
 console.log("otd ok");
