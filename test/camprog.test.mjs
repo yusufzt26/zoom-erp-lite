@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 const app = readFileSync(new URL("../app.html", import.meta.url), "utf8");
 assert.ok(app.includes('const pplCamDept=d=>/\\bcam\\b/i.test(String(d||""))'), "CAM = department CAM / CAM In Charge");
-assert.ok(app.includes('const PPL_CAM_S1=["prog","pchk"]') && app.includes('const pplProgStep=s=>!!s&&/program/i.test(String(s.op||""))'), "programming roles and steps");
+assert.ok(app.includes('const PPL_CAM_S1=["prog"]') && app.includes('const pplProgStep=s=>!!s&&/program/i.test(String(s.op||""))'), "programming roles and steps");
 assert.ok(app.includes("if(cam){team=team.filter(n=>pplCamOk(n,pl,EB));if(!team.length)team=pplCamPeople(pl)}"), "Stage 1 suggestion: CAM people only");
 assert.ok(app.includes("if(pplProgStep(s)){L=(L||[]).filter(n=>pplCamOk(n,pl,EB));if(!L.length)L=pplCamPeople(pl)}"), "step people: CAM only for programming");
 assert.ok(app.includes('list:PPL_CAM_S1.includes(k)?"ppl-cam":"ppl-names"') && app.includes('list:pplProgStep(s)?"ppl-cam":"ppl-names"'), "pick lists show CAM people");
