@@ -37,4 +37,14 @@ assert.ok(app.includes("<div data-otdgo=\"1\"") && app.includes('if(e.target.clo
 // speed: list after the first screen, 30 rows, search redraws only the list
 assert.ok(app.includes('requestAnimationFrame(()=>setTimeout(()=>{const x=$("#otdLst");if(x&&dashTab==="otd"&&!$("#view-dash").hidden)x.innerHTML=otdListHTML()},30))'), "list drawn after the charts");
 assert.ok(LS.includes('const LN=limN("otd",30)') && app.includes('if(e.target.id==="otdQ"){otdQ=e.target.value;const x=$("#otdLst");if(x)x.innerHTML=otdListHTML()}'), "30 rows, search redraws the list only");
+// sector pie (owner 2026-12-19): moulds dispatched in the period by Part A sector, Part A viewers only
+{ const src = body("const otdSk=", "function otdHTML(){");
+  const mk = R => new Function("key", "esc", "otdStat", "otdRows", "otdC", "otdSec", src + "return{otdPie,otdSecN}")(s => String(s || "").trim().toLowerCase(), s => String(s),
+    (L, f) => { const V = L.map(f).filter(v => v != null); return { n: V.length, on: V.filter(v => v <= 0).length } }, () => R, {}, "");
+  const A = [{ s: "Automotive", e: 2 }, { s: "AUTOMOTIVE", e: 0 }, { s: "Automotive", e: null }, { s: "Toys", e: -1 }, { s: "", e: null }], P = mk(A), h = P.otdPie(A);
+  assert.ok(h.includes("<span>Automotive</span><b>3</b><b>60%</b><b>1 of 2</b>"), "capitals merged, count, share, on time"); assert.ok(!h.includes("AUTOMOTIVE"));
+  assert.ok(h.includes("<span>Sector not filled</span><b>1</b><b>20%</b><b>–</b>"), "projects with no sector are shown"); assert.equal((h.match(/<path /g) || []).length, 3);
+  const one = P.otdPie([A[3]]); assert.ok(one.includes("<span>Toys</span><b>1</b><b>100%</b>") && !one.includes("NaN") && one.includes('class="otd-s2"'), "one sector = full ring, same colour as before");
+  const many = Array.from({ length: 10 }, (_, i) => ({ s: "S" + i, e: 0 })); assert.equal([...mk(many).otdSecN().values()].filter(o => !o.c).length, 3, "7 colours, the rest grey"); }
+assert.ok(H.includes("${CU?`<div class=\"panel stack otdc\"><h3 class=\"sec\" style=\"margin:0\">Sector-wise moulds dispatched</h3>") && LS.includes("if(CU&&otdSec)LL=LL.filter(r=>otdSk(r)===otdSec);"), "Part A only; a click lists that sector's moulds");
 console.log("otd ok");
