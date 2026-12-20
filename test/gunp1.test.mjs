@@ -29,7 +29,7 @@ assert.equal(isGun(["Radial drilling", "", "", "Radial drill"]), false);
 
 // wiring: applied in pplSet (every machine list, ⚙ Auto machines, Data check and Masters read pplSet().ops), and auto pick uses the op's plant
 assert.ok(app.includes('T.ops=pplVmcMap(T.ops,"g",pplGunFix);return T}'));
-assert.ok(app.includes("const pplSet=()=>pplVmcSet(pplNoPcc(pplSet0()));"));
+assert.ok(app.includes("const pplSet=()=>pplVmcSet(pplVfSet(pplNoPcc(pplSet0())));"));
 assert.ok(/function pplMacPick\(p,s,v,busy,free\)\{const T=pplSet\(\),op=pplOpRow\(T,s\.op\)\|\|\[\],ty=op\[3\]\|\|"",P=pplPrefL\(op\[4\]\),pl=op\[6\]\|\|p\.plant;/.test(app));
 assert.ok(app.includes("const pplOpPl=(op,pl)=>{const a=pplOpRow(pplSet(),op);return a&&a[6]||pl};"));
 assert.ok(app.includes("mt=(pplOpRow(T,s.op)||[])[3]||(pplOccOp(s.op)?\"VMC\":\"\"),ML=[...new Set(pplMacs(pplOpPl(s.op,p.plant)")); // step window machine list
