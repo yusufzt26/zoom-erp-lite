@@ -5,6 +5,6 @@ import { readFileSync } from "node:fs";
 const app = readFileSync(new URL("../app.html", import.meta.url), "utf8");
 assert.ok(!app.includes('id="sd-job">'), "no button with the box's id");
 assert.ok(!app.includes('id==="sd-job"'), "click handler does not act on the box");
-assert.ok(app.includes('id="sd-jobcard">Job card</button>') && app.includes('if(id==="sd-jobcard"){jobFor('), "Job card button has its own id");
+assert.ok(!app.includes('id="sd-jobcard"'), "Job card button gone with the Production page (owner 2026-12-20)");
 assert.equal((app.match(/fld\("job","Project No\. \(ZT\)"/g) || []).length, 3, "box labelled Project No. (ZT) on order, challan, invoice");
 console.log("sojobbox ok");

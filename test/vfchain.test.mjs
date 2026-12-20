@@ -1,0 +1,24 @@
+// node test/vfchain.test.mjs : owner 2026-12-20 "vmc finishing should wait for vmc roughing to complete and parallely finish programming";
+// Rough grinding moves after VMC finishing (owner's pick on the card). Old saved masters are read that way until Masters are saved again (vfV).
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+const app = readFileSync(new URL("../app.html", import.meta.url), "utf8");
+const i = app.indexOf("const pplIsRg="), j = app.indexOf("const pplSet=()=>", i);
+assert.ok(i > 0 && j > i);
+assert.ok(app.includes("const pplSet=()=>pplVmcSet(pplVfSet(pplNoPcc(pplSet0())));"), "saved masters read through pplVfSet");
+assert.ok(app.includes("rgAll:1,vfV:1,"), "Masters save marks the new chain");
+const M = new Map();
+const f = new Function("key", "pplPccC", app.slice(i, j) + "\nreturn{pplVfSet,pplVfFix,pplVfOps};")(x => String(x ?? "").trim().toUpperCase(), (k, o, fn) => fn(o));
+const ops = [["Roughing programming"], ["VMC roughing"], ["Rough grinding"], ["Finishing programming"], ["VMC finishing"], ["Gun drilling"], ["Bench work"]];
+const T = f.pplVfSet({ ops, after: { "Finishing programming": "Roughing programming", "VMC finishing": "Rough grinding + Finishing programming" }, raw: {} });
+assert.deepEqual(T.ops.map(a => a[0]), ["Roughing programming", "VMC roughing", "Finishing programming", "VMC finishing", "Rough grinding", "Gun drilling", "Bench work"], "rough grinding column after VMC finishing");
+assert.equal(T.after["VMC finishing"], "VMC roughing + Finishing programming");
+assert.equal(T.after["Rough grinding"], "VMC finishing");
+const T2in = { ops: ops.slice(), after: { "VMC finishing": "Rough grinding" }, raw: { vfV: 1 } }, T2 = f.pplVfSet(T2in);
+assert.equal(T2.after["VMC finishing"], "Rough grinding", "after Masters are saved again the planner's own list wins");
+assert.deepEqual(f.pplVfFix({ "VMC finishing": "Rough grinding + VMC roughing", "Rough grinding": "Gun drilling" }), { "VMC finishing": "VMC roughing", "Rough grinding": "Gun drilling" }, "no duplicate; planner's own rough grinding link kept");
+const O = [["VMC finishing"], ["Rough grinding"]];
+assert.equal(f.pplVfOps(O), O, "already in order: same list");
+assert.ok(app.includes("function pplVfFill()") && app.includes("try{pplVfFill()}"), "open plans re-dated once");
+assert.ok(app.includes("rg=gr&&vf&&(L.get(vf.id)||[]).includes(gr.id)?gr:vr||gr"), "bench idle gap measured from VMC roughing when finishing does not wait for rough grinding");
+console.log("vfchain ok");

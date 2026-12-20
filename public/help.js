@@ -180,7 +180,7 @@
       s: ["Every new plan starts with **Steel order** (day 1 after final data) and **Steel receival** (C-45 5, P20 6, other grades 7 working days, set in **Masters > Calendar & rules**). VMC roughing of each plate waits for Steel receival.",
         "The grade comes from the **Steel** box next to each plate size (or the **Material** column of the BOM sheet), else the project's Metal type. If material cutting data came before final data, those days are taken off.",
         "BOM is made on day 1; **BOP release** and **BOP order** come after the 2D plate drawing release. VMC child part gang + gang release come before VMC child part order.",
-        "VMC finishing of each plate waits for rough grinding and the finishing programming. There is no Program cross checking step any more (removed December 2026). Bench work moves into the gap after roughing when the plate would wait anyway.",
+        "VMC finishing of each plate waits for VMC roughing and the finishing programming (made while the plate is on roughing). Rough grinding comes after VMC finishing. There is no Program cross checking step any more (removed December 2026). Bench work moves into the gap after roughing when the plate would wait anyway.",
         "Assembly: pre assembly after 2D child part receival; core and cavity assembly after CMM + child part receival; child parts suiting after CMM.",
         "Masters saved before this change show a yellow box: press **Add Master sheet steps**, check, then **Save masters**."] },
     { id: "ppl-cyl-grinding", app: "erp", sec: "Production", t: "How do I plan cylindrical grinding of round parts (guide pillars, bushes)?", k: "cylindrical grinding grinder round parts pillar bush guide pillar sprue bush core pin cg slot date round",
@@ -272,9 +272,9 @@
       next: "Who gets which document is set on the party's **Contacts** (Masters).", go: ["home", "#btn-mymail", "Open My email"] },
 
     /* ---------- Production ---------- */
-    { id: "job-card", app: "erp", sec: "Production", t: "How do I make a job card and update operations?", k: "job card production operations running done machine hours mould",
-      s: ["Open **Production**, click **+ New job card**.", "Pick the job No., add the operations with machine and planned hours.", "As work moves, mark each operation **Running** and **Done**."],
-      next: "The board shows jobs due in 7 days, past due and hours pending by machine.", go: ["prod", "#btn-job-new", "Open Production"] },
+    { id: "job-card", app: "erp", sec: "Production", t: "Where did the Production page, Job board and job cards go?", k: "job card job board production page running now machine load jobs on the floor removed where",
+      s: ["The Production page (Job board, its Machine load and Running now) was removed on 20 Dec 2026: the plan already shows all of it.", "Where a project stands: **Sales > Projects** or **Project planning > Board / Gantt**.", "Machine hours: **Project planning > Machine load**. Steps started now: **Project planning > Running now**.", "Daily production log stays where it was."],
+      go: ["ppl", "", "Open Project planning"] },
 
     /* ---------- Masters and Admin ---------- */
     { id: "party-new", app: "erp", sec: "Masters", t: "How do I add a new customer or supplier and their contacts?", k: "new customer new supplier vendor party add gstin contact master",
