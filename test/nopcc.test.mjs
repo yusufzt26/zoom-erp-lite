@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 const app = readFileSync(new URL("../app.html", import.meta.url), "utf8");
 const i = app.indexOf("const pplPccOp="), j = app.indexOf("const pplSet=()=>", i);
 assert.ok(i > 0 && j > i, "cross check filter before pplSet");
-assert.ok(app.includes("const pplSet=()=>pplVmcSet(pplNoPcc(pplSet0()));"), "saved masters are read without it");
+assert.ok(app.includes("const pplSet=()=>pplVmcSet(pplVfSet(pplNoPcc(pplSet0())));"), "saved masters are read without it");
 const log = [];
 const f = new Function("key", "PPL_OPAFTER0", "pplLog", "pplStepName", app.slice(i, j) + "\nreturn{pplPccOp,pplNoPcc,pplPccDrop};")(
   x => String(x ?? "").trim().toUpperCase(), "Colour coding data release", (p, w) => log.push(w), s => s.plate ? s.op + " · " + s.plate : s.op);
@@ -30,6 +30,6 @@ assert.ok(log[0].startsWith("Removed step Program cross checking · Core Plate")
 assert.equal(f.pplPccDrop(p).length, 0, "once");
 // wired in: every save and once for open plans
 assert.ok(app.includes("function pplPut(p,o){try{pplPdiAdd(p)}catch(e){console.error(e)}try{pplPccDrop(p)}"), "dropped on every plan save");
-assert.ok(app.includes("setTimeout(()=>{try{pplPccFill()}catch(e){console.error(e)}},3800);"), "open plans cleaned once after start");
+assert.ok(app.includes("setTimeout(()=>{try{pplPccFill()}catch(e){console.error(e)}try{pplVfFill()}catch(e){console.error(e)}},3800);"), "open plans cleaned once after start");
 assert.ok(!/\["pchk",/.test(app) && !app.includes('"Program cross checking":["Binay"'), "no Stage 1 Program checking person, no cross check team");
 console.log("nopcc ok");

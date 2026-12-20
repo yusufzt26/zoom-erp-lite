@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#1d3346">
-<meta name="zt-build" content="d48ec2b9229d">
+<meta name="zt-build" content="388edf7f87dd">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/favicon.png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
@@ -11855,9 +11855,9 @@ const PPL_PRE0=[["Steel order","Purchase","mord"],["Raw steel received","Purchas
 /* plate operations: [operation, department, Stage 1 person, machine type from Maintenance > machines] */
 /* defaults from the owner's filled planning masters (Planning-masters-to-fill.xlsx, 2026-12-08): preferred machines best first, as "name (asset ID)" */
 /* roughing and finishing each come in 3 processes (owner 2026-12-09): Programming -> VMC -> Grinding, per plate */
-const PPL_OPS0=[["Roughing programming","Programmer","prog",""],["VMC roughing","VMC","","VMC","BFW Sooraj BMV 65+ (VMC/01), BFW Virat Double Column (VMC/02), KAFO BMC 2015 (VMC/11), BFW CHACKRA (VMC/09), BFW BMV PRO 1 (VMC/04), CVM 800 (VMC/03)"],
-  ["Rough grinding","Grinding","","Surface grinder","OKAMOTO ACC64DX (SG/04), OKAMOTO 155DX (SG/02), FREE PORT SGS1512 AHD (SG/03), KURODA GS-BMH (SG/05), DOWEL M7 125A (SG/06), OKAMOTO (SG/07)"],["Finishing programming","Programmer","prog",""],
+const PPL_OPS0=[["Roughing programming","Programmer","prog",""],["VMC roughing","VMC","","VMC","BFW Sooraj BMV 65+ (VMC/01), BFW Virat Double Column (VMC/02), KAFO BMC 2015 (VMC/11), BFW CHACKRA (VMC/09), BFW BMV PRO 1 (VMC/04), CVM 800 (VMC/03)"],["Finishing programming","Programmer","prog",""],
   ["VMC finishing","VMC","","VMC","MAKINO PS105 (VMC/10), Takumi (VMC/06), Hwacheon (VMC/08), Macpower (VMC/07), BFW BMV PRO 2 (VMC/05), CVM 800 (VMC/03), BFW CHACKRA (VMC/09), BFW BMV PRO 1 (VMC/04), KAFO BMC 2015 (VMC/11)"],
+  ["Rough grinding","Grinding","","Surface grinder","OKAMOTO ACC64DX (SG/04), OKAMOTO 155DX (SG/02), FREE PORT SGS1512 AHD (SG/03), KURODA GS-BMH (SG/05), DOWEL M7 125A (SG/06), OKAMOTO (SG/07)"],
   ["Gun drilling","Projects","plan","Gun drilling","","","P1"],["Bench work","Tool Room","tre","","CORMAX Z3040X13 (RD/01), KITCHEN WALKER KWM32/1000 (RD/02), TAPPING MACHINE (TM/01), TAPPING MACHINE (TM/02)"],
   ["Final grinding","Grinding","","Surface grinder","OKAMOTO ACC64DX (SG/04), OKAMOTO 155DX (SG/02), FREE PORT SGS1512 AHD (SG/03), KURODA GS-BMH (SG/05), DOWEL M7 125A (SG/06), OKAMOTO (SG/07)"],
   ["Cylindrical grinding","Grinding","","Cylindrical grinder",""],
@@ -11882,8 +11882,10 @@ const PPL_AFTER0={"Steel order":"Final data","Raw steel received":"Steel order",
   "Pre assembly":"2D child part receival","Outer clean cut":"Pre assembly","Core assembly":"CMM + 2D child part receival","Cavity assembly":"CMM + 2D child part receival","Child parts suiting":"CMM","Ready for dispatch":"Pre assembly + Core assembly + Cavity assembly + Child parts suiting","PDI report to customer":"Core assembly + Cavity assembly",
   /* roughing waits for the steel */
   "VMC roughing":"Roughing programming + Material received (after pre-machining)",
-  /* plate operations (same plate): finishing program is made while the plate is on roughing; VMC finishing waits for rough grinding AND the finishing program */
-  "Finishing programming":"Roughing programming","VMC finishing":"Rough grinding + Finishing programming"};
+  /* plate operations (same plate): finishing program is made while the plate is on roughing; VMC finishing waits for VMC roughing AND the finishing program
+     (owner 2026-12-20 "vmc finishing should wait for vmc roughing to complete and parallely finish programming"; was Rough grinding + Finishing programming).
+     Rough grinding comes after VMC finishing (owner picked "Move after VMC finishing" 2026-12-20), so what follows VMC finishing waits for it too. */
+  "Finishing programming":"Roughing programming","VMC finishing":"VMC roughing + Finishing programming","Rough grinding":"VMC finishing"};
 /* raw steel received, working days by grade. Master sheet had C-45 5, P20 6, others 7 WITH milling; split 2026-12-10 into raw steel 2 / 3 / 4
    + pre-machining at the vendor 3 days (my guess, owner gave no split; change in Masters) */
 const PPL_STEEL0={"C-45":2,"P20":3,"Other":4};
@@ -11991,7 +11993,7 @@ const pplRghNo=s=>{if(s.rgAll)return s.plNo;const K=PPL_RGH.map(key),o={};Object
 /* NO PROGRAM CROSS CHECKING (owner 2026-12-19 "remove program cross checking step, for running and future planning project steps, we do not require it ...
    remove it from master and for future project we should not be able to see this step in planning"): saved masters are read without it (operations,
    Time to close, Starts after, Operation people, Operations a plate does not need); a step that started after it now starts after what it waited for
-   (VMC finishing: Rough grinding + Finishing programming). Open plans lose the step once (pplPccFill) and on every save (pplPut); done steps stay as a record. */
+   (VMC finishing: VMC roughing + Finishing programming since 2026-12-20). Open plans lose the step once (pplPccFill) and on every save (pplPut); done steps stay as a record. */
 const pplPccOp=op=>/^\s*program(me)?\s*cross\s*check/i.test(String(op||""));
 const PPL_PCC_M={},pplPccC=(k,o,f)=>{if(!o||typeof o!=="object")return o;const M=PPL_PCC_M[k]||(PPL_PCC_M[k]=new WeakMap());if(!M.has(o))M.set(o,f(o));return M.get(o)};
 const pplPccObj=(k,o)=>pplPccC(k,o,O=>{const K=Object.keys(O);if(!K.some(pplPccOp))return O;const r={};K.forEach(x=>{if(!pplPccOp(x))r[x]=O[x]});return r});
@@ -12005,7 +12007,17 @@ function pplNoPcc(T){const fl=(k,L)=>pplPccC(k,L,L=>Array.isArray(L)&&L.some(a=>
 /* open (not done) Program cross checking steps leave the plan; returns the removed steps */
 function pplPccDrop(p){const S=p&&p.steps||[],x=S.filter(s=>!s.done&&pplPccOp(s.op));if(!x.length)return[];p.steps=S.filter(s=>!x.includes(s));
   x.forEach(s=>pplLog(p,"Removed step "+pplStepName(s)+" (program cross checking not needed any more)"));return x}
-const pplSet=()=>pplVmcSet(pplNoPcc(pplSet0()));
+/* VMC FINISHING AFTER VMC ROUGHING (owner 2026-12-20): chain per plate is VMC roughing > VMC finishing (+ Finishing programming) > Rough grinding.
+   Masters saved before that (no vfV) are read that way: the Rough grinding row moves right after VMC finishing, "Rough grinding" in VMC finishing's
+   Starts after reads "VMC roughing", and Rough grinding starts after VMC finishing. Once Masters are saved again (pplMTo writes vfV:1) the planner's own list wins. */
+const pplIsRg=x=>/^\s*rough\w*\s*grind/i.test(String(x||""));
+const pplVfFix=A=>{A=Object.assign({},A||{});const v=A["VMC finishing"];if(v!=null&&String(v).split(/\s*\+\s*/).some(pplIsRg)){const o=[];
+    String(v).split(/\s*\+\s*/).filter(Boolean).forEach(x=>{const y=pplIsRg(x)?"VMC roughing":x;if(!o.some(z=>key(z)===key(y)))o.push(y)});A["VMC finishing"]=o.join(" + ")}
+  const rk=Object.keys(A).find(pplIsRg);if(!rk||!String(A[rk]||"").trim()||/^\s*vmc rough\w*\s*$/i.test(A[rk])){if(rk&&rk!=="Rough grinding")delete A[rk];A["Rough grinding"]="VMC finishing"}return A};
+const pplVfOps=O=>{if(!Array.isArray(O))return O;const ri=O.findIndex(a=>pplIsRg(a[0])),fi=O.findIndex(a=>/^\s*vmc finish/i.test(String(a[0]||"")));if(ri<0||fi<0||ri>fi)return O;
+  const o=O.slice(),[x]=o.splice(ri,1);o.splice(o.findIndex(a=>/^\s*vmc finish/i.test(String(a[0]||"")))+1,0,x);return o};
+function pplVfSet(T){if(!(T.raw&&T.raw.vfV)){T.after=pplPccC("vf",T.after,pplVfFix);T.ops=pplPccC("vfo",T.ops,pplVfOps)}return T}
+const pplSet=()=>pplVmcSet(pplVfSet(pplNoPcc(pplSet0())));
 const pplSet0=()=>{const s=store.get("plset",null)||{};return pplRenSet({plates:pplPlCyl(s,s.plates&&s.plates.length?s.plates:PPL_PLATES0.concat(PPL_ROUND0)),pre:s.pre&&s.pre.length?s.pre:PPL_PRE0,ops:pplOpsCyl(s),post:pplPostPdi(pplPostOcc(s)),hpd:+s.hpd||22,/* owner 2026-12-13: Stage 1 same day or next day max, Stage 2 and VMC child parts within 2 working days; values saved before that (dlV) are the old 2 / 5 defaults */s1d:s.dlV&&s.s1d!=null&&s.s1d!==""?+s.s1d:1,s2d:s.dlV&&s.s2d!=null&&s.s2d!==""?+s.s2d:2,cpd:s.dlV&&s.cpd!=null&&s.cpd!==""?+s.cpd:2,/* owner 2026-12-13: "ready for dispatch to dispatch is generally same day or max next day, further editable": working days from Ready for dispatch to Dispatched */dsp:s.dspV&&s.dsp!=null&&s.dsp!==""?Math.max(0,+s.dsp):0,dlFrom:/^\d{4}-\d\d-\d\d$/.test(s.dlFrom||"")?s.dlFrom:"2026-12-08",team:s.team&&Object.keys(s.team).length?s.team:PPL_TEAM0,tt:s.tt&&typeof s.tt==="object"&&Object.keys(s.tt).length?s.tt:PPL_TT0,after:s.after&&Object.keys(s.after).length?s.after:PPL_AFTER0,opAfter:s.opAfter!=null?s.opAfter:PPL_OPAFTER0,bigMin:s.bigMin!=null&&s.bigMin!==""?+s.bigMin:300,big:Array.isArray(s.big)?s.big:PPL_BIG0,opTeam:s.opTeam&&Object.keys(s.opTeam).length?s.opTeam:PPL_OPTEAM0,plNo:s.plNo&&Object.keys(s.plNo).length?pplRghNo(s):PPL_PLNO0,only:s.only&&Object.keys(s.only).length?(Array.isArray(s.szr)||s.only["SG/01"]?s.only:Object.assign({},s.only,{"SG/01":"Roughing"})):PPL_ONLY0,szr:Array.isArray(s.szr)?s.szr:PPL_SZR0,msz:s.msz&&Object.keys(s.msz).length?s.msz:PPL_MSZ0,off:pplOff0(s),hol:Array.isArray(s.hol)?s.hol:[],shifts:Array.isArray(s.shifts)&&s.shifts.length?s.shifts:pplHrShifts()||PPL_SHIFTS0,mop:s.mop&&typeof s.mop==="object"?s.mop:{},out:s.out&&typeof s.out==="object"&&!Array.isArray(s.out)?s.out:PPL_OUT0,steel:s.steel&&typeof s.steel==="object"&&Object.keys(s.steel).length?s.steel:PPL_STEEL0,benchIdle:s.benchIdle!=null?+s.benchIdle:1,cproute:Array.isArray(s.cproute)&&s.cproute.length?s.cproute:PPL_CPR0,round:Array.isArray(s.round)?s.round:PPL_ROUND0,raw:s})};
 /* default machine shifts = the Day and Night shifts of HR > Attendance > Shifts (one of each), else PPL_SHIFTS0 */
 const pplHrShifts=()=>{try{if(typeof hrSet!=="function")return null;const L=(hrSet().shifts||[]).filter(x=>x&&/^\d{1,2}:\d{2}$/.test(x.s||"")&&/^\d{1,2}:\d{2}$/.test(x.e||"")),nt=x=>pplShNight(["",x.s,x.e]),d=L.find(x=>!nt(x)),n=L.find(nt);return d&&n?[[d.name||"Day",d.s,d.e],[n.name||"Night",n.s,n.e]]:null}catch(e){return null}};
@@ -12380,7 +12392,9 @@ function pplLinks(p,T){T=T||pplSet();pplRenPlan(p);const S=p.steps||[],aft=pplAf
     cols.forEach(c=>{const x=P.find(y=>y.op===c);if(!x)return;const af=aft(c);let r=null;if(af&&String(af).trim()){r=opLink(af,new Set([key(c)]));if(r==null)bad.push([x,`"${af}" is not a step of this plan`])}L.set(x.id,r||pv.get(key(c)))});
     /* Master sheet: "bench work can start if the plate is idle after roughing, otherwise after finishing". When the planned gap between rough grinding and
        VMC finishing holds the bench days, bench work goes in that gap (VMC finishing then waits for it) and what came after bench waits for what bench waited for. */
-    if(T.benchIdle){const fx=re=>P.find(y=>re.test(y.op)),b=fx(/bench/i),rg=fx(/rough\w* grind/i),vf=fx(/vmc finish/i);
+    if(T.benchIdle){const fx=re=>P.find(y=>re.test(y.op)),b=fx(/bench/i),vf=fx(/vmc finish/i),gr=fx(/rough\w* grind/i),vr=fx(/vmc rough/i),
+      /* the gap starts where VMC finishing's own wait ends: Rough grinding when it waits for it, else VMC roughing (owner 2026-12-20) */
+      rg=gr&&vf&&(L.get(vf.id)||[]).includes(gr.id)?gr:vr||gr;
       if(b&&rg&&vf&&!b.st&&!b.done&&!vf.st&&!vf.done&&rg.pe&&vf.ps&&vf.ps>rg.pe){const bd=Math.max(1,(b.ps&&b.pe?pplDays(b.ps,b.pe).length:0)||Math.ceil((+b.hrs||0)/(T.hpd||22))||1),gap=pplDays(pplAdd(rg.pe,1),pplAdd(vf.ps,-1)).length;
         if(gap>=bd){const old=(L.get(b.id)||[]).slice();L.set(b.id,[rg.id]);L.set(vf.id,[...new Set((L.get(vf.id)||[]).concat(b.id))]);P.forEach(y=>{if(y===b||y===vf)return;const l=L.get(y.id);if(l&&l.includes(b.id))L.set(y.id,[...new Set(l.filter(i=>i!==b.id).concat(old))])});idle.add(b.id)}}}});
   /* owner 2026-12-10 ("material receival 11th, VMC on 8th"): no plate is machined before its steel is in. Every plate operation except
@@ -12491,13 +12505,19 @@ function pplDayFill(){if(!me||!plans.length||!(pplEd()||isRole("Admin","Director
   if(n){savePlans();try{pplRequeue()}catch(e){console.error(e)}}return n}
 setTimeout(()=>{try{pplClockFill()}catch(e){console.error(e)}try{pplDayFill()}catch(e){console.error(e)}},3500);
 /* running plans (owner 2026-12-19): a few seconds after the app opens, a planner / Admin / Director takes the open Program cross checking steps out of every
-   open plan and saved it; the plate's VMC finishing then follows Rough grinding + Finishing programming (moved up by pplFlow), and the queues run again */
+   open plan and saved it; the plate's VMC finishing then follows VMC roughing + Finishing programming (moved up by pplFlow), and the queues run again */
 function pplPccFill(){if(!me||!plans.length||!(pplEd()||isRole("Admin","Director")))return 0;const at=new Date().toISOString();let n=0;
   pplLive().forEach(p=>{try{const x=pplPccDrop(p);if(!x.length)return;n++;p.at=at;p.by=me.name;
     const ids=(p.steps||[]).filter(s=>x.some(c=>c.plate===s.plate)&&/finishing programming|rough\w* grind/i.test(String(s.op||""))).map(s=>s.id);let mv=[];try{if(ids.length)mv=pplFlow(p,ids)}catch(e){console.error(e)}
     if(mv.length)pplLog(p,`Linked steps re-dated after removing program cross checking: ${mv.length}`)}catch(e){console.error(e)}});
   if(n){savePlans();try{pplRequeue()}catch(e){console.error(e)}}return n}
-setTimeout(()=>{try{pplPccFill()}catch(e){console.error(e)}},3800);
+setTimeout(()=>{try{pplPccFill()}catch(e){console.error(e)}try{pplVfFill()}catch(e){console.error(e)}},3800);
+/* running plans (owner 2026-12-20): once per open plan, a planner / Admin / Director re-dates what follows each plate's VMC roughing and Finishing programming,
+   so VMC finishing follows VMC roughing and Rough grinding follows VMC finishing (pplFlow: done / started steps stay); p.vfR marks the plan as done */
+function pplVfFill(){if(!me||!plans.length||!(pplEd()||isRole("Admin","Director")))return 0;const at=new Date().toISOString();let n=0;
+  pplLive().forEach(p=>{try{if(p.vfR)return;p.vfR=1;const ids=(p.steps||[]).filter(s=>s.g==="op"&&/^\s*(vmc rough|finishing programming)/i.test(String(s.op||""))).map(s=>s.id);let mv=[];
+    try{if(ids.length)mv=pplFlow(p,ids)}catch(e){console.error(e)}if(mv.length){n++;p.at=at;p.by=me.name;pplLog(p,`VMC finishing now after VMC roughing, Rough grinding after VMC finishing: ${mv.length} step${mv.length===1?"":"s"} re-dated`)}}catch(e){console.error(e)}});
+  if(n){savePlans();try{pplRequeue()}catch(e){console.error(e)}}return n}
 /* a Done tick on the PDI step opens the PDI window; Dispatched waits for the PDI. false = stop the tick */
 function pplDoneGate(p,s){if(pplIsPdi(s)){setTimeout(()=>pdiWin(p.id),0);return false}if(pplIsDsp(s)&&!pdiOk(pplRec(p.id)||p)){pdiStop(p.id);return false}return true}
 const pdiWhoTxt=p=>{const s=pdiStep(p),w=s?s.who:(()=>{const r=pdiRows().find(r=>r.p===p);return r?pdiSug(r):""})();return`QC${w?" · "+w:""}`};
@@ -14658,7 +14678,7 @@ function pplMTo(W){const n=x=>{const v=pplNums(String(x??""))[0];return v==null?
   const mop={};(W.mop||[]).forEach(r=>{if(r.m&&r.names.length)mop[r.m]=[...new Set(r.names)]});
   const out={};(W.out||[]).forEach(r=>{if(!r.op)return;const d=n(r.d),t=n(r.t);out[r.op]={v:String(r.v||"").trim(),d:d===""?3:d,t:t===""?1:t,al:r.al?1:0}});
   const steel={};String(W.cal.steel||"").split(/[,;\n]+/).forEach(x=>{const m=x.match(/^\s*(.+?)\s*=\s*([\d.]+)\s*$/);if(m)steel[m[1]]=+m[2]});
-  return{tt,after,opTeam,plNo,rgAll:1,only,szr,msz,mop,out,steel:Object.keys(steel).length?steel:PPL_STEEL0,benchIdle:W.cal.benchIdle==="0"||W.cal.benchIdle===0?0:1,hol:[...new Set(W.cal.hol.filter(Boolean))].sort(),off:+W.cal.off,offV:2,shifts:(W.shifts||[]).filter(r=>r.n&&r.from&&r.to).map(r=>[r.n,r.from,r.to]),opAfter:String(W.cal.opAfter||"").trim(),bigMin:W.cal.bigMin===""||W.cal.bigMin==null?300:Math.max(0,+W.cal.bigMin||0),big:String(W.cal.big||"").split(/[,;\n]+/).map(x=>x.trim()).filter(Boolean),
+  return{tt,after,opTeam,plNo,rgAll:1,vfV:1,only,szr,msz,mop,out,steel:Object.keys(steel).length?steel:PPL_STEEL0,benchIdle:W.cal.benchIdle==="0"||W.cal.benchIdle===0?0:1,hol:[...new Set(W.cal.hol.filter(Boolean))].sort(),off:+W.cal.off,offV:2,shifts:(W.shifts||[]).filter(r=>r.n&&r.from&&r.to).map(r=>[r.n,r.from,r.to]),opAfter:String(W.cal.opAfter||"").trim(),bigMin:W.cal.bigMin===""||W.cal.bigMin==null?300:Math.max(0,+W.cal.bigMin||0),big:String(W.cal.big||"").split(/[,;\n]+/).map(x=>x.trim()).filter(Boolean),
     pre:W.pre.filter(r=>r.op).map(r=>[r.op,r.dept||"",r.role||""].concat(r.child?[1]:[])),ops:W.ops.filter(r=>r.op).map(r=>{const a=[r.op,r.dept||"",r.role||"",r.mt||"",r.pref.join(", ")],h=n(r.hrs);if(h||r.pl)a.push(h||"");if(r.pl)a.push(r.pl);return a}),
     post:W.post.filter(r=>r.op).map(r=>[r.op,r.dept||"",r.role||""]),plates:[...new Set(W.plates.map(r=>String(r.n||"").trim()).filter(Boolean))],team,
     round:[...new Set(W.plates.filter(r=>r.r).map(r=>String(r.n||"").trim()).filter(Boolean))],noCyl:W.ops.some(r=>pplCylOp(r.op))?0:1,noOcc:W.post.some(r=>pplOccOp(r.op))?0:1,cproute:(W.cpr||[]).filter(r=>r.t&&String(r.op||"").trim()).map(r=>[r.t,r.s||"p",String(r.op).trim(),String(r.dept||"").trim(),String(r.out||"").trim(),"",r.ig?1:0]),
@@ -14689,8 +14709,8 @@ function pplMTbl(k,cols,o){o=o||{};const R=pplMW[k],ED=pplEd(),at=(i,f)=>`data-m
 function pplMRF(W){const ix=n=>W.ops.findIndex(r=>key(r.op)===key(n)),row=a=>Object.assign(JSON.parse(JSON.stringify(PPL_MBLANK.ops)),{op:a[0],dept:a[1],role:a[2],mt:a[3]||"",pref:pplSplitL(a[4])}),D=n=>PPL_OPS0.find(a=>a[0]===n);
   const fg=W.ops[ix("Final grinding")],rg=row(D("Rough grinding"));if(fg&&fg.pref.length)rg.pref=fg.pref.slice();
   let r=ix("VMC roughing");if(r<0){W.ops.unshift(row(D("VMC roughing")));r=0}if(ix("Roughing programming")<0){W.ops.splice(r,0,row(D("Roughing programming")));r++}
-  if(ix("Rough grinding")<0)W.ops.splice(r+1,0,rg);if(ix("Finishing programming")<0)W.ops.splice(ix("Rough grinding")+1,0,row(D("Finishing programming")));
-  const f=W.ops[ix("Finishing programming")];if(f&&!f.after.length)f.after=["Roughing programming"];const v=W.ops[ix("VMC finishing")];if(v&&!v.after.length)v.after=["Rough grinding","Finishing programming"];
+  if(ix("Finishing programming")<0)W.ops.splice(r+1,0,row(D("Finishing programming")));if(ix("Rough grinding")<0){const v=ix("VMC finishing");W.ops.splice(v<0?ix("Finishing programming")+1:v+1,0,rg)}
+  const f=W.ops[ix("Finishing programming")];if(f&&!f.after.length)f.after=["Roughing programming"];const v=W.ops[ix("VMC finishing")];if(v&&!v.after.length)v.after=["VMC roughing","Finishing programming"];const g=W.ops[ix("Rough grinding")];if(g&&!g.after.length&&ix("VMC finishing")>=0)g.after=["VMC finishing"];
   /* a plate with no VMC roughing has no roughing program or rough grinding either */
   (W.plNo||[]).forEach(x=>{if(x.ops.some(o=>key(o)===key("VMC roughing")))["Roughing programming","Rough grinding"].forEach(o=>{if(!x.ops.some(y=>key(y)===key(o)))x.ops.push(o)})});
   const gone=new Set(["PROGRAMMING","PROGRAM CROSS CHECKING"]);W.pre=W.pre.filter(x=>!gone.has(key(x.op)));if(W.tt)W.tt=W.tt.filter(x=>key(x.act)!=="PROGRAMMING");if(gone.has(key(W.cal.opAfter||"")))W.cal.opAfter=PPL_OPAFTER0;
@@ -14715,7 +14735,7 @@ function pplMastHTML(){if(!pplMW)pplMW=pplMFrom(pplSet());const W=pplMW,C=pplMCt
   const after=()=>[["Final data","Final data"]].concat(C.all.map(x=>[x,x])),dept={f:"dept",l:"Department",t:"sel",o:()=>deps,bad:C.badDept},role={f:"role",l:"Who (Stage 1)",t:"sel",o:()=>roles};
   const rfMiss=ED&&!W.ops.some(r=>/roughing programming/i.test(r.op));
   const tab=pplMTab==="ops"?`${rfMiss?`<div class="note" style="background:var(--b-fff8e6,#fff8e6);border:1px solid var(--l-f0c36d,#f0c36d);border-radius:8px;padding:8px 10px;margin-bottom:8px">Roughing and finishing each come in 3 processes: <b>Programming → VMC → Grinding</b>, per plate. These masters still have one Programming for the whole mould and no grinding between roughing and finishing.
-      <button class="btn" type="button" id="pplm-rf" style="margin-left:6px">Add Roughing programming, Rough grinding, Finishing programming</button></div>`:""}<div class="note">One row per column of the plates grid, in this order. Each plate goes column by column; Starts after (same plate) changes that, e.g. VMC finishing waits for Rough grinding + Finishing programming, so the finishing program is made while the plate is on roughing. Preferred machines are tried first by ⚙ Auto machines. Usual hours fill Hours in a new plan, so Machine load shows the load. Machines from: empty = the project's own plant; pick another plant when that work is done there (e.g. gun drilling at Plant 1). Gun drilling always takes Plant 1 machines, as Plant 1 people pick the gun drill.</div>
+      <button class="btn" type="button" id="pplm-rf" style="margin-left:6px">Add Roughing programming, Rough grinding, Finishing programming</button></div>`:""}<div class="note">One row per column of the plates grid, in this order. Each plate goes column by column; Starts after (same plate) changes that, e.g. VMC finishing waits for VMC roughing + Finishing programming, so the finishing program is made while the plate is on roughing; Rough grinding then comes after VMC finishing. Preferred machines are tried first by ⚙ Auto machines. Usual hours fill Hours in a new plan, so Machine load shows the load. Machines from: empty = the project's own plant; pick another plant when that work is done there (e.g. gun drilling at Plant 1). Gun drilling always takes Plant 1 machines, as Plant 1 people pick the gun drill.</div>
       ${pplMTbl("ops",[{f:"op",l:"Operation",t:"txt",w:"160px"},dept,role,{f:"mt",l:"Machine type",t:"sel",o:()=>C.types},{f:"pref",l:"Preferred machines (in order)",t:"chips",o:r=>C.macsOf(r&&r.pl),bad:C.badMac},{f:"hrs",l:"Usual hours / plate",t:"num"},{f:"pl",l:"Machines from",t:"sel",o:()=>plants().map(x=>[x.id,x.short||x.id])},{f:"after",l:"Starts after (same plate)",t:"chips",o:r=>W.ops.map(x=>x.op).filter(n=>n&&(!r||n!==r.op)),bad:x=>W.ops.some(o=>o.op===x)||C.all.includes(x)?"":"No such operation"}],{add:"operation"})}`
     :pplMTab==="steps"?`<h3 class="sec" style="margin:0">Before the plates (design, purchase, programming)</h3><div class="note">Starts after: the step(s) it waits for, or Final data. Two or more = waits for all of them (e.g. Core assembly after CMM + 2D child part receival); a plate operation = that operation on every plate. Empty = the step above. "Child parts only" steps are left out when the project has no child parts.</div>
       ${pplMTbl("pre",[{f:"op",l:"Step",t:"txt",w:"200px"},dept,role,{f:"child",l:"Child parts only",t:"chk"},{f:"after",l:"Starts after",t:"chips",o:r=>after().filter(x=>!r||x[0]!==r.op),bad:v=>v&&v!=="Final data"&&!C.all.includes(v)?"No such step":""}],{add:"step"})}

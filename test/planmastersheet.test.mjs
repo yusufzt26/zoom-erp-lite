@@ -13,7 +13,7 @@ const OPS = body("const PPL_OPS0=", "\n/*");
 assert.ok(OPS.indexOf("Finishing programming") < OPS.indexOf("VMC finishing") && !OPS.includes("Program cross checking"), "owner 2026-12-19: no program cross checking step");
 const AF = body("const PPL_AFTER0=", "const PPL_STEEL0");
 [['"VMC roughing":"Roughing programming + Material received (after pre-machining)"', "roughing waits for steel"], ['"Core assembly":"CMM + 2D child part receival"', "core after CMM + child parts"],
- ['"Pre assembly":"2D child part receival"', "pre assembly"], ['"Child parts suiting":"CMM"', "suiting after CMM"], ['"VMC finishing":"Rough grinding + Finishing programming"', "finishing waits for rough grinding + finishing program"],
+ ['"Pre assembly":"2D child part receival"', "pre assembly"], ['"Child parts suiting":"CMM"', "suiting after CMM"], ['"VMC finishing":"VMC roughing + Finishing programming"', "finishing waits for VMC roughing + finishing program (owner 2026-12-20)"],
  ['"BOM":"Final data"', "BOM day 1"], ['"BOP order":"BOP release"', "BOP order"], ['"VMC child part order":"VMC child part gang release"', "gang before order"]].forEach(([s, m]) => assert.ok(AF.includes(s), m));
 assert.ok(app.includes('const PPL_STEEL0={"C-45":2,"P20":3,"Other":4};'), "steel days by grade");
 // links: "A + B" waits for all; bench in idle gap
