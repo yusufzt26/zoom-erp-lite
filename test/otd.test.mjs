@@ -45,7 +45,7 @@ assert.ok(app.includes('<button type="button" data-dtab="otd" aria-pressed="fals
 assert.ok(app.includes('["Dashboard","dbotd","Dashboard: On-time delivery of dispatched moulds'), "tick in Users & rights > Dashboard");
 assert.ok(app.includes('on("dbotd",J.some(x=>/^sales\\b/.test(x))||hs("ppl.create")||hs("ppl.edit")||hs("req.check")'), "default: boss, sales, planner, HODs");
 assert.ok(app.includes('u.rights.includes("db2")') && app.includes('"db1","db2",') && app.includes("u.prDb2?x:dbOtdAdd(x,u)"), "rights saved before the tick still get its default");
-assert.ok(app.includes('has("dbemp.view")||otdSee()))'), "the tick or own steps alone open the Dashboard page");
+assert.ok(app.includes('has("dbemp.view")||otdSee()||'), "the tick or own steps alone open the Dashboard page");
 assert.ok(app.includes("<div data-otdgo=\"1\"") && app.includes('if(e.target.closest("[data-otdgo]")&&otdCo()){dashTab="otd";otdV="co"'), "Projects dashboard 'Dispatched this month' tile opens it");
 // owner 2026-12-19 "add on time delivery chart of the user to them" + "let this also be present" (company charts): Mine | Company switch
 assert.ok(app.includes('if(dashTab==="otd"&&otdMine()){') && app.includes('P.innerHTML=otdSw()+otdMyHTML();') && app.includes('P.innerHTML=otdSw()+otdHTML();'), "Mine view, switch on both");

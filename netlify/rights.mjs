@@ -13,7 +13,8 @@ const MODS=[["Purchase","req","Purchase requests","vced"],["Purchase","est","Mak
   ["Dashboard","dbhqm","Home: HR, Maintenance and QC right now","v"],["Dashboard","dbflow","Home: Request flow (with checker, approver, POs)","v"],
   ["Dashboard","dbco","Dashboard: Company performance","v"],["Dashboard","dbemp","Dashboard: Employees (whole plant needs Efficiency: see everyone; else own team)","v"],
   ["Dashboard","dbpj","Projects dashboard (also needs Project list Part A or Part B View)","v"],["Dashboard","dbpjm","Projects dashboard: order value, budget used, money (also needs Part A View)","v"],
-  ["Dashboard","dbotd","Dashboard: On-time delivery of dispatched moulds (customer date also needs Project list Part A View)","v"]];
+  ["Dashboard","dbotd","Dashboard: On-time delivery of dispatched moulds (customer date also needs Project list Part A View)","v"],
+  ["Dashboard","dbtool","Dashboard: Tools & cutters of their department (in store and issued to them)","v"]];
 const ACTS=[["v","view","View"],["c","create","Create"],["e","edit","Edit"],["d","delete","Delete"]];
 const APPROVALS=[["req.check","Approve or send back purchase requests (department head)","For their own department"],["req.approve","Approve requests left from the older two-step flow (director)","Any department"],["req.all","See all departments' requests","Check any department if also allowed to check"],["po.approve","Approve and sign POs","Their signature goes on the PO"],["sales.all","See all salespeople's enquiries","Otherwise only their own"],["eff.team","Efficiency: see their team's scores","People of their own department and whose requests they approve"],["eff.all","Efficiency: see everyone's scores","Company score, each role and every person"],["st.give","Give special tasks to HODs","On My dashboard; Admin and Director always can"]];
 const ALL_KEYS=[...MODS.flatMap(([,m,,a])=>ACTS.filter(([c])=>a.includes(c)).map(([,x])=>m+"."+x)),...APPROVALS.map(a=>a[0])];
@@ -33,8 +34,8 @@ Object.keys(ROLE_RIGHTS).forEach(r=>{if(r!=="Admin")ROLE_RIGHTS[r]=dashAdd(ROLE_
 /* SHOP PC (owner 2026-12-17): one shared login per department + plant for a PC on the shop floor. It opens only /floor (public/floor.html), where
    each person of that department picks their name and sees their own machine jobs and plan steps with Start / Done. The server gives it no ERP data. */
 const SHOP_PC="Shop PC";ROLE_RIGHTS[SHOP_PC]=[];
-const baseRights=u=>{if(!u)return[];if(Array.isArray(u.rights)&&u.rights.includes("db2"))return baseRights0(u);const c=DBC.get(u),h=dbHods();
-  if(c&&c.r===u.rights&&c.ro===u.role&&c.d===u.dept&&c.h===h)return c.v;const v=Array.isArray(u.rights)&&u.rights.includes("db1")?dbOtdAdd(baseRights0(u),u):dbAdd(baseRights0(u),u);DBC.set(u,{r:u.rights,ro:u.role,d:u.dept,h,v});return v};
+const baseRights=u=>{if(!u)return[];if(Array.isArray(u.rights)&&u.rights.includes("db3"))return baseRights0(u);const c=DBC.get(u),h=dbHods();
+  if(c&&c.r===u.rights&&c.ro===u.role&&c.d===u.dept&&c.h===h)return c.v;const v=Array.isArray(u.rights)&&u.rights.includes("db1")?dbToolAdd(u.rights.includes("db2")?baseRights0(u):dbOtdAdd(baseRights0(u),u),u):dbAdd(baseRights0(u),u);DBC.set(u,{r:u.rights,ro:u.role,d:u.dept,h,v});return v};
 /* has() runs this many times a click: the added dashboard ticks are kept per person until their rights, job, department or the HOD list change */
 const DBC=new WeakMap(),dbHods=()=>{try{return M&&M.hods}catch(e){return null}};
 const baseRights0=u=>{if(!u)return[];if(Array.isArray(u.rights))return u.rights.includes("v2")?(u.rights.includes("v3")?u.rights.filter(k=>ALL_KEYS.includes(k)):dashAdd(u.rights.filter(k=>ALL_KEYS.includes(k)),u)):dashAdd(legToNew(u.rights),u);const r=ROLE_RIGHTS[u.role]||[];const x=isHrDept(u)?["hr.view","hr.create","hr.edit","emp.view","emp.create","emp.edit","att.view","att.create","att.edit","lv.view","lv.create","lv.edit","sal.view","sal.create","sal.edit","gate.view","gate.edit","adv.view","adv.edit","kz.view","kz.edit","fb.view","fb.edit"]:isQcDept(u)?["qc.view","qc.create","qc.edit"]:isMntDept(u)?["mnt.view","mnt.create","mnt.edit"]:isSecDept(u)?["gate.view","gate.edit"]:[];return x.length?[...new Set([...r,...x])]:r};
@@ -55,24 +56,28 @@ const dbDef=(u,a)=>{if(!u)return[];const s=new Set(a),hs=k=>(DB_AL[k]||[k]).some
   on("dbemp",hs("eff.all")||hs("eff.team")||/^(Department head|HOD)$/i.test(u.role||"")||(()=>{try{return effIsHod(u)}catch(e){return false}})());on("dbpj",hs("pja.view")||hs("pjb.view"));on("dbpjm",J.some(x=>/^(sales|accounts?)\b/.test(x)));
   /* On-time delivery (2026-12-16): Director/Admin, Sales, the planner, HODs */
   on("dbotd",J.some(x=>/^sales\b/.test(x))||hs("ppl.create")||hs("ppl.edit")||hs("req.check")||/^(Department head|HOD)$/i.test(u.role||"")||(()=>{try{return effIsHod(u)}catch(e){return false}})());
+  /* Tools & cutters (owner 2026-12-20: "for VMC HOD and CAM programmers"): VMC and CAM departments, the store (they issue them) */
+  on("dbtool",J.some(x=>/^(vmc|cam)\b|machining|programm/.test(x))||hs("stock.create")||hs("stock.issue"));
   return R};
 /* rights saved after "db1" but before the On-time delivery tick existed (no "db2" mark, or u.prights without u.prDb2) get its default too */
 const dbOtdAdd=(a,u)=>a.includes("dbotd.view")||!dbDef(u,a).includes("dbotd.view")?a:a.concat("dbotd.view");
+/* ... and rights saved before the Tools & cutters tick (no "db3" mark, or u.prights without u.prDb3) get that default */
+const dbToolAdd=(a,u)=>a.includes("dbtool.view")||!dbDef(u,a).includes("dbtool.view")?a:a.concat("dbtool.view");
 const dbAdd=(a,u)=>{const d=dbDef(u,a).filter(k=>ALL_KEYS.includes(k));return d.length?[...new Set(a.concat(d))]:a};
 
 const pRightsOn=u=>!!u&&u.role!=="Admin"&&!!u.prights&&typeof u.prights==="object"&&plants().some(p=>Array.isArray(u.prights[p.id]));
-const rightsIn=(u,pl)=>{if(!pRightsOn(u))return baseRights(u);const a=u.prights[pl||"P1"];if(!Array.isArray(a))return baseRights(u);const c=DBC.get(a),h=dbHods();if(c&&c.v3===u.prV3&&c.db===u.prDb&&c.db2===u.prDb2&&c.ro===u.role&&c.d===u.dept&&c.h===h)return c.v;
-  const v=(x=>u.prDb?(u.prDb2?x:dbOtdAdd(x,u)):dbAdd(x,u))((x=>u.prV3?x:dashAdd(x,u))(a.filter(k=>ALL_KEYS.includes(k))));DBC.set(a,{v3:u.prV3,db:u.prDb,db2:u.prDb2,ro:u.role,d:u.dept,h,v});return v};
+const rightsIn=(u,pl)=>{if(!pRightsOn(u))return baseRights(u);const a=u.prights[pl||"P1"];if(!Array.isArray(a))return baseRights(u);const c=DBC.get(a),h=dbHods();if(c&&c.v3===u.prV3&&c.db===u.prDb&&c.db2===u.prDb2&&c.db3===u.prDb3&&c.ro===u.role&&c.d===u.dept&&c.h===h)return c.v;
+  const v=(x=>u.prDb?(u.prDb3?x:dbToolAdd(u.prDb2?x:dbOtdAdd(x,u),u)):dbAdd(x,u))((x=>u.prV3?x:dashAdd(x,u))(a.filter(k=>ALL_KEYS.includes(k))));DBC.set(a,{v3:u.prV3,db:u.prDb,db2:u.prDb2,db3:u.prDb3,ro:u.role,d:u.dept,h,v});return v};
 
-const rSetBase=(u,arr)=>{const def=rJobDef(u),set=new Set(arr);if(arr.length===def.length&&def.every(x=>set.has(x)))delete u.rights;else u.rights=[...arr,"v2","v3","db1","db2",...(set.has("users.edit")?["page.users"]:[])]};
+const rSetBase=(u,arr)=>{const def=rJobDef(u),set=new Set(arr);if(arr.length===def.length&&def.every(x=>set.has(x)))delete u.rights;else u.rights=[...arr,"v2","v3","db1","db2","db3",...(set.has("users.edit")?["page.users"]:[])]};
 /* the person's job defaults: job rights + department extras + dashboard ticks from the old rules */
 const rJobDef=u=>baseRights(Object.assign({},u,{rights:undefined,prights:undefined}));
 function rSave(u,arr,pl){const PL=plants();
-  if(!pl){delete u.prights;delete u.prV3;delete u.prDb;delete u.prDb2;rSetBase(u,arr);return}
-  if(!pRightsOn(u))u.prights=Object.fromEntries(PL.map(p=>[p.id,baseRights(u).slice()]));else if(!u.prV3||!u.prDb||!u.prDb2)PL.forEach(p=>{if(Array.isArray(u.prights[p.id]))u.prights[p.id]=rightsIn(u,p.id)});u.prV3=1;u.prDb=1;u.prDb2=1;
+  if(!pl){delete u.prights;delete u.prV3;delete u.prDb;delete u.prDb2;delete u.prDb3;rSetBase(u,arr);return}
+  if(!pRightsOn(u))u.prights=Object.fromEntries(PL.map(p=>[p.id,baseRights(u).slice()]));else if(!u.prV3||!u.prDb||!u.prDb2||!u.prDb3)PL.forEach(p=>{if(Array.isArray(u.prights[p.id]))u.prights[p.id]=rightsIn(u,p.id)});u.prV3=1;u.prDb=1;u.prDb2=1;u.prDb3=1;
   u.prights[pl]=arr.slice();PL.forEach(p=>{if(!Array.isArray(u.prights[p.id]))u.prights[p.id]=baseRights(u).slice()});
   const L=PL.map(p=>u.prights[p.id]),uni=ALL_KEYS.filter(k=>L.some(a=>a.includes(k)));
-  if(L.every(a=>a.length===L[0].length&&a.every(k=>L[0].includes(k)))){delete u.prights;delete u.prV3;delete u.prDb;delete u.prDb2}rSetBase(u,uni)}
+  if(L.every(a=>a.length===L[0].length&&a.every(k=>L[0].includes(k)))){delete u.prights;delete u.prV3;delete u.prDb;delete u.prDb2;delete u.prDb3}rSetBase(u,uni)}
 
 return { ALL_KEYS, ROLE_RIGHTS, baseRights, pRightsOn, rightsIn, rSave };
 }
