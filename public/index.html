@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#1d3346">
-<meta name="zt-build" content="d48ec2b9229d">
+<meta name="zt-build" content="43b42654ae8b">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/favicon.png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
@@ -1100,6 +1100,7 @@ setTimeout(function(){var b=document.body;if(b&&!b.classList.contains("ready")&&
   <div class="stack" id="homeOv">
   <div class="qacts" id="homeQuick" aria-label="Quick actions"></div>
   <div class="kpis" id="homeKpi"></div>
+  <div id="homeMyAtt" hidden></div>
   <div id="homeHqm" hidden></div>
   <div class="panel dchart" id="homeChart" hidden></div>
   <h2 class="sec" id="homeCardsH">Your work</h2>
@@ -18491,8 +18492,10 @@ function dashMine(U){const MS=dashMonths(),inP=inMS(MS),t=today(),cm=t.slice(0,7
       [chartBox("Cash received and paid by month","",vBars(MS,[{name:"Received",c:"var(--s3)",vals:byMonth(MS,C.filter(c=>c.type!=="out"),c=>c.date,c=>c.amt)},{name:"Paid",c:"var(--s2)",vals:byMonth(MS,C.filter(c=>c.type==="out"),c=>c.date,c=>c.amt)}],{money:true})),
        chartBox("Where the cash went","Paid in the period, by head",hBars(Object.entries(heads).sort((a,b)=>b[1]-a[1]).slice(0,8).map(([k,v],i)=>({label:k,val:v,c:SC[i%8]})),{money:true,empty:"No cash paid in this period."}))])}
 
+  /* own department's attendance today (owner 2026-12-20) */
+  let at="";try{daU=U;const a=myAttTile("mine");if(a)at=`<h2 class="sec dsec">${self?"My department":"Their department"} today<span class="note"> · attendance, ${esc(dmy(t))}</span></h2><div class="kpis">${a}</div>${daOpen.mine?deptDayHtml(t,"mine"):""}`}catch(e){console.error(e)}
   let cs="";try{cs=clearSec(u,self)}catch(e){console.error(e);cs=`<div class="note">The to-clear chart could not be worked out: ${esc(e&&e.message||e)}</div>`}
-  return`${cs}<h2 class="sec dsec">${self?"My work":esc(U)+"'s work"}<span class="note"> · ${esc(u.role||"")}${u.dept?" · "+esc(u.dept):""}</span></h2>${h}<div class="dgrid">${charts.join("")}</div>${sec.join("")}`}
+  return`${at}${cs}<h2 class="sec dsec">${self?"My work":esc(U)+"'s work"}<span class="note"> · ${esc(u.role||"")}${u.dept?" · "+esc(u.dept):""}</span></h2>${h}<div class="dgrid">${charts.join("")}</div>${sec.join("")}`}
 
 /* ---------- company overview ---------- */
 /* company money figures for the plant picked in the header (all plants when none) */
@@ -18816,6 +18819,8 @@ function renderHome(){
   const seen=new Set(),QA=HQA.filter(([v,,t,,nw,ok])=>{if(!can(v)||seen.has(t)||(nw==="rgp"&&!has("rgp.manage"))||(v==="po"&&!has("po.create"))||(ok&&!ok()))return false;seen.add(t);return true}).slice(0,10);
   $("#homeQuick").innerHTML=QA.map(([v,ic,t,d,nw],i)=>`<button type="button" class="qact" data-qa="${i}" data-go="${v}"${nw?` data-new="${nw}"`:""}><b><i aria-hidden="true">${ic}</i>${esc(t)}</b><span>${esc(d)}</span></button>`).join("");
   const K=[];
+  /* own department's attendance today (owner 2026-12-20); Director/Admin see every department on the Today tab */
+  {let a="";if(!isBoss())try{a=myAttTile("myh")}catch(e){console.error(e)}if(a)K.push(a);const B=$("#homeMyAtt");if(B){let h="";if(a&&daOpen.myh)try{h=deptDayHtml(today(),"myh")}catch(e){console.error(e)}B.innerHTML=h;B.hidden=!h}}
   if(homeSee("sal")){K.push(kpi("Sales this month",kpiL(D.salesM),trendTxt(D.salesM,D.salesPM),{go:"inv",gst:gstTxt(D.salesM,D.salesMG),split:hSplit("salesM")}));K.push(kpi("Sales this year (FY)",kpiL(D.salesFY),`${dmy(D.fs)} to today, before GST`,{go:"inv",gst:gstTxt(D.salesFY,D.salesFYG),split:hSplit("salesFY")}));
     K.push(kpi("To collect",kpiL(D.recv),D.old>0.5?`${kpiL(D.old)} older than 60 days${D.TL?" · "+tlHint():""}`:obHint("cust",D)||"from customers",{go:obGo("cust",D)||"inv",tone:D.recv>0.5?"warn":"",split:hSplit("recvP",D.recv)}))}
   if(homeSee("pay"))K.push(kpi("To pay",kpiL(D.payb),obHint("sup",D)||"to vendors",{go:obGo("sup",D)||"acct",split:hSplit("paybP",D.payb)}));
@@ -18914,16 +18919,36 @@ function briefHtml(){const day=bDay(),t=today(),y=addDays(t,-1),B=briefData(day)
 /* ---------- Attendance by department for one day (owner 2026-12-05: HR, Director and Admin see at a glance how many are absent
    in each department). Home > Today (follows the brief's day) and HR > Attendance (own date). Plant picked at the top; with both
    plants, each plant gets its own block and a total. Click a number to see the names. Uses the same day rules as the attendance grid. ---------- */
-let daSel="",daAttDay="";const daOpen={home:false,att:false};
+let daSel="",daAttDay="";const daOpen={home:false,att:false,myh:false,mine:false};
 /* owner 2026-12-05: a small tile like the other figures; the department table opens only when it is clicked */
-function deptSets(day){const PL=splitPlants()?plants():null;return PL?PL.map(p=>({p,R:withPlant(p.id,()=>deptDayData(day))})):[{p:null,R:deptDayData(day)}]}
+function deptSets(day,where){const F=daF(where),f=F&&F.f,ck=F?[DGEN,day,curPlant,where,F.id,Math.floor(Date.now()/3e5)].join("|"):"";if(F&&daSetC.k===ck)return daSetC.v;
+  const PL=splitPlants()?plants():null;let v=PL?PL.map(p=>({p,R:withPlant(p.id,()=>deptDayData(day,f))})):[{p:null,R:deptDayData(day,f)}];
+  if(F){if(PL)v=v.filter(x=>x.R.length);daSetC={k:ck,v}}return v}
+/* ---------- Own department's attendance (owner 2026-12-20: "for every HOD and user dashboard, let the user and HOD see attendance report,
+   presence and absenteeism for the day", "only for their own department"). Home (people who do not get the Today brief) and My dashboard.
+   Department = the user's department in Users & rights, every department they are HOD of (Masters > Departments), and, for an HOD, the people
+   who report to them (Employee master > Reports to). No department set: the department of the employee with their name. ---------- */
+let daSetC={k:""},daU="";
+function attScope(u){if(!u||!u.name)return null;const D=new Set();if(String(u.dept||"").trim())D.add(String(u.dept).trim());
+  (M.depts||[]).forEach(d=>{if(d&&d.name&&sameName(d.hod,u.name))D.add(d.name)});
+  if(!D.size){const e=emps.find(x=>x&&key(x.name)===key(u.name)&&String(x.dept||"").trim());if(e)D.add(String(e.dept).trim())}
+  const DL=[...D],hod=effIsHod(u);if(!DL.length&&!hod)return null;
+  const f=e=>DL.some(d=>pplDeptIs(e.dept,d))||(hod&&!!e.rep&&sameName(e.rep,u.name));
+  return{f,depts:DL,id:u.name+"|"+DL.join(",")}}
+function daF(where){if(where==="myh")return attScope(me);if(where==="mine")return attScope(M.users.find(x=>x.name===daU)||(me&&me.name===daU?me:null));return null}
+/* small tile: present of total for the user's own department(s); click opens the department table with names */
+function myAttTile(where){if(!HC())return"";const F=daF(where);if(!F)return"";const t=today(),S=deptSets(t,where),all=[].concat(...S.map(s=>s.R)),c=k=>all.reduce((n,r)=>n+r[k].length,0);
+  const n=c("n"),p=c("p"),a=c("a"),l=c("l"),nm=c("nm"),off=c("off"),lt=all.reduce((x,r)=>x+r.lt.length,0);
+  const d=n?[a&&fmt0(a)+" absent",l&&fmt0(l)+" on leave",lt&&fmt0(lt)+" late",nm&&fmt0(nm)+" not punched yet",off&&fmt0(off)+" off"].filter(Boolean).join(" · ")||"Everyone present":"Nobody of "+F.depts.join(", ")+" on the rolls";
+  const nm0=F.depts.length===1?F.depts[0]:F.depts.length?F.depts.length+" departments":"My team";
+  return`<button type="button" class="kpi${a?" warn":""}" data-datog="${where}" aria-expanded="${daOpen[where]}" title="${esc(F.depts.join(", "))}: click to see who is present, absent, late or on leave"><span class="t">${esc(nm0)}: present today</span><span class="n">${fmt0(p)} of ${fmt0(n)}</span><span class="d">${esc(d)}<br><b style="color:var(--accent)">${daOpen[where]?"Hide names ▴":"See names ▾"}</b></span></button>`}
 function deptTile(day,where){if(!HC())return"";const S=deptSets(day),t=today(),c=(R,k)=>R.reduce((n,r)=>n+r[k].length,0),all=[].concat(...S.map(s=>s.R)),a=c(all,"a"),n=c(all,"n"),l=c(all,"l"),nm=c(all,"nm");
   const d=[l&&fmt0(l)+" on leave",nm&&fmt0(nm)+(day===t?" not punched yet":" not marked")].filter(Boolean).join(" · ");
   const sp=S.length>1?`<span class="ksplit">${S.map(s=>`<span><i>${esc(s.p.short||s.p.name||s.p.id)}</i><b>${fmt0(c(s.R,"a"))} of ${fmt0(c(s.R,"n"))}</b></span>`).join("")}</span>`:"";
   return`<button type="button" class="kpi${a?" warn":""}" data-datog="${where}" aria-expanded="${daOpen[where]}" title="Click to see each department"><span class="t">Absent by department</span><span class="n">${fmt0(a)} of ${fmt0(n)}</span><span class="d">${d?esc(d)+"<br>":""}<b style="color:var(--accent)">${daOpen[where]?"Hide departments ▴":"See departments ▾"}</b></span>${sp}</button>`}
 const daKind=x=>{const s=x.st;return s==="P"||s==="HD"||s==="OD"?"p":s==="A"?"a":s==="L"||s==="LWP"?"l":s==="WO"||s==="H"?"off":"nm"};
-function deptDayData(day){const m=day.slice(0,7),i=+day.slice(8)-1,by={};
-  emps.filter(e=>inPlant(e)&&empWorkingIn(e,m)).forEach(e=>{let x=null;try{const r=empMonth(e,m);x=r&&r.days[i]}catch(err){}
+function deptDayData(day,f){const m=day.slice(0,7),i=+day.slice(8)-1,by={};
+  emps.filter(e=>inPlant(e)&&(!f||f(e))&&empWorkingIn(e,m)).forEach(e=>{let x=null;try{const r=empMonth(e,m);x=r&&r.days[i]}catch(err){}
     if(!x||x.st==="NA"||x.st==="coming")return;
     const d=String(e.dept||"").trim()||"No department",k=key(d),o=by[k]||(by[k]={dept:d,n:[],p:[],a:[],l:[],nm:[],off:[],lt:[],gp:[],hd:[]});
     o.n.push({e,x});o[daKind(x)].push({e,x});
@@ -18938,7 +18963,7 @@ function daWhy(k,x){const H=HC();
   if(k==="nm")return x.notYet?"🌙 night shift from "+H.ampm(x.notYet):x.mayNight?"🌙? may come for night":"";
   if(k==="p")return[x.st==="HD"?"½ day":x.st==="OD"?"on duty":"",x.in?"in "+H.ampm(x.in):"",x.lateMin&&x.late?"late "+H.dur(x.lateMin):""].filter(Boolean).join(" · ");return""}
 function deptDayHtml(day,where){const H=HC(),t=today();if(!H)return"";
-  const PL=splitPlants()?plants():null,sets=deptSets(day);
+  const OWN=daF(where),sets=deptSets(day,where),PL=splitPlants()&&(!OWN||sets.length>1)?plants():null;
   const cols=[["n","Total","On the rolls that day","All"],["p","Present","Present, half day or on duty","Pres."],["a","Absent","Absent","Abs."],["l","On leave","Leave (paid or unpaid)","Leave"],["nm",day===t?"Not punched yet":"Not marked",day===t?"No punch or entry yet, including night shifts that start later":"Nothing entered for this day",day===t?"Not in":"Not mkd"],["off","Off","Weekly off or holiday","Off"]];
   const tot=(R,name)=>{const o={dept:name,n:[],p:[],a:[],l:[],nm:[],off:[]};R.forEach(r=>cols.forEach(([k])=>{o[k]=o[k].concat(r[k])}));return o};
   const row=(pid,r,cls)=>{const id=pid+"|"+r.dept+"|";const open=cols.find(([k])=>daSel===id+k);
@@ -18955,10 +18980,10 @@ function deptDayHtml(day,where){const H=HC(),t=today();if(!H)return"";
   const nmRows=[].concat(...sets.map(s=>(PL&&s.R.some(r=>NC.some(([k])=>r[k].length))?[`<tr class="dapl"><th colspan="${NC.length+1}">${esc(s.p.short||s.p.name||s.p.id)}</th></tr>`]:[]).concat(s.R.filter(r=>NC.some(([k])=>r[k].length)).map(r=>`<tr><td>${esc(r.dept)}</td>${NC.map(([k,l])=>`<td data-l="${esc(l)}"${r[k].length?"":` class="nm0"`}>${nmCell(k,r[k])}</td>`).join("")}</tr>`))));
   const nmN=k=>all.reduce((n,r)=>n+r[k].length,0);
   const names=all.length?`<h3 class="sec" style="font-size:14px;margin:12px 0 0">Who: absent, late coming, leave, gate pass, half day</h3>${nmRows.length?`<div class="tablebox"><table class="da danm"><thead><tr><th>Department</th>${NC.map(([k,l])=>`<th>${esc(l)} (${nmN(k)})</th>`).join("")}</tr></thead><tbody>${nmRows.join("")}</tbody></table></div>`:`<div class="note">Nobody absent, late, on leave, on gate pass or on half day ${esc(day===t?"today":"that day")}.</div>`}`:"";
-  return`<div class="panel stack dabox" data-dabox="${where}" data-daday="${day}"><div class="row" style="flex-wrap:wrap;gap:8px;align-items:center"><h2 class="sec" style="margin:0">Attendance by department</h2><span class="note">${esc(lbl)}${curPlant?" · "+esc(plantName(curPlant))+" only":""} · ${abs?`<b style="color:var(--danger)">${abs} absent</b>`:"nobody absent"} of ${G.n.length}</span><span style="flex:1"></span>${where==="att"?`<input type="date" id="da-date" value="${day}" max="${t}" aria-label="Day" style="width:auto">`:""}${where==="home"&&can("att")?`<button type="button" class="linkbtn" data-go="att">Open attendance →</button>`:""}<button type="button" class="btn" data-datog="${where}">Close</button></div>
+  return`<div class="panel stack dabox" data-dabox="${where}" data-daday="${day}"><div class="row" style="flex-wrap:wrap;gap:8px;align-items:center"><h2 class="sec" style="margin:0">${OWN?"Attendance: "+esc(OWN.depts.join(", ")||"my team"):"Attendance by department"}</h2><span class="note">${esc(lbl)}${curPlant?" · "+esc(plantName(curPlant))+" only":""} · ${abs?`<b style="color:var(--danger)">${abs} absent</b>`:"nobody absent"} of ${G.n.length}</span><span style="flex:1"></span>${where==="att"?`<input type="date" id="da-date" value="${day}" max="${t}" aria-label="Day" style="width:auto">`:""}${(where==="home"||where==="myh"||where==="mine")&&can("att")?`<button type="button" class="linkbtn" data-go="att">Open attendance →</button>`:""}<button type="button" class="btn" data-datog="${where}">Close</button></div>
   ${all.length?`<div class="tablebox"><table class="da"><thead><tr><th>Department</th>${cols.map(([,l,ti,sh])=>`<th class="num" title="${esc(ti)}"><span class="dal">${esc(l)}</span><span class="das">${esc(sh)}</span></th>`).join("")}</tr></thead><tbody>${body}</tbody></table></div><div class="note">Click a number to see the names.</div>${names}`:`<div class="empty">No employees on the rolls ${esc(lbl)}${curPlant?" in "+esc(plantName(curPlant)):""}.</div>`}</div>`}
 document.addEventListener("click",ev=>{const g=ev.target.closest&&ev.target.closest("[data-datog]");if(!g)return;const w=g.dataset.datog;daOpen[w]=!daOpen[w];daSel="";
-  if(w==="home")renderHome();else renderAtt();if(daOpen[w]){const b=document.querySelector(`[data-dabox="${w}"]`);if(b)b.scrollIntoView({block:"nearest",behavior:"smooth"})}});
+  if(w==="home"||w==="myh")renderHome();else if(w==="mine")renderDash();else renderAtt();if(daOpen[w]){const b=document.querySelector(`[data-dabox="${w}"]`);if(b)b.scrollIntoView({block:"nearest",behavior:"smooth"})}});
 document.addEventListener("click",ev=>{const b=ev.target.closest&&ev.target.closest("[data-da]");if(!b)return;const box=b.closest("[data-dabox]");if(!box)return;
   daSel=daSel===b.dataset.da?"":b.dataset.da;box.outerHTML=deptDayHtml(box.dataset.daday,box.dataset.dabox)});
 document.addEventListener("change",ev=>{if(ev.target.id!=="da-date")return;const v=ev.target.value;daAttDay=!v||v>=today()?"":v;daSel="";const box=ev.target.closest("[data-dabox]");if(box)box.outerHTML=deptDayHtml(daAttDay||today(),"att")});
