@@ -272,9 +272,9 @@
       next: "Who gets which document is set on the party's **Contacts** (Masters).", go: ["home", "#btn-mymail", "Open My email"] },
 
     /* ---------- Production ---------- */
-    { id: "job-card", app: "erp", sec: "Production", t: "How do I make a job card and update operations?", k: "job card production operations running done machine hours mould",
-      s: ["Open **Production**, click **+ New job card**.", "Pick the job No., add the operations with machine and planned hours.", "As work moves, mark each operation **Running** and **Done**."],
-      next: "The board shows jobs due in 7 days, past due and hours pending by machine.", go: ["prod", "#btn-job-new", "Open Production"] },
+    { id: "job-card", app: "erp", sec: "Production", t: "Where did the Production page, Job board and job cards go?", k: "job card job board production page running now machine load jobs on the floor removed where",
+      s: ["The Production page (Job board, its Machine load and Running now) was removed on 20 Dec 2026: the plan already shows all of it.", "Where a project stands: **Sales > Projects** or **Project planning > Board / Gantt**.", "Machine hours: **Project planning > Machine load**. Steps started now: **Project planning > Running now**.", "Daily production log stays where it was."],
+      go: ["ppl", "", "Open Project planning"] },
 
     /* ---------- Masters and Admin ---------- */
     { id: "party-new", app: "erp", sec: "Masters", t: "How do I add a new customer or supplier and their contacts?", k: "new customer new supplier vendor party add gstin contact master",
