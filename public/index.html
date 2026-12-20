@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#1d3346">
-<meta name="zt-build" content="f1e5d32b4ce4">
+<meta name="zt-build" content="c65dc8518e4b">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/favicon.png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
@@ -18387,6 +18387,51 @@ function stWire(P){P.onclick=e=>{const x=e.target.closest("[data-stdone],[data-s
   P.oninput=null;P.onchange=e=>{if(e.target.id==="stStop"){stShowStop=e.target.checked;renderDash()}if(e.target.id==="st-rep"){const o=e.target.value==="once";const u=P.querySelector("#st-until");if(u)u.disabled=o;const l=P.querySelector("#st-froml");if(l)l.textContent=o?"Due date":"First due date"}}}
 
 /* ---------- my performance ---------- */
+/* Department quality (owner 2026-12-20: "for every department, their rework, rejection and CAPA, RCA of their respective department also to be displayed in dashboard").
+   Per department responsible: CAPAs from QC > CAPA (type of loss Rework / Rejected, cost, RCA steps), Rejection ₹ of the gun drilling production log
+   (by the operator's department in the Employee master) and project rework rounds after dispatch that name a CAPA.
+   Worked out in one pass over the data and kept until the next save or sync (DGEN), period, plant or day changes. */
+function qdData(MS){const t=today(),ck=[DGEN,curPlant||"",MS.join(","),t].join("|"),c0=IDX["*qd"];if(c0&&c0.k===ck)return c0.v;
+  const inP=inMS(MS),bk=bkOf(MS[0]||""),mi=new Map(MS.map((m,i)=>[m,i])),D=new Map(),z=()=>MS.map(()=>0);
+  const g=n=>{n=String(n||"").trim()||"No department";const k=key(n);let o=D.get(k);if(!o)D.set(k,o={dept:n,raised:0,cust:0,int:0,rw:0,rj:0,cost:0,open:0,allot:0,given:0,late:0,rcaN:0,rcaOn:0,rjRs:0,rnd:0,mRw:z(),mRj:z(),mOt:z(),mRs:z(),L:[]});return o};
+  const CN=new Map();
+  capa.forEach(c=>{if(!capaInPl(c))return;const o=g(c.dept),st=c.status||"Open";CN.set(String(c.no),o);
+    if(st!=="Closed"){o.open++;o.L.push(c);if(st==="Open"||st==="Allotted")o.allot++;if(st==="RCA given")o.given++;if((st==="Open"||st==="Allotted")&&c.due&&c.due<t)o.late++}
+    if(c.due&&inP(c.due)&&c.due<=t){const gv=effDay(c.rcaFirst||c.rcaAt);o.rcaN++;if(gv&&gv<=c.due)o.rcaOn++}
+    if(!inP(c.date))return;const L=c.loss||[],rw=L.includes("Rework"),rj=L.includes("Rejected / scrapped"),i=mi.get(bk(c.date));
+    o.raised++;if(c.src==="Customer")o.cust++;else o.int++;if(rw)o.rw++;if(rj)o.rj++;o.cost+=+c.cost||0;
+    if(i!=null){if(rw)o.mRw[i]++;if(rj)o.mRj[i]++;if(!rw&&!rj)o.mOt[i]++}});
+  /* rework rounds on dispatched projects (Projects > Reopen) that name a CAPA count for that CAPA's department */
+  jobs.forEach(j=>(j.rw||[]).forEach(r=>{if(!r||!inP(effDay(r.at)))return;const n=(String(r.capa||"").match(/\d+/)||[])[0],o=n&&CN.get(n);if(o)o.rnd++}));
+  /* gun drilling log: Rejection ₹ of each line goes to the operator's department */
+  const ED=new Map(emps.map(e=>[e.id,e.dept||""])),W={};
+  plogs.forEach(x=>{if(x.kind!=="gd")return;const pl=x.plant||"P1";if(curPlant&&pl!==curPlant||!inP(x.date))return;const who=W[pl]||(W[pl]=plogWho(pl)),i=mi.get(bk(x.date));
+    (x.rows||[]).forEach(r=>{const v=+r.rej||0;if(!v)return;const id=who(r);const o=g(id?ED.get(id):"");o.rjRs+=v;if(i!=null)o.mRs[i]+=v})});
+  const v=[...D.values()];v.forEach(o=>o.L.sort((a,b)=>String(b.date||"").localeCompare(String(a.date||""))||(+b.no||0)-(+a.no||0)));
+  IDX["*qd"]={k:ck,v};return v}
+/* one person's department: every department name that is the same department (QC = Quality, Tool room = Toolroom, CAM = Programming…) */
+function qdDept(MS,dep){const S=qdData(MS).filter(o=>pplDeptIs(o.dept,dep));if(!S.length)return null;const o0=S[0],R={dept:dep};
+  Object.keys(o0).forEach(k=>{if(k==="dept")return;R[k]=Array.isArray(o0[k])?(k==="L"?S.flatMap(o=>o.L).sort((a,b)=>String(b.date||"").localeCompare(String(a.date||""))):o0[k].map((_,i)=>S.reduce((a,o)=>a+o[k][i],0))):S.reduce((a,o)=>a+o[k],0)});return R}
+function qdSec(MS,u,go){const dep=String(u.dept||"").trim();if(!dep)return null;const o=qdDept(MS,dep)||{raised:0,cust:0,int:0,rw:0,rj:0,cost:0,open:0,allot:0,given:0,late:0,rcaN:0,rcaOn:0,rjRs:0,rnd:0,mRw:MS.map(()=>0),mRj:MS.map(()=>0),mOt:MS.map(()=>0),mRs:MS.map(()=>0),L:[]};
+  const q=go("qc"),T=[tile(fmt0(o.raised),"CAPAs raised",`In the period · ${fmt0(o.cust)} customer · ${fmt0(o.int)} internal`,false,q),
+    tile(fmt0(o.rw),"Rework","CAPAs with rework, in the period",o.rw>0,q),tile(fmt0(o.rj),"Rejected / scrapped","CAPAs with rejection, in the period",o.rj>0,q),
+    tile(o.cost?amtH(o.cost):"₹ 0","Cost of these CAPAs","Cost entered by QC, in the period")];
+  if(o.rjRs)T.push(tile(amtH(o.rjRs),"Rejection ₹ (gun drilling log)","Lines of this department's operators"));
+  if(o.rnd)T.push(tile(fmt0(o.rnd),"Rework after dispatch","Projects reopened for a CAPA of this department",true));
+  T.push(tile(fmt0(o.open),"CAPAs still open","Not closed yet, any date",o.open>0,q),tile(fmt0(o.allot),"Waiting for RCA",o.late?`${fmt0(o.late)} past target date`:"Not allotted or RCA not given yet",o.late>0,q),
+    tile(fmt0(o.given),"RCA with QC","Given, waiting for QC to approve",false,q),tile(pct(o.rcaOn,o.rcaN),"RCA on time",o.rcaN?`${fmt0(o.rcaOn)} of ${fmt0(o.rcaN)} by the target date`:"No RCA due in the period"));
+  const L=o.L.slice(0,8),ch=[chartBox("Rework and rejection by month",`CAPAs of ${dep} by the date raised`,vBars(MS,[{name:"Rework",c:"var(--s2)",vals:o.mRw},{name:"Rejected / scrapped",c:"var(--s8)",vals:o.mRj},{name:"Other CAPAs",c:"var(--s1)",vals:o.mOt}])),
+    chartBox("Open CAPAs and RCA",o.open>L.length?`Newest ${L.length} of ${o.open} open`:"Every open CAPA of the department",L.length?`<div class="tablebox"><table class="est"><thead><tr><th>CAPA</th><th>Problem</th><th>Step</th><th>RCA by</th></tr></thead><tbody>${L.map(c=>{const late=c.due&&c.due<today()&&(c.status==="Open"||c.status==="Allotted"||!c.status);
+      return`<tr><td style="white-space:nowrap"><b>CAPA-${esc(c.no)}</b><div class="note">${esc(dmy(c.date||""))}</div></td><td>${esc(String(c.prob||"").slice(0,90))}${(c.loss||[]).length?`<div class="note">${esc(c.loss.join(", "))}</div>`:""}</td><td style="white-space:nowrap">${esc(capaStLbl(c.status||"Open"))}${late?`<div class="note" style="color:var(--danger)">past target ${esc(dmy(c.due))}</div>`:""}</td><td>${esc(c.rcaTo||c.emp||"")}</td></tr>`}).join("")}</tbody></table></div>`:`<div class="note">No open CAPAs. Nothing waiting for RCA.</div>`,true,q?{go:q,label:"CAPA"}:null)];
+  if(o.rjRs)ch.push(chartBox("Gun drilling rejection ₹ by month","Rejection ₹ in the production log, this department's operators",vBars(MS,[{name:"Rejection ₹",c:"var(--s8)",vals:o.mRs}],{money:true})));
+  return{title:`Quality: ${dep} department`,T,ch}}
+/* Company dashboard: the same figures for every department, one line each */
+function qdTable(MS){const D=qdData(MS).filter(o=>o.raised||o.open||o.rjRs||o.rnd||o.rcaN).sort((a,b)=>(b.raised+b.open)-(a.raised+a.open)||a.dept.localeCompare(b.dept));
+  if(!D.length)return`<div class="panel dchart wide"><h3>Rework, rejection, CAPA and RCA by department</h3><div class="note">No CAPAs or rejections in this period.</div></div>`;
+  const rs=D.some(o=>o.rjRs),rn=D.some(o=>o.rnd),n=v=>v?fmt0(v):`<span class="note">0</span>`;
+  return`<div class="panel dchart wide"><h3>Rework, rejection, CAPA and RCA by department</h3><div class="note">CAPAs raised in the period by department responsible (QC &gt; CAPA)${rs?"; rejection ₹ from the gun drilling production log by the operator's department":""}. Open and waiting for RCA are as of today.</div>
+  <div class="tablebox"><table class="est"><thead><tr><th>Department</th><th class="num">Raised</th><th class="num">Customer</th><th class="num">Internal</th><th class="num">Rework</th><th class="num">Rejected</th><th class="num">Cost</th>${rs?`<th class="num">Rejection ₹ (log)</th>`:""}${rn?`<th class="num">Rework after dispatch</th>`:""}<th class="num">Still open</th><th class="num">Waiting for RCA</th><th class="num">RCA with QC</th><th class="num">RCA on time</th></tr></thead>
+  <tbody>${D.map(o=>`<tr><td><b>${esc(o.dept)}</b></td><td class="num">${n(o.raised)}</td><td class="num">${n(o.cust)}</td><td class="num">${n(o.int)}</td><td class="num">${n(o.rw)}</td><td class="num">${n(o.rj)}</td><td class="num">${o.cost?amtH(o.cost):n(0)}</td>${rs?`<td class="num">${o.rjRs?amtH(o.rjRs):n(0)}</td>`:""}${rn?`<td class="num">${n(o.rnd)}</td>`:""}<td class="num">${n(o.open)}</td><td class="num"${o.late?' style="color:var(--danger)"':""}>${n(o.allot)}${o.late?` <small>(${fmt0(o.late)} late)</small>`:""}</td><td class="num">${n(o.given)}</td><td class="num">${pct(o.rcaOn,o.rcaN)}</td></tr>`).join("")}</tbody></table></div></div>`}
 function dashMine(U){const MS=dashMonths(),inP=inMS(MS),t=today(),cm=t.slice(0,7),pm=new Date(Date.UTC(+t.slice(0,4),+t.slice(5,7)-2,1)).toISOString().slice(0,7);
   const u=M.users.find(x=>x.name===U)||{name:U,role:""},self=me&&U===me.name;const hasR=r=>u.role!=="Admin"&&hasU(u,r);const go=v=>self&&can(v)?v:"";
   const E=userEvents(U),EP=E.filter(e=>inP(e.d));
@@ -18485,6 +18530,9 @@ function dashMine(U){const MS=dashMonths(),inP=inMS(MS),t=today(),cm=t.slice(0,7
        chartBox("Open CAPAs by step","Where each open CAPA is now",hBars(["Open","Allotted","RCA given","Working"].map((s,i)=>({label:capaStLbl(s),val:n(s),c:SC[i%8],go:go("qc")})),{empty:"No open CAPAs."})),
        chartBox("Open CAPAs by department","Not closed yet",hBars(Object.entries(byD).sort((a,b)=>b[1]-a[1]).slice(0,8).map(([k,v],i)=>({label:k,val:v,c:SC[i%8],go:go("qc")})),{empty:"No open CAPAs."}))])}
 
+  /* quality of the person's own department: rework, rejection, CAPA and RCA (owner 2026-12-20) */
+  {const Q=qdSec(MS,u,go);if(Q)S(Q.title,Q.T,Q.ch)}
+
   /* HR: cash book */
   if(hasR("hr.create")){const C=cash.filter(inPlant),CP=C.filter(c=>inP(c.date)),inn=sum(CP.filter(c=>c.type!=="out").map(c=>c.amt)),out=sum(CP.filter(c=>c.type==="out").map(c=>c.amt)),bal=sum(C.map(cashAmt));
     const heads={};CP.filter(c=>c.type==="out").forEach(c=>{const k=c.head||"Other";heads[k]=(heads[k]||0)+(+c.amt||0)});
@@ -18568,6 +18616,7 @@ function dashCompany(){const MS=dashMonths(),inP=inMS(MS),t=today();
       return`<tr><td><button type="button" class="linkbtn" data-duser="${esc(x.u.name)}">${esc(x.u.name)}</button></td><td>${esc(x.u.role)}${x.u.dept?`<span class="note"> · ${esc(x.u.dept)}</span>`:""}</td><td><span class="dmini"><i style="width:${x.n/mx*100}%"></i></span> <b>${fmt0(x.n)}</b></td><td class="num">${fmt0(x.cm)}</td>
       <td><span class="spark" data-tip="${esc(`<b>${esc(x.u.name)}</b>`+MS.map((k,i)=>`<span>${esc(monLbl(k))}: ${x.vals[i]}</span>`).join(""))}">${x.vals.map(v=>`<i style="height:${v?Math.max(8,v/sm*100):0}%"></i>`).join("")}</span></td><td class="note">${esc(x.top||"No entries")}</td></tr>`}).join("")}</tbody></table></div></div>`;
   h+=`<h2 class="sec dsec">HR, Maintenance and QC right now</h2>${hqmHtml(true)}`;
+  ch.push(qdTable(MS));
   return h+`<div class="dgrid">${ch.join("")}${team}</div>`}
 
 /* My on-time (owner 2026-12-19: "add on time delivery chart of the user to them, not companies On time chart", then "let this also be present" for the
