@@ -180,7 +180,7 @@
       s: ["Every new plan starts with **Steel order** (day 1 after final data) and **Steel receival** (C-45 5, P20 6, other grades 7 working days, set in **Masters > Calendar & rules**). VMC roughing of each plate waits for Steel receival.",
         "The grade comes from the **Steel** box next to each plate size (or the **Material** column of the BOM sheet), else the project's Metal type. If material cutting data came before final data, those days are taken off.",
         "BOM is made on day 1; **BOP release** and **BOP order** come after the 2D plate drawing release. VMC child part gang + gang release come before VMC child part order.",
-        "VMC finishing of each plate waits for rough grinding and the finishing programming. There is no Program cross checking step any more (removed December 2026). Bench work moves into the gap after roughing when the plate would wait anyway.",
+        "VMC finishing of each plate waits for VMC roughing and the finishing programming (made while the plate is on roughing). Rough grinding comes after VMC finishing. There is no Program cross checking step any more (removed December 2026). Bench work moves into the gap after roughing when the plate would wait anyway.",
         "Assembly: pre assembly after 2D child part receival; core and cavity assembly after CMM + child part receival; child parts suiting after CMM.",
         "Masters saved before this change show a yellow box: press **Add Master sheet steps**, check, then **Save masters**."] },
     { id: "ppl-cyl-grinding", app: "erp", sec: "Production", t: "How do I plan cylindrical grinding of round parts (guide pillars, bushes)?", k: "cylindrical grinding grinder round parts pillar bush guide pillar sprue bush core pin cg slot date round",

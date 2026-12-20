@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 const app = readFileSync(new URL("../app.html", import.meta.url), "utf8");
 assert.ok(app.includes('["VMC roughing","VMC","","VMC",') && app.includes('["VMC finishing","VMC","","VMC",'), "VMC ops: department VMC, no Stage 1 Planning person");
 assert.ok(app.includes('const PPL_OCC=["Outer clean cut","VMC",""]'), "outer clean cut is VMC work");
-assert.ok(app.includes("const pplSet=()=>pplVmcSet(pplNoPcc(pplSet0()));"), "saved masters read with VMC department");
+assert.ok(app.includes("const pplSet=()=>pplVmcSet(pplVfSet(pplNoPcc(pplSet0())));"), "saved masters read with VMC department");
 assert.ok(app.includes('id="ppl-vmcfix"') && app.includes('if(t.id==="ppl-vmcfix"){pplVmcFixAll();return}'), "Data check correct button");
 assert.ok(app.includes("if(pplVmcWork(s)){s.dept=pplStepDept(s);if(pplVmcWrong(s.who,pl,EB)){s.who=\"\";VW.push(s)}}"), "sheet import: VMC rows not on programmer / planner");
 // masters normalising
