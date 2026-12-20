@@ -49,7 +49,7 @@ assert.ok(app.includes('["eff.team","Efficiency: see their team\'s scores"') && 
   assert.deepEqual(dd.dashDef("HOD"), ["mydash.view", "eff.view", "eff.team"]);
   assert.deepEqual(dd.dashDef("Director"), ["mydash.view", "eff.view", "eff.team", "eff.all", "eff.edit"]) }
 assert.ok(app.includes('u.rights.includes("v3")?u.rights.filter(k=>ALL_KEYS.includes(k)):dashAdd(') && app.includes('u.rights=[...arr,"v2","v3",'), "rights saved before keep the job defaults; saving marks v3");
-assert.ok(app.includes('(v==="dash"&&(isBoss()||has("mydash.view")||has("eff.view")||has("dbco.view")||has("dbemp.view")||otdSee()))'), "Dashboard page needs one of the rights");
+assert.ok(app.includes('(v==="dash"&&(isBoss()||has("mydash.view")||has("eff.view")||has("dbco.view")||has("dbemp.view")||otdSee()||toolSee()))'), "Dashboard page needs one of the rights");
 assert.ok(app.includes('const effSeeAll=()=>!!me&&has("eff.all")') && app.includes('const effCanEd=()=>!!me&&has("eff.edit")'), "levels come from rights");
 console.log("efficiency rights ok");
 // speed 2026-12-13: effWd counts from a running total of working days; same answer as walking day by day (Sunday off, holiday, 400-day cap)
