@@ -1791,21 +1791,28 @@ cloud.set=(k,v)=>{cloud.cache[k]=v;const f=cloudFlat(k,v),sh=cloud.shadow[k]||(c
   Object.keys(sh).forEach(id=>{if(!(id in f)){cloud.pending.set(k+"\u0001"+id,{coll:k,id,deleted:true});delete sh[id]}});
   if(cloud.pending.size)cloudSoon(400)};
 function cloudSoon(ms){clearTimeout(cloud.timer);cloud.timer=setTimeout(cloudFlush,ms)}
-function cloudBadge(s){cloud.status=s;const el=$("#syncState");if(!el)return;el.textContent={ok:"Saved",saving:"Saving…",offline:"Offline, will retry",error:"Not saved"}[s]||s;el.className="chip "+(s==="ok"?"calc":s==="saving"?"sugg":"st-Back");
+function cloudBadge(s){cloud.status=s;const el=$("#syncState");if(!el)return;el.textContent={ok:"Saved",saving:"Saving…",offline:"Offline, will retry",srv:"Not saved, will retry",error:"Not saved"}[s]||s;el.className="chip "+(s==="ok"?"calc":s==="saving"?"sugg":"st-Back");
   /* the Saved chip sits inside Settings; a problem (offline / not saved) also shows next to the Settings button */
-  const o=$("#syncOut");if(o){const bad=s==="offline"||s==="error";o.hidden=!bad;o.textContent=bad?el.textContent:""}}
+  const o=$("#syncOut");if(o){const bad=s==="offline"||s==="srv"||s==="error";o.hidden=!bad;o.textContent=bad?el.textContent:""}}
 async function api(path,opts={}){const r=await fetch("/api/"+path,{method:opts.method||"GET",headers:{"content-type":"application/json",authorization:"Bearer "+BOOT.token},body:opts.body?JSON.stringify(opts.body):undefined,cache:"no-store"});
   if(r.status===401){cloudExpired();throw Object.assign(new Error("auth"),{auth:true})}const j=await r.json().catch(()=>({}));if(!r.ok)throw Object.assign(new Error(j.error||"Server error"),{status:r.status});return j}
 function cloudExpired(){if(cloudExpired.done)return;cloudExpired.done=true;try{localStorage.removeItem("zpo:token")}catch(e){}alert("Your login has expired. Please log in again.");location.reload()}
+/* a save goes to the server in parts of at most CLOUD_MAX bytes (the server takes 6 MB a call; 2026-12-20 the start-up plan fills sent all 83 plans,
+   ~9 MB with their undo copies, in one call: the server said 413 "too big" every 15 s and the chip said "Offline, will retry" for every planner / Admin) */
+const CLOUD_MAX=2500000;
+function cloudPart(){const out=[];let size=0;for(const c of cloud.pending.values()){const n=(c.data===undefined?0:JSON.stringify(c.data).length)+120;
+    if(out.length&&(size+n>CLOUD_MAX||out.length>=500))break;out.push(c);size+=n;if(size>CLOUD_MAX)break}return out}
 async function cloudFlush(){if(cloud.busy){cloudSoon(500);return}if(!cloud.pending.size){cloudBadge("ok");return}
-  cloud.busy=true;cloudBadge("saving");if(cloud.pending.size>500){const el=$("#syncState");if(el)el.textContent=`Saving… ${cloud.pending.size} left, keep this page open`}const batch=[...cloud.pending.values()].slice(0,500);batch.forEach(c=>cloud.pending.delete(c.coll+"\u0001"+c.id));
+  cloud.busy=true;cloudBadge("saving");if(cloud.pending.size>500){const el=$("#syncState");if(el)el.textContent=`Saving… ${cloud.pending.size} left, keep this page open`}const batch=cloudPart();batch.forEach(c=>cloud.pending.delete(c.coll+"\u0001"+c.id));
   try{const res=await api("sync",{method:"POST",body:{changes:batch}});const confl=[],errs=[];
     res.results.forEach((x,i)=>{if(x.conflict)confl.push(batch[i]);else if(x.error)errs.push(x.error)});
     if(errs.length)toast(errs[0]);
     cloud.busy=false;
     if(confl.length)await cloudRenumber(confl);
     await cloudPull();cloudBadge(cloud.pending.size?"saving":errs.length?"error":"ok");if(cloud.pending.size)cloudSoon(200);
-  }catch(e){cloud.busy=false;if(e.auth)return;batch.forEach(c=>{const kk=c.coll+"\u0001"+c.id;if(!cloud.pending.has(kk))cloud.pending.set(kk,c)});cloudBadge("offline");cloudSoon(15000)}}
+  }catch(e){cloud.busy=false;if(e.auth)return;batch.forEach(c=>{const kk=c.coll+"\u0001"+c.id;if(!cloud.pending.has(kk))cloud.pending.set(kk,c)});
+    /* only a call that never reached the server is "offline"; a server answer (too big, server error) says "Not saved, will retry" */
+    if(e.status){if(e.status===413)console.error("sync: part too big",batch.length,"records");cloudBadge("srv");cloudSoon(e.status===413?60000:15000)}else{cloudBadge("offline");cloudSoon(15000)}}}
 async function cloudRenumber(list){
   const nexts={saved:()=>nextPONo(),reqs:()=>nextReqNo(),grns:()=>nextGRN(),rgps:()=>Math.max(300,...rgps.map(c=>+c.no||0))+1,jwins:()=>0,pays:()=>Math.max(500,...pays.map(p=>+p.no||0))+1,deals:()=>0,sorders:()=>nextSO(),dchallans:()=>nextDC(),dnotes:()=>nextDN(),mreqs:()=>mrNext(),capa:()=>capaNext(),leaves:()=>lvNext(),adv:()=>advNext(),pcr:()=>pcrNext(),jobs:()=>zNext()};
   for(const c of list){const k=c.coll,arr=cloud.cache[k];const obj=arr.find(r=>SYNC[k].id(r)===c.id);if(!obj)continue;const old=obj.no;
@@ -5392,7 +5399,7 @@ async function readRestore(e){const f=e.target.files[0];e.target.value="";if(!f)
     $("#btn-bk-no").onclick=()=>$("#bkConfirm").innerHTML="";
     $("#btn-bk-yes").onclick=async()=>{if(CLOUD){$("#btn-bk-yes").disabled=true;Object.keys(SYNC).forEach(k=>{if(B.data[k]!=null&&!SYNC[k].ro)cloud.set(k,JSON.parse(B.data[k]))});
       /* big backups go up in several batches: keep sending until everything is saved, then reload */
-      for(let i=0;i<400&&(cloud.pending.size||cloud.busy);i++){if(!cloud.busy&&cloud.status!=="offline")await cloudFlush();else await new Promise(r=>setTimeout(r,500))}
+      for(let i=0;i<400&&(cloud.pending.size||cloud.busy);i++){if(!cloud.busy&&cloud.status!=="offline"&&cloud.status!=="srv")await cloudFlush();else await new Promise(r=>setTimeout(r,500))}
       if(cloud.pending.size){toast("Not everything is saved yet. Keep this page open; it will keep trying.");$("#btn-bk-yes").disabled=false;return}
       location.reload();return}try{rpSnap("auto","Before restoring the backup file of "+dmy(B.at.slice(0,10)))}catch(e){}const keep={};BK_SKIP.forEach(k=>keep[k]=localStorage.getItem("zpo:"+k));Object.keys(localStorage).filter(k=>k.startsWith("zpo:")).forEach(k=>localStorage.removeItem(k));
       Object.entries(B.data).forEach(([k,v])=>localStorage.setItem("zpo:"+k,v));Object.entries(keep).forEach(([k,v])=>{if(v!=null&&k!=="po"&&k!=="est")localStorage.setItem("zpo:"+k,v)});location.reload()}}
@@ -5435,7 +5442,7 @@ async function uApi(b){if(CLOUD)return b?api("restore",{method:"POST",body:b}):a
   if(b.action==="point")return{ok:true,pid:rpSnap("manual",b.label||"Restore point made by hand")};
   const snap=rpLocal().find(x=>x.pid===b.point);if(!snap)throw new Error("In this preview, pick one of the restore points in the list");
   return b.action==="preview"?rpDiff(snap,b.colls||[]):rpRun(b.point,b.colls||[])}
-async function uFlush(){if(!CLOUD)return true;for(let i=0;i<120&&(cloud.pending.size||cloud.busy);i++){if(!cloud.busy&&cloud.status!=="offline")await cloudFlush();else await new Promise(r=>setTimeout(r,500))}return!cloud.pending.size}
+async function uFlush(){if(!CLOUD)return true;for(let i=0;i<120&&(cloud.pending.size||cloud.busy);i++){if(!cloud.busy&&cloud.status!=="offline"&&cloud.status!=="srv")await cloudFlush();else await new Promise(r=>setTimeout(r,500))}return!cloud.pending.size}
 function uRows(){const D=U.data||{points:[],days:[]};const td=new Date().toLocaleDateString("en-CA",{timeZone:"Asia/Kolkata"});
   const R=D.points.map(p=>({key:"p"+p.pid,at:p.at,kind:p.kind,label:p.label,by:p.by_name,sel:{point:p.pid}}));
   (D.days||[]).filter(d=>d.day!==td).forEach(d=>R.push({key:"d"+d.day,at:d.last,kind:"day",label:`End of the day ${dmy(d.day)} (${d.n} change${d.n===1?"":"s"} that day)`,by:"",sel:{at:d.last}}));
