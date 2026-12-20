@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#1d3346">
-<meta name="zt-build" content="b2d76e6930cc">
+<meta name="zt-build" content="14e8d83230c8">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/favicon.png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
@@ -1796,7 +1796,7 @@ function cloudFlat(k,v){const S=SYNC[k],o={};if(S.doc){o._=v}else if(S.map){Obje
 function cloudLoad(d){cloud.rev=d.rev;cloud.logins=d.logins||[];const by={};(d.records||[]).forEach(r=>{if(r.deleted||!SYNC[r.coll])return;(by[r.coll]=by[r.coll]||[]).push(r)});
   Object.keys(SYNC).forEach(k=>{const S=SYNC[k],rs=(by[k]||[]).sort((a,b)=>a.created_rev-b.created_rev);cloud.shadow[k]={};
     if(S.doc){cloud.cache[k]=rs[0]?rs[0].data:null}else if(S.map){const o={};rs.forEach(r=>o[r.id]=r.data);cloud.cache[k]=o}else{const a=rs.map(r=>r.data);if(S.newest)a.reverse();cloud.cache[k]=a}
-    rs.forEach(r=>cloud.shadow[k][r.id]=JSON.stringify(r.data))})}
+    const rv=cloudRv(k);rs.forEach(r=>{cloud.shadow[k][r.id]=JSON.stringify(r.data);rv[r.id]=r.rev})})}
 cloud.get=(k,d)=>{const v=cloud.cache[k];if(v!=null)return v;const S=SYNC[k];const e=S.doc?d:S.map?{}:[];cloud.cache[k]=e;return e};
 cloud.set=(k,v)=>{cloud.cache[k]=v;const f=cloudFlat(k,v),sh=cloud.shadow[k]||(cloud.shadow[k]={});
   Object.keys(f).forEach(id=>{const s=JSON.stringify(f[id]);if(sh[id]!==s){cloud.pending.set(k+"\u0001"+id,{coll:k,id,data:f[id],isNew:(typeof SYNC[k].renum==="function"?SYNC[k].renum(f[id]):SYNC[k].renum)&&!(id in sh)&&!(f[id]&&f[id].old)});sh[id]=s}});
@@ -1812,12 +1812,24 @@ function cloudExpired(){if(cloudExpired.done)return;cloudExpired.done=true;try{l
 /* a save goes to the server in parts of at most CLOUD_MAX bytes (the server takes 6 MB a call; 2026-12-20 the start-up plan fills sent all 83 plans,
    ~9 MB with their undo copies, in one call: the server said 413 "too big" every 15 s and the chip said "Offline, will retry" for every planner / Admin) */
 const CLOUD_MAX=2500000;
+/* cloud.rv[coll][id] = the server rev of the copy of a record this page holds (its shadow). The regular check (sync?p=1) sends a big record
+   that changed as only its changed parts against version `base` (2026-12-20, Netlify database bill): they are put on the shadow only when
+   this page holds exactly that version, else the whole record is asked for (sync/full). Unknown = no entry. */
+const cloudRv=k=>{const R=cloud.rv||(cloud.rv={});return R[k]||(R[k]={})};
+function cloudPatch(r){const sh=cloud.shadow[r.coll],s=sh&&sh[r.id];if(s==null||cloudRv(r.coll)[r.id]!==r.base)return null;
+  let o;try{o=JSON.parse(s)}catch(e){return null}if(!o||typeof o!=="object"||Array.isArray(o))return null;
+  Object.assign(o,r.patch||{});(r.drop||[]).forEach(k=>{delete o[k]});
+  for(const k of Object.keys(r.apatch||{})){const a=r.apatch[k],b=o[k];if(!Array.isArray(b)||!a||!(a.n>=0))return null;const n=b.slice(0,a.n);
+    for(const i of Object.keys(a.s||{}))n[+i]=a.s[i];for(let i=0;i<a.n;i++)if(!(i in n))return null;o[k]=n}
+  return{coll:r.coll,id:r.id,data:o,deleted:false,rev:r.rev,created_rev:r.created_rev}}
 function cloudPart(){const out=[];let size=0;for(const c of cloud.pending.values()){const n=(c.data===undefined?0:JSON.stringify(c.data).length)+120;
     if(out.length&&(size+n>CLOUD_MAX||out.length>=500))break;out.push(c);size+=n;if(size>CLOUD_MAX)break}return out}
 async function cloudFlush(){if(cloud.busy){cloudSoon(500);return}if(!cloud.pending.size){cloudBadge("ok");return}
   cloud.busy=true;cloudBadge("saving");if(cloud.pending.size>500){const el=$("#syncState");if(el)el.textContent=`Saving… ${cloud.pending.size} left, keep this page open`}const batch=cloudPart();batch.forEach(c=>cloud.pending.delete(c.coll+"\u0001"+c.id));
   try{const res=await api("sync",{method:"POST",body:{changes:batch}});const confl=[],errs=[];
-    res.results.forEach((x,i)=>{if(x.conflict)confl.push(batch[i]);else if(x.error)errs.push(x.error)});
+    res.results.forEach((x,i)=>{if(x.conflict)confl.push(batch[i]);else if(x.error)errs.push(x.error);
+      /* the page now holds the saved version; not for masters (the server may change what is saved) or a save that failed */
+      const c=batch[i],rv=c&&cloudRv(c.coll);if(rv){if(x.rev&&!x.error&&!x.conflict&&c.coll!=="masters"&&!c.deleted)rv[c.id]=x.rev;else delete rv[c.id]}});
     if(errs.length)toast(errs[0]);
     cloud.busy=false;
     if(confl.length)await cloudRenumber(confl);
@@ -1841,6 +1853,7 @@ async function cloudRenumber(list){
     cloud.set(k,arr);toast(`Number ${old} was just used by another user, so this was saved as ${obj.no}`)}
 }
 function cloudApply(r){const k=r.coll,S=SYNC[k];if(!S)return false;dropIdx(k);const kk=k+"\u0001"+r.id;if(cloud.pending.has(kk))return false;
+  const rv=cloudRv(k);if(r.deleted||r.rev==null)delete rv[r.id];else rv[r.id]=r.rev;
   const sh=cloud.shadow[k]||(cloud.shadow[k]={});const s=r.deleted?undefined:JSON.stringify(r.data);if(sh[r.id]===s)return false;
   if(r.deleted)delete sh[r.id];else sh[r.id]=s;
   if(S.doc){if(r.deleted)return false;const m=cloud.cache[k];if(m&&k==="masters"){Object.keys(m).forEach(x=>delete m[x]);Object.assign(m,r.data);migRoles(m)}else if(k==="costing"&&typeof costing!=="undefined"){Object.keys(costing).forEach(x=>delete costing[x]);Object.assign(costing,r.data);costFix();cloud.cache[k]=costing}else cloud.cache[k]=r.data;return true}
@@ -1848,7 +1861,14 @@ function cloudApply(r){const k=r.coll,S=SYNC[k];if(!S)return false;dropIdx(k);co
   const a=cloud.get(k),i=a.findIndex(x=>x&&S.id(x)===r.id);
   if(r.deleted){if(i>=0)a.splice(i,1);return true}
   if(i>=0){const o=a[i];Object.keys(o).forEach(x=>delete o[x]);Object.assign(o,r.data)}else if(S.newest)a.unshift(r.data);else a.push(r.data);return true}
-async function cloudPull(){try{const d=await api("sync?since="+cloud.rev);cloud.logins=d.logins||cloud.logins;let ch=false,gs=false;(d.records||[]).forEach(r=>{if(cloudApply(r)){ch=true;if(r.coll==="gsheet"||r.coll==="sorders"||r.coll==="masters")gs=true}});if(gs&&typeof gsAuto==="function")gsAuto();cloud.rev=Math.max(cloud.rev,d.rev);
+/* p=1: big changed records come as patches (cloudPatch); one this page cannot patch is fetched whole in one more call */
+async function cloudPull(){try{const d=await api("sync?since="+cloud.rev+"&p=1");cloud.logins=d.logins||cloud.logins;let ch=false,gs=false;const miss=[];
+    const use=r=>{if(cloudApply(r)){ch=true;if(r.coll==="gsheet"||r.coll==="sorders"||r.coll==="masters")gs=true}};
+    (d.records||[]).forEach(r=>{if(r.base==null){use(r);return}
+      if(!SYNC[r.coll]||cloud.pending.has(r.coll+"\u0001"+r.id)||cloudRv(r.coll)[r.id]===r.rev)return; /* own unsaved edit wins / already this version */
+      const f=cloudPatch(r);if(f)use(f);else miss.push({coll:r.coll,id:r.id})});
+    if(miss.length){const f=await api("sync/full",{method:"POST",body:{keys:miss}});(f.records||[]).forEach(use)}
+    if(gs&&typeof gsAuto==="function")gsAuto();cloud.rev=Math.max(cloud.rev,d.rev);
     if(ch)cloudRefresh();if(cloud.status==="offline")cloudBadge(cloud.pending.size?"saving":"ok")}catch(e){if(!e.auth)cloudBadge("offline")}}
 function cloudRefresh(){PCX=null;
   if(me){const nm=me.name;const u=M.users.find(x=>x.name===nm);if(u&&u!==me){me=u;plantFix();views.forEach(v=>$("#tab-"+v).hidden=!can(v))}}
@@ -1862,10 +1882,17 @@ function cloudRefresh(){PCX=null;
   const y=window.scrollY,V=$("#view-"+v),box=el=>[...(el?el.querySelectorAll(".tablebox,[id]"):[])].filter(b=>b.scrollTop||b.scrollLeft),
     bx=box(V).map(b=>[b.id?"#"+CSS.escape(b.id):null,[...V.querySelectorAll(".tablebox")].indexOf(b),b.scrollTop,b.scrollLeft]);
   show(v);bx.forEach(([id,i,t,l])=>{const b=id?V.querySelector(id):V.querySelectorAll(".tablebox")[i];if(b){b.scrollTop=t;b.scrollLeft=l}});window.scrollTo(0,y)}
+/* checks for others' changes every 90 s (was 45 s), only while this tab is on screen and someone has used it in the last 10 minutes
+   (2026-12-20: tabs left open all day and night kept the database awake; Netlify bills every hour it is awake). Own saves still go at once;
+   a tab coming back (shown again, clicked, a key pressed) catches up straight away. */
+const CLOUD_POLL=90000,CLOUD_IDLE=10*60000;let cloudAct=Date.now();
+const cloudIdle=()=>Date.now()-cloudAct>CLOUD_IDLE;
+function cloudWake(){const was=cloudIdle();cloudAct=Date.now();if(was&&document.visibilityState==="visible"&&!cloud.busy)cloudPull()}
 function cloudStart(){if(!CLOUD)return;cloudLoad(BOOT.data);opjKick(60000);
-  setInterval(()=>{if(document.visibilityState==="visible"&&!cloud.busy&&!cloud.pending.size)cloudPull();if(opjRun.day&&opjRun.day!==today())opjKick(2000)},45000);
-  document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")cloudPull();else if(cloud.pending.size)cloudFlush()});
-  window.addEventListener("focus",()=>cloudPull());
+  ["pointerdown","keydown","wheel","touchstart","mousemove"].forEach(e=>window.addEventListener(e,cloudWake,{passive:true,capture:true}));
+  setInterval(()=>{if(document.visibilityState==="visible"&&!cloudIdle()&&!cloud.busy&&!cloud.pending.size)cloudPull();if(opjRun.day&&opjRun.day!==today())opjKick(2000)},CLOUD_POLL);
+  document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible"){cloudAct=Date.now();cloudPull()}else if(cloud.pending.size)cloudFlush()});
+  window.addEventListener("focus",()=>{cloudAct=Date.now();cloudPull()});
   window.addEventListener("beforeunload",e=>{if(cloud.pending.size||cloud.busy){cloudFlush();e.preventDefault();e.returnValue=""}})}
 /* for the "new version ready" box (separate script below): is anything still going to the server, which screen is open, is a request draft open */
 window.ztUpd={saving:()=>!!(cloud.pending.size||cloud.busy),flush:()=>cloudFlush(),view:()=>curV()||"",draft:()=>!!(typeof cur!=="undefined"&&cur&&["Draft","Sent back"].includes(cur.status))};

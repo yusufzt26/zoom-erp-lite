@@ -65,22 +65,40 @@ export function summarize(rows, top = 8) {
 export const hhmm = (m) => `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, "0")}m`;
 
 // ---------- the PC side: /pca/ping and /pca/push ----------
-export async function pcaDevice(pool, req) {
+// held: minutes of a PC that was only idle (left on at night, locked), kept aside in Netlify Blobs by the hash of its key ({ get, set, del },
+// netlify/wake.mjs), so a PC left on all night no longer wakes the database every 5 minutes (2026-12-20: ~4 PCs did, all night). They go
+// into the database with the PC's next push that has a minute of use (or 8 hours on), and only if the key is valid then. No held = as before.
+export const HOLD_MAX = 7 * 24 * 60, HOLD_HOURS = 8;
+const offMin = (m) => m.idle || labelOf(m.app, m.title) === "Locked";
+export async function pcaDevice(pool, req, held = null) {
   const url = new URL(req.url), path = url.pathname.replace(/^\/pca\/?/i, "").replace(/\/$/, "").toLowerCase();
   const q = async (t, p = []) => (await pool.query(t, p)).rows;
   const key = String(req.headers.get("x-sync-key") || "").trim();
   if (!key || key.length > 200) return text("Key missing", 401);
+  let b = null, hk = "", old = null;
+  if (held && path === "push" && req.method === "POST") {
+    if (Number(req.headers.get("content-length") || 0) > PCA_MAX) return text("Too big", 413);
+    try { b = JSON.parse(await req.text()); } catch { return text("Bad data", 400); }
+    const raw = Array.isArray(b && b.mins) ? b.mins : [], mins = cleanMins(raw); hk = sha(key);
+    try { old = await held.get(hk); } catch { old = null; }
+    const first = old && old.length ? Date.parse(old[0].t) : Date.now();
+    if (mins.length && mins.every(offMin) && Date.now() - first < HOLD_HOURS * 3600e3) {
+      try { await held.set(hk, (old || []).concat(raw).slice(-HOLD_MAX)); return json({ ok: true, saved: mins.length, held: true }); } catch { /* Blobs failed: save as before */ }
+    }
+    if (old && old.length) b = { ...b, mins: old.concat(raw) };
+  }
   const k = (await q("UPDATE sync_keys SET last_used_at=NOW(), last_pc=$2 WHERE key_hash=$1 AND NOT revoked AND kind='pca' RETURNING id,label", [sha(key), String(req.headers.get("x-sync-pc") || "").slice(0, 80)]))[0];
-  if (!k) return text("This PC's key is not valid or was stopped. Make a new setup code in ZT-ERP > Users & rights > PC activity.", 401);
+  if (!k) { if (old && old.length) { try { await held.del(hk); } catch {} } return text("This PC's key is not valid or was stopped. Make a new setup code in ZT-ERP > Users & rights > PC activity.", 401); }
   if (path === "ping") return text("Key works for PC: " + k.label);
   if (path !== "push" || req.method !== "POST") return text("Not found", 404);
-  if (Number(req.headers.get("content-length") || 0) > PCA_MAX) return text("Too big", 413);
-  let b; try { b = JSON.parse(await req.text()); } catch { return text("Bad data", 400); }
+  if (!b) { if (Number(req.headers.get("content-length") || 0) > PCA_MAX) return text("Too big", 413);
+    try { b = JSON.parse(await req.text()); } catch { return text("Bad data", 400); } }
   const mins = cleanMins(b && b.mins);
   if (mins.length) {
     await q(`INSERT INTO pc_min(kid,at,usr,app,title,idle) SELECT $1, x.at::timestamp, x.usr, x.app, x.title, x.idle FROM jsonb_to_recordset($2::jsonb) AS x(at text, usr text, app text, title text, idle boolean)
       ON CONFLICT (kid,at) DO UPDATE SET usr=EXCLUDED.usr, app=EXCLUDED.app, title=EXCLUDED.title, idle=EXCLUDED.idle`, [Number(k.id), JSON.stringify(mins)]);
   }
+  if (old && old.length) { try { await held.del(hk); } catch {} }
   if (Math.random() < 0.02) await q(`DELETE FROM pc_min WHERE at < NOW() - INTERVAL '${KEEP_DAYS} days'`);
   return json({ ok: true, saved: mins.length, pc: k.label });
 }
