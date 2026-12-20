@@ -13,6 +13,8 @@ import { pushService } from "../pushsend.mjs";
 import { subOk, deviceName, pushPayload } from "../push.mjs";
 import { guessService, smtpCandidates, savesSent, sealer, cleanSend, fromLine, smtpWhy, EMAIL_RE, SERVICE_LIST } from "../mail.mjs";
 import { promises as dns } from "node:dns";
+import { mastersCache } from "../mcache.mjs";
+import { markWrite, wakeState, appQuiet } from "../wake.mjs";
 import { bioApi, bioKeyApi } from "../bio.mjs";
 import { pcaApi } from "../pcact.mjs";
 import { helpApi } from "../help.mjs";
@@ -72,7 +74,8 @@ const checkPass = (p, h) => { const [, s, k] = String(h).split("$"); if (!s || !
 const sha = (t) => createHash("sha256").update(t).digest("hex");
 const normName = (n) => String(n || "").trim().replace(/\s+/g, " ");
 
-async function mastersDoc() { const r = await q("SELECT data FROM records WHERE coll='masters' AND id='_' AND NOT deleted"); return r[0] ? r[0].data : null; }
+// kept in memory and read again only when it changed (netlify/mcache.mjs): it used to be read 3-4 times on every check
+const mastersDoc = mastersCache((t, p) => q(t, p));
 // a purchase request may be deleted by its requester or their department head while no PO has been made from it (the admin may delete any time)
 async function canDelReq(me, id) {
   const r = await q("SELECT data FROM records WHERE coll='reqs' AND id=$1 AND NOT deleted", [id]); const d = r[0] && r[0].data;
@@ -700,6 +703,31 @@ async function pushApi(me, m, req, url) {
   return json({ error: "Unknown action" }, 400);
 }
 
+// records a person may not see (salaries, advances, feedback, payout) go to their browser as deleted
+async function hideRows(rows, me) {
+  if (!rows.some((r) => PRIVATE[r.coll])) return rows;
+  const u = await profile(me); const pl = (r) => (r.data && r.data.plant) || "P1";
+  return rows.map((r) => (PRIVATE[r.coll] && !hrHasIn(u, PRIVATE[r.coll].view, pl(r)) && !hrHasIn(u, PRIVATE[r.coll].edit, pl(r)) && !(PRIVATE[r.coll].hod && r.data && r.data.hod === me) && !(PRIVATE[r.coll].dir && u && u.role === "Director") && !(r.coll === "adv" && r.data && (u && u.role === "Director" || ["Approved", "Paid", "Closed"].includes(r.data.status) && acctIn(u, pl(r)))) ? { ...r, data: null, deleted: true } : r));
+}
+// changes after $1 for the regular check (p=1). A record of at least $3 bytes (stored size) that the browser had at $1 comes as base (rev of
+// that version) + patch (top-level fields now different) + apatch (a list field that is a list in both: its new length n and only the
+// items that differ, s = { index: item }; a plan step marked done sends that one step, a new log line only that line) + drop (fields gone); anything else (new, deleted, small, private $4, or no earlier
+// version kept) comes whole as before.
+const PATCH_MIN = 1500;
+export const SYNC_PATCH = `SELECT r.coll, r.id, r.deleted, r.rev::bigint AS rev, r.created_rev::bigint AS created_rev,
+    CASE WHEN o.ok THEN NULL ELSE r.data END AS data, CASE WHEN o.ok THEN h.rev END AS base,
+    CASE WHEN o.ok THEN (SELECT COALESCE(jsonb_object_agg(e.key, e.value), '{}'::jsonb) FROM jsonb_each(r.data) e WHERE (h.data -> e.key) IS DISTINCT FROM e.value
+      AND NOT (jsonb_typeof(e.value) = 'array' AND jsonb_typeof(h.data -> e.key) = 'array')) END AS patch,
+    CASE WHEN o.ok THEN (SELECT jsonb_object_agg(e.key, jsonb_build_object('n', jsonb_array_length(e.value), 's',
+        (SELECT COALESCE(jsonb_object_agg((a.i - 1)::text, a.v), '{}'::jsonb) FROM jsonb_array_elements(e.value) WITH ORDINALITY a(v, i) WHERE (h.data -> e.key -> (a.i::int - 1)) IS DISTINCT FROM a.v)))
+      FROM jsonb_each(r.data) e WHERE (h.data -> e.key) IS DISTINCT FROM e.value AND jsonb_typeof(e.value) = 'array' AND jsonb_typeof(h.data -> e.key) = 'array') END AS apatch,
+    CASE WHEN o.ok THEN (SELECT COALESCE(jsonb_agg(k), '[]'::jsonb) FROM jsonb_object_keys(h.data) k WHERE NOT (r.data ? k)) END AS drop
+  FROM records r
+  LEFT JOIN LATERAL (SELECT x.rev, x.data, x.deleted FROM record_history x WHERE x.coll = r.coll AND x.id = r.id AND x.rev <= $1
+      AND NOT r.deleted AND r.coll <> ALL($4) AND jsonb_typeof(r.data) = 'object' AND pg_column_size(r.data) >= $3 ORDER BY x.rev DESC LIMIT 1) h ON TRUE
+  CROSS JOIN LATERAL (SELECT (h.rev IS NOT NULL AND NOT h.deleted AND jsonb_typeof(h.data) = 'object') AS ok) o
+  WHERE r.rev > $1 AND r.coll <> ALL($2) ORDER BY r.rev`;
+
 export default async (req, context) => {
   const url = new URL(req.url); const path = url.pathname.replace(/^\/api\/?/, "").replace(/\/$/, ""); const m = req.method;
   try {
@@ -783,6 +811,12 @@ export default async (req, context) => {
     // Telegram calls this with its own secret header (set when the Admin saved the bot token)
     if (path === "telegram/hook" && m === "POST" && telegramOn()) { try { return await tgHook(req); } catch (e) { console.error("tg hook", e && e.message); return json({ ok: true }); } }
 
+    // any save marks "data written" (Blobs, not the database), so the alerts and the phone app know something may be new (netlify/wake.mjs)
+    if (m !== "GET" && m !== "HEAD" && m !== "OPTIONS" && path !== "sync/full") { const w = markWrite(); if (context && typeof context.waitUntil === "function") context.waitUntil(w); }
+    // the MY ZT Android app asks every ~15 minutes, all night: when nothing was written for a while it gets "nothing new" without waking the database
+    if (path === "ess/news" && m === "GET" && url.searchParams.get("ch") !== "web" && /^Bearer \S+/.test(req.headers.get("authorization") || "")) {
+      const W = await wakeState(); if (W && appQuiet(Date.now(), W.w, W.run)) return json({ items: [] });
+    }
     // employee self-service app: its own sign-in (mobile / code + PIN) and only the employee's own data
     if (path.startsWith("ess/")) return await ESS().emp(path, m, req, url);
 
@@ -817,6 +851,14 @@ export default async (req, context) => {
 
     if (path === "logout" && m === "POST") { const t = (req.headers.get("authorization") || "").slice(7); await q("DELETE FROM sessions WHERE token_hash=$1", [sha(t)]); return json({ ok: true }); }
 
+    // whole records the browser could not patch (it did not hold the version a patch was made against)
+    if (path === "sync/full" && m === "POST") {
+      const b = await body(req); const keys = (Array.isArray(b.keys) ? b.keys : []).slice(0, 500).filter((k) => k && COLLS.has(String(k.coll || "")) && !NOSYNC.includes(String(k.coll)) && k.id != null);
+      if (!keys.length) return json({ records: [] });
+      const rows = await q("SELECT r.coll,r.id,r.data,r.deleted,r.rev,r.created_rev FROM records r JOIN unnest($1::text[],$2::text[]) AS k(coll,id) ON r.coll=k.coll AND r.id=k.id", [keys.map((k) => String(k.coll)), keys.map((k) => String(k.id))]);
+      return json({ records: (await hideRows(rows, me)).map((r) => ({ ...r, rev: Number(r.rev), created_rev: Number(r.created_rev) })) });
+    }
+
     if (path === "sync" && m === "GET") {
       await repairAdmin(me);
       const since = Math.max(0, parseInt(url.searchParams.get("since") || "0", 10) || 0);
@@ -824,8 +866,14 @@ export default async (req, context) => {
       const limit = Math.min(20000, Math.max(0, parseInt(url.searchParams.get("limit") || "0", 10) || 0));
       // upto: only records up to this rev, so the browser can load several pages at the same time (see plan below)
       const upto = Math.max(0, parseInt(url.searchParams.get("upto") || "0", 10) || 0);
-      let rows = await q("SELECT coll,id,data,deleted,rev,created_rev FROM records WHERE rev>$1 AND coll<>ALL($2)" + (upto ? " AND rev<=$3" : "") + " ORDER BY rev" + (limit ? " LIMIT " + limit : ""), upto ? [since, NOSYNC, upto] : [since, NOSYNC]);
-      if (rows.some((r) => PRIVATE[r.coll])) { const u = await profile(me); const pl = (r) => (r.data && r.data.plant) || "P1"; rows = rows.map((r) => (PRIVATE[r.coll] && !hrHasIn(u, PRIVATE[r.coll].view, pl(r)) && !hrHasIn(u, PRIVATE[r.coll].edit, pl(r)) && !(PRIVATE[r.coll].hod && r.data && r.data.hod === me) && !(PRIVATE[r.coll].dir && u && u.role === "Director") && !(r.coll === "adv" && r.data && (u && u.role === "Director" || ["Approved", "Paid", "Closed"].includes(r.data.status) && acctIn(u, pl(r)))) ? { ...r, data: null, deleted: true } : r)); }
+      // p=1 (the open page's regular check, not the start-up load): a big record that changed is sent as only its changed top-level
+      // fields (patch) against the version the browser already has (the newest one at or before since, from record_history), worked
+      // out inside the database, so neither the database nor the browser moves the whole record again (a plan with its undo copies is
+      // ~100 KB; marking one step done changed a few KB). The browser checks it holds exactly that version (base) or asks sync/full.
+      const patch = url.searchParams.get("p") === "1" && !limit && !upto;
+      let rows = patch ? (await q(SYNC_PATCH, [since, NOSYNC, PATCH_MIN, Object.keys(PRIVATE)])).map((r) => (r.base == null ? { coll: r.coll, id: r.id, data: r.data, deleted: r.deleted, rev: r.rev, created_rev: r.created_rev } : { coll: r.coll, id: r.id, deleted: false, rev: r.rev, created_rev: r.created_rev, base: Number(r.base), patch: r.patch, apatch: r.apatch || undefined, drop: r.drop.length ? r.drop : undefined }))
+        : await q("SELECT coll,id,data,deleted,rev,created_rev FROM records WHERE rev>$1 AND coll<>ALL($2)" + (upto ? " AND rev<=$3" : "") + " ORDER BY rev" + (limit ? " LIMIT " + limit : ""), upto ? [since, NOSYNC, upto] : [since, NOSYNC]);
+      rows = await hideRows(rows, me);
       const top = await q("SELECT COALESCE(MAX(rev),0)::bigint AS r FROM records");
       const logins = await q("SELECT name,active FROM logins");
       const out = { me, rev: Number(top[0].r), records: rows.map((r) => ({ ...r, rev: Number(r.rev), created_rev: Number(r.created_rev) })), logins };
@@ -873,9 +921,10 @@ export default async (req, context) => {
       const reqDelBlocked = (c) => (hrDelBlocked(c) || cashBlocked(c) || !admin && c.coll === "reqs" && c.deleted && !reqDelOK.has(String(c.id))) || (!admin && (!!PRIVATE[c.coll] || c.coll === "plog") && !privOK.has(c.coll + "\u0001" + c.id));
       const plain = list.filter((c) => COLLS.has(String(c.coll || "")) && c.id && String(c.id).length <= 200 && !c.isNew && c.coll !== "masters" && !reqDelBlocked(c));
       // Telegram alerts: note the status of requests and POs before this save, to see what changed
+      // (a plan without its undo copies and log: the plan alerts look at steps / ho / nrd only, and those two are most of a plan's size)
       const watch = list.filter((c) => c && ["reqs", "saved", "mreqs", "leaves", "plans", "adv", "kz", "jobs"].includes(c.coll) && c.id && !c.deleted && c.data && typeof c.data === "object");
       const before = new Map();
-      if (watch.length && watch.length <= 100) (await q("SELECT coll,id,data FROM records WHERE coll IN ('reqs','saved','mreqs','leaves','adv','kz','plans') AND id=ANY($1) AND NOT deleted", [watch.map((c) => String(c.id))])).forEach((x) => before.set(x.coll + "\u0001" + x.id, x.data));
+      if (watch.length && watch.length <= 100) (await q("SELECT coll,id,CASE WHEN coll='plans' THEN data - 'vers' - 'log' ELSE data END AS data FROM records WHERE coll IN ('reqs','saved','mreqs','leaves','adv','kz','plans') AND id=ANY($1) AND NOT deleted", [watch.map((c) => String(c.id))])).forEach((x) => before.set(x.coll + "\u0001" + x.id, x.data));
       const done = new Map();
       if (plain.length) {
         const seen = new Set(); const rows = [];
