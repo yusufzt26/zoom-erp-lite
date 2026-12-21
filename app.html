@@ -1787,9 +1787,11 @@ function cloudLoad(d){cloud.rev=d.rev;cloud.logins=d.logins||[];const by={};(d.r
     if(S.doc){cloud.cache[k]=rs[0]?rs[0].data:null}else if(S.map){const o={};rs.forEach(r=>o[r.id]=r.data);cloud.cache[k]=o}else{const a=rs.map(r=>r.data);if(S.newest)a.reverse();cloud.cache[k]=a}
     const rv=cloudRv(k);rs.forEach(r=>{cloud.shadow[k][r.id]=JSON.stringify(r.data);rv[r.id]=r.rev})})}
 cloud.get=(k,d)=>{const v=cloud.cache[k];if(v!=null)return v;const S=SYNC[k];const e=S.doc?d:S.map?{}:[];cloud.cache[k]=e;return e};
+/* base = the server version this page held when the record was first changed (kept with the unsent save on the device, see cloudKeep) */
+const cloudBase=(k,id)=>{const o=cloud.pending.get(k+"\u0001"+id);return o?o.base:cloudRv(k)[id]};
 cloud.set=(k,v)=>{cloud.cache[k]=v;const f=cloudFlat(k,v),sh=cloud.shadow[k]||(cloud.shadow[k]={});
-  Object.keys(f).forEach(id=>{const s=JSON.stringify(f[id]);if(sh[id]!==s){cloud.pending.set(k+"\u0001"+id,{coll:k,id,data:f[id],isNew:(typeof SYNC[k].renum==="function"?SYNC[k].renum(f[id]):SYNC[k].renum)&&!(id in sh)&&!(f[id]&&f[id].old)});sh[id]=s}});
-  Object.keys(sh).forEach(id=>{if(!(id in f)){cloud.pending.set(k+"\u0001"+id,{coll:k,id,deleted:true});delete sh[id]}});
+  Object.keys(f).forEach(id=>{const s=JSON.stringify(f[id]);if(sh[id]!==s){cloud.pending.set(k+"\u0001"+id,{coll:k,id,data:f[id],base:cloudBase(k,id),isNew:(typeof SYNC[k].renum==="function"?SYNC[k].renum(f[id]):SYNC[k].renum)&&!(id in sh)&&!(f[id]&&f[id].old)});sh[id]=s}});
+  Object.keys(sh).forEach(id=>{if(!(id in f)){cloud.pending.set(k+"\u0001"+id,{coll:k,id,deleted:true,base:cloudBase(k,id)});delete sh[id]}});
   if(cloud.pending.size)cloudSoon(400)};
 function cloudSoon(ms){clearTimeout(cloud.timer);cloud.timer=setTimeout(cloudFlush,ms)}
 function cloudBadge(s){cloud.status=s;const el=$("#syncState");if(!el)return;el.textContent={ok:"Saved",saving:"Saving…",offline:"Offline, will retry",srv:"Not saved, will retry",error:"Not saved"}[s]||s;el.className="chip "+(s==="ok"?"calc":s==="saving"?"sugg":"st-Back");
@@ -1814,16 +1816,18 @@ function cloudPatch(r){const sh=cloud.shadow[r.coll],s=sh&&sh[r.id];if(s==null||
 function cloudPart(){const out=[];let size=0;for(const c of cloud.pending.values()){const n=(c.data===undefined?0:JSON.stringify(c.data).length)+120;
     if(out.length&&(size+n>CLOUD_MAX||out.length>=500))break;out.push(c);size+=n;if(size>CLOUD_MAX)break}return out}
 async function cloudFlush(){if(cloud.busy){cloudSoon(500);return}if(!cloud.pending.size){cloudBadge("ok");return}
-  cloud.busy=true;cloudBadge("saving");if(cloud.pending.size>500){const el=$("#syncState");if(el)el.textContent=`Saving… ${cloud.pending.size} left, keep this page open`}const batch=cloudPart();batch.forEach(c=>cloud.pending.delete(c.coll+"\u0001"+c.id));
+  cloud.busy=true;cloudBadge("saving");if(cloud.pending.size>500){const el=$("#syncState");if(el)el.textContent=`Saving… ${cloud.pending.size} left, keep this page open`}const batch=cloudPart();batch.forEach(c=>cloud.pending.delete(c.coll+"\u0001"+c.id));cloud.fly=batch;
   try{const res=await api("sync",{method:"POST",body:{changes:batch}});const confl=[],errs=[];
     res.results.forEach((x,i)=>{if(x.conflict)confl.push(batch[i]);else if(x.error)errs.push(x.error);
       /* the page now holds the saved version; not for masters (the server may change what is saved) or a save that failed */
-      const c=batch[i],rv=c&&cloudRv(c.coll);if(rv){if(x.rev&&!x.error&&!x.conflict&&c.coll!=="masters"&&!c.deleted)rv[c.id]=x.rev;else delete rv[c.id]}});
+      const c=batch[i],rv=c&&cloudRv(c.coll);if(rv){if(x.rev&&!x.error&&!x.conflict&&c.coll!=="masters"&&!c.deleted)rv[c.id]=x.rev;else delete rv[c.id]}
+      /* a newer edit of the same record, made while this one was on its way, now builds on the version just saved */
+      const nx=c&&x.rev&&!x.error&&!x.conflict&&cloud.pending.get(c.coll+"\u0001"+c.id);if(nx)nx.base=x.rev});
     if(errs.length)toast(errs[0]);
-    cloud.busy=false;
+    cloud.busy=false;cloud.fly=null;if(cloudKeep.had)cloudKeep();
     if(confl.length)await cloudRenumber(confl);
     await cloudPull();cloudBadge(cloud.pending.size?"saving":errs.length?"error":"ok");if(cloud.pending.size)cloudSoon(200);
-  }catch(e){cloud.busy=false;if(e.auth)return;batch.forEach(c=>{const kk=c.coll+"\u0001"+c.id;if(!cloud.pending.has(kk))cloud.pending.set(kk,c)});
+  }catch(e){cloud.busy=false;cloud.fly=null;if(e.auth){cloudKeep();return}batch.forEach(c=>{const kk=c.coll+"\u0001"+c.id;if(!cloud.pending.has(kk))cloud.pending.set(kk,c)});cloudKeep();
     /* only a call that never reached the server is "offline"; a server answer (too big, server error) says "Not saved, will retry" */
     if(e.status){if(e.status===413)console.error("sync: part too big",batch.length,"records");cloudBadge("srv");cloudSoon(e.status===413?60000:15000)}else{cloudBadge("offline");cloudSoon(15000)}}}
 async function cloudRenumber(list){
@@ -1877,12 +1881,56 @@ function cloudRefresh(){PCX=null;
 const CLOUD_POLL=90000,CLOUD_IDLE=10*60000;let cloudAct=Date.now();
 const cloudIdle=()=>Date.now()-cloudAct>CLOUD_IDLE;
 function cloudWake(){const was=cloudIdle();cloudAct=Date.now();if(was&&document.visibilityState==="visible"&&!cloud.busy)cloudPull()}
-function cloudStart(){if(!CLOUD)return;cloudLoad(BOOT.data);opjKick(60000);
+/* Unsent saves are kept on this device (IndexedDB "zt-erp-data", next to the copy of the data, key "p:<login>") until the server has
+   them (2026-12-21, owner: keep a copy of the data on each device). Before, a save made while the internet was down waited only in the
+   open page: closing the page or restarting the PC lost it. The copy is written only once a save has failed (no internet / server
+   error), then kept up to date until all is sent; never while saves go through (start-up plan fills save MBs, too costly on a phone). Now the next start of the ERP by the same person on this device sends them.
+   A record someone else changed in the meantime keeps their version (theirs is newer); the person is told which change was not saved.
+   A new document whose number was taken meanwhile gets the next number, as with any save. */
+const CKEEP="p:"+(BOOT&&BOOT.me||"");
+function cloudIdb(fn){return new Promise((ok,no)=>{let q;try{q=indexedDB.open("zt-erp-data",1)}catch(e){no(e);return}
+  q.onupgradeneeded=()=>q.result.createObjectStore("c");q.onerror=()=>no(q.error);q.onblocked=()=>no(new Error("blocked"));
+  q.onsuccess=()=>{const db=q.result;try{fn(db,ok,no)}catch(e){db.close();no(e)}}})}
+function cloudKeepNow(){clearTimeout(cloudKeep.t);if(!CLOUD)return Promise.resolve();
+  const list=[...(cloud.fly||[]),...cloud.pending.values()];let v=null;
+  if(list.length){try{v=JSON.stringify({at:Date.now(),list})}catch(e){return Promise.resolve()}}
+  if(v===null&&!cloudKeep.had)return Promise.resolve();cloudKeep.had=v!==null;
+  return cloudIdb((db,ok,no)=>{const x=db.transaction("c","readwrite"),st=x.objectStore("c");if(v===null)st.delete(CKEEP);else st.put(v,CKEEP);
+    x.oncomplete=()=>{ok();db.close()};x.onerror=x.onabort=()=>{no(x.error);db.close()}}).catch(()=>{})}
+function cloudKeep(){clearTimeout(cloudKeep.t);cloudKeep.t=setTimeout(cloudKeepNow,300)}
+function cloudKept(){return Promise.race([cloudIdb((db,ok,no)=>{const r=db.transaction("c").objectStore("c").get(CKEEP);
+    r.onsuccess=()=>{ok(r.result||null);db.close()};r.onerror=()=>{no(r.error);db.close()}}),new Promise(ok=>setTimeout(()=>ok(null),3000))]).catch(()=>null)}
+/* put the kept saves back into this page (after the start-up load), then send them */
+async function cloudRestore(){const raw=await cloudKept();if(!raw)return;let kept;try{kept=JSON.parse(raw)}catch(e){kept=null}
+  const list=kept&&Array.isArray(kept.list)?kept.list:[];if(!list.length){cloudKeepNow();return}cloudKeep.had=true;
+  const lost=[],renum=[];let n=0;
+  for(const c of list){const k=c&&c.coll,S=k&&SYNC[k];if(!S||c.id==null)continue;const kk=k+"\u0001"+c.id;if(cloud.pending.has(kk))continue;
+    const sh=cloud.shadow[k]||(cloud.shadow[k]={}),onSrv=c.id in sh,srvRev=cloudRv(k)[c.id];
+    if(c.isNew&&onSrv&&!c.deleted&&!S.doc&&!S.map){renum.push(c);continue}
+    /* someone else saved this record after this person's change: theirs stays */
+    if(onSrv?srvRev!==c.base:c.base!=null){if(!(c.deleted&&!onSrv))lost.push(c);continue}
+    const r={coll:k,id:c.id,data:c.data,deleted:!!c.deleted};
+    if(S.doc&&!c.deleted&&k!=="masters"&&k!=="costing"&&cloud.cache[k]&&typeof cloud.cache[k]==="object"&&c.data&&typeof c.data==="object"){
+      const m=cloud.cache[k];dropIdx(k);Object.keys(m).forEach(x=>delete m[x]);Object.assign(m,c.data);sh[c.id]=JSON.stringify(c.data)}
+    else cloudApply(r);
+    if(c.deleted)delete sh[c.id];
+    cloud.pending.set(kk,c);n++}
+  /* a new document whose number someone else used meanwhile: take theirs out, put this one in, give it the next number, put theirs back */
+  for(const c of renum){const k=c.coll,S=SYNC[k],a=cloud.get(k),i=a.findIndex(x=>x&&S.id(x)===c.id);if(i<0)continue;
+    const theirs=a.splice(i,1)[0],ts=cloud.shadow[k][c.id],tr=cloudRv(k)[c.id];if(S.newest)a.unshift(c.data);else a.push(c.data);
+    cloud.shadow[k][c.id]=JSON.stringify(c.data);try{await cloudRenumber([c])}catch(e){}
+    if(S.newest)a.unshift(theirs);else a.push(theirs);cloud.shadow[k][c.id]=ts;if(tr!=null)cloudRv(k)[c.id]=tr;dropIdx(k);n++}
+  cloudKeepNow();
+  if(lost.length){const nm=c=>{const d=c.data||{};return(d.no!=null?d.no:d.name||c.id)+""};
+    setTimeout(()=>alert(`${lost.length} change${lost.length>1?"s":""} made on this device without internet ${lost.length>1?"were":"was"} not saved, because someone else changed the same record after it: `+
+      lost.slice(0,8).map(nm).join(", ")+(lost.length>8?" …":"")+`. Their version is kept. Please open ${lost.length>1?"these":"it"} and make your change again.`),500)}
+  if(n){cloudRefresh();toast(`${n} change${n>1?"s":""} saved on this device without internet ${n>1?"are":"is"} being sent now`);cloudSoon(300)}}
+function cloudStart(){if(!CLOUD)return;cloudLoad(BOOT.data);opjKick(60000);setTimeout(()=>{cloudRestore().catch(e=>console.error("restore",e))},0);
   ["pointerdown","keydown","wheel","touchstart","mousemove"].forEach(e=>window.addEventListener(e,cloudWake,{passive:true,capture:true}));
   setInterval(()=>{if(document.visibilityState==="visible"&&!cloudIdle()&&!cloud.busy&&!cloud.pending.size)cloudPull();if(opjRun.day&&opjRun.day!==today())opjKick(2000)},CLOUD_POLL);
-  document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible"){cloudAct=Date.now();cloudPull()}else if(cloud.pending.size)cloudFlush()});
+  document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible"){cloudAct=Date.now();cloudPull()}else if(cloud.pending.size){if(cloudKeep.had)cloudKeepNow();cloudFlush()}});
   window.addEventListener("focus",()=>{cloudAct=Date.now();cloudPull()});
-  window.addEventListener("beforeunload",e=>{if(cloud.pending.size||cloud.busy){cloudFlush();e.preventDefault();e.returnValue=""}})}
+  window.addEventListener("beforeunload",e=>{if(cloud.pending.size||cloud.busy){if(cloudKeep.had)cloudKeepNow();cloudFlush();e.preventDefault();e.returnValue=""}})}
 /* for the "new version ready" box (separate script below): is anything still going to the server, which screen is open, is a request draft open */
 window.ztUpd={saving:()=>!!(cloud.pending.size||cloud.busy),flush:()=>cloudFlush(),view:()=>curV()||"",draft:()=>!!(typeof cur!=="undefined"&&cur&&["Draft","Sent back"].includes(cur.status))};
 
@@ -17728,7 +17776,8 @@ $("#tgPanel").addEventListener("change",async e=>{e.stopPropagation();const id=e
   try{await tgCall({action:"group",chat_id:id,alerts:al});toast("Saved")}catch(err){if(!err.auth)toast(err.message)}});
 function cloudWire(){
   $("label.who").hidden=true;$("#cuHead").hidden=false;const box=$("#cloudUser");box.hidden=false;$("#cuName").textContent=me?`${me.name} · ${me.role}`:BOOT.me;
-  $("#btn-cu-out").onclick=async()=>{if(cloud.pending.size)await cloudFlush();try{await api("logout",{method:"POST"})}catch(e){}try{localStorage.removeItem("zpo:token")}catch(e){}try{if(window.ztCacheDrop)await window.ztCacheDrop()}catch(e){}location.reload()};
+  $("#btn-cu-out").onclick=async()=>{if(cloud.pending.size)await cloudFlush();
+    if(cloud.pending.size){await cloudKeepNow();alert(`${cloud.pending.size} change${cloud.pending.size>1?"s are":" is"} not on the server yet (no internet). ${cloud.pending.size>1?"They stay":"It stays"} on this device and ${cloud.pending.size>1?"are":"is"} sent the next time you log in here.`)}try{await api("logout",{method:"POST"})}catch(e){}try{localStorage.removeItem("zpo:token")}catch(e){}try{if(window.ztCacheDrop)await window.ztCacheDrop()}catch(e){}location.reload()};
   $("#btn-cu-pw").onclick=async()=>{const v=await pwDialog("Change your password",["Current password","New password","New password again"]);if(!v)return;if(v[1]!==v[2]){toast("The new passwords do not match");return}
     try{await api("password",{method:"POST",body:{current:v[0],password:v[1]}});toast("Password changed")}catch(e){if(!e.auth)toast(e.message)}};
   $("#loginPanel").addEventListener("click",async e=>{const bt=e.target.closest&&e.target.closest("button");if(!bt)return;const i=bt.dataset.lpw,j=bt.dataset.loff;

@@ -7,8 +7,8 @@ const src=app.slice(app.indexOf("const CLOUD_MAX="),app.indexOf("async function 
 const cloud={pending:new Map(),busy:false,status:"ok"};const server=new Map(),badges=[],calls=[];let timer=null;
 const api=async(path,o)=>{const body=JSON.stringify(o.body);calls.push(body.length);if(body.length>6e6)throw Object.assign(new Error("Server error"),{status:413});
   o.body.changes.forEach(c=>server.set(c.coll+"\u0001"+c.id,c));return{results:o.body.changes.map(c=>({coll:c.coll,id:c.id,rev:1}))}};
-const F=new Function("cloud","api","cloudBadge","cloudSoon","cloudPull","toast","$","cloudRenumber",src+";return{cloudFlush,cloudPart}")(
-  cloud,api,s=>{cloud.status=s;badges.push(s)},ms=>{timer=ms},async()=>{},()=>{},()=>null,async()=>{});
+const F=new Function("cloud","api","cloudBadge","cloudSoon","cloudPull","toast","$","cloudRenumber","cloudKeep",src+";return{cloudFlush,cloudPart}")(
+  cloud,api,s=>{cloud.status=s;badges.push(s)},ms=>{timer=ms},async()=>{},()=>{},()=>null,async()=>{},()=>{});
 const big="x".repeat(105000);
 for(let i=0;i<83;i++)cloud.pending.set("plans\u0001ZT"+(2350+i),{coll:"plans",id:"ZT"+(2350+i),data:{no:"ZT"+(2350+i),vers:[big]}});
 cloud.pending.set("saved\u00011",{coll:"saved",id:"1",data:{no:1}});
