@@ -6705,7 +6705,7 @@ let pouts=store.get("pout",[]);const savePout=()=>store.set("pout",pouts);
 let plogs=store.get("plog",[]);const savePlog=()=>store.set("plog",plogs);
 const poutMonBefore=m=>{const[y,n]=m.split("-").map(Number);return n===1?`${y-1}-12`:`${y}-${String(n-1).padStart(2,"0")}`};
 const poutPrevMon=()=>{const[y,m]=today().slice(0,7).split("-").map(Number);return m===1?`${y-1}-12`:`${y}-${String(m-1).padStart(2,"0")}`};
-let poutMon=poutPrevMon(),poutPl="",poutF=null,poutOnly=false;
+let poutMon=poutPrevMon(),poutPl="",poutF=null,poutOnly=false,poutTab="";
 const poutDir=()=>isRole("Director","Admin");
 // payout settings (live switch, start month, MY ZT estimate): the Director, the Admin or HR of that plant (salary edit there), no one else (owner 2026-12-05). Server: poutSetOK in api.mjs
 const poutSetEd=pl=>!!me&&(poutDir()||hasIn("sal.edit",pl||"P1"));
@@ -6918,8 +6918,12 @@ const poutMonAfter=m=>{const d=new Date(+m.slice(0,4),+m.slice(5,7),1);return d.
 function renderPout(){const B=$("#poutBody");if(!B)return;const H=HC();if(!H||!H.payout){B.innerHTML=`<div class="empty">Reload the page.</div>`;return}
   const m=poutMon,dir=poutDir();$("#pout-mon").value=m;$("#pout-pl").hidden=true;$("#pout-st").innerHTML="";$("#btn-pout-x").hidden=true;$("#btn-pout-set").hidden=true; // each plant card has its own Rules and Export
   const PL=me?okPlants(me):["P1"];
-  B.innerHTML=`<div class="note" style="white-space:normal">One card per plant. ${dir?"Type only the blue boxes (leave one blank to use the ERP figure under it) and Save":"Only the Director or the Admin changes the figures"}; everything else is worked out the same way as the Google Sheet.</div>
-    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,620px),1fr));gap:14px;align-items:start">${PL.map(pl=>poutCard(pl,m)).join("")}</div>`;
+  /* one tab per plant, only the open plant's card is worked out and drawn (owner 2026-12-21: "2 tabs for 2 plants, to reduce scrolling") */
+  if(!PL.includes(poutTab))poutTab=PL.includes(curPlant)?curPlant:PL[0];
+  const tabs=PL.length>1?`<div class="htabs" id="poutTabs" role="tablist" aria-label="Plant">${PL.map(pl=>`<button type="button" role="tab" data-potab="${pl}" aria-selected="${pl===poutTab}">🏭 ${esc(plantName(pl)||pl)}</button>`).join("")}</div>`:"";
+  B.innerHTML=`${tabs}<div class="note" style="white-space:normal">${PL.length>1?"One tab per plant. ":""}${dir?"Type only the blue boxes (leave one blank to use the ERP figure under it) and Save":"Only the Director or the Admin changes the figures"}; everything else is worked out the same way as the Google Sheet.</div>
+    ${poutCard(poutTab,m)}`;
+  B.querySelectorAll("[data-potab]").forEach(el=>el.onclick=()=>{if(poutTab===el.dataset.potab)return;poutTab=el.dataset.potab;poutF=null;renderPout()});
   const pOf=el=>el.dataset.pl||el.dataset.posave||el.dataset.poset||el.dataset.pook||el.dataset.poshow||el.dataset.pox;
   B.querySelectorAll("[data-poonly]").forEach(el=>el.onchange=()=>{poutOnly=el.checked;renderPout()});
   B.querySelectorAll("[data-posave]").forEach(el=>el.onclick=()=>poutSaveFig(pOf(el),m));
