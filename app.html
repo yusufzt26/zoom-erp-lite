@@ -11949,7 +11949,7 @@ const PPL_PRE0=[["Steel order","Purchase","mord"],["Raw steel received","Purchas
 const PPL_OPS0=[["Roughing programming","Programmer","prog",""],["VMC roughing","VMC","","VMC","BFW Sooraj BMV 65+ (VMC/01), BFW Virat Double Column (VMC/02), KAFO BMC 2015 (VMC/11), BFW CHACKRA (VMC/09), BFW BMV PRO 1 (VMC/04), CVM 800 (VMC/03)"],["Finishing programming","Programmer","prog",""],
   ["VMC finishing","VMC","","VMC","MAKINO PS105 (VMC/10), Takumi (VMC/06), Hwacheon (VMC/08), Macpower (VMC/07), BFW BMV PRO 2 (VMC/05), CVM 800 (VMC/03), BFW CHACKRA (VMC/09), BFW BMV PRO 1 (VMC/04), KAFO BMC 2015 (VMC/11)"],
   ["Rough grinding","Grinding","","Surface grinder","OKAMOTO ACC64DX (SG/04), OKAMOTO 155DX (SG/02), FREE PORT SGS1512 AHD (SG/03), KURODA GS-BMH (SG/05), DOWEL M7 125A (SG/06), OKAMOTO (SG/07)"],
-  ["Gun drilling","Projects","plan","Gun drilling","","","P1"],["Bench work","Tool Room","tre","","CORMAX Z3040X13 (RD/01), KITCHEN WALKER KWM32/1000 (RD/02), TAPPING MACHINE (TM/01), TAPPING MACHINE (TM/02)"],
+  ["Gun drilling","Projects","plan","Gun drilling","","","P1"],["Bench work","Tool Room","tre","",""],
   ["Final grinding","Grinding","","Surface grinder","OKAMOTO ACC64DX (SG/04), OKAMOTO 155DX (SG/02), FREE PORT SGS1512 AHD (SG/03), KURODA GS-BMH (SG/05), DOWEL M7 125A (SG/06), OKAMOTO (SG/07)"],
   ["Cylindrical grinding","Grinding","","Cylindrical grinder",""],
   ["Feature inspection","QC","",""],["CMM","QC","","CMM","ACCURATE CNC (CMM/01)"],["Side setting / Angular","VMC","","VMC",""]];
@@ -12062,6 +12062,7 @@ const PPL_VMC_M=new WeakMap(),pplVmcMap=(L,k,f)=>{if(!Array.isArray(L))return L;
 function pplVmcSet(T){const fx=a=>!/program/i.test(a[0])&&(pplProgD(a[1])||!String(a[1]||"").trim())?[a[0],"VMC",["plan","prog","pchk"].includes(a[2])?"":a[2]].concat(a.slice(3)):a;
   const sx=a=>{const b=a.slice();b[1]="VMC";b[2]="";b[3]="VMC";b[4]=String(b[4]||"").split(",").map(x=>x.trim()).filter(x=>x&&!/\((VTM|RD|TM)\//i.test(x)).join(", ");return b.length===a.length&&b.every((v,i)=>v===a[i])?a:b};
   T.pre=pplVmcMap(T.pre,"p",a=>pplVmcOpN(a[0])?fx(a):a);T.post=pplVmcMap(T.post,"p",a=>pplVmcOpN(a[0])?fx(a):a);T.ops=pplVmcMap(T.ops,"o",a=>pplSideOp(a[0])?sx(a):pplVmcOpN(a[0])||key(a[3])==="VMC"?fx(a):a);
+  T.ops=pplVmcMap(T.ops,"b",a=>pplBenchOp(a[0])&&(String(a[3]||"").trim()||String(a[4]||"").trim())?[a[0],a[1],a[2],"",""].concat(a.slice(5)):a);
   T.cproute=pplVmcMap(T.cproute,"c",a=>pplVmcOpN(a[2])&&pplProgD(a[3])?a.slice(0,3).concat(["VMC"],a.slice(4)):a);T.ops=pplVmcMap(T.ops,"g",pplGunFix);return T}
 /* gun drilling is done only on Plant 1's gun drills and Plant 1 people pick the machine (owner 2026-12-16 "in planning, for gun drilling show
    only plant 1"): a gun drilling operation always takes its machines from Plant 1 (Masters "Machines from"), and machine type Gun drilling when
@@ -12074,7 +12075,19 @@ const pplGunFix=a=>{if(!pplGunOp(a)||(a[6]===PPL_GUN_PL&&String(a[3]||"").trim()
 const pplOpRow=(T,op)=>T.ops.find(a=>a[0]===op)||(pplGunOp([op])?pplGunFix([op]):null);
 /* a saved step that is VMC machine work (not programming), and the department it belongs to (old "Programmer" = VMC) */
 const pplVmcWork=(s,T)=>!!s&&!/program/i.test(String(s.op||""))&&(pplVmcOpN(s.op)||(s.g==="op"&&pplIsVmcOp(s.op,T)));
-const pplStepDept=(s,T)=>pplVmcWork(s,T)&&(pplProgD(s.dept)||!String(s.dept||"").trim()||pplSideOp(s.op))?"VMC":String(s.dept||"");
+/* BENCH WORK = DRILLING PERSON, NO MACHINE (owner 2026-12-22 "in planning, bench work is getting alloted to machine, bench work is to be alloted to
+   person in drilling, not machine"): a Bench work step never gets a machine (Masters preferred radial drills / tapping machines are dropped, auto
+   machine and Fill machines skip it) and its person is a drilling person, picked like any other department (least busy, pick list = drilling people).
+   Drilling people of a plant = Employee master department Drilling (not Gun drilling) + Masters > Machines "Usual operators" of the radial drill /
+   tapping / bench machines; when both are empty, the Tool Room people whose designation is Operator (live P2: Mustakim Ansari, Sandip Sonwane). */
+const PPL_DRILL="Drilling",pplBenchOp=op=>/^\s*bench\s*work/i.test(String(op||"")),pplDrillD=d=>/^\s*drill/i.test(String(d||""));
+const pplDrillMac=m=>!!m&&!/gun/i.test(String(m.type||"")+" "+String(m.name||""))&&(/drill|tapping/i.test(String(m.type||"")+" "+String(m.name||""))||/^\s*bench/i.test(String(m.dept||"")));
+function pplDrillPeople0(pl){const t=today(),on=e=>e.name&&(!pl||!e.plant||e.plant===pl)&&!(e.dol&&e.dol<t)&&!/^left/i.test(String(e.status||"")),EB=pplEmpBy(),N=[];
+  const add=n=>{n=String(n||"").trim();if(n&&!N.some(x=>key(x)===key(n)))N.push(n)};
+  emps.forEach(e=>{if(on(e)&&/drill/i.test(String(e.dept||""))&&!/gun/i.test(String(e.dept||"")))add(e.name)});
+  const M=pplSet().mop||{};Object.keys(M).forEach(k=>{if(!pplMacFind(k,pl).some(pplDrillMac))return;(M[k]||[]).forEach(n=>{const w=pplWho(n,pl,EB);if(w.k==="left")return;add(w.k==="ok"&&w.e.name?w.e.name:n)})});
+  if(!N.length)emps.forEach(e=>{if(on(e)&&pplDeptIs(e.dept,"Tool Room")&&/operator/i.test(String(e.desig||"")))add(e.name)});return N.sort((a,b)=>a.localeCompare(b))}
+const pplStepDept=(s,T)=>s&&pplBenchOp(s.op)?PPL_DRILL:pplVmcWork(s,T)&&(pplProgD(s.dept)||!String(s.dept||"").trim()||pplSideOp(s.op))?"VMC":String(s.dept||"");
 /* a side setting step not started yet on a machine that is not a VMC (the old default VTM/01): the machine is taken off, auto-fill picks a VMC */
 const pplSideMacBad=(s,pl)=>{if(!pplSideOp(s.op)||!s.mac||s.st||s.done)return false;const f=pplMacFind(s.mac,pl);return!!f.length&&!f.some(m=>key(m.type)==="VMC")};
 /* roughing on every plate (owner 2026-12-16): masters saved before that carry the sheet's "no roughing" on 12 plates; those three are dropped
@@ -12358,7 +12371,7 @@ const pplDeptKeys=d=>{const k=String(d||"").trim();return!k||/program/i.test(k)?
 /* Employee master department ed is the step department d: the Data check's match (pplDeptIs), plus Projects = Planning */
 const pplInDept=(ed,d)=>pplDeptIs(ed,d)||(/^project|^planning/i.test(String(d).trim())&&/^project|^planning/i.test(String(ed||"").trim()));
 function pplDeptPeople(d,pl){if(!pplDeptKeys(d))return null;const C=idx("emps:pplDP",emps,()=>new Map()),ck=key(d)+"\u0001"+(pl||"");if(C.has(ck))return C.get(ck);const r=pplDeptPeople0(d,pl);C.set(ck,r);return r}
-function pplDeptPeople0(d,pl){const t=today();return[...new Set(emps.filter(e=>e.name&&pplInDept(e.dept,d)&&(!pl||!e.plant||e.plant===pl)&&!(e.dol&&e.dol<t)).map(e=>String(e.name).trim()))].sort((a,b)=>a.localeCompare(b))}
+function pplDeptPeople0(d,pl){if(pplDrillD(d))return pplDrillPeople0(pl);const t=today();return[...new Set(emps.filter(e=>e.name&&pplInDept(e.dept,d)&&(!pl||!e.plant||e.plant===pl)&&!(e.dol&&e.dol<t)).map(e=>String(e.name).trim()))].sort((a,b)=>a.localeCompare(b))}
 /* VMC HOD (owner 2026-12-16 "vmc machine roughing and finishing is selecting operator name, where as it is required as VMC hod name, hod will
    allot operator name later"): VMC machine steps (roughing, finishing, outer clean cut, side setting / angular) are given to the VMC HOD of the plant,
    not to an operator; the HOD allots the operator later (👷 shift plan). HOD = VMC employee whose designation says HOD / head / in charge, else the
@@ -12372,10 +12385,11 @@ function pplVmcHod(pl){const C=idx("emps:pplVH",emps,()=>new Map()),k=pl||"";if(
 /* strict (for suggestions): a name not in the Employee master is not suggested for a department that has people.
    Otherwise false only when the name is a known employee of another department and that department has people; unknown names are the Data check's job */
 function pplInDeptOk(n,d,pl,EB,strict){if(!String(n||"").trim())return true;const L=pplDeptPeople(d,pl);if(!L||!L.length)return true;const r=pplWho(n,pl,EB);
+  if(pplDrillD(d)){const K=new Set(L.map(key));if(K.has(key(n)))return true;if(r.k==="many")return r.L.some(o=>!o.left&&K.has(key(o.e.name)));if(r.e&&r.k!=="left")return K.has(key(r.e.name));return!strict&&r.k==="miss"}
   if(r.k==="many")return r.L.some(o=>!o.left&&pplInDept(o.e.dept,d));if(r.k==="ok"||r.k==="plant")return pplInDept(r.e.dept,d);return!strict}
 /* the Stage 1 name a step takes: the role's person when that person is in the step's department (and CAM for programming), else "" so the
    least busy person of the department is filled in (pplOpWho) */
-function pplS1For(s1,r,dept,op,pl,EB){const n=r&&s1?String(s1[r]||"").trim():"";if(!n)return"";if(/program/i.test(op||"")&&!pplCamOk(n,pl,EB))return"";return pplInDeptOk(n,dept,pl,EB)?n:""}
+function pplS1For(s1,r,dept,op,pl,EB){const n=r&&s1?String(s1[r]||"").trim():"";if(!n)return"";if(pplBenchOp(op))dept=PPL_DRILL;if(/program/i.test(op||"")&&!pplCamOk(n,pl,EB))return"";return pplInDeptOk(n,dept,pl,EB)?n:""}
 /* a Stage 1 job belongs to one department when every step it fills has that department (Material order / purchase / receival = Purchase) */
 function pplRoleDept(k){const T=pplSet(),D=[...new Set(T.pre.concat(T.ops,T.post).filter(a=>a[2]===k).map(a=>String(a[1]||"").trim()).filter(Boolean))];return D.length===1&&pplDeptKeys(D[0])?D[0]:""}
 function pplPeople(pl){const t=today(),N=new Set();emps.filter(e=>(!pl||!e.plant||e.plant===pl)&&!(e.dol&&e.dol<t)).forEach(e=>{if(e.name)N.add(String(e.name).trim())});
@@ -12594,7 +12608,20 @@ function pplDayFill(){if(!me||!plans.length||!(pplEd()||isRole("Admin","Director
       const a=fix(s.q0);if(fix(s)){if(s.q0&&a){s.qpe=s.pe}ids.push(s.id)}else if(a)ids.push(s.id)});
     p.dyh=1;n++;if(ids.length){p.at=at;p.by=me.name;let mv=[];try{mv=pplFlow(p,ids)}catch(e){console.error(e)}pplLog(p,`Own shift hours: ${ids.length} Store / Projects / Tool room / Grinding / QC / HOD step${ids.length===1?"":"s"} re-dated on the person's own shift${mv.length?`, ${mv.length} linked step${mv.length===1?"":"s"} moved`:""}`)}}catch(e){console.error(e)}});
   if(n){savePlans();try{pplRequeue()}catch(e){console.error(e)}}return n}
+/* BENCH WORK IN SAVED PLANS (owner 2026-12-22, see pplBenchOp): once per plan (p.bnc), a few seconds after the app opens, a planner / Admin / Director
+   takes the machine off every open Bench work step, and a step not started yet that is on someone who is not a drilling person (e.g. the Stage 1
+   Tool room person) goes to the least busy drilling person; then the machine / person queue runs again. Done steps are a record and stay. */
+const pplBenchMacBad=s=>!!s&&pplBenchOp(s.op)&&!!s.mac&&!s.done;
+function pplBenchFix(p,cnt,EB){const pl=p.plant,ch=[];EB=EB||pplEmpBy();const W=[];
+  (p.steps||[]).forEach(s=>{if(!pplBenchOp(s.op)||s.done)return;let c=0;if(s.mac){s.mac="";delete s.mA;c=1}
+    if(!s.st&&!s.out&&String(s.who||"").trim()&&!pplInDeptOk(s.who,PPL_DRILL,pl,EB,1)){const L=pplDeptPeople(PPL_DRILL,pl);if(L&&L.length){s.who0=s.who;s.who="";W.push(s);c=1}}if(c)ch.push(s)});
+  if(W.length){pplOpWho(W,pl,p.id,cnt);W.forEach(s=>{if(!s.who)s.who=s.who0;delete s.who0})}return ch}
+function pplBenchFill(){if(!me||!plans.length||!(pplEd()||isRole("Admin","Director")))return 0;const at=new Date().toISOString(),EB=pplEmpBy();let n=0,cnt=null;
+  pplLive().forEach(p=>{if(p.bnc)return;try{if(!cnt)cnt=pplOpCnt();const ch=pplBenchFix(p,cnt,EB);p.bnc=1;n++;
+      if(ch.length){p.at=at;p.by=me.name;const W=[...new Set(ch.map(s=>s.who).filter(Boolean))];pplLog(p,`Bench work: ${ch.length} step${ch.length===1?"":"s"} taken off the machine and given to drilling people${W.length?" ("+W.join(", ")+")":""}`)}}catch(e){console.error(e)}});
+  if(n){savePlans();try{pplRequeue()}catch(e){console.error(e)}}return n}
 setTimeout(()=>{try{pplClockFill()}catch(e){console.error(e)}try{pplDayFill()}catch(e){console.error(e)}},3500);
+setTimeout(()=>{try{pplBenchFill()}catch(e){console.error(e)}},3800);
 /* running plans (owner 2026-12-19): a few seconds after the app opens, a planner / Admin / Director takes the open Program cross checking steps out of every
    open plan and saved it; the plate's VMC finishing then follows VMC roughing + Finishing programming (moved up by pplFlow), and the queues run again */
 function pplPccFill(){if(!me||!plans.length||!(pplEd()||isRole("Admin","Director")))return 0;const at=new Date().toISOString();let n=0;
@@ -13917,7 +13944,7 @@ function pplMacFit(m,z){if(!z)return"?";const q=(m.plant==="P2"&&pplSet().msz[St
 /* preferred machine list item: "NAME (ASSET ID)" or a plain name / asset ID */
 const pplPrefL=txt=>String(txt||"").split(",").map(x=>x.trim()).filter(Boolean).map(x=>{const m=x.match(/^(.*?)\s*\(([^)]+)\)\s*$/);return m?{n:key(m[1]),c:key(m[2])}:{n:key(x),c:key(x)}});
 const pplPrefIx=(P,m)=>P.findIndex(x=>(x.c&&x.c===key(m.code))||x.n===key(m.name)||x.n===key(m.code)||pplNk(x.n)===pplNk(pplMacD(m)));
-function pplMacPick(p,s,v,busy,free){const T=pplSet(),op=pplOpRow(T,s.op)||[],ty=op[3]||"",P=pplPrefL(op[4]),pl=op[6]||p.plant;if(!ty&&!P.length)return null;
+function pplMacPick(p,s,v,busy,free){const T=pplSet(),op=pplOpRow(T,s.op)||[],ty=op[3]||"",P=pplPrefL(op[4]),pl=op[6]||p.plant;if(pplBenchOp(s.op))return null;if(!ty&&!P.length)return null;
   const O=new Map(Object.keys(T.only||{}).map(k=>[key(k),String(T.only[k]||"")])),oK=key(s.op),bad=m=>{const o=O.get(key(m.code))||O.get(key(m.name))||"";return(/ROUGH/.test(oK)&&/^fin/i.test(o))||(/FINISH|FINAL/.test(oK)&&/^rou/i.test(o))};
   {const z=pplPlSize(p,s.plate,v),r=pplSzRule(T,s.op,z,pl);if(r&&!bad(r.m))return{n:pplMacN(r.m),st:free?pplFreeAt(free,pplMacN(r.m),s):"",why:"",rule:r.i+1}}
   const M=macs.filter(m=>m.status!=="Scrapped"&&(!pl||(m.plant||"P1")===pl)&&(ty?(key(m.type)===key(ty)||pplPrefIx(P,m)>=0):pplPrefIx(P,m)>=0)&&!bad(m));if(!M.length)return null;
@@ -14065,7 +14092,9 @@ function pplWhoOff(n){const C=pplWhoOff.c||(pplWhoOff.c={EB:pplEmpBy(),hs:typeof
 /* speed (2026-12-12): the whole-plant queue (no plan being edited) is kept until data or the day changes */
 function pplQueue(over){if(over)return pplQueue0(over);const k=DGEN+"|"+today();if(pplQueue.k!==k){pplQueue.v=pplQueue0();pplQueue.k=k}return pplQueue.v}
 function pplQueue0(over){pplWhoOff.c=null;const PL=(over?plans.filter(x=>key(x.id)!==key(over.id)).concat([over]):plans).filter(x=>x===over||!pplShut(x));const T=pplSet(),SH=T.shifts&&T.shifts.length?T.shifts:[["Day","08:00","20:00"]],CAP=SH.map(pplShH),PCAP=[24],DH=pplDayH(T),O=pplOffK(),Q=new Map(),R=new Map();
-  const res=s=>s.out||pplWaitStep(s)||pplNowStep(s)?"":s.mac?"m|"+s.mac:s.who&&String(s.who).trim()?"w|"+key(s.who):"",capOf=r=>r[0]==="m"?CAP:PCAP;
+  /* bench work (drilling people, no machine, owner 2026-12-22) is not queued one after another on the drilling person: live P2 had 324 open bench
+     steps (748 h) for 2 drilling people, which would have pushed every plan weeks later; the person is allotted, the planned dates stay */
+  const res=s=>s.out||pplWaitStep(s)||pplNowStep(s)?"":s.mac?"m|"+s.mac:s.who&&String(s.who).trim()&&!pplBenchOp(s.op)?"w|"+key(s.who):"",capOf=r=>r[0]==="m"?CAP:PCAP;
   const q=r=>Q.get(r)||Q.set(r,{u:new Map(),cd:"",ck:0}).get(r),use=(x,d,k,h)=>x.u.set(d+"|"+k,(x.u.get(d+"|"+k)||0)+h);
   const fixed=(r,d,h)=>{const x=q(r),C=capOf(r);let left=h;for(let k=0;k<C.length&&left>0.01;k++){const room=C[k]-(x.u.get(d+"|"+k)||0);if(room<=0.01)continue;const p=Math.min(room,left);use(x,d,k,p);left-=p}if(left>0.01)use(x,d,C.length-1,left)};
   const E=[],N=[];PL.forEach(p=>{const S=p.steps||[],cols=pplCols(S),LK=pplLinks(p,T);(S).forEach((s,ix)=>{if(!s.ps||(s.hold&&!s.done))return;const r=res(s);
@@ -15334,7 +15363,7 @@ function pplStepWin(no,sid,inPlan,opt){opt=opt||{};{const o=mmFind("pplStep",no+
   d.innerHTML=`<div class="panel stack mpbox" style="max-width:460px"><div class="row"><h3 class="sec" style="margin:0">${esc(p.id)} · ${esc(pplStepName(s))}</h3><span style="flex:1"></span><span class="chip ${PPL_C[k][0]}">${esc(PPL_C[k][1])}</span></div>
     <div class="note">${esc(s.dept||"")}${s.done?` · done ${esc(pplD(s.done))} by ${esc(s.doneBy||"")}`:s.st?` · started ${esc(pplD(s.st))}`:""}</div>${(()=>{try{return pplNbHTML(p,s)}catch(e){return""}})()}
     ${outH?`<div class="mpgrid">${outH}</div>`:""}<div class="mpgrid"><label class="f"><span id="pps-whol">${s.out?"Handled by (planner / projects)":"Person"}</span><input id="pps-who" list="pps-names" value="${esc(s.who||"")}"${ED?"":" disabled"} autocomplete="off"><datalist id="pps-names">${(s.out?pplPeople(p.plant):(pplWhoNames(s,p.plant).L||pplPeople(p.plant))).map(n=>`<option value="${esc(n)}">`).join("")}</datalist><span id="pps-load">${s.who?pplPersonLoadHTML(s.who,"",p.id):""}</span></label>
-    <label class="f" id="pps-macf"${s.out?" hidden":""}>Machine${s.mA&&s.mac?` <span class="note" style="text-transform:none">⚙ picked by auto: free first. Change it if needed</span>`:""}${(()=>{const o=pplStepOp(s);return o?` <span class="note" style="text-transform:none">👷 ${esc(o)}</span>`:""})()}<select id="pps-mac"${ED?"":" disabled"}><option value="">–</option>${ML.map(x=>`<option${x===(s.out?s.out.mac0:s.mac)?" selected":""}>${esc(x)}</option>`).join("")}</select></label>
+    <label class="f" id="pps-macf"${s.out?" hidden":""}${!s.out&&pplBenchOp(s.op)?" hidden":""}>Machine${s.mA&&s.mac?` <span class="note" style="text-transform:none">⚙ picked by auto: free first. Change it if needed</span>`:""}${(()=>{const o=pplStepOp(s);return o?` <span class="note" style="text-transform:none">👷 ${esc(o)}</span>`:""})()}<select id="pps-mac"${ED?"":" disabled"}><option value="">–</option>${ML.map(x=>`<option${x===(s.out?s.out.mac0:s.mac)?" selected":""}>${esc(x)}</option>`).join("")}</select></label>
     ${s.qw&&!s.done&&!s.st?`<div class="note" style="grid-column:1/-1;background:var(--b-fff8e6,#fff8e6);border:1px solid var(--l-f0c36d,#f0c36d);border-radius:8px;padding:6px 10px">⏩ ${esc(pplQwTxt(s))}. It goes back to your date by itself if that step moves earlier.</div>`:""}<label class="f" id="pps-hrsf"${s.out?" hidden":""}>Planned hours${(()=>{const g=pplHrsSug(p,s);return g?` <button type="button" class="linkbtn note" id="pps-hsg" data-h="${g.h}" style="text-transform:none" title="From ${g.n} earlier plate${g.n===1?"":"s"}">≈ ${g.h} h? use</button>`:""})()}<input id="pps-hrs" type="number" min="0" step="0.5" value="${esc(s.hrs||"")}"${ED?"":" disabled"}></label><span id="pps-hrsg"${s.out?" hidden":""}></span>
     <div class="note" id="pps-onm" style="grid-column:1/-1"${s.out?"":" hidden"}>🚚 Done at the vendor: no machine or machine hours. The planner / projects person follows it up; the days come from Days at vendor + transport.</div>
     <label class="f">Planned start<input id="pps-ps" type="date" value="${esc(s.ps||"")}"${ED?"":" disabled"}></label><label class="f">Planned end<input id="pps-pe" type="date" value="${esc(s.pe||"")}"${ED?"":" disabled"}></label>
@@ -15343,7 +15372,7 @@ function pplStepWin(no,sid,inPlan,opt){opt=opt||{};{const o=mmFind("pplStep",no+
     <div class="row" style="gap:8px;flex-wrap:wrap">${OK?(s.done?`<button class="btn" type="button" data-ppsm="undo">Undo done</button>`:`${s.st?"":`<button class="btn" type="button" data-ppsm="start">▶ Start</button>`}<button class="btn" type="button" data-ppsm="done">${pplIsPdi(s)?"📋 PDI report…":"✓ Done"}</button>`):""}<span style="flex:1"></span><button class="btn" type="button" id="pps-x">Cancel</button>${ED||OK||VOK?`<button class="btn primary" type="button" id="pps-ok">${inPlan&&ED?"OK":"Save"}</button>`:""}</div></div>`;
   document.body.appendChild(d);const q=x=>d.querySelector(x);
   /* outside: tick (planner) shows the vendor + days; vendor and days also for the project / design person responsible */
-  let who1=null;const oVis=()=>{const c=q("#pps-out");if(!c)return;const o=c.checked;["#pps-macf","#pps-hrsf","#pps-hrsg"].forEach(x=>{const e=q(x);if(e)e.hidden=o});q("#pps-onm").hidden=!o;q("#pps-whol").textContent=o?"Handled by (planner / projects)":"Person";
+  let who1=null;const oVis=()=>{const c=q("#pps-out");if(!c)return;const o=c.checked;["#pps-macf","#pps-hrsf","#pps-hrsg"].forEach(x=>{const e=q(x);if(e)e.hidden=o});if(pplBenchOp(s.op)){const e=q("#pps-macf");if(e)e.hidden=true}q("#pps-onm").hidden=!o;q("#pps-whol").textContent=o?"Handled by (planner / projects)":"Person";
     /* outside work is followed up by the planner / projects person (owner 2026-12-19), not the shop person of the machine */
     if(ED&&!s.out){const w=q("#pps-who"),pr=(p.s1||{}).plan;if(o&&pr&&who1==null){who1=w.value;w.value=pr;w.dispatchEvent(new Event("input",{bubbles:true}))}else if(!o&&who1!=null){w.value=who1;who1=null;w.dispatchEvent(new Event("input",{bubbles:true}))}}};
   const oSum=()=>{const c=q("#pps-out");if(!c)return;oVis();q("#pps-outf").hidden=!c.checked;q("#pps-onote").hidden=c.checked;if(!c.checked||(s.out&&s.out.rc))return;const n={d:q("#pps-od").value,t:q("#pps-ot").value},kk=pplOutDays(n),a=q("#pps-ps").value||today();q("#pps-osum").textContent=`${q("#pps-ov").value.trim()||"Vendor not chosen yet"} · out ${kk} working day${kk===1?"":"s"}: back by ${pplD(pplWdAdd(a,kk-1))}`;if(ED&&q("#pps-ps").value)q("#pps-pe").value=pplWdAdd(a,kk-1)};
@@ -15429,7 +15458,8 @@ function pplIssues(p,o){o=o||{};const EB=o.EB||pplEmpBy(),D=o.D||pplErpDepts(),o
   /* programming given to someone not in CAM */
   {const pr=(n,where)=>{if(String(n||"").trim()&&pplWho(n,pl,EB).k!=="miss"&&!pplCamOk(n,pl,EB))add("p",`${n}: not in CAM, programming is for CAM people only (${where})`)};PPL_CAM_S1.forEach(k=>pr((p.s1||{})[k],"Stage 1 "+((PPL_S1.find(x=>x[0]===k)||[])[1]||k)));(p.steps||[]).forEach(s=>{if(pplProgStep(s)&&!s.done)pr(s.who,s.op)})}
   /* a step given to someone of another department (owner 2026-12-11: purchase steps get a purchase person) */
-  {const dw=(n,d,where)=>{if(String(n||"").trim()&&pplWho(n,pl,EB).k!=="miss"&&!pplInDeptOk(n,d,pl,EB))add("p",`${n}: not in ${d} (${where})`)};PPL_S1.forEach(([k,l])=>{const rd=pplRoleDept(k);if(rd)dw((p.s1||{})[k],rd,"Stage 1 "+l)});(p.steps||[]).forEach(s=>{if(!s.done&&!pplProgStep(s)&&s.dept)dw(s.who,s.dept,pplStepName(s))})}
+  {const dw=(n,d,where)=>{if(String(n||"").trim()&&pplWho(n,pl,EB).k!=="miss"&&!pplInDeptOk(n,d,pl,EB))add("p",`${n}: not in ${d} (${where})`)};PPL_S1.forEach(([k,l])=>{const rd=pplRoleDept(k);if(rd)dw((p.s1||{})[k],rd,"Stage 1 "+l)});(p.steps||[]).forEach(s=>{if(!s.done&&!pplProgStep(s)&&s.dept)dw(s.who,pplBenchOp(s.op)?PPL_DRILL:s.dept,pplStepName(s))});
+    (p.steps||[]).forEach(s=>{if(pplBenchMacBad(s))add("g",`${pplStepName(s)}: on machine ${s.mac}, bench work goes to a drilling person, not a machine`)})}
   /* "Starts after" links that cannot be used (owner 2026-12-09 "activity connect to other is not taking correctly") */
   if((p.steps||[]).length)pplLinks(p).bad.forEach(([s,why])=>add("g",`Link: ${s?s.op+(s.g==="op"?" "+s.plate:"")+" ":""}${why}`));
   /* owner 2026-12-10 "before and after activities connected": steps moved later for a linked step, and started steps that began before it ended */
