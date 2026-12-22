@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#1d3346">
-<meta name="zt-build" content="a9132f3a63b6">
+<meta name="zt-build" content="7a071b2fb73f">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/favicon.png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
@@ -6716,7 +6716,10 @@ let pouts=store.get("pout",[]);const savePout=()=>store.set("pout",pouts);
 let plogs=store.get("plog",[]);const savePlog=()=>store.set("plog",plogs);
 const poutMonBefore=m=>{const[y,n]=m.split("-").map(Number);return n===1?`${y-1}-12`:`${y}-${String(n-1).padStart(2,"0")}`};
 const poutPrevMon=()=>{const[y,m]=today().slice(0,7).split("-").map(Number);return m===1?`${y-1}-12`:`${y}-${String(m-1).padStart(2,"0")}`};
-let poutMon=poutPrevMon(),poutPl="",poutF=null,poutOnly=false;
+let poutMon=poutPrevMon(),poutPl="",poutF=null,poutOnly=false,poutTab="",poutQ="";
+/* search the "Each person" list: hide rows that don't match, no redraw so typing keeps its place (owner 2026-12-22 "add search option to this list") */
+function poutQF(B){const q=key(poutQ);B.querySelectorAll("[data-poq]").forEach(el=>{const card=el.closest(".panel"),rows=card?card.querySelectorAll(".tablebox tbody tr"):[];let n=0;
+  rows.forEach(tr=>{const ok=!q||key(tr.textContent).includes(q);tr.hidden=!ok;if(ok)n++});const c=card&&card.querySelector("[data-poqn]");if(c)c.textContent=q?`${n} of ${rows.length}`:""})}
 const poutDir=()=>isRole("Director","Admin");
 // payout settings (live switch, start month, MY ZT estimate): the Director, the Admin or HR of that plant (salary edit there), no one else (owner 2026-12-05). Server: poutSetOK in api.mjs
 const poutSetEd=pl=>!!me&&(poutDir()||hasIn("sal.edit",pl||"P1"));
@@ -6922,16 +6925,21 @@ function poutCard(pl,m){const C=poutCalc(pl,m),T=C.R.pot,S=C.S,r=C.r,dir=poutDir
   const pay=`<div class="note" style="white-space:normal">${live?"Approved amounts go on payslips.":"Payslips keep the salary sheet's payout until switched over in ⚙️ Rules."} ${S.rule==="p1"?"Plant 1 way":"Plant 2 way"}.</div>`;
   return`<div class="panel stack" style="min-width:0"><div class="row" style="gap:8px"><h2 class="sec" style="margin:0">🏭 ${pn}</h2>${chip}<span style="flex:1"></span><button class="btn" type="button" data-poset="${pl}">⚙️ Rules</button></div>
     ${ins}${pot}${split}${tgt}${ruleW}
-    <div class="row"><h3 class="rg" style="margin:0">Each person, ${esc(monName(m))}</h3><span style="flex:1"></span>${hasSh?`<label style="display:flex;flex-direction:row;align-items:center;gap:6px;font-weight:400"><input type="checkbox" data-poonly="1" style="width:auto"${poutOnly?" checked":""}> Only people who differ from the sheet</label>`:""}</div>
+    <div class="row"><h3 class="rg" style="margin:0">Each person, ${esc(monName(m))}</h3>${L.length?`<input type="search" data-poq="${pl}" value="${esc(poutQ)}" placeholder="🔍 Search name, code, paid by" aria-label="Search people" style="width:min(260px,100%)"><span class="note" data-poqn="${pl}"></span>`:""}<span style="flex:1"></span>${hasSh?`<label style="display:flex;flex-direction:row;align-items:center;gap:6px;font-weight:400"><input type="checkbox" data-poonly="1" style="width:auto"${poutOnly?" checked":""}> Only people who differ from the sheet</label>`:""}</div>
     ${tbl}${unp}${sw}<div class="row">${dir?`<button class="btn primary" type="button" data-pook="${pl}"${C.rows.length?"":" disabled"}>${r.ok?(C.moved?"Approve again":"Approved ✓ (approve again)"):"✅ Approve for salary"}</button>`:""}<button class="btn" type="button" data-pox="${pl}">Export to Excel</button></div>${pay}</div>`}
 let poutTgm={};
 const poutMonAfter=m=>{const d=new Date(+m.slice(0,4),+m.slice(5,7),1);return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")};
 function renderPout(){const B=$("#poutBody");if(!B)return;const H=HC();if(!H||!H.payout){B.innerHTML=`<div class="empty">Reload the page.</div>`;return}
   const m=poutMon,dir=poutDir();$("#pout-mon").value=m;$("#pout-pl").hidden=true;$("#pout-st").innerHTML="";$("#btn-pout-x").hidden=true;$("#btn-pout-set").hidden=true; // each plant card has its own Rules and Export
   const PL=me?okPlants(me):["P1"];
-  B.innerHTML=`<div class="note" style="white-space:normal">One card per plant. ${dir?"Type only the blue boxes (leave one blank to use the ERP figure under it) and Save":"Only the Director or the Admin changes the figures"}; everything else is worked out the same way as the Google Sheet.</div>
-    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,620px),1fr));gap:14px;align-items:start">${PL.map(pl=>poutCard(pl,m)).join("")}</div>`;
+  /* one tab per plant, only the open plant's card is worked out and drawn (owner 2026-12-21: "2 tabs for 2 plants, to reduce scrolling") */
+  if(!PL.includes(poutTab))poutTab=PL.includes(curPlant)?curPlant:PL[0];
+  const tabs=PL.length>1?`<div class="htabs" id="poutTabs" role="tablist" aria-label="Plant">${PL.map(pl=>`<button type="button" role="tab" data-potab="${pl}" aria-selected="${pl===poutTab}">🏭 ${esc(plantName(pl)||pl)}</button>`).join("")}</div>`:"";
+  B.innerHTML=`${tabs}<div class="note" style="white-space:normal">${PL.length>1?"One tab per plant. ":""}${dir?"Type only the blue boxes (leave one blank to use the ERP figure under it) and Save":"Only the Director or the Admin changes the figures"}; everything else is worked out the same way as the Google Sheet.</div>
+    ${poutCard(poutTab,m)}`;
+  B.querySelectorAll("[data-potab]").forEach(el=>el.onclick=()=>{if(poutTab===el.dataset.potab)return;poutTab=el.dataset.potab;poutF=null;renderPout()});
   const pOf=el=>el.dataset.pl||el.dataset.posave||el.dataset.poset||el.dataset.pook||el.dataset.poshow||el.dataset.pox;
+  B.querySelectorAll("[data-poq]").forEach(el=>el.oninput=()=>{poutQ=el.value;poutQF(B)});if(poutQ)poutQF(B);
   B.querySelectorAll("[data-poonly]").forEach(el=>el.onchange=()=>{poutOnly=el.checked;renderPout()});
   B.querySelectorAll("[data-posave]").forEach(el=>el.onclick=()=>poutSaveFig(pOf(el),m));
   B.querySelectorAll("[data-poset]").forEach(el=>el.onclick=()=>{poutF={set:1,pl:pOf(el)};renderPoutForm();$("#poutForm").scrollIntoView({block:"nearest"})});
