@@ -1350,8 +1350,9 @@ setTimeout(function(){var b=document.body;if(b&&!b.classList.contains("ready")&&
   <div class="cards" id="stkCards"></div>
   <div class="panel stack" id="stkStoreWait" hidden></div>
   <div class="panel stack" id="reorderPanel"></div>
-  <div class="panel stack"><div class="row"><h2 class="sec">Stock register</h2><input id="stk-q" placeholder="Search item" style="max-width:220px"><span style="flex:1"></span><button class="btn" id="btn-sl-open">Opening stock</button><button class="btn" id="btn-sl-ret">Return to store</button><button class="btn primary" id="btn-sl-issue">Issue material</button></div>
-    <div class="note">Accepted GRN quantities come in automatically. Issues to a mould or project take stock out at the average rate; returns put it back.</div>
+  <div class="panel stack"><div class="row" style="gap:8px"><h2 class="sec" id="stkHead">Stock register</h2><input id="stk-q" type="search" placeholder="Search item or location" style="max-width:220px"><select id="stk-f" aria-label="Show" style="width:auto"><option value="">All items</option><option value="in">In stock</option><option value="nc">Not counted yet</option><option value="cnt">Counted</option></select><span style="flex:1"></span><button class="btn" id="btn-sl-open" hidden>Opening stock</button><button class="btn" id="btn-sl-cdl" title="Excel of this plant's items with book qty, to fill in the counted qty">⬇ Count sheet</button><button class="btn" id="btn-sl-cup" title="Upload the filled count sheet">⬆ Upload count</button><button class="btn" id="btn-sl-cnt">Stock count</button><button class="btn" id="btn-sl-tr" title="Send stock to the other plant">⇄ Transfer</button><button class="btn" id="btn-sl-ret">Return to store</button><button class="btn primary" id="btn-sl-issue">Issue material</button></div>
+    <input type="file" id="stk-cfile" accept=".xlsx,.xls,.csv" hidden>
+    <div class="note" id="stkPlNote"></div>
     <div class="tablebox" id="stkTable"></div></div>
   <div class="panel stack" id="stkLedger" hidden></div>
   <div class="panel stack"><h2 class="sec">Issue and return slips</h2><div id="slipList"></div></div>
@@ -1957,7 +1958,7 @@ function idx(name,arr,build){let c=IDX[name];if(c&&c.arr===arr&&c.n===arr.length
   if(!idx.q){idx.q=1;queueMicrotask(()=>{idx.q=0;for(const k in IDX)delete IDX[k]})}return c.v}
 /* grpBy: the items of a list grouped by one field (sales orders of a number, invoices of an order ...) */
 function grpBy(name,arr,f){return idx(name,arr,a=>{const m=new Map();a.forEach(x=>{const k=String(f(x));let L=m.get(k);if(!L)m.set(k,L=[]);L.push(x)});return m})}
-const OPJ_K=new Set(["plans","plset","opj","emps","leaves","hrset","macs"]);let DGEN=0;const dropIdx=coll=>{DGEN++;delete IDX["*bud"];if(OPJ_K.has(coll)&&typeof opjKick==="function")opjKick();delete IDX["*jc"];delete IDX["*mv"];delete IDX["*stk"];for(const k in IDX)if(k.split(":")[0]===coll)delete IDX[k]};
+const OPJ_K=new Set(["plans","plset","opj","emps","leaves","hrset","macs"]);let DGEN=0;const dropIdx=coll=>{DGEN++;delete IDX["*bud"];if(OPJ_K.has(coll)&&typeof opjKick==="function")opjKick();delete IDX["*jc"];delete IDX["*mv"];for(const k in IDX)if(k.startsWith("*stk"))delete IDX[k];for(const k in IDX)if(k.split(":")[0]===coll)delete IDX[k]};
 /* period filter on document lists */
 const PERIODS=[["all","All"],["d1","Today"],["wk","This week"],["tm","This month"],["lm","Last month"],["fy","This year (Apr-Mar)"],["ly","Last year (Apr-Mar)"],["cus","From – To dates"]];
 function perRange(v){const t=today(),y=+t.slice(0,4),m=+t.slice(5,7),p=n=>String(n).padStart(2,"0"),fy=m>=4?y:y-1;
@@ -3681,9 +3682,10 @@ const q3=n=>fmt0(Math.round((+n||0)*1000)/1000);
    The requester and the store team get a phone pop-up (netlify/telegram.mjs reqStoreAlerts). */
 const canStore=()=>has("po.create")||has("stock.issue");
 let _si=null,_sit=0;
-function stkIdx(){if(_si&&Date.now()-_sit<2000)return _si;const m=new Map();try{stockItems().forEach(i=>m.set(i.k,i))}catch(e){}_si=m;_sit=Date.now();return m}
-const stkOf=name=>stkIdx().get(key(name))||null;
-const stkBal=name=>{const it=stkOf(name);return it?Math.max(0,it.bal):0};
+/* store stock of one plant (pl left out = plant at the top), kept 2 s */
+function stkIdx(pl){pl=stkPl(pl);if(!_si||Date.now()-_sit>=2000){_si={};_sit=Date.now()}if(_si[pl])return _si[pl];const m=new Map();try{stockItems(pl).forEach(i=>m.set(i.k,i))}catch(e){}return _si[pl]=m}
+const stkOf=(name,pl)=>stkIdx(pl).get(key(name))||null;
+const stkBal=(name,pl)=>{const it=stkOf(name,pl);return it?Math.max(0,it.bal):0};
 const rqStTxt=st=>st.how==="none"?"Not needed":st.how==="other"?"From store (not in ERP stock)":"From store";
 /* L = [{r,i}] lines of one or more requests; how "store" or "none" */
 function rqStoreDo(L,how,note){if(!canStore()||!L.length)return 0;const at=new Date().toISOString(),by=me.name,R=new Map();_si=null;
@@ -3691,9 +3693,9 @@ function rqStoreDo(L,how,note){if(!canStore()||!L.length)return 0;const at=new D
   L.forEach(({r,i})=>{if(how==="store"&&isJwReq(r))return;/* job work is a service: it cannot come from the store */
     const x=reqBal(r).find(y=>y.i===i);if(!x||x.toOrder<0.0001)return;const l=r.lines[i];
     const st={q:+x.toOrder.toFixed(3),how,by,at};if(note)st.note=note;
-    if(how==="store"){const it=stkOf(x.name);if(it&&it.bal-(used[it.k]||0)>=st.q-1e-4){used[it.k]=(used[it.k]||0)+st.q;(R.get(r)||R.set(r,[]).get(r)).push({l,st,it})}else st.how="other"}
+    if(how==="store"){const it=stkOf(x.name,r.plant||"P1");if(it&&it.bal-(used[it.k]||0)>=st.q-1e-4){used[it.k]=(used[it.k]||0)+st.q;(R.get(r)||R.set(r,[]).get(r)).push({l,st,it})}else st.how="other"}
     l.store=st;n++;if(!R.has(r))R.set(r,[])});
-  R.forEach((A,r)=>{if(A.length){const s={type:"Issue",no:nextSlip("Issue"),date:today(),job:String(r.job||""),to:r.by||"",remark:"Request "+r.no+(note?" · "+note:""),by,req:String(r.no),
+  R.forEach((A,r)=>{if(A.length){const s={type:"Issue",no:nextSlip("Issue"),plant:r.plant||"P1",date:today(),job:String(r.job||""),to:r.by||"",remark:"Request "+r.no+(note?" · "+note:""),by,req:String(r.no),
       lines:A.map(({it,st})=>({k:it.k,desc:it.desc,unit:it.unit,qty:st.q,rate:+(it.avg||0).toFixed(2),loc:bins[it.k]||""})),createdAt:at};
     slips.unshift(s);A.forEach(({st})=>st.slip=s.no)}
     if(reqDone(r)&&r.status!=="Closed"){r.status="Closed";r.closedAt=today()}});
@@ -3705,7 +3707,7 @@ function rqStoreUndo(r,i){const l=r&&r.lines[i],st=l&&l.store;if(!st||!canStore(
   if(r.status==="Closed"&&!reqDone(r)){r.status=reqPOs(r).some(p=>p.status==="Approved")?"PO approved":reqPOs(r).length?"PO raised":"Approved";delete r.closedAt}
   saveReqs();toast(`Request ${r.no}: line ${i+1} is back to order`)}
 /* small "12 in store" chip for a line still to order */
-function stkChip(name,need){const b=stkBal(name);if(!(b>0.0001))return"";const ok=b>=need-1e-4;
+function stkChip(name,need,pl){const b=stkBal(name,pl);if(!(b>0.0001))return"";const ok=b>=need-1e-4;
   return`<span class="chip ${ok?"st-Approved":"sugg"}" title="Store stock of this item (Store > Stock &amp; issue)${ok?": enough to give from store":""}">${ok?"✓ ":""}${q3(b)} in store</span>`}
 /* ---------- Lines given "From store" stay on a waiting list until the store hands them over (owner 2026-12-07) ----------
    Marking "From store" sets the stock aside (issue slip) but the material may still be on the rack. Until the store person
@@ -3743,13 +3745,13 @@ function renderReqBal(r){const P=$("#reqBal");const pos=reqPOs(r);
   if(!r||!(reqHadPO(r)||stN||(stOk&&B.some(x=>x.toOrder>0.0001)))){P.hidden=true;P.innerHTML="";return}
   const toO=B.filter(x=>x.toOrder>0.0001).length,toR=B.filter(x=>x.toRecv>0.0001).length,pur=has("po.create"),open=stOk?B.filter(x=>x.toOrder>0.0001):[];
   const sk=x=>r.no+":"+x.i;[...rqSel].forEach(k=>{if(k.startsWith(r.no+":")&&!open.some(x=>sk(x)===k))rqSel.delete(k)});
-  const jw=isJwReq(r),sel=open.filter(x=>rqSel.has(sk(x))),inS=jw?[]:open.filter(x=>stkBal(x.name)>=x.toOrder-1e-4),SN=x=>x.store>0?x.l.store:null;
+  const jw=isJwReq(r),sel=open.filter(x=>rqSel.has(sk(x))),inS=jw?[]:open.filter(x=>stkBal(x.name,r.plant||"P1")>=x.toOrder-1e-4),SN=x=>x.store>0?x.l.store:null;
   P.hidden=false;
   P.innerHTML=`<div class="row"><h2 class="sec">Ordered and received</h2><span class="note">${pos.length?pos.map(p=>"PO "+esc(p.no)+" ("+esc(p.closed?"Closed":p.recv||p.status||"Draft")+")").join(" · "):"No PO yet"}</span></div>
   <div class="note">${toO?`<b style="color:var(--danger)">${toO} item${toO>1?"s are":" is"} not on a PO yet.</b> `:r.balClosed?`Balance closed by ${esc(r.balBy||"")} on ${dmy(r.balAt)}: the rest is not needed. `:"Every item is on a PO or covered. "}${stN?`${stN} item${stN>1?"s":""} from store or not needed. `:""}${toR?`${toR} item${toR>1?"s are":" is"} still to be received.`:pos.length?"Nothing left to receive.":""}</div>
   <div class="tablebox"><table class="est" style="min-width:760px"><thead><tr>${stOk?`<th style="width:30px">${open.length?`<input type="checkbox" id="rq-sall" aria-label="Tick all lines still to order"${sel.length&&sel.length===open.length?" checked":""}>`:""}</th>`:""}<th style="width:34px">Sr</th><th>Item</th><th class="num">Requested</th><th class="num">On PO</th><th class="num">Received</th><th class="num">Not on PO yet</th><th class="num">Not received yet</th><th>From store / not needed</th></tr></thead><tbody>
   ${B.map(x=>{const st=SN(x),can=open.includes(x);return`<tr>${stOk?`<td>${can?`<input type="checkbox" data-rqs="${x.i}"${rqSel.has(sk(x))?" checked":""} aria-label="Tick line ${x.i+1}">`:""}</td>`:""}<td>${x.i+1}</td><td>${esc(x.name)}${x.pos.length?`<br><span class="note">PO ${x.pos.map(esc).join(", ")}</span>`:""}</td><td class="num">${q3(x.qty)} ${esc(x.unit)}</td><td class="num">${q3(x.onPO)}</td><td class="num">${q3(x.recv)}</td><td class="num">${x.toOrder>0.0001?`<b style="color:var(--danger)">${q3(x.toOrder)}</b>`:"-"}</td><td class="num">${x.toRecv>0.0001?`<b>${q3(x.toRecv)}</b>`:"-"}</td>
-    <td>${st?`<span class="chip ${st.how==="none"?"":"calc"}">✓ ${esc(rqStTxt(st))} ${q3(st.q)}</span><br><span class="note">${[st.slip?"Issue slip IS-"+esc(st.slip):"",esc(st.by||""),st.at?dmy(String(st.at).slice(0,10)):"",esc(st.note||"")].filter(Boolean).join(" · ")}</span>${st.how==="none"?"":st.gv?`<br><span class="chip st-Approved">✓ Handed over to ${esc(st.gv.to||"-")}</span> <span class="note">${esc(st.gv.by||"")} · ${dmy(String(st.gv.at||"").slice(0,10))}</span>`:`<br><span class="chip st-Back" title="The store has not handed it over yet">📦 Waiting at store</span>`}${canStore()&&r.status!=="Cancelled"&&!st.gv?` <button class="linkbtn" type="button" data-rqundo="${x.i}">Undo</button>`:""}`:""}${x.toOrder>0.0001?stkChip(x.name,x.toOrder):""}</td></tr>`}).join("")}</tbody></table></div>
+    <td>${st?`<span class="chip ${st.how==="none"?"":"calc"}">✓ ${esc(rqStTxt(st))} ${q3(st.q)}</span><br><span class="note">${[st.slip?"Issue slip IS-"+esc(st.slip):"",esc(st.by||""),st.at?dmy(String(st.at).slice(0,10)):"",esc(st.note||"")].filter(Boolean).join(" · ")}</span>${st.how==="none"?"":st.gv?`<br><span class="chip st-Approved">✓ Handed over to ${esc(st.gv.to||"-")}</span> <span class="note">${esc(st.gv.by||"")} · ${dmy(String(st.gv.at||"").slice(0,10))}</span>`:`<br><span class="chip st-Back" title="The store has not handed it over yet">📦 Waiting at store</span>`}${canStore()&&r.status!=="Cancelled"&&!st.gv?` <button class="linkbtn" type="button" data-rqundo="${x.i}">Undo</button>`:""}`:""}${x.toOrder>0.0001?stkChip(x.name,x.toOrder,r.plant||"P1"):""}</td></tr>`}).join("")}</tbody></table></div>
   ${stOk&&open.length?`<div class="row" style="gap:8px;flex-wrap:wrap;align-items:center"><span class="note"><b>${sel.length?`${sel.length} ticked`:"Tick the lines"}</b> taken from our store or not needed:</span>${inS.length?`<button class="btn" type="button" id="btn-q-st-auto" title="Ticks every line whose full qty is in store stock">Tick lines in store (${inS.length})</button>`:""}
     <input id="q-st-note" placeholder="Note (optional)" style="width:200px" aria-label="Note for the ticked lines">${jw?"":`<button class="btn primary" type="button" id="btn-q-st"${sel.length?"":" disabled"}>📦 From store${sel.length?` (${sel.length})`:""}</button>`}<button class="btn" type="button" id="btn-q-nn"${sel.length?"":" disabled"}>Not needed${sel.length?` (${sel.length})`:""}</button></div>
     <div class="note">${jw?"Job work is a service, so it cannot come from the store: only Not needed. ":""}The full qty still to order closes, saved with your name and date. Items in store stock get an issue slip to ${esc(r.by||"the requester")}${r.job?" for "+esc(r.job):""}, so stock goes down. ${esc(r.by||"The requester")} and the store get a phone alert, and the line stays on "Waiting to be handed over from store" until the store clicks Handed over.</div>`:""}
@@ -3960,7 +3962,7 @@ function poNow(r){if(!r||!has("po.create"))return;const mine=buyRows().filter(b=
 let buyProj="";
 const bMatch=(b,q)=>(!buyProj||String(b.x.r.job||"")===buyProj)&&(!q||key([b.x.r.no,b.x.r.job,b.x.name,b.spec,b.c.sup,b.x.r.by,b.x.r.dept].join(" ")).includes(q));
 /* the request line's remark, shown on Make PO and carried to the PO line */
-const bRem=b=>{const r=String(b.x.l.remark||"").trim(),sv=rqSugSup(b.x.r),sr=rqSugOn(b.x.r)?rqCost(b.x.l):0,sk=stkChip(b.x.name,b.x.toOrder);
+const bRem=b=>{const r=String(b.x.l.remark||"").trim(),sv=rqSugSup(b.x.r),sr=rqSugOn(b.x.r)?rqCost(b.x.l):0,sk=stkChip(b.x.name,b.x.toOrder,b.x.r.plant||"P1");
   const og=b.x.l.org&&rqDiff(b.x.l.org,rqSnap(b.x.l));
   return(canFixReq(b.x.r)?` <button class="linkbtn" type="button" data-bfix title="Wrong name, part No., size or qty? Correct this line of request ${esc(b.x.r.no)}; what ${esc(b.x.r.by||"the requester")} wrote is kept">✏️ Correct</button>`:"")+(og&&og.length?`<br><span class="note" style="font-size:12px">Requester wrote: ${og.map(c=>(c.f==="Description"?"":esc(c.f)+" ")+`<s>${esc(String(c.from))||"(blank)"}</s>`).join(" · ")}</span>`:"")+(sk?"<br>"+sk:"")+(r?`<br><span class="note" data-brem>Remark: ${esc(r)}</span>`:"")+(sv||sr?`<br><span class="chip sugg" data-bsug title="Given by ${esc(b.x.r.by||"the requester")} on request ${esc(b.x.r.no)}">Requester suggests: ${esc([sr?"₹ "+fmt(sr)+" / "+(b.x.unit||"unit"):"",sv].filter(Boolean).join(" · "))}</span>`:"")};
 const autoSt=on=>on?"background:color-mix(in srgb,var(--b-ffe600,#ffe600) 28%,transparent)":"";
@@ -4327,7 +4329,7 @@ function grnSaveEdit(e){const g=grns.find(x=>String(x.no)===e._ed);if(!g)return{
     const over=e.lines.find(l=>(+l.recv||0)-(+l.rej||0)>l.ordered-l.prev+0.0001);if(over)return{err:`${String(over.desc).slice(0,40)}: accepted qty is more than the PO balance (${fmt0(over.ordered-over.prev)}).`};
     if(!e.lines.some(l=>(+l.recv||0)>0))return{err:"At least one line must have a received qty. To drop the whole GRN ask Admin."};
     /* a cut must still be in the store: what was issued from it can't be taken back here */
-    const S=new Map(stockItems().map(i=>[i.k,i.bal])),D=new Map();e.lines.forEach(l=>{const o=g.lines.find(x=>x.i===l.i)||{},d=((+l.recv||0)-(+l.rej||0))-((+o.recv||0)-(+o.rej||0)),k=key(l.desc);if(d)D.set(k,(D.get(k)||0)+d)});
+    const S=new Map(stockItems(g.plant||"P1").map(i=>[i.k,i.bal])),D=new Map();e.lines.forEach(l=>{const o=g.lines.find(x=>x.i===l.i)||{},d=((+l.recv||0)-(+l.rej||0))-((+o.recv||0)-(+o.rej||0)),k=key(l.desc);if(d)D.set(k,(D.get(k)||0)+d)});
     for(const[k,d]of D){if(d<0&&(S.get(k)||0)+d<-0.0001){const l=e.lines.find(x=>key(x.desc)===k);return{err:`${String(l.desc).slice(0,40)}: only ${fmt0(Math.max(0,S.get(k)||0))} left in the store, the rest is issued. Return it to store first or cut less.`}}}}
   if((e.oc||[]).some(c=>(+c.amt||0)<0||(+c.tax||0)<0))return{err:"Other charges cannot be negative"};
   const oc=(e.oc||[]).filter(c=>+c.amt>0).map(c=>({k:String(c.k||"").trim()||"Other",amt:ocR(c.amt),tax:+c.tax||0}));
@@ -5090,27 +5092,55 @@ $("#rgpForm").addEventListener("input",()=>{if(rgpMode==="ret")rcSum()});$("#rgp
 let slips=store.get("slips",[]);const saveSlips=()=>store.set("slips",slips);
 let bins=store.get("bins",{});const saveBins=()=>store.set("bins",bins);
 let slip=null,ledgerK=null;
-const SLIP={Issue:{pre:"IS-",base:1000,title:"MATERIAL ISSUE SLIP",sign:-1},Return:{pre:"MR-",base:500,title:"MATERIAL RETURN TO STORE",sign:1},Opening:{pre:"OP-",base:0,title:"OPENING STOCK",sign:1}};
+const SLIP={Issue:{pre:"IS-",base:1000,title:"MATERIAL ISSUE SLIP",sign:-1},Return:{pre:"MR-",base:500,title:"MATERIAL RETURN TO STORE",sign:1},Opening:{pre:"OP-",base:0,title:"OPENING STOCK",sign:1},Transfer:{pre:"TR-",base:0,title:"STOCK TRANSFER BETWEEN PLANTS",sign:0},Count:{pre:"SC-",base:0,title:"PHYSICAL STOCK COUNT",sign:0}};
+/* ---------- Separate stock for each plant (owner 2026-12-22: "keep separate stock of Plant 1", start 23 Dec 2026) ----------
+   Every movement carries its plant (mv.pl): GRN g.plant, slip s.plant (older slips: the plant of the store person who made it), sales challan /
+   invoice / credit note x.plant, debit note d.plant. A transfer slip (TR-) takes stock out of s.plant and puts it into s.toPl.
+   A count slip (SC-) is the store's physical count: it SETS that plant's balance of the item to the counted qty at that time (later entries add/take as usual).
+   stockItems(pl): pl left out = plant picked at the top (curPlant), "" = all plants added together.
+   From stkFrom() an item with stock at a plant and no count there since that date shows "Not counted" (nc). Minimum stock per plant: items[].minP[pl], else items[].min. */
+const STK_FROM0="2026-12-23";
+const stkFrom=()=>(typeof M!=="undefined"&&M&&M.stkcfg&&M.stkcfg.from)||STK_FROM0;
+const stkPlOk=pl=>!!(pl&&plantBy(pl));
+const slipPl=s=>{if(s.plant)return s.plant;const u=(M.users||[]).find(x=>x.name===s.by);return u&&stkPlOk(u.plant)?u.plant:"P1"};
+const binOf=(k,pl)=>(pl&&bins[pl+"|"+k])||bins[k]||"";
+const itemMin=(x,pl)=>pl&&x.minP&&x.minP[pl]!=null&&x.minP[pl]!==""?+x.minP[pl]:+x.min||0;
 function movements(){const c=IDX["*mv"];if(c)return c.v;const v=movements0();IDX["*mv"]={v};if(!idx.q){idx.q=1;queueMicrotask(()=>{idx.q=0;for(const k in IDX)delete IDX[k]})}return v}
 function movements0(){
   const mv=[];
-  grns.filter(g=>!g.old).forEach(g=>g.lines.forEach(l=>{const q=(+l.recv||0)-(+l.rej||0);if(!(q>0))return;const J=lnJobs(l),t=J?J.reduce((a,j)=>a+(+j.q||0),0):0;
+  grns.filter(g=>!g.old).forEach(g=>{const pl=g.plant||"P1";g.lines.forEach(l=>{const q=(+l.recv||0)-(+l.rej||0);if(!(q>0))return;const J=lnJobs(l),t=J?J.reduce((a,j)=>a+(+j.q||0),0):0;
     /* a clubbed line for several projects comes in as one row per project, with that project's share */
-    (J&&t?J.map(j=>({job:j.job||hdrJob(g),qty:q*(+j.q||0)/t})):[{job:lnJob(l,g),qty:q}]).forEach(o=>mv.push({date:g.date,t:g.createdAt||g.date,k:key(l.desc),desc:l.desc,unit:l.unit,qty:o.qty,rate:lineNet(l),doc:"GRN "+g.no,type:"GRN",job:o.job,party:g.sup}))}));
-  slips.forEach(s=>s.lines.forEach(l=>mv.push({date:s.date,t:s.createdAt||s.date,k:l.k,desc:l.desc,unit:l.unit,qty:SLIP[s.type].sign*(+l.qty||0),rate:+l.rate||0,doc:SLIP[s.type].pre+s.no,type:s.type,job:s.job,party:s.to||""})));
-  dnotes.filter(d=>d.reason==="Returned after acceptance").forEach(d=>d.lines.forEach(l=>mv.push({date:d.date,t:d.createdAt||d.date,k:key(l.desc),desc:l.desc,unit:l.unit,qty:-(+l.qty||0),rate:+l.rate||0,doc:"DN-"+d.no,type:"DN",job:"",party:d.party})));
-  try{const stk=new Set(mv.filter(v=>v.type==="GRN"||v.type==="Opening").map(v=>v.k));items.forEach(i=>{if(i.stock==="Yes")stk.add(key(i.name))});
-    const out=(d,doc,x)=>d.lines.forEach(l=>{const k=key(l.desc);if(stk.has(k)&&+l.qty>0)mv.push({date:x.date,t:x.createdAt||x.date,k,desc:l.desc,unit:l.unit,qty:-(+l.qty),rate:+l.rate||0,doc,type:"Sale",job:lnJob(l,x),party:x.cust})});
+    (J&&t?J.map(j=>({job:j.job||hdrJob(g),qty:q*(+j.q||0)/t})):[{job:lnJob(l,g),qty:q}]).forEach(o=>mv.push({date:g.date,t:g.createdAt||g.date,k:key(l.desc),desc:l.desc,unit:l.unit,qty:o.qty,rate:lineNet(l),doc:"GRN "+g.no,type:"GRN",job:o.job,party:g.sup,pl}))})});
+  slips.forEach(s=>{const T=SLIP[s.type];if(!T)return;const pl=slipPl(s),doc=T.pre+s.no,t=s.createdAt||s.date;
+    if(s.type==="Transfer"){const to=s.toPl||"";s.lines.forEach(l=>{const q=+l.qty||0;if(!(q>0))return;
+      mv.push({date:s.date,t,k:l.k,desc:l.desc,unit:l.unit,qty:-q,rate:+l.rate||0,doc,type:"TrOut",job:"",party:"To "+plantName(to)+(s.to?" · "+s.to:""),pl});
+      mv.push({date:s.date,t,k:l.k,desc:l.desc,unit:l.unit,qty:q,rate:+l.rate||0,doc,type:"TrIn",job:"",party:"From "+plantName(pl)+(s.to?" · "+s.to:""),pl:to})});return}
+    if(s.type==="Count"){s.lines.forEach(l=>mv.push({date:s.date,t,k:l.k,desc:l.desc,unit:l.unit,qty:+l.qty||0,rate:+l.rate||0,doc,type:"Count",job:"",party:"Counted by "+(s.to||s.by||""),pl}));return}
+    s.lines.forEach(l=>mv.push({date:s.date,t,k:l.k,desc:l.desc,unit:l.unit,qty:T.sign*(+l.qty||0),rate:+l.rate||0,doc,type:s.type,job:s.job,party:s.to||"",pl}))});
+  dnotes.filter(d=>d.reason==="Returned after acceptance").forEach(d=>d.lines.forEach(l=>mv.push({date:d.date,t:d.createdAt||d.date,k:key(l.desc),desc:l.desc,unit:l.unit,qty:-(+l.qty||0),rate:+l.rate||0,doc:"DN-"+d.no,type:"DN",job:"",party:d.party,pl:d.plant||"P1"})));
+  try{const stk=new Set(mv.filter(v=>v.type==="GRN"||v.type==="Opening"||v.type==="Count").map(v=>v.k));items.forEach(i=>{if(i.stock==="Yes")stk.add(key(i.name))});
+    const out=(d,doc,x)=>d.lines.forEach(l=>{const k=key(l.desc);if(stk.has(k)&&+l.qty>0)mv.push({date:x.date,t:x.createdAt||x.date,k,desc:l.desc,unit:l.unit,qty:-(+l.qty),rate:+l.rate||0,doc,type:"Sale",job:lnJob(l,x),party:x.cust,pl:x.plant||"P1"})});
     dchallans.forEach(d=>out(d,dcLbl(d.no),d));
     invoices.filter(v=>!(v.dc&&v.dc.length)&&!v.jw&&!v.old&&!v.cancelled).forEach(v=>out(v,"INV "+invNo(v),v));
-    cnotes.filter(n=>n.reason==="Sales return").forEach(n=>(n.lines||[]).forEach(l=>{const k=key(l.desc);if(stk.has(k)&&+l.qty>0)mv.push({date:n.date,t:n.createdAt||n.date,k,desc:l.desc,unit:l.unit,qty:+l.qty,rate:0,doc:"CN "+(n.no||""),type:"SR",job:"",party:n.cust||n.party||""})}))}catch(e){}
+    cnotes.filter(n=>n.reason==="Sales return").forEach(n=>(n.lines||[]).forEach(l=>{const k=key(l.desc);if(stk.has(k)&&+l.qty>0)mv.push({date:n.date,t:n.createdAt||n.date,k,desc:l.desc,unit:l.unit,qty:+l.qty,rate:0,doc:"CN "+(n.no||""),type:"SR",job:"",party:n.cust||n.party||"",pl:n.plant||"P1"})}))}catch(e){}
   return mv.sort((a,b)=>a.date<b.date?-1:a.date>b.date?1:(a.t<b.t?-1:a.t>b.t?1:0));
 }
-function stockItems(){const c=IDX["*stk"];if(c)return c.v;const v=stockItems0();IDX["*stk"]={v};if(!idx.q){idx.q=1;queueMicrotask(()=>{idx.q=0;for(const k in IDX)delete IDX[k]})}return v}
-function stockItems0(){
-  const m={};movements().forEach(v=>{const it=m[v.k]||(m[v.k]={k:v.k,desc:v.desc,unit:v.unit,recv:0,iss:0,ret:0,bal:0,inQ:0,inV:0});
-    if(v.type==="GRN"||v.type==="Opening"||v.type==="DN"){it.recv+=v.qty;it.inQ+=v.qty;it.inV+=v.qty*v.rate}else if(v.type==="Issue"||v.type==="Sale")it.iss-=v.qty;else it.ret+=v.qty;it.bal+=v.qty});
-  return Object.values(m).map(it=>{it.avg=it.inQ?it.inV/it.inQ:0;it.value=Math.max(0,it.bal)*it.avg;it.loc=bins[it.k]||"";return it}).sort((a,b)=>a.desc.localeCompare(b.desc));
+const stkCache=(k,fn)=>{const c=IDX[k];if(c)return c.v;const v=fn();IDX[k]={v};if(!idx.q){idx.q=1;queueMicrotask(()=>{idx.q=0;for(const x in IDX)delete IDX[x]})}return v};
+/* one pass over all movements: every item with its balance at each plant (P[pl]) */
+function stockAll(){return stkCache("*stkA",stockAll0)}
+function stockAll0(){
+  const m={};movements().forEach(v=>{const it=m[v.k]||(m[v.k]={k:v.k,desc:v.desc,unit:v.unit,inQ:0,inV:0,cQ:0,cV:0,P:{}}),pl=v.pl||"P1";
+    const p=it.P[pl]||(it.P[pl]={recv:0,iss:0,ret:0,trn:0,adj:0,bal:0,cnt:"",cntQ:0});
+    if(v.type==="Count"){p.adj+=v.qty-p.bal;p.bal=v.qty;p.cnt=v.date;p.cntQ=v.qty;if(v.rate>0){it.cQ+=v.qty;it.cV+=v.qty*v.rate}return}
+    if(v.type==="GRN"||v.type==="Opening"||v.type==="DN"){p.recv+=v.qty;it.inQ+=v.qty;it.inV+=v.qty*v.rate}else if(v.type==="TrIn"||v.type==="TrOut")p.trn+=v.qty;else if(v.type==="Issue"||v.type==="Sale")p.iss-=v.qty;else p.ret+=v.qty;p.bal+=v.qty});
+  return Object.values(m).map(it=>{it.avg=it.inQ?it.inV/it.inQ:it.cQ?it.cV/it.cQ:0;return it}).sort((a,b)=>a.desc.localeCompare(b.desc));
+}
+const stkPl=pl=>pl===undefined?curPlant:pl||"";
+function stockItems(pl){pl=stkPl(pl);return stkCache("*stk:"+pl,()=>stockItems0(pl))}
+function stockItems0(pl){const from=stkFrom(),on=today()>=from,F=["recv","iss","ret","trn","adj","bal"];
+  return stockAll().filter(it=>!pl||it.P[pl]).map(it=>{const o={k:it.k,desc:it.desc,unit:it.unit,avg:it.avg,inQ:it.inQ,inV:it.inV,cnt:"",cntQ:0,nc:false,pb:{}};F.forEach(f=>o[f]=0);
+    Object.keys(it.P).forEach(p=>{const x=it.P[p];o.pb[p]=x.bal;if(pl&&p!==pl)return;F.forEach(f=>o[f]+=x[f]);if(on&&Math.abs(x.bal)>1e-4&&!(x.cnt>=from))o.nc=true;if(pl){o.cnt=x.cnt;o.cntQ=x.cntQ}});
+    o.value=Math.max(0,o.bal)*o.avg;o.loc=binOf(o.k,pl);return o});
 }
 const nextSlip=t=>Math.max(SLIP[t].base,...slips.filter(s=>s.type===t).map(s=>+s.no||0))+1;
 function issuedToJob(job,k){return slips.filter(s=>s.job===job).reduce((a,s)=>a+s.lines.filter(l=>l.k===k).reduce((b,l)=>b+(s.type==="Issue"?+l.qty:s.type==="Return"?-l.qty:0),0),0)}
@@ -5119,83 +5149,147 @@ function projCost(){
   const m={};const row=j=>m[j]||(m[j]={job:j,po:0,iss:0,ret:0,n:0});
   saved.filter(p=>p.status==="Approved"&&docJob(p)).forEach(p=>byLineJob(p,l=>(+l.qty||0)*lineNet(l)).forEach(r=>{row(r.job).po+=r.amt}));/* each PO line counts for its own project */
   grns.filter(g=>ocOn(g)&&docJobs(g).length).forEach(g=>{row(docJobs(g)[0]).po+=ocCalc(g).sub});/* transport, handling… the supplier billed on top of the PO */
-  slips.filter(s=>s.job&&s.type!=="Opening").forEach(s=>{const r=row(s.job);r.n++;const v=s.lines.reduce((a,l)=>a+(+l.qty||0)*(+l.rate||0),0);if(s.type==="Issue")r.iss+=v;else r.ret+=v});
+  slips.filter(s=>s.job&&(s.type==="Issue"||s.type==="Return")).forEach(s=>{const r=row(s.job);r.n++;const v=s.lines.reduce((a,l)=>a+(+l.qty||0)*(+l.rate||0),0);if(s.type==="Issue")r.iss+=v;else r.ret+=v});
   return Object.values(m).sort((a,b)=>a.job.localeCompare(b.job));
 }
 function projCostHTML(){const P=projCost();if(!P.length)return`<div class="empty">No project costs yet. They appear once a PO is approved or material is issued against a Job No.</div>`;
   return`<table class="est" style="min-width:640px"><thead><tr><th>Job No.</th><th>Description</th><th class="num">PO value</th><th class="num">Issued</th><th class="num">Returned</th><th class="num">Net issued</th><th class="num">Slips</th></tr></thead><tbody>${P.map(r=>{const pr=M.projects.find(x=>x.no===r.job);return`<tr><td style="font-family:var(--mono)">${esc(r.job)}</td><td>${esc(pr&&pjCustOk()?pr.desc:"")}</td><td class="num">${fmt(r.po)}</td><td class="num">${fmt(r.iss)}</td><td class="num">${fmt(r.ret)}</td><td class="num"><b>${fmt(r.iss-r.ret)}</b></td><td class="num">${r.n}</td></tr>`}).join("")}</tbody></table>`}
 /* the register shows 200 items (and 100 slips) at a time, Show more adds more; search still looks at every item (speed, owner 2026-12-07: ~3,000 rows took 5 s on a phone) */
 let stkN=200,slipN=100;
-function renderStock(){
-  const I=stockItems();const q=key($("#stk-q").value);const L=q?I.filter(i=>i.k.includes(q)||key(i.loc).includes(q)):I;
-  const AV={},AVw={};rgps.filter(c=>c.status!=="Closed").forEach(c=>c.lines.forEach(l=>{const o=(+l.qty||0)-(+l.ret||0);if(o>0){const k=key(l.desc);AV[k]=(AV[k]||0)+o;(AVw[k]=AVw[k]||[]).push("RC-"+c.no+" "+c.party)}}));
-  const ok=has("stock.issue");["#btn-sl-issue","#btn-sl-ret","#btn-sl-open"].forEach(s=>$(s).hidden=!ok);
-  const tv=I.reduce((a,i)=>a+i.value,0),todayIss=slips.filter(s=>s.type==="Issue"&&s.date===today()).length;
-  $("#stkCards").innerHTML=[[I.filter(i=>i.bal>0.0001).length,"Items in stock",`${I.length} items on the register`],["₹"+fmt0(Math.round(tv)),"Stock value","At average purchase rate, before GST"],[todayIss,"Issue slips today",dmy(today())],[rgps.filter(c=>c.status!=="Closed").length,"Returnable items outside","Open returnable challans"]].map(([n,t,d])=>`<div class="card" style="cursor:default"><span class="n">${n}</span><span class="t">${t}</span><span class="d">${d}</span></div>`).join("");
-  $("#stkTable").innerHTML=L.length?`<table class="est" style="min-width:900px"><thead><tr><th>Item</th><th>Unit</th><th>Location</th><th class="num">Received</th><th class="num">Issued</th><th class="num">Returned</th><th class="num">In stock</th><th class="num">At vendor</th><th class="num">Avg rate</th><th class="num">Value</th><th></th></tr></thead><tbody>${L.slice(0,stkN).map(i=>`<tr><td>${esc(i.desc)}</td><td>${esc(i.unit)}</td><td><input data-bin="${esc(i.k)}" value="${esc(i.loc)}" placeholder="Rack / bin" style="width:100px"${ok?"":" disabled"}></td><td class="num">${fmt0(i.recv)}</td><td class="num">${fmt0(i.iss)}</td><td class="num">${fmt0(i.ret)}</td><td class="num"><b>${fmt0(i.bal)}</b></td><td class="num">${AV[i.k]?`<span title="${esc(AVw[i.k].join(", "))}">${fmt0(AV[i.k])}</span>`:""}</td><td class="num">${fmt(i.avg)}</td><td class="num">${fmt(i.value)}</td><td><button class="btn" data-ledger="${esc(i.k)}" data-rowopen>Ledger</button></td></tr>`).join("")}</tbody></table>${L.length>stkN?`<div class="row" style="padding:8px"><span class="note">Showing ${stkN} of ${L.length} items. Search to find any item.</span><button class="btn" type="button" data-stkmore>Show ${Math.min(500,L.length-stkN)} more</button></div>`:""}`:`<div class="empty">${I.length?"No item matches the search.":"Nothing in stock yet. Stock is added when a GRN is created, or use Opening stock for material already in the store."}</div>`;
-  $("#slipList").innerHTML=slips.length?byNew(slips).slice(0,slipN).map((s,_j,_a,i=slips.indexOf(s))=>`<div class="listrow"><b style="font-family:var(--mono)">${SLIP[s.type].pre}${s.no}</b><span class="wide">${esc(s.type==="Opening"?"Opening stock":s.type==="Issue"?"Issued to "+(s.to||"-"):"Returned by "+(s.to||"-"))}${s.job?" · Job "+esc(s.job):""} · <span class="note">${s.lines.length} item${s.lines.length>1?"s":""} · by ${esc(s.by)}</span></span><span>${stChip(s.type==="Issue"?"Issued":s.type==="Return"?"Returned":"Opening")}</span><span style="font-family:var(--mono);text-align:right">₹ ${fmt(s.lines.reduce((a,l)=>a+(+l.qty||0)*(+l.rate||0),0))}</span><span class="row" style="gap:6px;flex-wrap:nowrap"><span class="note">${dmy(s.date)}</span><button class="btn" data-spdf="${i}" title="See the slip, then print it or download the PDF">View</button></span></div>`).join("")+(slips.length>slipN?`<div class="row" style="padding:8px"><span class="note">Showing the latest ${slipN} of ${slips.length} slips.</span><button class="btn" type="button" data-slipmore>Show more</button></div>`:""):`<div class="empty">No issue or return slips yet.</div>`;
+const stkCanIss=()=>has("stock.issue");
+const stkDm=d=>d?dmy(d).replace(/[-/]\d{4}$/,""):"";
+function stkCountInfo(pl){const I=stockItems(pl),from=stkFrom(),c=I.filter(i=>i.cnt>=from).length,nc=I.filter(i=>i.nc).length;return{c,nc,from,on:today()>=from}}
+function renderStock(){if($("#view-stock").hidden)return;
+  const pl=curPlant,I=stockItems();const q=key($("#stk-q").value),f=$("#stk-f").value;
+  const L=I.filter(i=>(!q||i.k.includes(q)||key(i.loc).includes(q))&&(!f||(f==="nc"?i.nc:f==="cnt"?i.cnt>=stkFrom():f==="in"?i.bal>0.0001:true)));
+  const AV={},AVw={};rgps.filter(c=>c.status!=="Closed"&&inPlant(c)).forEach(c=>c.lines.forEach(l=>{const o=(+l.qty||0)-(+l.ret||0);if(o>0){const k=key(l.desc);AV[k]=(AV[k]||0)+o;(AVw[k]=AVw[k]||[]).push("RC-"+c.no+" "+c.party)}}));
+  const ok=stkCanIss();["#btn-sl-issue","#btn-sl-ret","#btn-sl-tr","#btn-sl-cnt","#btn-sl-cdl","#btn-sl-cup"].forEach(s=>$(s).hidden=!ok);
+  $("#stkHead").textContent="Stock register · "+(pl?plantName(pl):"All plants");
+  const CI=pl?stkCountInfo(pl):null,PL=plants();
+  $("#stkPlNote").innerHTML=pl?`Only ${esc(plantName(pl))} stock: its accepted GRN qty comes in, issues (at average rate) and transfers go out, returns come back. A physical count sets the balance to what was counted.${CI.on?` <b>Count from ${dmy(CI.from)}:</b> ${fmt0(CI.c)} item${CI.c===1?"":"s"} counted${CI.nc?`, <a href="#" data-stknc>${fmt0(CI.nc)} with stock not counted yet</a>`:""}.`:` Each store counts its stock from <b>${dmy(CI.from)}</b> (Stock count or Count sheet).`}`:`All plants added together. Pick ${PL.map(p=>esc(plantName(p.id))).join(" or ")} at the top to see one plant's register, count it or transfer stock.`;
+  const tv=I.reduce((a,i)=>a+i.value,0),todayIss=slips.filter(s=>s.type==="Issue"&&s.date===today()&&(!pl||slipPl(s)===pl)).length,ncN=I.filter(i=>i.nc).length;
+  $("#stkCards").innerHTML=[[I.filter(i=>i.bal>0.0001).length,"Items in stock",`${I.length} items on the register`],["₹"+fmt0(Math.round(tv)),"Stock value","At average purchase rate, before GST"],[todayIss,"Issue slips today",dmy(today())],[rgps.filter(c=>c.status!=="Closed"&&inPlant(c)).length,"Returnable items outside","Open returnable challans"]].concat(today()>=stkFrom()?[[ncN,"Not counted yet",pl?"Items with stock, no count since "+stkDm(stkFrom()):"Pick a plant to count"]]:[]).map(([n,t,d])=>`<div class="card" style="cursor:default"><span class="n">${n}</span><span class="t">${t}</span><span class="d">${d}</span></div>`).join("");
+  const cntCell=i=>i.cnt?`<span title="Counted on ${dmy(i.cnt)}">${fmt0(i.cntQ)} <span class="note">${stkDm(i.cnt)}</span></span>`:i.nc?`<span class="chip sugg" title="Stock on the register, not yet counted at ${esc(plantName(pl))}">Not counted</span>`:"";
+  const head=pl?`<th>Item</th><th>Unit</th><th>Location</th><th class="num">Received</th><th class="num">Issued</th><th class="num">Returned</th><th class="num">Transfer</th><th class="num">Counted</th><th class="num">In stock</th><th class="num">At vendor</th><th class="num">Avg rate</th><th class="num">Value</th><th></th>`
+    :`<th>Item</th><th>Unit</th><th>Location</th>${PL.map(p=>`<th class="num">${esc(plantName(p.id))}</th>`).join("")}<th class="num">In stock</th><th class="num">At vendor</th><th class="num">Avg rate</th><th class="num">Value</th><th></th>`;
+  const row=i=>`<tr><td>${esc(i.desc)}${!pl&&i.nc?` <span class="chip sugg" title="Not counted yet at one of the plants">Not counted</span>`:""}</td><td>${esc(i.unit)}</td><td><input data-bin="${esc(i.k)}" value="${esc(i.loc)}" placeholder="Rack / bin" style="width:100px"${ok?"":" disabled"}></td>${pl?`<td class="num">${fmt0(i.recv)}</td><td class="num">${fmt0(i.iss)}</td><td class="num">${fmt0(i.ret)}</td><td class="num">${i.trn?(i.trn>0?"+":"")+fmt0(i.trn):""}</td><td class="num">${cntCell(i)}</td>`:PL.map(p=>`<td class="num">${i.pb[p.id]?fmt0(i.pb[p.id]):""}</td>`).join("")}<td class="num"><b>${fmt0(i.bal)}</b></td><td class="num">${AV[i.k]?`<span title="${esc(AVw[i.k].join(", "))}">${fmt0(AV[i.k])}</span>`:""}</td><td class="num">${fmt(i.avg)}</td><td class="num">${fmt(i.value)}</td><td><button class="btn" data-ledger="${esc(i.k)}" data-rowopen>Ledger</button></td></tr>`;
+  $("#stkTable").innerHTML=L.length?`<table class="est" style="min-width:900px"><thead><tr>${head}</tr></thead><tbody>${L.slice(0,stkN).map(row).join("")}</tbody></table>${L.length>stkN?`<div class="row" style="padding:8px"><span class="note">Showing ${stkN} of ${L.length} items. Search to find any item.</span><button class="btn" type="button" data-stkmore>Show ${Math.min(500,L.length-stkN)} more</button></div>`:""}`:`<div class="empty">${I.length?"No item matches the search or filter.":pl?`Nothing in ${esc(plantName(pl))} stock yet. Stock is added when a GRN is created for this plant, or by a stock count.`:"Nothing in stock yet. Stock is added when a GRN is created, or use Opening stock for material already in the store."}</div>`;
+  const SL=byNew(slips.filter(s=>!pl||slipPl(s)===pl||s.toPl===pl));
+  const what=s=>s.type==="Opening"?"Opening stock":s.type==="Count"?"Stock count"+(s.to?" by "+s.to:""):s.type==="Transfer"?`${esc(plantName(slipPl(s)))} → ${esc(plantName(s.toPl))}`+(s.to?" · "+s.to:""):s.type==="Issue"?"Issued to "+(s.to||"-"):"Returned by "+(s.to||"-");
+  const chipOf=s=>s.type==="Issue"?"Issued":s.type==="Return"?"Returned":s.type==="Transfer"?"Transfer":s.type==="Count"?"Counted":"Opening";
+  $("#slipList").innerHTML=SL.length?SL.slice(0,slipN).map((s,_j,_a,i=slips.indexOf(s))=>`<div class="listrow"><b style="font-family:var(--mono)">${SLIP[s.type].pre}${s.no}</b><span class="wide">${what(s)}${s.job?" · Job "+esc(s.job):""} · <span class="note">${s.lines.length} item${s.lines.length>1?"s":""} · ${pl?"":esc(plantName(slipPl(s)))+" · "}by ${esc(s.by)}</span></span><span>${stChip(chipOf(s))}</span><span style="font-family:var(--mono);text-align:right">${s.type==="Count"?"":"₹ "+fmt(s.lines.reduce((a,l)=>a+(+l.qty||0)*(+l.rate||0),0))}</span><span class="row" style="gap:6px;flex-wrap:nowrap"><span class="note">${dmy(s.date)}</span><button class="btn" data-spdf="${i}" title="See the slip, then print it or download the PDF">View</button></span></div>`).join("")+(SL.length>slipN?`<div class="row" style="padding:8px"><span class="note">Showing the latest ${slipN} of ${SL.length} slips.</span><button class="btn" type="button" data-slipmore>Show more</button></div>`:""):`<div class="empty">No issue, return, transfer or count slips yet.</div>`;
   $("#stkProj").innerHTML=projCostHTML();
   renderSlipForm();renderLedger();renderStoreWait("#stkStoreWait");
 }
-function renderLedger(){const F=$("#stkLedger");if(!ledgerK){F.hidden=true;return}F.hidden=false;
-  const mv=movements().filter(v=>v.k===ledgerK);let bal=0;const it=stockItems().find(i=>i.k===ledgerK);
-  F.innerHTML=`<div class="row"><h2 class="sec">Ledger · ${esc(it?it.desc:ledgerK)}</h2><span class="note">${esc(it?.loc?"Location "+it.loc:"")}</span><span style="flex:1"></span><button class="btn" id="btn-led-close">Close</button></div>
-  <div class="tablebox"><table class="est" style="min-width:640px"><thead><tr><th>Date</th><th>Document</th><th>Job No.</th><th>Party / person</th><th class="num">In</th><th class="num">Out</th><th class="num">Balance</th><th class="num">Rate</th></tr></thead><tbody>${mv.map(v=>{bal+=v.qty;return`<tr><td>${dmy(v.date)}</td><td style="font-family:var(--mono)">${esc(v.doc)}</td><td>${esc(v.job||"")}</td><td>${esc(v.party)}</td><td class="num">${v.qty>0?fmt0(v.qty):""}</td><td class="num">${v.qty<0?fmt0(-v.qty):""}</td><td class="num"><b>${fmt0(bal)}</b></td><td class="num">${fmt(v.rate)}</td></tr>`}).join("")}</tbody></table></div>`}
-function slipAvail(l){if(!l.k)return null;if(slip.type==="Issue"){const it=stockItems().find(i=>i.k===l.k);return it?it.bal:0}if(slip.type==="Return")return slip.job?issuedToJob(slip.job,l.k):0;return null}
+function renderLedger(){const F=$("#stkLedger");if(!ledgerK){F.hidden=true;return}F.hidden=false;const pl=curPlant;
+  const mv=movements().filter(v=>v.k===ledgerK);const it=stockItems().find(i=>i.k===ledgerK),P={};
+  /* running balance per plant: a count sets that plant's balance */
+  const rows=mv.map(v=>{const b=P[v.pl]||0,n=v.type==="Count"?v.qty:b+v.qty;P[v.pl]=n;return{v,d:n-b,bal:pl?P[pl]||0:Object.values(P).reduce((a,x)=>a+x,0)}}).filter(r=>!pl||r.v.pl===pl);
+  F.innerHTML=`<div class="row"><h2 class="sec">Ledger · ${esc(it?it.desc:ledgerK)}${pl?" · "+esc(plantName(pl)):""}</h2><span class="note">${esc(it?.loc?"Location "+it.loc:"")}</span><span style="flex:1"></span><button class="btn" id="btn-led-close">Close</button></div>
+  <div class="tablebox"><table class="est" style="min-width:640px"><thead><tr><th>Date</th><th>Document</th>${pl?"":"<th>Plant</th>"}<th>Job No.</th><th>Party / person</th><th class="num">In</th><th class="num">Out</th><th class="num">Balance</th><th class="num">Rate</th></tr></thead><tbody>${rows.map(({v,d,bal})=>`<tr><td>${dmy(v.date)}</td><td style="font-family:var(--mono)">${esc(v.doc)}${v.type==="Count"?` <span class="chip">Counted ${fmt0(v.qty)}</span>`:""}</td>${pl?"":`<td>${esc(plantName(v.pl))}</td>`}<td>${esc(v.job||"")}</td><td>${esc(v.party)}</td><td class="num">${d>0?fmt0(d):""}</td><td class="num">${d<0?fmt0(-d):""}</td><td class="num"><b>${fmt0(bal)}</b></td><td class="num">${v.type==="Count"?"":fmt(v.rate)}</td></tr>`).join("")}</tbody></table></div>`}
+function slipAvail(l){if(!l.k)return null;if(slip.type==="Issue"||slip.type==="Transfer"){const it=stkOf(l.k,slip.plant);return it?it.bal:0}if(slip.type==="Return")return slip.job?issuedToJob(slip.job,l.k):0;if(slip.type==="Count"){const it=stkOf(l.k,slip.plant);return it?it.bal:0}return null}
 function renderSlipForm(){const F=$("#slipForm");if(!slip){F.hidden=true;return}F.hidden=false;
-  const s=slip,T=SLIP[s.type],I=stockItems();const isOpen=s.type==="Opening";
-  const choices=s.type==="Issue"?I.filter(i=>i.bal>0.0001):s.type==="Return"?I.filter(i=>s.job&&issuedToJob(s.job,i.k)>0.0001):[];
+  const s=slip,T=SLIP[s.type],I=stockItems(s.plant);const isOpen=s.type==="Opening",isCnt=s.type==="Count",isTr=s.type==="Transfer",typed=isOpen||isCnt;
+  const plSel=(id,v,lbl)=>`<label class="f">${lbl}<select id="${id}">${plants().map(p=>`<option value="${p.id}"${p.id===v?" selected":""}>${esc(p.name)}</option>`).join("")}</select></label>`;
+  if(s.up){const U=s.up;F.innerHTML=`<div class="row"><h2 class="sec">Count sheet · ${esc(plantName(s.plant))} · ${T.pre}${s.no}</h2><span style="flex:1"></span><button class="btn" id="btn-sl-cancel">Cancel</button></div>
+    <div class="note">From <b>${esc(U.fname)}</b>: <b>${fmt0(s.lines.length)}</b> item${s.lines.length===1?"":"s"} counted${U.nw?`, ${fmt0(U.nw)} of them not on the register before (they are added)`:""}${U.mins?`, minimum stock changed for ${fmt0(U.mins)} item${U.mins===1?"":"s"}`:""}. Rows with Counted qty left blank are not counted and stay as they are.${U.bad.length?` <b>${U.bad.length} row${U.bad.length===1?"":"s"} skipped</b> (counted qty not a number): ${esc(U.bad.slice(0,5).join(", "))}${U.bad.length>5?"…":""}`:""}</div>
+    <div class="grid-fields"><label class="f">Count date<input id="sl-date" type="date" value="${s.date}"></label><label class="f">Counted by<input id="sl-to" list="usernames" value="${esc(s.to)}" placeholder="Store person"></label><label class="f">Remark<input id="sl-remark" value="${esc(s.remark)}"></label></div>
+    <datalist id="usernames">${M.users.map(u=>`<option value="${esc(u.name)}">`).join("")}</datalist>
+    <div class="tablebox"><table class="est" style="min-width:560px"><thead><tr><th>Item</th><th>Unit</th><th class="num">Book qty</th><th class="num">Counted</th><th class="num">Difference</th></tr></thead><tbody>${s.lines.slice(0,100).map(l=>{const b=slipAvail(l)||0,d=l.qty-b;return`<tr><td>${esc(l.desc)}</td><td>${esc(l.unit)}</td><td class="num">${fmt0(b)}</td><td class="num"><b>${fmt0(l.qty)}</b></td><td class="num"${Math.abs(d)>1e-4?' style="color:var(--danger)"':""}>${Math.abs(d)>1e-4?(d>0?"+":"")+fmt0(d):""}</td></tr>`}).join("")}</tbody></table></div>${s.lines.length>100?`<div class="note">Showing the first 100 of ${fmt0(s.lines.length)} lines. All are saved.</div>`:""}
+    <div class="row"><span style="flex:1"></span><button class="btn primary" id="btn-sl-save">Save count</button></div>`;return}
+  const choices=s.type==="Issue"||isTr?I.filter(i=>i.bal>0.0001):s.type==="Return"?I.filter(i=>s.job&&issuedToJob(s.job,i.k)>0.0001):[];
   const users=M.users.map(u=>u.name);
-  F.innerHTML=`<div class="row"><h2 class="sec">${s.type==="Issue"?"Issue material":s.type==="Return"?"Return to store":"Opening stock"} · ${T.pre}${s.no}</h2><span style="flex:1"></span><button class="btn" id="btn-sl-cancel">Cancel</button></div>
-  <div class="grid-fields"><label class="f">Date<input id="sl-date" type="date" value="${s.date}"></label>${isOpen?"":`<label class="f">Job No. / mould<input id="sl-job" list="projects" value="${esc(s.job)}" placeholder="e.g. ZT2349"></label><label class="f">${s.type==="Issue"?"Issued to":"Returned by"}<input id="sl-to" list="usernames" value="${esc(s.to)}" placeholder="Person or machine"></label>`}<label class="f">Remark<input id="sl-remark" value="${esc(s.remark)}"></label></div>
-  ${s.type==="Return"&&!s.job?`<div class="note">Enter the Job No. first. Only items issued to that job can be returned.</div>`:""}
-  <datalist id="usernames">${users.map(u=>`<option value="${esc(u)}">`).join("")}</datalist>
-  <div class="tablebox"><table class="est" style="min-width:680px"><thead><tr><th>Sr</th><th>Item</th><th>Unit</th>${isOpen?"":`<th class="num">${s.type==="Issue"?"In stock":"Issued to job"}</th>`}<th class="num">Qty</th><th class="num">Rate</th><th class="num">Value</th>${isOpen?"<th>Location</th>":""}<th></th></tr></thead><tbody>${s.lines.map((l,i)=>{const av=slipAvail(l);return`<tr data-i="${i}"><td>${i+1}</td>
-    <td>${isOpen?`<input id="sl${i}-desc" data-sl="desc" list="itemnames" value="${esc(l.desc)}" placeholder="Item name">`:`<select id="sl${i}-k" data-sl="k"><option value="">Select item</option>${choices.map(c=>`<option value="${esc(c.k)}"${c.k===l.k?" selected":""}>${esc(c.desc)}${c.loc?" · "+esc(c.loc):""}</option>`).join("")}</select>`}</td>
-    <td>${isOpen?`<input id="sl${i}-unit" data-sl="unit" value="${esc(l.unit)}" style="width:60px">`:esc(l.unit||"")}</td>
-    ${isOpen?"":`<td class="num">${av==null?"":fmt0(av)}</td>`}
+  F.innerHTML=`<div class="row"><h2 class="sec">${s.type==="Issue"?"Issue material":s.type==="Return"?"Return to store":isTr?"Transfer stock to the other plant":isCnt?"Physical stock count":"Opening stock"} · ${T.pre}${s.no}</h2><span style="flex:1"></span><button class="btn" id="btn-sl-cancel">Cancel</button></div>
+  <div class="grid-fields"><label class="f">Date<input id="sl-date" type="date" value="${s.date}"></label>${plSel("sl-plant",s.plant,isTr?"From plant":"Plant")}${isTr?plSel("sl-toPl",s.toPl,"To plant"):""}${typed&&!isCnt?"":isTr?`<label class="f">Sent with<input id="sl-to" list="usernames" value="${esc(s.to)}" placeholder="Person or vehicle"></label>`:isCnt?`<label class="f">Counted by<input id="sl-to" list="usernames" value="${esc(s.to)}" placeholder="Store person"></label>`:`<label class="f">Job No. / mould<input id="sl-job" list="projects" value="${esc(s.job)}" placeholder="e.g. ZT2349"></label><label class="f">${s.type==="Issue"?"Issued to":"Returned by"}<input id="sl-to" list="usernames" value="${esc(s.to)}" placeholder="Person or machine"></label>`}<label class="f">Remark<input id="sl-remark" value="${esc(s.remark)}"></label></div>
+  ${s.type==="Return"&&!s.job?`<div class="note">Enter the Job No. first. Only items issued to that job can be returned.</div>`:""}${isCnt?`<div class="note">Type the qty you counted on the rack, 0 if none. This becomes ${esc(plantName(s.plant))}'s stock of the item from this date. For many items use <b>Count sheet</b> (Excel) instead.</div>`:""}
+  <datalist id="usernames">${users.map(u=>`<option value="${esc(u)}">`).join("")}</datalist>${isCnt?`<datalist id="stkitems">${stockAll().slice(0,3000).map(i=>`<option value="${esc(i.desc)}">`).join("")}</datalist>`:""}
+  <div class="tablebox"><table class="est" style="min-width:680px"><thead><tr><th>Sr</th><th>Item</th><th>Unit</th>${isOpen?"":`<th class="num">${s.type==="Return"?"Issued to job":isCnt?"Book qty":"In stock"}</th>`}<th class="num">${isCnt?"Counted qty":"Qty"}</th>${isCnt?"":`<th class="num">Rate</th><th class="num">Value</th>`}${typed?"<th>Location</th>":""}<th></th></tr></thead><tbody>${s.lines.map((l,i)=>{const av=isCnt?(l.desc?slipAvail({k:key(l.desc)}):null):slipAvail(l);return`<tr data-i="${i}"><td>${i+1}</td>
+    <td>${typed?`<input id="sl${i}-desc" data-sl="desc" list="${isCnt?"stkitems":"itemnames"}" value="${esc(l.desc)}" placeholder="Item name">`:`<select id="sl${i}-k" data-sl="k"><option value="">Select item</option>${choices.map(c=>`<option value="${esc(c.k)}"${c.k===l.k?" selected":""}>${esc(c.desc)}${c.loc?" · "+esc(c.loc):""}</option>`).join("")}</select>`}</td>
+    <td>${typed?`<input id="sl${i}-unit" data-sl="unit" value="${esc(l.unit)}" style="width:60px">`:esc(l.unit||"")}</td>
+    ${isOpen?"":`<td class="num" data-av>${av==null?"":fmt0(av)}</td>`}
     <td class="num"><input id="sl${i}-qty" class="qty" data-sl="qty" type="number" step="any" min="0" value="${l.qty}"></td>
-    <td class="num">${isOpen?`<input id="sl${i}-rate" class="rate" data-sl="rate" type="number" step="0.01" value="${l.rate||""}">`:fmt(l.rate)}</td>
-    <td class="num" data-val>${fmt((+l.qty||0)*(+l.rate||0))}</td>${isOpen?`<td><input id="sl${i}-loc" data-sl="loc" value="${esc(l.loc||"")}" placeholder="Rack / bin" style="width:90px"></td>`:""}
+    ${isCnt?"":`<td class="num">${isOpen?`<input id="sl${i}-rate" class="rate" data-sl="rate" type="number" step="0.01" value="${l.rate||""}">`:fmt(l.rate)}</td>
+    <td class="num" data-val>${fmt((+l.qty||0)*(+l.rate||0))}</td>`}${typed?`<td><input id="sl${i}-loc" data-sl="loc" value="${esc(l.loc||"")}" placeholder="Rack / bin" style="width:90px"></td>`:""}
     <td><button class="x" data-sldel="${i}" aria-label="Remove line">×</button></td></tr>`}).join("")}</tbody></table></div>
-  <div class="row"><button class="btn" id="btn-sl-line">Add line</button><span style="flex:1"></span><b id="slTotal" style="font-family:var(--mono)">₹ ${fmt(s.lines.reduce((a,l)=>a+(+l.qty||0)*(+l.rate||0),0))}</b><button class="btn primary" id="btn-sl-save">${isOpen?"Save opening stock":"Save and download slip"}</button></div>`;
+  <div class="row"><button class="btn" id="btn-sl-line">Add line</button><span style="flex:1"></span>${isCnt?"":`<b id="slTotal" style="font-family:var(--mono)">₹ ${fmt(s.lines.reduce((a,l)=>a+(+l.qty||0)*(+l.rate||0),0))}</b>`}<button class="btn primary" id="btn-sl-save">${isOpen?"Save opening stock":isCnt?"Save count":"Save and download slip"}</button></div>`;
 }
 const blankSlipLine=()=>({k:"",desc:"",unit:"NOS",qty:"",rate:0,loc:""});
-function newSlip(type){slip={type,no:nextSlip(type),date:today(),job:"",to:"",remark:"",by:me.name,lines:[blankSlipLine()]};ledgerK=null;renderSlipForm();renderLedger();$("#slipForm").scrollIntoView({block:"start"})}
-$("#btn-sl-issue").onclick=()=>newSlip("Issue");$("#btn-sl-ret").onclick=()=>newSlip("Return");$("#btn-sl-open").onclick=()=>newSlip("Opening");
-$("#stk-q").oninput=()=>{stkN=200;renderStock()};
-document.addEventListener("click",e=>{if(e.target.closest("[data-stkmore]")){stkN+=500;renderStock()}else if(e.target.closest("[data-slipmore]")){slipN+=200;renderStock()}});
-$("#stkTable").addEventListener("change",e=>{const k=e.target.dataset.bin;if(k==null)return;bins[k]=e.target.value.trim();saveBins();toast("Location saved")});
+const stkOtherPl=pl=>(plants().find(p=>p.id!==pl)||{}).id||"";
+function newSlip(type){const pl=curPlant||userPlant()||"P1";if((type==="Count"||type==="Transfer")&&!curPlant&&plants().length>1){toast(`Pick ${plants().map(p=>plantName(p.id)).join(" or ")} at the top first`);return}
+  slip={type,no:nextSlip(type),plant:pl,date:today(),job:"",to:type==="Count"?me.name:"",remark:"",by:me.name,lines:[blankSlipLine()]};if(type==="Transfer")slip.toPl=stkOtherPl(pl);ledgerK=null;renderSlipForm();renderLedger();$("#slipForm").scrollIntoView({block:"start"})}
+$("#btn-sl-issue").onclick=()=>newSlip("Issue");$("#btn-sl-ret").onclick=()=>newSlip("Return");$("#btn-sl-open").onclick=()=>newSlip("Opening");$("#btn-sl-tr").onclick=()=>newSlip("Transfer");$("#btn-sl-cnt").onclick=()=>newSlip("Count");
+$("#stk-q").oninput=()=>{stkN=200;renderStock()};$("#stk-f").onchange=()=>{stkN=200;renderStock()};
+document.addEventListener("click",e=>{if(e.target.closest("[data-stkmore]")){stkN+=500;renderStock()}else if(e.target.closest("[data-slipmore]")){slipN+=200;renderStock()}else if(e.target.closest("[data-stknc]")){e.preventDefault();$("#stk-f").value="nc";stkN=200;renderStock()}});
+$("#stkTable").addEventListener("change",e=>{const k=e.target.dataset.bin;if(k==null)return;bins[curPlant?curPlant+"|"+k:k]=e.target.value.trim();saveBins();toast("Location saved")});
 $("#stkTable").addEventListener("click",e=>{const k=e.target.dataset.ledger;if(k==null)return;ledgerK=k;renderLedger()});
 $("#stkLedger").addEventListener("click",e=>{if(e.target.id==="btn-led-close"){ledgerK=null;renderLedger()}});
-$("#slipList").addEventListener("click",e=>{const i=e.target.dataset.spdf;if(i==null)return;const s=slips[+i];docPv({title:`${s.type==="Opening"?"opening stock":s.type.toLowerCase()+" slip"} ${SLIP[s.type].pre}${s.no}`,doc:docSlip(s),file:pdfDoc(s.type==="Issue"?"Issue-slip":s.type==="Return"?"Return-slip":"Opening-stock",SLIP[s.type].pre+s.no,s.to||s.by,pdfRef(s.job,s.remark,pdfLine(s.lines)))})});
+$("#slipList").addEventListener("click",e=>{const i=e.target.dataset.spdf;if(i==null)return;const s=slips[+i];docPv({title:`${s.type==="Opening"?"opening stock":s.type==="Count"?"stock count":s.type==="Transfer"?"stock transfer":s.type.toLowerCase()+" slip"} ${SLIP[s.type].pre}${s.no}`,doc:docSlip(s),file:pdfDoc(slipFile(s),SLIP[s.type].pre+s.no,s.to||s.by,pdfRef(s.job,s.remark,pdfLine(s.lines)))})});
+const slipFile=s=>s.type==="Issue"?"Issue-slip":s.type==="Return"?"Return-slip":s.type==="Transfer"?"Stock-transfer":s.type==="Count"?"Stock-count":"Opening-stock";
 $("#slipForm").addEventListener("input",e=>{if(!slip)return;const t=e.target;
-  if(t.id&&t.id.startsWith("sl-")){const k=t.id.slice(3);slip[k]=t.value;if(k==="job"&&slip.type==="Return"){slip.lines=[blankSlipLine()];renderSlipForm();const j=$("#sl-job");j.focus();j.setSelectionRange(j.value.length,j.value.length)}return}
-  const f=t.dataset.sl;if(!f||f==="k")return;const tr=t.closest("tr"),l=slip.lines[+tr.dataset.i];l[f]=["qty","rate"].includes(f)?t.value:t.value;
-  tr.querySelector("[data-val]").textContent=fmt((+l.qty||0)*(+l.rate||0));$("#slTotal").textContent="₹ "+fmt(slip.lines.reduce((a,x)=>a+(+x.qty||0)*(+x.rate||0),0))});
-$("#slipForm").addEventListener("change",e=>{const t=e.target;if(t.dataset.sl!=="k")return;const l=slip.lines[+t.closest("tr").dataset.i];l.k=t.value;
-  const it=stockItems().find(i=>i.k===l.k);l.desc=it?it.desc:"";l.unit=it?it.unit:"";l.rate=it?(slip.type==="Return"?(jobRate(slip.job,l.k)||it.avg):it.avg):0;
+  if(t.id&&t.id.startsWith("sl-")){const k=t.id.slice(3);if(t.tagName==="SELECT")return;slip[k]=t.value;if(k==="job"&&slip.type==="Return"){slip.lines=[blankSlipLine()];renderSlipForm();const j=$("#sl-job");j.focus();j.setSelectionRange(j.value.length,j.value.length)}return}
+  const f=t.dataset.sl;if(!f||f==="k")return;const tr=t.closest("tr"),l=slip.lines[+tr.dataset.i];l[f]=t.value;
+  if(slip.type==="Count"){if(f==="desc"){const it=stkOf(l.desc,slip.plant),a=tr.querySelector("[data-av]");if(a)a.textContent=it?fmt0(it.bal):"";if(it&&!l.loc){l.loc=it.loc;const lc=tr.querySelector('[data-sl="loc"]');if(lc)lc.value=it.loc||""}if(it&&it.unit){l.unit=it.unit;const u=tr.querySelector('[data-sl="unit"]');if(u)u.value=it.unit}}return}
+  const v=tr.querySelector("[data-val]");if(v)v.textContent=fmt((+l.qty||0)*(+l.rate||0));const T=$("#slTotal");if(T)T.textContent="₹ "+fmt(slip.lines.reduce((a,x)=>a+(+x.qty||0)*(+x.rate||0),0))});
+$("#slipForm").addEventListener("change",e=>{const t=e.target;if(!slip)return;
+  if(t.id==="sl-plant"||t.id==="sl-toPl"){slip[t.id.slice(3)]=t.value;if(slip.type==="Transfer"&&slip.plant===slip.toPl&&t.id==="sl-plant")slip.toPl=stkOtherPl(slip.plant);if(t.id==="sl-plant"&&slip.type!=="Opening"&&slip.type!=="Count")slip.lines=[blankSlipLine()];renderSlipForm();return}
+  if(t.dataset.sl!=="k")return;const l=slip.lines[+t.closest("tr").dataset.i];l.k=t.value;
+  const it=stkOf(l.k,slip.plant);l.desc=it?it.desc:"";l.unit=it?it.unit:"";l.rate=it?(slip.type==="Return"?(jobRate(slip.job,l.k)||it.avg):it.avg):0;
   const av=slipAvail(l);if(l.k&&(!l.qty||+l.qty>av))l.qty=slip.type==="Return"?+av.toFixed(3):"";renderSlipForm()});
 $("#slipForm").addEventListener("click",e=>{const id=e.target.id;
   if(id==="btn-sl-cancel"){slip=null;renderSlipForm();return}
   if(e.target.dataset.sldel!=null){slip.lines.splice(+e.target.dataset.sldel,1);if(!slip.lines.length)slip.lines.push(blankSlipLine());renderSlipForm();return}
-  if(id==="btn-sl-line"){slip.lines.push(blankSlipLine());renderSlipForm();return}
-  if(id!=="btn-sl-save")return;const s=slip;
-  if(s.type==="Opening")s.lines.forEach(l=>{l.desc=String(l.desc||"").trim();l.k=key(l.desc)});
-  s.lines=s.lines.filter(l=>l.k&&+l.qty>0);
-  if(s.type!=="Opening"&&!String(s.job).trim()){toast("Enter the Job No. the material is for");renderSlipForm();return}
-  if(s.type!=="Opening"&&!String(s.to).trim()){toast(s.type==="Issue"?"Enter who the material is issued to":"Enter who is returning the material");if(!s.lines.length)s.lines.push(blankSlipLine());renderSlipForm();return}
-  if(!s.lines.length){toast("Add at least one item with qty");s.lines.push(blankSlipLine());renderSlipForm();return}
+  if(id==="btn-sl-line"){slip.lines.push(blankSlipLine());renderSlipForm();const n=slip.lines.length-1,x=$(`#sl${n}-desc`)||$(`#sl${n}-k`);if(x)x.focus();return}
+  if(id!=="btn-sl-save")return;const s=slip,isCnt=s.type==="Count";
+  if(!stkPlOk(s.plant))s.plant=defPlant();
+  if(s.type==="Opening"||(isCnt&&!s.up))s.lines.forEach(l=>{l.desc=String(l.desc||"").trim();const it=isCnt&&stockAll().find(x=>x.k===key(l.desc));if(it)l.desc=it.desc;l.k=key(l.desc)});
+  s.lines=s.lines.filter(l=>l.k&&(isCnt?String(l.qty).trim()!==""&&+l.qty>=0:+l.qty>0));
+  if(s.type==="Transfer"&&(!stkPlOk(s.toPl)||s.toPl===s.plant)){toast("Pick the plant the stock goes to");renderSlipForm();return}
+  if((s.type==="Issue"||s.type==="Return")&&!String(s.job).trim()){toast("Enter the Job No. the material is for");renderSlipForm();return}
+  if((s.type==="Issue"||s.type==="Return")&&!String(s.to).trim()){toast(s.type==="Issue"?"Enter who the material is issued to":"Enter who is returning the material");if(!s.lines.length)s.lines.push(blankSlipLine());renderSlipForm();return}
+  if(!s.lines.length){toast(isCnt?"Type the counted qty of at least one item (0 if none)":"Add at least one item with qty");s.lines.push(blankSlipLine());renderSlipForm();return}
+  if(isCnt){const seen=new Set(),dup=s.lines.find(l=>seen.has(l.k)||!seen.add(l.k));if(dup){toast(`${dup.desc} is on two lines. Add the counts and keep one line`);renderSlipForm();return}}
   const need={};s.lines.forEach(l=>need[l.k]=(need[l.k]||0)+(+l.qty));
-  if(s.type!=="Opening"){const over=Object.keys(need).find(k=>need[k]>slipAvail({k})+0.0001);if(over){const l=s.lines.find(x=>x.k===over);toast(s.type==="Issue"?`Only ${fmt0(slipAvail({k:over}))} ${l.unit} of ${l.desc} in stock`:`Only ${fmt0(slipAvail({k:over}))} ${l.unit} of ${l.desc} was issued to ${s.job}`);renderSlipForm();return}}
-  s.lines.forEach(l=>{l.qty=+l.qty;l.rate=+l.rate||0;if(s.type==="Opening"&&l.loc){bins[l.k]=l.loc;saveBins()}});
-  s.createdAt=new Date().toISOString();slips.unshift(s);saveSlips();slip=null;renderStock();
-  toast(`${SLIP[s.type].pre}${s.no} saved`);if(s.type!=="Opening")savePDF(docSlip(s),pdfDoc(s.type==="Issue"?"Issue-slip":"Return-slip",SLIP[s.type].pre+s.no,s.to||s.by,pdfRef(s.job,s.remark,pdfLine(s.lines))))});
-function docSlip(s){const T=SLIP[s.type];const tot=s.lines.reduce((a,l)=>a+l.qty*l.rate,0);const pr=M.projects.find(x=>x.no===s.job);
-  return docHead(T.title)+`<div class="two"><div><b>Job No.:</b> ${esc(s.job||"-")}${pr&&pr.desc?" · "+esc(pr.desc):""}<br><b>${s.type==="Issue"?"Issued to":s.type==="Return"?"Returned by":"Entered by"}:</b> ${esc(s.to||s.by)}${s.remark?`<br><b>Remark:</b> ${esc(s.remark)}`:""}</div><div class="kv"><b>Slip No.</b><span>${T.pre}${s.no}</span><b>Date</b><span>${dmy(s.date)}</span><b>Store</b><span>${esc(s.by)}</span></div></div>
-  <table><thead><tr><th>Sr</th><th>Item</th><th>Location</th><th>Qty</th><th>Unit</th><th>Rate</th><th>Value</th></tr></thead><tbody>${s.lines.map((l,i)=>`<tr><td>${i+1}</td><td>${escBr(l.desc)}</td><td>${esc(bins[l.k]||"")}</td><td class="r">${fmt0(l.qty)}</td><td>${esc(l.unit)}</td><td class="r">${fmt(l.rate)}</td><td class="r">${fmt(l.qty*l.rate)}</td></tr>`).join("")}
+  if(s.type==="Issue"||s.type==="Return"||s.type==="Transfer"){const over=Object.keys(need).find(k=>need[k]>slipAvail({k})+0.0001);if(over){const l=s.lines.find(x=>x.k===over);toast(s.type==="Return"?`Only ${fmt0(slipAvail({k:over}))} ${l.unit} of ${l.desc} was issued to ${s.job}`:`Only ${fmt0(slipAvail({k:over}))} ${l.unit} of ${l.desc} in ${plantName(s.plant)} stock`);renderSlipForm();return}}
+  s.lines.forEach(l=>{l.qty=+l.qty;l.rate=+l.rate||0;if((s.type==="Opening"||isCnt)&&l.loc){bins[s.plant+"|"+l.k]=l.loc;if(!bins[l.k])bins[l.k]=l.loc;saveBins()}});
+  if(isCnt&&s.up&&s.up.minP){let ch=0;s.up.minP.forEach(([x,v])=>{x.minP=Object.assign({},x.minP,{[s.plant]:v});ch++});if(ch)saveItems()}
+  delete s.up;s.no=nextSlip(s.type);s.createdAt=new Date().toISOString();slips.unshift(s);saveSlips();slip=null;_si=null;renderStock();
+  toast(isCnt?`${SLIP.Count.pre}${s.no} saved: ${fmt0(s.lines.length)} item${s.lines.length===1?"":"s"} counted at ${plantName(s.plant)}`:`${SLIP[s.type].pre}${s.no} saved`);if(s.type!=="Opening"&&!isCnt)savePDF(docSlip(s),pdfDoc(slipFile(s),SLIP[s.type].pre+s.no,s.to||s.by,pdfRef(s.job,s.remark,pdfLine(s.lines))))});
+/* ---------- Count sheet (Excel): download the plant's items with book qty, the store fills Counted qty (and minimum), upload makes one count slip.
+   Can be done rack by rack over several days: each upload counts only the rows filled; a later count of the same item wins. ---------- */
+const STK_CS=["Item","Item code","Unit","Location","Book qty","Counted qty","Minimum stock","Last counted"];
+async function stkCountSheet(){const pl=curPlant;if(!pl){toast(`Pick ${plants().map(p=>plantName(p.id)).join(" or ")} at the top first`);return}if(!window.XLSX){toast("Excel tools did not load. Check the connection and reload.");return}
+  const IM=idx("items:k",items,a=>new Map(a.map(x=>[key(x.name),x]))),S=stkIdx(pl),R=[],seen=new Set();
+  stockAll().forEach(it=>{seen.add(it.k);const s=S.get(it.k),x=IM.get(it.k);R.push([it.desc,x&&x.code||"",it.unit||x&&x.unit||"",binOf(it.k,pl),s?+s.bal.toFixed(3):0,"",x?itemMin(x,pl)||"":"",s&&s.cnt?dmy(s.cnt):""])});
+  items.forEach(x=>{const k=key(x.name);if(!k||seen.has(k)||x.stock!=="Yes"||x.active==="No")return;seen.add(k);R.push([x.name,x.code||"",x.unit||"",binOf(k,pl),0,"",itemMin(x,pl)||"",""])});
+  R.sort((a,b)=>String(a[3]).localeCompare(String(b[3]))||String(a[0]).localeCompare(String(b[0])));
+  const H=STK_CS.map(h=>h==="Book qty"||h==="Minimum stock"?h+" ("+plantName(pl)+")":h);
+  const wb=XLSX.utils.book_new(),ws=XLSX.utils.aoa_to_sheet([H,...R]);ws["!cols"]=[{wch:46},{wch:12},{wch:7},{wch:12},{wch:12},{wch:13},{wch:14},{wch:12}];XLSX.utils.book_append_sheet(wb,ws,"Count");
+  XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet([["How to fill"],["1. Count each rack and type the qty in Counted qty. Type 0 if the item is not there."],["2. Leave Counted qty blank for items not counted yet. They stay as they are and show Not counted."],["3. Add a row at the end for an item that is not on the list."],["4. Minimum stock is for "+plantName(pl)+" only. Change it here if needed."],["5. Upload in Store > Stock & issue > Upload count, with "+plantName(pl)+" picked at the top. You can upload rack by rack on different days."]]),"How to fill");
+  const blob=new Blob([XLSX.write(wb,{bookType:"xlsx",type:"array"})],{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"});
+  if(await deliver(blob,`Stock-count-${plantName(pl).replace(/[^A-Za-z0-9]+/g,"-")}-${today()}.xlsx`))toast(`Count sheet: ${fmt0(R.length)} items for ${plantName(pl)}`)}
+async function stkCountUp(e){const f=e.target.files[0];e.target.value="";if(!f||!stkCanIss())return;const pl=curPlant;if(!pl){toast(`Pick ${plants().map(p=>plantName(p.id)).join(" or ")} at the top first`);return}
+  let rows;try{const wb=XLSX.read(await f.arrayBuffer(),{type:"array"});const sh=wb.Sheets["Count"]||wb.Sheets[wb.SheetNames[0]];rows=XLSX.utils.sheet_to_json(sh,{header:1,defval:""})}catch(err){toast("Could not read that file");return}
+  const hi=rows.findIndex(r=>r.some(c=>/^item(\s*name)?$/i.test(String(c).trim()))&&r.some(c=>/counted/i.test(String(c))));if(hi<0){toast("No heading row with Item and Counted qty. Use the Count sheet download.");return}
+  const H=rows[hi].map(c=>String(c).trim().toLowerCase()),ci=t=>H.findIndex(h=>t.test(h)),cI=ci(/^item(\s*name)?$/),cU=ci(/^unit/),cL=ci(/^location/),cQ=ci(/^counted/),cM=ci(/^minimum/);
+  const IM=idx("items:k",items,a=>new Map(a.map(x=>[key(x.name),x]))),A=new Map(stockAll().map(i=>[i.k,i])),S=stkIdx(pl),L=new Map(),bad=[],minP=[];let nw=0;
+  rows.slice(hi+1).forEach(r=>{const desc=String(r[cI]||"").trim();if(!desc)return;const k=key(desc),x=IM.get(k);
+    if(cM>=0&&x){const m=String(r[cM]).trim();if(m!==""&&!isNaN(+m)&&+m!==itemMin(x,pl))minP.push([x,+m])}
+    const qv=String(r[cQ]).trim();if(qv==="")return;if(isNaN(+qv)||+qv<0){bad.push(desc.slice(0,30));return}
+    const it=A.get(k);if(!it&&!L.has(k))nw++;const o=L.get(k);/* the same item on two rows (two racks): counts add up */
+    if(o){o.qty+=+qv;return}L.set(k,{k,desc:it?it.desc:desc,unit:(it&&it.unit)||String(cU>=0?r[cU]:"").trim()||(x&&x.unit)||"NOS",qty:+qv,rate:it?0:+(x&&x.rate)||0,loc:String(cL>=0?r[cL]:"").trim()})});
+  if(!L.size&&!minP.length){toast(bad.length?"No row has a counted qty that is a number":"No row has a Counted qty filled in");return}
+  if(!L.size){minP.forEach(([x,v])=>x.minP=Object.assign({},x.minP,{[pl]:v}));saveItems();renderStock();renderReorder();toast(`Minimum stock at ${plantName(pl)} changed for ${minP.length} item${minP.length===1?"":"s"}; no counted qty in the file`);return}
+  slip={type:"Count",no:nextSlip("Count"),plant:pl,date:today(),job:"",to:me.name,remark:"Count sheet "+f.name,by:me.name,lines:[...L.values()],up:{fname:f.name,nw,bad,mins:minP.length,minP}};ledgerK=null;renderSlipForm();renderLedger();$("#slipForm").scrollIntoView({block:"start"})}
+$("#btn-sl-cdl").onclick=stkCountSheet;$("#btn-sl-cup").onclick=()=>{if(!curPlant){toast(`Pick ${plants().map(p=>plantName(p.id)).join(" or ")} at the top first`);return}$("#stk-cfile").click()};$("#stk-cfile").onchange=stkCountUp;
+function docSlip(s){const T=SLIP[s.type];const tot=s.lines.reduce((a,l)=>a+l.qty*l.rate,0);const pr=M.projects.find(x=>x.no===s.job),pl=slipPl(s);
+  if(s.type==="Count")return docHead(T.title)+`<div class="two"><div><b>Plant:</b> ${esc(plantName(pl))}<br><b>Counted by:</b> ${esc(s.to||s.by)}${s.remark?`<br><b>Remark:</b> ${esc(s.remark)}`:""}</div><div class="kv"><b>Count No.</b><span>${T.pre}${s.no}</span><b>Date</b><span>${dmy(s.date)}</span><b>Entered by</b><span>${esc(s.by)}</span></div></div>
+  <table><thead><tr><th>Sr</th><th>Item</th><th>Location</th><th>Counted qty</th><th>Unit</th></tr></thead><tbody>${s.lines.map((l,i)=>`<tr><td>${i+1}</td><td>${escBr(l.desc)}</td><td>${esc(binOf(l.k,pl))}</td><td class="r">${fmt0(l.qty)}</td><td>${esc(l.unit)}</td></tr>`).join("")}</tbody></table>
+  <div class="foot small" style="margin-top:46px"><div>Counted by: <b>${esc(s.to||"")}</b></div><div style="text-align:right">Checked by<br><br><br>Signature</div></div>`;
+  const tr=s.type==="Transfer";
+  return docHead(T.title)+`<div class="two"><div>${tr?`<b>From:</b> ${esc(plantName(pl))} · ${esc(plantAddr(pl))}<br><b>To:</b> ${esc(plantName(s.toPl))} · ${esc(plantAddr(s.toPl))}${s.to?`<br><b>Sent with:</b> ${esc(s.to)}`:""}`:`<b>Job No.:</b> ${esc(s.job||"-")}${pr&&pr.desc?" · "+esc(pr.desc):""}<br><b>${s.type==="Issue"?"Issued to":s.type==="Return"?"Returned by":"Entered by"}:</b> ${esc(s.to||s.by)}`}${s.remark?`<br><b>Remark:</b> ${esc(s.remark)}`:""}</div><div class="kv"><b>Slip No.</b><span>${T.pre}${s.no}</span><b>Date</b><span>${dmy(s.date)}</span><b>Store</b><span>${esc(s.by)}</span>${tr?"":`<b>Plant</b><span>${esc(plantName(pl))}</span>`}</div></div>
+  <table><thead><tr><th>Sr</th><th>Item</th><th>Location</th><th>Qty</th><th>Unit</th><th>Rate</th><th>Value</th></tr></thead><tbody>${s.lines.map((l,i)=>`<tr><td>${i+1}</td><td>${escBr(l.desc)}</td><td>${esc(binOf(l.k,pl))}</td><td class="r">${fmt0(l.qty)}</td><td>${esc(l.unit)}</td><td class="r">${fmt(l.rate)}</td><td class="r">${fmt(l.qty*l.rate)}</td></tr>`).join("")}
   <tr><td colspan="6" class="r"><b>Total</b></td><td class="r"><b>${fmt(tot)}</b></td></tr></tbody></table>
-  <div class="foot small" style="margin-top:46px"><div>${s.type==="Issue"?"Issued by (Store)":"Received by (Store)"}: <b>${esc(s.by)}</b></div><div style="text-align:right">${s.type==="Issue"?"Received by":"Returned by"}: <b>${esc(s.to||"")}</b><br><br><br>Signature</div></div>`}
+  <div class="foot small" style="margin-top:46px"><div>${s.type==="Issue"||tr?"Issued by (Store)":"Received by (Store)"}: <b>${esc(s.by)}</b></div><div style="text-align:right">${s.type==="Issue"?"Received by":tr?"Received at "+esc(plantName(s.toPl))+" (Store)":"Returned by"}: <b>${esc(tr?"":s.to||"")}</b><br><br><br>Signature</div></div>`}
 
 /* ---------- tick lines to remove, remove spec columns (pre-estimate and PO) ---------- */
 const PICK={est:{body:()=>$("#estBody"),btn:()=>$("#btn-e-delpick"),lines:()=>est.lines,save:()=>{saveEst();renderEst()}},
@@ -5459,7 +5553,7 @@ function backupBook(){
   add("Jobs",jobs.map(j=>({"Job No":j.no,Customer:j.cust||"",Part:j.desc||"",Status:j.status,"% done":jobPct(j),Due:j.due||"","Actual hours":(j.ops||[]).reduce((a,o)=>a+(+o.act||0),0),"Labour ₹":Math.round(jobLabour(j))})));
   add("Debit notes",dnotes.map(d=>({"DN No":"DN-"+d.no,Date:d.date,Supplier:d.party,GRN:d.grn||"",Reason:d.reason,Total:ntCalc("dn",d).grand})));
   add("Credit notes",cnotes.map(d=>({"CN No":ntNo("cn",d),Date:d.date,Customer:d.party,Reason:d.reason,Total:ntCalc("cn",d).grand,IRN:d.irn||""})));
-  add("Stock",stockItems().map(i=>({Item:i.desc,Unit:i.unit,Location:i.loc,Received:i.recv,Issued:i.iss,Returned:i.ret,"In stock":i.bal,"Avg rate":Math.round(i.avg*100)/100,Value:Math.round(i.value*100)/100})));
+  add("Stock",stockItems("").map(i=>({Item:i.desc,...Object.fromEntries(plants().map(p=>[plantName(p.id)+" qty",i.pb[p.id]||0])),Unit:i.unit,Location:i.loc,Received:i.recv,Issued:i.iss,Returned:i.ret,"In stock":i.bal,"Avg rate":Math.round(i.avg*100)/100,Value:Math.round(i.value*100)/100})));
   add("Issue slips",slips.flatMap(s=>s.lines.map(l=>({Slip:SLIP[s.type].pre+s.no,Type:s.type,Date:dmy(s.date),"Job No":s.job,Person:s.to,Item:l.desc,Qty:l.qty,Unit:l.unit,Rate:l.rate}))));
   add("Challans",rgps.map(c=>({No:rcLbl(c),Date:dmy(c.date),Party:c.party,Purpose:c.purpose,"Return by":dmy(c.expected),Status:c.status,Pending:rgpPend(c)})));
   const js=JSON.stringify({app:"zoom-po-desk",v:1,at:new Date().toISOString(),by:me?me.name:"",data});const rows=[["Restore data (do not edit)"]];for(let i=0;i<js.length;i+=30000)rows.push([js.slice(i,i+30000)]);
@@ -9424,7 +9518,7 @@ function itPreview(fname,BL){const d=document.createElement("div");d.className="
         else{it={id:itId(),...v,unit:v.unit||"NOS",active:v.active||"Yes"};items.push(it);nw++}
         if(op&&+open>0&&it.kind!=="Service")opl.push({k:key(it.name),desc:it.name,unit:it.unit||"NOS",qty:+open,rate:+openval>0?Math.round(+openval/+open*100)/100:+it.rate||0,loc:it.loc||""})});
       saveItems();
-      if(opl.length){slips.unshift({type:"Opening",no:nextSlip("Opening"),date:today(),job:"",to:"",remark:"Imported from "+fname,by:me.name,lines:opl,createdAt:new Date().toISOString()});saveSlips()}
+      if(opl.length){slips.unshift({type:"Opening",no:nextSlip("Opening"),plant:defPlant(),date:today(),job:"",to:"",remark:"Imported from "+fname,by:me.name,lines:opl,createdAt:new Date().toISOString()});saveSlips()}
       d.remove();itShow=100;renderItems();
       toast(`Imported: ${nw} new${up?`, ${up} updated`:""}${opl.length?`, opening stock for ${opl.length} items`:""}`)}};
   draw()}
@@ -10608,7 +10702,9 @@ async function einvExportMixed(invs,cns,fname){const bad=[];invs.forEach(x=>{con
   if(await deliver(blob,fname))toast(`Saved ${fname} with ${all.length} document${all.length===1?"":"s"}. Upload it on the e-invoice portal (Bulk upload).`)}
 
 /* ---------- reorder, receivables, job costing, GST registers, owner summary ---------- */
-function lowStock(){const S={};stockItems().forEach(i=>S[i.k]=i);return items.filter(x=>+x.min>0).map(x=>{const s=S[key(x.name)];const bal=s?s.bal:0;return{it:x,bal,min:+x.min,order:Math.max(1,Math.ceil(2*(+x.min)-bal))}}).filter(r=>r.bal<r.min)}
+/* minimum stock is per plant when a plant is picked (items[].minP, else the item's minimum); "All plants" adds the plants' minimums */
+function lowStock(){const pl=curPlant,S={};stockItems().forEach(i=>S[i.k]=i);const PL=plants().map(p=>p.id),mn=x=>pl?itemMin(x,pl):x.minP?PL.reduce((a,p)=>a+itemMin(x,p),0):+x.min||0;
+  return items.map(x=>{const m=mn(x);if(!(m>0))return null;const s=S[key(x.name)];const bal=s?s.bal:0;return{it:x,bal,min:m,order:Math.max(1,Math.ceil(2*m-bal))}}).filter(r=>r&&r.bal<r.min)}
 function renderReorder(){const P=$("#reorderPanel");if(!P)return;const L=lowStock();
   P.innerHTML=`<div class="row"><h2 class="sec">Below minimum stock</h2><span class="note">${L.length?L.length+" item"+(L.length===1?"":"s"):""}</span><span style="flex:1"></span>${L.length&&can("req")&&has("req.create")?`<button class="btn primary" type="button" id="btn-reorder">Raise purchase request for these</button>`:""}</div>
   <div class="note">Set minimum stock for each item in Masters, Items. Suggested order brings stock up to twice the minimum.</div>
