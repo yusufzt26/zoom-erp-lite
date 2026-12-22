@@ -48,5 +48,5 @@ assert.ok(app.includes('const it=stkOf(x.name,r.plant||"P1")') && app.includes('
 assert.ok(app.includes('stockItems(g.plant||"P1").map(i=>[i.k,i.bal])'), "GRN correction checks its own plant's stock");
 assert.ok(/function lowStock\(\)\{const pl=curPlant/.test(app) && app.includes("const itemMin=(x,pl)=>"), "minimum stock per plant");
 assert.ok(app.includes("async function stkCountSheet()") && app.includes("async function stkCountUp(e)"), "count sheet download / upload");
-assert.ok(app.includes('function renderStock(){if($("#view-stock").hidden)return;'), "stock page drawn only when shown");
+assert.ok(app.includes('function renderStock(){if(stkHodPage())return;if($("#view-stock").hidden)return;'), "stock page drawn only when shown");
 console.log("plantstock ok");
