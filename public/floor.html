@@ -39,6 +39,7 @@ main{max-width:1100px;margin:0 auto;padding:16px 18px 40px}
 .form{width:100%;display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap;background:var(--warn-bg);border-radius:8px;padding:10px}
 .form label{font-size:14px;color:var(--muted);display:flex;flex-direction:column;gap:3px}.form input{font:inherit;width:110px;padding:7px 8px;border:1px solid var(--line);border-radius:6px;background:var(--panel);color:var(--ink)}
 .gate{max-width:380px;margin:60px auto;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:22px;display:flex;flex-direction:column;gap:12px}
+.fbar{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}.fbar input,.fbar select{font:inherit;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:var(--ink)}.fbar input{flex:1 1 220px;min-width:0}.fbar select.on{border-color:var(--ink);font-weight:700}
 .gate input{font:inherit;padding:10px;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:var(--ink)}
 .err{background:var(--warn-bg);color:var(--warn);border-radius:8px;padding:8px 10px;font-size:14px}
 .empty{color:var(--muted);padding:18px 4px}
@@ -70,7 +71,7 @@ function gate(msg){N=ME=J=null;$("#hsub").textContent="";$("#hbtn").innerHTML=""
       if(!j.floor){await fetch("/api/logout",{method:"POST",headers:{authorization:"Bearer "+j.token}}).catch(()=>{});gate("This is a personal ERP login, not a shop PC login. Open the ERP instead.");return}
       setTok(j.token);names()}catch(err){gate(err.message)}}}
 /* ---- 1. the department's names ---- */
-async function names(quiet){ME=J=null;OPEN="";idle(false);
+async function names(quiet){ME=J=null;OPEN="";idle(false);if(!quiet)NQ="";
   if(!quiet)$("#main").innerHTML=`<div class="empty">Loading names…</div>`;
   try{N=await api("floor/names")}catch(e){if(e.s===401)return;$("#main").innerHTML=`<div class="err">${esc(e.message)}</div><p><button class="btn" onclick="names()">Try again</button></p>`;return}
   $("#hsub").textContent=`${N.dept} · ${N.plant}`;
@@ -78,13 +79,13 @@ async function names(quiet){ME=J=null;OPEN="";idle(false);
   $("#h-ref").onclick=()=>names();$("#h-out").onclick=async()=>{if(!confirm("Sign this PC out? The department login and password are needed to sign in again."))return;
     await fetch("/api/logout",{method:"POST",headers:{authorization:"Bearer "+TOK}}).catch(()=>{});setTok("");gate()};
   const P=N.people||[];
-  $("#main").innerHTML=`<div class="lab">Tap your name</div>${P.length?`<div class="names">${P.map(p=>`<button type="button" class="nm" data-eid="${esc(p.id)}"${p.ok?"":" disabled"} title="${esc(p.ok?"See your work":p.why)}"><b>${p.ok?'<span class="dot"></span>':""}${esc(p.name)}</b><small>${esc(p.ok?[p.mac,p.at].filter(Boolean).join(" · ")||p.code:p.why)}</small></button>`).join("")}</div>
+  $("#main").innerHTML=`<div class="lab">Tap your name</div>${P.length>8?`<div class="fbar" style="margin:0 0 10px"><input id="nq" type="search" placeholder="Find your name (type a few letters)" autocomplete="off" value="${esc(NQ)}"></div>`:""}${P.length?`<div class="names">${P.map(p=>`<button type="button" class="nm" data-eid="${esc(p.id)}" data-nm="${esc(String(p.name+" "+(p.code||"")).toLowerCase())}"${p.ok?"":" disabled"} title="${esc(p.ok?"See your work":p.why)}"><b>${p.ok?'<span class="dot"></span>':""}${esc(p.name)}</b><small>${esc(p.ok?[p.mac,p.at].filter(Boolean).join(" · ")||p.code:p.why)}</small></button>`).join("")}</div>
     <p class="muted" style="margin-top:14px">Only your own work shows after you tap your name. Everything you press is saved with your name and "${esc(N.pc)}", and your HOD sees it.${P.some(p=>!p.ok)?" A name in grey opens when your HOD marks you at work.":""}</p>`
-    :`<div class="empty">Nobody of ${esc(N.dept)} in ${esc(N.plant)} is in the Employee master. HR adds people there.</div>`}`}
+    :`<div class="empty">Nobody of ${esc(N.dept)} in ${esc(N.plant)} is in the Employee master. HR adds people there.</div>`}`;if(NQ)nFind()}
 /* names refresh every 2 minutes while the list is on screen (the HOD may mark people at work) */
 setInterval(()=>{if(TOK&&!ME&&N&&!document.hidden)names(true)},120000);
 /* ---- 2. one person's work ---- */
-async function open1(eid){const p=(N&&N.people||[]).find(x=>x.id===eid);if(!p||!p.ok)return;ME=p;OPEN="";
+async function open1(eid){const p=(N&&N.people||[]).find(x=>x.id===eid);if(!p||!p.ok)return;ME=p;OPEN="";SF={};
   $("#hsub").textContent=`${p.name}${p.code?" · "+p.code:""}`;$("#hbtn").innerHTML=`<button type="button" class="done" id="h-done">✓ Done (back to names)</button>`;$("#h-done").onclick=()=>names();
   $("#main").innerHTML=`<div class="empty">Loading your work…</div>`;
   try{J=await api("floor/jobs?eid="+encodeURIComponent(eid))}catch(e){if(e.s===401)return;toast(e.message);names();return}
@@ -102,14 +103,29 @@ function jobH(j,mach){if(j.u)return`<div class="job"><div class="grow"><div clas
 function draw(){if(!J||!ME)return;const M=J.mjob,V=(M&&M.vis)||[],S=J.steps||[];let h="";
   V.forEach(v=>{h+=`<div class="card"><h2>⚙️ ${esc(v.mac)} · ${v.night?"🌙":"☀️"} ${esc(v.sh)} ${esc(v.s)}–${esc(v.e)}</h2>${v.J.length?v.J.map(j=>jobH(j,1)).join(""):`<div class="muted" style="margin-top:6px">${v.na?"Your HOD has not given you the jobs for this shift yet.":"No job planned on your machine this shift. Ask your HOD."}</div>`}${v.J.length&&v.na?`<div class="muted" style="margin-top:8px">More jobs show here when your HOD allots them.</div>`:""}</div>`});
   if(M&&M.lock&&M.lock.length&&!V.length)h+=`<div class="card"><h2>🔒 ${esc(M.lock[0].mac)}</h2><div class="muted">Your machine jobs open when your HOD marks you at work.</div></div>`;
-  if(S.length)h+=`<div class="card"><h2>📋 My plan steps</h2><div class="muted">Steps with your name in the project plans: late, due by tomorrow, or started.</div>${S.map(j=>jobH(j,0)).join("")}</div>`;
+  if(S.length)h+=`<div class="card"><h2>📋 My plan steps</h2><div class="muted">Steps with your name in the project plans: late, due by tomorrow, or started.</div>${S.length>2?sBar(S):""}<div id="slist">${sList(S)}</div></div>`;
   if(!h)h=`<div class="card"><h2>Nothing for you right now</h2><div class="muted">No machine job and no plan step with your name is due. Ask your HOD.</div></div>`;
   $("#main").innerHTML=h}
+/* search + filters on My plan steps (owner 2026-12-22 "add search and filter to my task for every user", also on the department login):
+   one search box plus Project / Step / Machine / Status drop-downs (only shown with 2+ choices); typing redraws only the list, so the box keeps focus */
+let SF={},NQ="";
+const nFind=()=>{const q=NQ.trim().toLowerCase();document.querySelectorAll(".names [data-nm]").forEach(b=>{b.hidden=!!q&&!b.dataset.nm.includes(q)})};
+const sStat=j=>j.late?"Late":j.st==="run"?"Started":j.st==="said"?"Stopped · HOD to check":j.st==="done"?"Done":"Not started";
+const SFK=[["p","Project",j=>j.p],["op","Step",j=>j.op],["mac","Machine",j=>j.mac],["st","Status",sStat]];
+const sOk=j=>{const q=(SF.q||"").trim().toLowerCase();return(!q||[j.p,j.pl,j.op,j.mac].join(" ").toLowerCase().includes(q))&&SFK.every(([k,,f])=>!SF[k]||String(f(j)||"")===SF[k])};
+function sList(S){const L=S.filter(sOk);return L.length?L.map(j=>jobH(j,0)).join(""):`<div class="muted" style="margin-top:8px">No step matches. <button class="btn" type="button" data-sclr="1">✕ Clear</button></div>`}
+function sBar(S){return`<div class="fbar"><input id="fq" type="search" placeholder="Search project, plate, step, machine" autocomplete="off" value="${esc(SF.q||"")}">${SFK.map(([k,l,f])=>{const C=new Map();S.forEach(j=>{const v=String(f(j)||"");if(v)C.set(v,(C.get(v)||0)+1)});if(C.size<2)return"";
+  return`<select data-sf="${k}"${SF[k]?' class="on"':""}><option value="">${esc(l)}: all</option>${[...C.keys()].sort((a,b)=>a.localeCompare(b,undefined,{numeric:true})).map(v=>`<option value="${esc(v)}"${v===SF[k]?" selected":""}>${v===SF[k]?esc(l)+": ":""}${esc(v)} (${C.get(v)})</option>`).join("")}</select>`}).join("")}</div>`}
+const sRedo=()=>{const b=$("#slist");if(b&&J)b.innerHTML=sList(J.steps||[])};
+document.addEventListener("input",e=>{const t=e.target;if(t.id==="nq"){idle(false);NQ=t.value;nFind();return}
+  if(t.id==="fq"){idle(true);SF.q=t.value;sRedo()}});
+document.addEventListener("change",e=>{const t=e.target;if(t.dataset&&t.dataset.sf){idle(true);SF[t.dataset.sf]=t.value;draw()}});
 async function act(sid,a){const b={eid:ME.id,sid,act:a};if(a==="done"){const r=$("#f-run"),s=$("#f-set");if(r)b.run=r.value;if(s)b.set=s.value}
   document.querySelectorAll("#main button").forEach(x=>x.disabled=true);
   try{await api("floor/act",b);toast(a==="start"?`Started. Saved for ${ME.name}.`:`Stopped as finished. ${ME.name}'s HOD will check it.`);OPEN="";J=await api("floor/jobs?eid="+encodeURIComponent(ME.id));draw()}
   catch(e){if(e.s===401)return;toast(e.message);if(e.s===403){names();return}draw()}}
-document.addEventListener("click",e=>{const t=e.target.closest("[data-eid],[data-st],[data-op],[data-dn],[data-x]");if(!t)return;idle(!!ME);
+document.addEventListener("click",e=>{const t=e.target.closest("[data-eid],[data-st],[data-op],[data-dn],[data-x],[data-sclr]");if(!t)return;idle(!!ME);
+  if(t.dataset.sclr){SF={};draw();return}
   if(t.dataset.eid){open1(t.dataset.eid);return}if(t.dataset.st){act(t.dataset.st,"start");return}if(t.dataset.dn){act(t.dataset.dn,"done");return}
   if(t.dataset.op){OPEN=t.dataset.op;draw();const r=$("#f-run");if(r)r.focus();return}if(t.dataset.x){OPEN="";draw()}});
 /* back to the names after 60 seconds untouched, so the next person never works as the last one */
