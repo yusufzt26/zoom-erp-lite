@@ -16,7 +16,7 @@ const ctx = { emps: [{ name: "Vishwas", dept: "VMC" }, { name: "Raju", dept: "VM
   { name: "Ganesh", dept: "Grinding" }, { name: "Old", dept: "Grinding", dol: "2020-01-01" }],
   today: () => "2026-12-19", key: x => String(x || "").trim().toUpperCase(), idx: (n, a, b) => b(a), PPL_CAM_S1: ["prog", "pchk"],
   pplProgStep: s => /program/i.test(String(s.op || "")), pplCamDept: d => /\bcam\b/i.test(String(d || "")), pplSet: () => ({ pre: [["Steel order", "Purchase", "mord"]], ops: [], post: [] }),
-  pplStepDept: s => String(s.dept || ""), pplDeptKeys: d => { const k = String(d || "").trim(); return !k || /program/i.test(k) ? null : k },
+  pplStepDept: s => String(s.dept || ""), pplDrillD: () => false, pplDeptKeys: d => { const k = String(d || "").trim(); return !k || /program/i.test(k) ? null : k },
   pplInDept: (a, b) => String(a || "").toLowerCase().startsWith(String(b || "").toLowerCase().slice(0, 4)) };
 vm.createContext(ctx);
 vm.runInContext(["pplCamPeople", "pplDeptPeople", "pplDeptPeople0", "pplRoleDept", "pplWhoNames", "pplS1Names"].map(grab).join("\n") + ";this.W=pplWhoNames;this.S=pplS1Names", ctx);
