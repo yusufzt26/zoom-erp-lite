@@ -9,3 +9,7 @@ assert.match(body, /data-potab="\$\{pl\}"/, "a tab per plant");
 assert.match(body, /\$\{poutCard\(poutTab,m\)\}/, "only the open plant's card is drawn");
 assert.doesNotMatch(body, /PL\.map\(pl=>poutCard/, "cards of all plants are not drawn");
 console.log("ok pouttabs");
+// owner 2026-12-22 "add search option to this list": search box filters the Each person rows in place
+assert.match(src, /data-poq="\$\{pl\}"/, "search box on the Each person list");
+assert.match(body, /\[data-poq\]"\)\.forEach\(el=>el\.oninput=/, "typing filters the rows");
+console.log("ok poutsearch");
