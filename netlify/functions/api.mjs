@@ -861,7 +861,10 @@ export default async (req, context) => {
 
     if (path === "sync" && m === "GET") {
       await repairAdmin(me);
-      const since = Math.max(0, parseInt(url.searchParams.get("since") || "0", 10) || 0);
+      // since must be a number: "since=NaN" (a page whose rev had gone bad) used to read as 0 and sent the WHOLE database, every 45 s, to each
+      // such page (2026-12-20 4-9 PM: 545 calls, 10 GB, up to 200 s each, the database at full size; Netlify bill). Now it is refused.
+      const sinceQ = url.searchParams.get("since"); if (sinceQ !== null && !/^\d{1,15}$/.test(sinceQ)) return json({ error: "Bad request: since" }, 400);
+      const since = Math.max(0, parseInt(sinceQ || "0", 10) || 0);
       // limit: the browser loads everything in pages (a few MB each), so the answer never grows past the size and time limits of a function
       const limit = Math.min(20000, Math.max(0, parseInt(url.searchParams.get("limit") || "0", 10) || 0));
       // upto: only records up to this rev, so the browser can load several pages at the same time (see plan below)
