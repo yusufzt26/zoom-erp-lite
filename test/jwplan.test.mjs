@@ -97,3 +97,26 @@ assert.ok(app.includes('const jwpEd=()=>!!me&&(isRole("Admin","Director")||jwpHo
 assert.ok(app.includes("function jwpShiftDoc(d,k){") && app.includes('data-jwpprint="1"'));
 assert.ok(app.includes("+l.rate||jwpBillRate(c,i)||jwRateFor(c.cust,l.process)")); // Send & bill takes the plan's value per piece
 console.log("jwplan enquiry ok");
+// Machine load (owner 2026-12-22 picked "Yes, like the mockup"): job work + Plant 2 steps on the gun drills at the queue's times, split by day and shift
+{
+  const fn = n => { const a = app.indexOf("function " + n + "("); let d = 0, i = app.indexOf("{", a); for (; i < app.length; i++) { if (app[i] === "{") d++; else if (app[i] === "}" && !--d) break } return app.slice(a, i + 1) };
+  const src3 = fn("jwpLoadAdd");
+  const run3 = (Q, days, SH) => new Function("Q", "days", "SH", `const jwpH=()=>20,jwpSee=()=>true,jwLbl=c=>"JW-"+c.no,jwpPr=jp=>+jp.pr||3,pplPri=()=>3,pplAlOk=()=>true,jwpMacs=()=>[{code:"M01"},{code:"M02"}],pplMacN=m=>m.code;
+    ${src3};const by=new Map();jwpLoadAdd({Q,S:new Set()},days,by,SH);return by`)(Q, days, SH);
+  const t0 = new Date("2026-12-22T08:00:00").getTime(), hr = 24 / 20 * 36e5;
+  const r = { c: { no: 7, cust: "ACME" }, i: 0, l: { desc: "CORE PLATE\nSTRAIGHT HOLES : 400 MM" }, jp: { pr: 2 } };
+  const x = { p: { id: "ZT2400" }, s: { id: "s1", plate: "CAVITY", op: "Gun drilling", ps: "2026-12-23" } };
+  const Q = { by: new Map([["M01", [{ r, s: t0, e: t0 + 20 * hr, hrs: 20 }, { x, s: t0 + 20 * hr, e: t0 + 25 * hr, hrs: 5 }]]]) };
+  const SH = [["Day", "08:00", "20:00"], ["Night", "20:00", "08:00"]];
+  const by = run3(Q, ["2026-12-22", "2026-12-23"], SH), o = by.get("M01");
+  assert.deepEqual(o.h.map(h => Math.round(h * 10) / 10), [20, 5]); // 20 work hours = 24 clock hours; then 5 h of the Plant 2 step
+  const J = o.j[0];
+  assert.deepEqual(J.map(j => [j.jw || j.p, j.sh, Math.round(j.h * 10) / 10]), [["7|0", "Day", 10], ["7|0", "Night", 10]]);
+  assert.equal(J[0].p, "JW-7"); assert.equal(J[0].plate, "CORE PLATE"); assert.equal(J[0].op, "ACME"); assert.equal(J[0].pr, 2);
+  assert.deepEqual(o.j[1].map(j => [j.p, j.sid, j.sh, j.jw || ""]), [["ZT2400", "s1", "Day", ""]]);
+  assert.ok(by.has("M02")); // every gun drill gets a row, free or not
+}
+assert.ok(app.includes("if(JW&&!s.done&&JW.S.has(s))return;") && app.includes("if(JW)jwpLoadAdd(JW,days,by,SH);")); // Plant 2 steps from the queue, not twice
+assert.ok(app.includes("pplLoad(pplWk,7,false,1)") && app.includes("pplLoad(pplMo,n,false,1)") && app.includes("pplLoad(d,1,false,1)"));
+assert.ok(app.includes('if(pid==="§JW"){jwpMoveWin(') && app.includes('data-jwpml="${esc(j.jw)}"'));
+console.log("jwplan machine load ok");
