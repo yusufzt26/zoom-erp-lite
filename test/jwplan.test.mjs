@@ -112,7 +112,7 @@ console.log("jwplan enquiry ok");
   assert.deepEqual(o.h.map(h => Math.round(h * 10) / 10), [20, 5]); // 20 work hours = 24 clock hours; then 5 h of the Plant 2 step
   const J = o.j[0];
   assert.deepEqual(J.map(j => [j.jw || j.p, j.sh, Math.round(j.h * 10) / 10]), [["7|0", "Day", 10], ["7|0", "Night", 10]]);
-  assert.equal(J[0].p, "JW-7"); assert.equal(J[0].plate, "CORE PLATE"); assert.equal(J[0].op, "ACME"); assert.equal(J[0].pr, 2);
+  assert.equal(J[0].p, "ACME"); assert.equal(J[0].plate, "CORE PLATE"); assert.equal(J[0].op, "JW-7"); // Plant 1 jobs go by customer + job name (owner 2026-12-22) assert.equal(J[0].pr, 2);
   assert.deepEqual(o.j[1].map(j => [j.p, j.sid, j.sh, j.jw || ""]), [["ZT2400", "s1", "Day", ""]]);
   assert.ok(by.has("M02")); // every gun drill gets a row, free or not
 }
