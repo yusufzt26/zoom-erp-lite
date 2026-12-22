@@ -3,8 +3,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 const app = readFileSync(new URL("../app.html", import.meta.url), "utf8");
 // pick lists: code · GSTIN · place under each name
-assert.ok(app.includes("const partyOpts=A=>A===customers&&ptyOff()?\"\":A.filter(isAct).map(partyOpt).join(\"\")"), "supplier / customer lists carry the GSTIN label");
-assert.ok(app.includes('<datalist id="ppl-sups">${suppliers.map(partyOpt)'), "planning vendor list too");
+assert.ok(app.includes("const partyOpts=A=>ptyOff()?\"\":A.filter(isAct).map(partyOpt).join(\"\")"), "supplier / customer lists carry the GSTIN label");
+assert.ok(app.includes('<datalist id="ppl-sups">${(ptyOff()?[]:suppliers).map(partyOpt)'), "planning vendor list too");
 assert.ok(app.includes('<datalist id="tl-dl-cust">${customers.map(partyOpt)'), "Tally link lists too");
 assert.ok(app.includes('<select id="p-sup" data-pkind="sup">') && app.includes('"Choose supplier",x=>partyIdx("sup").get(key(x)))'), "PO supplier dropdown shows GSTIN under each name");
 assert.ok(app.includes('<select id="bkp-party" data-pkind='), "bank statement party pick too");
