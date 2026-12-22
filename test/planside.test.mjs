@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 const app = readFileSync(new URL("../app.html", import.meta.url), "utf8");
 assert.ok(app.includes("function pplSideSync(") && app.includes("function pplSideSet(on)"), "side mode functions");
 assert.ok(app.includes('localStorage.getItem("zpo:pplSide")==="1"') && app.includes('localStorage.setItem("zpo:pplSideW"'), "side mode and width remembered in this browser");
-assert.ok(app.includes('${pplSideBtn()}<button class="btn" type="button" id="ppl-x"'), "◧ Beside Machine load button in the plan header, before ✕");
+assert.ok(app.includes('${W.hv?"":pplSideBtn()}<button class="btn" type="button" id="ppl-x"'), "◧ Beside Machine load button in the plan header, before ✕");
 assert.ok(app.includes('if(id==="ppl-side"){pplSideSet(!pplSide);return}'), "button toggles side mode");
 assert.ok(/if\(on\)\{pplTab="load";const v=\$\("#view-ppl"\);if\(v&&v\.hidden\)show\("ppl"\);else renderPpl\(\)/.test(app), "turning it on shows Planning > Machine load on the left");
 // layout: PC only, no dark cover, the page on the left stays usable

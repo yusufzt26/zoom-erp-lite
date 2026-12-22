@@ -6,7 +6,7 @@ assert.ok(app.includes('views.push("pj")') && app.includes('<section id="view-pj
 assert.ok(app.includes('["Sales","pja","Project list – Part A","vced"],["Sales","pjb","Project list – Part B","vce"]'), "Part A and Part B rights rows next to each other");
 assert.ok(/function pjState\(v,A\)\{const cd=A\?v\.pa\.cdue:""/.test(app), "customer dispatch date only counts for Part A viewers");
 assert.ok(!/sum=\[[^\]]*cdue/.test(app), "production summary leaves out customer dispatch date");
-assert.ok(app.includes('const can=v=>v==="home"||(v==="pj"?pjSee():v==="pjd"?pjSee()&&has("dbpj.view"):false)'), "page opens for Part A or Part B viewers");
+assert.ok(app.includes('v==="home"||(v==="pj"?pjSee():v==="pjd"?pjSee()&&has("dbpj.view"):false)'), "page opens for Part A or Part B viewers");
 assert.ok(app.includes('function pjSee(){'), "pjSee is hoisted (can() may run before the block)");
 assert.ok(/function zNext\(\)\{[^]*?M\.projects[^]*?jobs[^]*?sorders[^]*?gsData/.test(app), "next ZT counts Masters > Projects, job cards, sales orders and the sheet");
 assert.ok(app.includes('renum:j=>!!(j&&j.zNew)') && app.includes("jobs:()=>zNext()"), "two people making a project at once get different ZT numbers");
