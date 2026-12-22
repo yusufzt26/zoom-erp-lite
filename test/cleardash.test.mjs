@@ -70,4 +70,5 @@ assert.ok(app.includes("const ch=[C.on.length&&chartBox(") && app.includes("C.wa
 assert.ok(app.includes("function dsecB(title,note,tiles,ch)") && app.includes("function dsecJoin(L)") && app.includes(".dsecb{display:grid;"));
 assert.ok(app.includes('S("Maintenance",') && app.includes('S("QC: CAPA",') && app.includes('S("HR: cash book",'));
 assert.ok(app.includes('add("Cash book entries"') && app.includes('add("Maintenance jobs done"') && app.includes('add("CAPAs raised"'));
+assert.ok(!app.includes('A(on,"Jobs past due date"'), "old job cards are not on the to-clear chart (owner 2026-12-22)");
 console.log("cleardash ok");
