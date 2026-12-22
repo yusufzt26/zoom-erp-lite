@@ -71,4 +71,5 @@ assert.ok(app.includes("function dsecB(title,note,tiles,ch)") && app.includes("f
 assert.ok(app.includes('S("Maintenance",') && app.includes('S("QC: CAPA",') && app.includes('S("HR: cash book",'));
 assert.ok(app.includes('add("Cash book entries"') && app.includes('add("Maintenance jobs done"') && app.includes('add("CAPAs raised"'));
 assert.ok(!app.includes('A(on,"Jobs past due date"'), "old job cards are not on the to-clear chart (owner 2026-12-22)");
+assert.ok(app.includes('<i hidden data-dz="1"></i>') && app.includes('!c.includes(\'data-dz="1"\')'), "empty charts left out of My dashboard (owner 2026-12-22)");
 console.log("cleardash ok");
