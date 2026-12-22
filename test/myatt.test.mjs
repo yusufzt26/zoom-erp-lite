@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 const app = readFileSync(new URL("../app.html", import.meta.url), "utf8");
 assert.ok(app.includes('<div id="homeMyAtt" hidden></div>'), "Home box under the tiles");
 assert.ok(app.includes('if(!isBoss())try{a=myAttTile("myh")}'), "Home tile for everyone but Director/Admin (they have every department on Today)");
-assert.ok(app.includes('const a=myAttTile("mine")') && app.includes("return`${at}${cs}"), "My dashboard shows it first");
+assert.ok(app.includes('a=myAttTile("mine")') && app.includes("return dsecJoin([cs,dd2,"), "My dashboard shows it first (first tile of the Today row since 2026-12-22)");
 assert.ok(app.includes('emps.filter(e=>inPlant(e)&&(!f||f(e))&&empWorkingIn(e,m))'), "only that department's people are worked out");
 // scope: own dept, departments they head, people who report to an HOD; no dept = employee with the same name
 const src = app.match(/function attScope\(u\)\{[\s\S]*?\n  return\{f,depts:DL,id:u\.name\+"\|"\+DL\.join\(","\)\}\}/)[0];

@@ -242,14 +242,15 @@ export function advOver(sal, paidAdvs, amt, today) {
   return Math.round(+amt || 0) + owed > lim;
 }
 // owner 2026-12-17: amount asked + still to recover from earlier advances, against the monthly salary in force (a day wage counts as
-// hrset.otDiv days, 26 by default): up to 90% no guarantor needed; above 90% a guarantor is a must; above 1.5 times it cannot be asked.
-// MY ZT gets only yes / no and a message, never an amount. No salary set: only HR's own eligibility (sal.advLim, advOver) counts.
-export const ADV_G_PCT = 90, ADV_MAX_PCT = 150, ADV_CAP_MSG = "Eligible limit crossed. You cannot ask for this amount.";
+// hrset.otDiv days, 26 by default). Owner 2026-12-22: above 90% the employee is not eligible and cannot ask in MY ZT at all
+// ("tell them to discuss with HR"); HR can still enter such an advance in the ERP. Up to 90%: a guarantor only above HR's own lower
+// eligibility (sal.advLim). MY ZT gets only yes / no and a message, never an amount. No salary set: only sal.advLim counts.
+export const ADV_G_PCT = 90, ADV_CAP_MSG = "Not eligible for this amount. Please discuss with HR.";
 export function advCheck(sal, paidAdvs, amt, today, set) {
   const need0 = advOver(sal, paidAdvs, amt, today), r = salFor(sal, String(today).slice(0, 7)); if (!r) return { need: need0, cap: false };
   const mon = r.type === "Daily" ? r.rate * (+(set && set.otDiv) > 0 ? +set.otDiv : 26) : r.rate;
   const tot = Math.round(+amt || 0) + HRC.advDue((paidAdvs || []).filter((a) => a && a.status === "Paid"), HRC.addMon(String(today).slice(0, 7), -1)).left;
-  const cap = tot > Math.floor(mon * ADV_MAX_PCT / 100); return { need: !cap && (need0 || tot > Math.floor(mon * ADV_G_PCT / 100)), cap };
+  const cap = tot > Math.floor(mon * ADV_G_PCT / 100); return { need: !cap && need0, cap };
 }
 export const guarList = (emps, e) => (emps || []).filter((g) => g && String(g.id) !== String(e.id) && (g.status || "Active") !== "Left" && (g.plant || "P1") === (e.plant || "P1"))
   .map((g) => ({ id: String(g.id), name: String(g.name || ""), code: String(g.code || ""), dept: String(g.dept || "") })).sort((a, b) => a.name.localeCompare(b.name));
@@ -630,7 +631,7 @@ export function essApi(ctx) {
       return json({ ok: true });
     }
     // is this amount above the employee's eligibility? Only yes or no goes back (with the people who can stand guarantee), never the limit
-    // need: a guarantor is a must (above 90% of the salary or HR's eligibility); cap: above 1.5 times the salary, cannot be asked at all
+    // need: a guarantor is a must (above HR's eligibility); cap: above 90% of the salary, not eligible, cannot be asked at all (discuss with HR)
     const advIsOver = async (amt) => { const [sal, pd, set] = await Promise.all([one("sal", String(e.id)), q("SELECT data FROM records WHERE coll='adv' AND NOT deleted AND data->>'eid'=$1 AND data->>'status'='Paid'", [String(e.id)]), one("hrset", "_")]); return advCheck(sal, pd.map((x) => x.data), amt, todayIST(), set); };
     const guars = async () => guarList((await q("SELECT id,data FROM records WHERE coll='emps' AND NOT deleted")).map((r) => ({ ...r.data, id: r.id })), e);
     if ((path === "ess/advneed" || path === "ess/adv") && m === "POST" && !pgOn(e, "adv")) return json({ error: PG_OFF }, 403);
