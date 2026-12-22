@@ -64,7 +64,12 @@ const kinds = G => Object.fromEntries(G.map(g => [g.k, g.ds.length]));
   o.has = k => k === "po.create"; C = mk(o).clearItems({ name: "Buyer" }); assert.equal(kinds(C.wait)["Given from store, not handed over"], 1) }
 
 // the dashboard puts the section first, keeps going if it fails, and counts HR, QC and maintenance work
-assert.ok(app.includes("cs=clearSec(u,self)}catch(e)"));
+assert.ok(app.includes("cs=clearSec(u,self,a)}catch(e)"));
+// owner 2026-12-22 (all HODs, less scrolling): attendance tile in the same row as the to-clear tiles, empty charts left out, tiles beside charts
+assert.ok(app.includes("const ch=[C.on.length&&chartBox(") && app.includes("C.wait.length&&chartBox(") && app.includes(".filter(Boolean);\n  return dsecB(\"Today\""));
+assert.ok(app.includes("function dsecB(title,note,tiles,ch)") && app.includes("function dsecJoin(L)") && app.includes(".dsecb{display:grid;"));
 assert.ok(app.includes('S("Maintenance",') && app.includes('S("QC: CAPA",') && app.includes('S("HR: cash book",'));
 assert.ok(app.includes('add("Cash book entries"') && app.includes('add("Maintenance jobs done"') && app.includes('add("CAPAs raised"'));
+assert.ok(!app.includes('A(on,"Jobs past due date"'), "old job cards are not on the to-clear chart (owner 2026-12-22)");
+assert.ok(app.includes('<i hidden data-dz="1"></i>') && app.includes('!c.includes(\'data-dz="1"\')'), "empty charts left out of My dashboard (owner 2026-12-22)");
 console.log("cleardash ok");
