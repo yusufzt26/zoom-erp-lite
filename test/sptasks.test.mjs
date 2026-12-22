@@ -52,4 +52,16 @@ assert.ok(app.includes('["st.give","Give special tasks to HODs"'), "right to giv
   const h = cut("function stHTML(U)", "/* Dashboard > Special tasks tab (owner");
   assert.ok(h.includes("mine=stasks.filter(x=>!x.del&&sameName(x.hod,U))") && h.includes("const W=stDue(U),up=[]"), "HOD's own list not cut by the plant picked");
   assert.ok(app.includes('plant:u.plant||curPlant||"P1",pts'), "new task saved with the HOD's plant") }
+// owner 2026-12-22 "every hod should be able to see only special task what is allotted to them, what is allotted by them":
+// Admin/Director see all; any other giver (st.give HOD) sees only tasks they gave, can edit/stop only those
+{ const O = (role, name) => new Function("store", "pplAdd", "effWd", "effDay", "dmy", "sameName", "today", "me", "M", "isRole", "has", "effIsHod", "curPlant",
+    code + "return{stOwn,stAll}")({ get: () => [], set: () => {} }, pplAdd, effWd, effDay, dmy, sameName, today, { name, role }, { users: [] }, (...r) => r.includes(role), () => true, () => true, "");
+  const t = { hod: "VISHWAS", by: "YUSUF" }, u = { hod: "ASHWINI", by: "raja.n" };
+  assert.equal(O("Admin", "YUSUF").stOwn(u), true, "Admin sees all");
+  assert.equal(O("Director", "X").stOwn(t), true, "Director sees all");
+  assert.equal(O("Department head", "RAJA.N").stOwn(t), false, "HOD does not see another giver's task");
+  assert.equal(O("Department head", "RAJA.N").stOwn(u), true, "HOD sees what they gave");
+  const h = cut("function stHTML(U)", "/* Dashboard > Special tasks tab (owner");
+  assert.ok(h.includes("G=stasks.filter(x=>!x.del&&stOwn(x))") && h.includes("L=G.filter("), "giver list only own given tasks");
+  assert.ok(/data-sted[\s\S]*stOwn\(r\)/.test(cut("function stWire(P)", "/* ---------- my performance")), "edit/stop only own given tasks") }
 console.log("special tasks ok");
