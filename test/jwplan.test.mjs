@@ -55,3 +55,31 @@ assert.ok(/function jwpRows\(\)\{const g=DGEN\+"\|"\+today\(\);if\(jwpRows\.g===
 assert.ok(app.includes('const N0=ph?30:100,V=L.slice(0,limN("jwp"+jwpV,N0));'));
 assert.ok(app.includes("L.slice(0,15).map(li)"));
 console.log("jwplan ok");
+
+// Enquiry stage (owner 2026-12-22 "jobs for which rfq received, but job is not in inwards, will be in enquiry stage only")
+{
+  const src2 = app.slice(app.indexOf("const JWP_RX="), app.indexOf("function jwpEnqHTML("));
+  const e = new Function("deals", "jwins", `let DGEN=1;const JWP_PL="P1",today=()=>"2026-12-22",key=x=>String(x||"").toUpperCase().replace(/[^A-Z0-9]+/g," ").trim(),
+    pplAdd=(iso,n)=>{const d=new Date(iso+"T00:00:00Z");d.setUTCDate(d.getUTCDate()+n);return d.toISOString().slice(0,10)},JWP_W=[["s","Straight holes","mm"],["c","Counter holes","Nos"]],
+    jwpMin=w=>w?Math.round((+w.s||0)/20+(+w.c||0)*5):0;${src2};return{parse:jwpParse,enq:jwpEnq(),quote:jwpQuote,work:jwpWork}`);
+  const D = [
+    { no: 1012, plant: "P1", stage: "Enquiry", date: "2026-12-20", cust: "SAI GANESH TOOLING", lines: [{ qty: 1, desc: "SGT 607 CORE PLATE\nSTRAIGHT HOLES : 3929 MM\nBAFFLE HOLES : 1954 MM\nCOUNTER : 50 NOS\nLIFTING HOLES : 08 NOS\nTAPPING : 12 NOS" }] },
+    { no: 1011, plant: "P1", stage: "Quotation sent", date: "2026-12-19", cust: "MARCOPOLO", lines: [{ qty: 1, desc: "270968 CORE PLATE\nSTRAIGHT HOLES : 4,204 MM" }, { qty: 1, desc: "270968 CAVITY PLATE\nRELIEF HOLES : 3274 MM" }] },
+    { no: 900, plant: "P1", stage: "Lost", date: "2026-12-19", cust: "X", lines: [{ desc: "LOST PART" }] },
+    { no: 901, plant: "P2", stage: "Enquiry", date: "2026-12-19", cust: "X", lines: [{ desc: "MOULD" }] },
+    { no: 800, plant: "P1", stage: "Enquiry", date: "2026-05-01", cust: "OLD", lines: [{ desc: "TOO OLD" }] },
+  ];
+  const J = [{ no: "Z/1", plant: "P1", date: "2026-12-21", cust: "MARCOPOLO", lines: [{ desc: "270968 CORE PLATE", qty: 1 }] }];
+  const r = e(D, J);
+  assert.deepEqual(r.parse(D[0].lines[0].desc), { s: 3929, b: 1954, c: 50, l: 8, t: 12 });
+  assert.deepEqual(r.parse("270968 CORE PLATE\nSTRAIGHT HOLES : 4,204 MM"), { s: 4204 });
+  assert.equal(r.parse("SHAFT"), null);
+  // enquiries = quote lines whose part has not come in yet (Lost, Plant 2 and older than 120 days left out)
+  assert.deepEqual(r.enq.map(x => x.d.no + " " + x.p), ["1012 SGT 607 CORE PLATE", "1011 270968 CAVITY PLATE"]);
+  // the inward line takes the quote's work content until it is typed in the plan
+  const row = { c: J[0], l: J[0].lines[0], jp: {} };
+  assert.deepEqual(r.work(row), { s: 4204 });
+  assert.deepEqual(r.work({ c: J[0], l: J[0].lines[0], jp: { w: { s: 10 } } }), { s: 10 });
+}
+assert.ok(app.includes('${tb("enq","📨 Enquiry",EQ.length)}'));
+console.log("jwplan enquiry ok");

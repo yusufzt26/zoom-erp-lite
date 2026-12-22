@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#1d3346">
-<meta name="zt-build" content="7e8e07d0d7f6">
+<meta name="zt-build" content="6cc9a47f68f2">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/favicon.png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
@@ -13850,7 +13850,7 @@ function jwpOps(md){const C=idx("emps:jwpops",emps,()=>new Map()),k=key(md).repl
 function jwpQueue(){const H=jwpH(),g=DGEN+"|"+today()+"|"+H+"|"+curPlant;if(jwpQueue.g===g&&jwpQueue.v)return jwpQueue.v;
   const now=Date.now(),hr=24/H*36e5,by=new Map(),at=new Map(),MK=new Map(jwpMacs().map(m=>[key(pplMacN(m)),pplMacN(m)]));
   const put=(m,it)=>{let L=by.get(m);if(!L)by.set(m,L=[]);L.push(it)};
-  jwpRows().forEach(r=>{const jp=r.jp;if(!jp.mac||jp.done)return;const m=MK.get(key(jp.mac));if(m)put(m,{r,run:!!jp.st,st:jp.st||"",pr:jwpPr(jp),need:jp.due||"9999",d0:r.c.date||"",hrs:+jp.hrs||0})});
+  jwpRows().forEach(r=>{const jp=r.jp;if(!jp.mac||jp.done)return;const m=MK.get(key(jp.mac));if(m)put(m,{r,run:!!jp.st,st:jp.st||"",pr:jwpPr(jp),need:jp.due||"9999",d0:r.c.date||"",hrs:jwpHrs(r)})});
   try{p2Rows().forEach(x=>{const s=x.s;if(s.done||x.tp!==JWP_PL)return;const f=pplMacFind(s.mac,JWP_PL)[0],m=f&&MK.get(key(pplMacN(f)));if(m)put(m,{x,run:!!s.st,st:s.st||"",pr:x.pr,need:s.ps||"9999",d0:s.ps||"",hrs:+s.hrs||0})})}catch(e){}
   by.forEach(L=>{L.sort((a,b)=>(b.run?1:0)-(a.run?1:0)||(a.run&&b.run?String(a.st).localeCompare(String(b.st)):0)||a.pr-b.pr||a.need.localeCompare(b.need)||a.d0.localeCompare(b.d0));
     let cur=now;L.forEach(it=>{let s=cur;if(it.run){const t0=Date.parse(it.st.length>10?it.st:it.st+"T08:00:00");if(t0>0&&t0<s)s=t0}const e=Math.max(s+it.hrs*hr,it.run?now:s);it.s=s;it.e=e;cur=Math.max(cur,e);at.set(it.r||it.x,it)});
@@ -13860,8 +13860,39 @@ function jwpQueue(){const H=jwpH(),g=DGEN+"|"+today()+"|"+H+"|"+curPlant;if(jwpQ
 function jwpSt(r,t,Q){const jp=r.jp,it=Q.at.get(r),late=jp.due&&jp.due<t,pd=late?` · promised ${pplD(jp.due)}`:"";if(jp.done)return["Done · send back","pl-g"];
   if(jp.st&&jp.mac)return["Running"+pd,"pl-"+(late?"r":"b")];
   if(!jp.mac)return jp.prog?["Ready to plan"+pd,late?"pl-r":"pl-a"]:jp.data?["Programming"+pd,late?"pl-r":"pl-n"]:["Waiting for data"+pd,late?"pl-r":"pl-n"];
-  if(!(+jp.hrs>0))return["Planned · hours?","pl-a"];if(it&&jp.due&&jwpIso(it.e)>jp.due)return[`Will be late ${pplDiff(jwpIso(it.e),jp.due)} d`,"pl-r"];
+  if(!(jwpHrs(r)>0))return["Planned · hours?","pl-a"];if(it&&jp.due&&jwpIso(it.e)>jp.due)return[`Will be late ${pplDiff(jwpIso(it.e),jp.due)} d`,"pl-r"];
   return[jp.prog?"Planned":"Planned · program not ready",jp.prog?"pl-n":"pl-a"]}
+/* Enquiry stage (owner 2026-12-22 "jobs for which rfq received, but job is not in inwards, will be in enquiry stage only"): Plant 1 RFQ / quotation lines
+   (not Lost, last 120 days) with no inward line of the same customer and part yet. Plant 1 quote lines carry the work content as text
+   ("STRAIGHT HOLES : 3929 MM", "COUNTER : 50 NOS"): read into the same boxes, so the enquiry shows the time it will take and an inward
+   that matches the quote starts with that work content. Worked out once per data change. */
+const JWP_RX=[["s",/STRAIGHT\s*HOLES?/],["b",/BAFFLE\s*HOLES?/],["r",/RELIEF\s*HOLES?/],["a",/ANGULAR(?:\s*HOLES?)?/],["c",/COUNTER(?:\s*HOLES?)?/],["l",/LIFTING\s*HOLES?/],["t",/TAPPING/],["set",/(?:NO\.?\s*OF\s*)?SETTINGS?/]];
+function jwpParse(desc){const T=String(desc||"").toUpperCase(),w={};JWP_RX.forEach(([k,rx])=>{const m=T.match(new RegExp(rx.source+"\\s*[:=\\-]\\s*([0-9][0-9,]*(?:\\.[0-9]+)?)"));if(m){const n=+m[1].replace(/,/g,"");if(n>0)w[k]=n}});return Object.keys(w).length?w:null}
+const jwpPart=d=>key(String(d||"").split(/\n/)[0]);
+const jwpSame=(a,b)=>!!a&&!!b&&a.length>=3&&b.length>=3&&(a===b||a.includes(b)||b.includes(a));
+/* Plant 1 quote lines by customer, newest first */
+function jwpQL(){const g=DGEN+"|"+today();if(jwpQL.g===g&&jwpQL.v)return jwpQL.v;const lim=pplAdd(today(),-120),M2=new Map();
+  deals.forEach(d=>{if((d.plant||"P1")!==JWP_PL||d.stage==="Lost"||!(d.date>=lim)||!d.lines)return;const kc=key(d.cust);let L=M2.get(kc);if(!L)M2.set(kc,L=[]);d.lines.forEach((l,i)=>{const p=jwpPart(l.desc);if(p)L.push({d,l,i,p,w:jwpParse(l.desc)})})});
+  M2.forEach(L=>L.sort((a,b)=>String(b.d.date).localeCompare(String(a.d.date))));jwpQL.g=g;jwpQL.v=M2;return M2}
+/* the quote line an inward line came from (same customer, same part) */
+const jwpQuote=r=>{if(r.qq!==undefined)return r.qq;const L=jwpQL().get(key(r.c.cust))||[],p=jwpPart(r.l.desc);r.qq=L.find(q=>jwpSame(q.p,p))||null;return r.qq};
+/* work content of a job: typed in the plan, else from its quotation */
+const jwpWork=r=>r.jp.w||(jwpQuote(r)||{}).w||null;
+const jwpHrs=r=>+r.jp.hrs>0?+r.jp.hrs:r.jp.hrsM?0:Math.round(jwpMin(jwpWork(r))/60*100)/100;
+/* enquiries: quote lines with no inward line yet */
+function jwpEnq(){const g=DGEN+"|"+today();if(jwpEnq.g===g&&jwpEnq.v)return jwpEnq.v;const IN=new Map(),lim=pplAdd(today(),-150);
+  jwins.forEach(c=>{if((c.plant||"P1")!==JWP_PL||!c.lines||!(c.date>=lim))return;const kc=key(c.cust);let L=IN.get(kc);if(!L)IN.set(kc,L=[]);c.lines.forEach(l=>L.push(jwpPart(l.desc)))});
+  const R=[];jwpQL().forEach((L,kc)=>{const I=IN.get(kc)||[];L.forEach(q=>{if(!I.some(p=>jwpSame(p,q.p)))R.push(q)})});
+  R.sort((a,b)=>String(b.d.date).localeCompare(String(a.d.date))||(+b.d.no||0)-(+a.d.no||0)||a.i-b.i);jwpEnq.g=g;jwpEnq.v=R;return R}
+function jwpEnqHTML(q0,ph){const t=today(),q=key(q0),L=jwpEnq().filter(x=>!q||key([x.d.cust,x.l.desc,x.d.no].join(" ")).includes(q)),N0=ph?30:100,V=L.slice(0,limN("jwpenq",N0)),op=can("sales");
+  const lbl=d=>(d.pre||"ZQ-")+d.no,qb=d=>op?`<button type="button" class="linkbtn" data-jwpdeal="${esc(dealKey(d))}" title="Open the quotation">${esc(lbl(d))}</button>`:esc(lbl(d));
+  const wk=x=>{const m=jwpMin(x.w),tx=jwpWTxt(x.w);return tx?`<div class="note">${esc(tx)}${m?` · est. ${esc(jwpHm(m))}`:""}</div>`:`<div class="note">no work content in the quote</div>`};
+  const st=x=>`<span class="chip ${x.d.stage==="Won"?"pl-g":"pl-n"}">${esc(x.d.stage||"Enquiry")}</span>`;
+  const age=x=>{const a=pplDiff(t,x.d.date);return`<div class="note">${esc(pplD(x.d.date))} · ${a} d</div>`};
+  const row=(x,i)=>`<tr><td>${i+1}</td><td>${qb(x.d)}${age(x)}</td><td>${esc(x.d.cust)}</td><td style="min-width:220px"><b>${esc(String(x.l.desc||"").split(/\n/)[0])}</b>${wk(x)}</td><td class="num">${fmt0(+x.l.qty||0)} ${esc(x.l.unit||"")}</td><td>${st(x)}</td></tr>`;
+  const card=x=>`<div class="pplcard" style="margin-bottom:8px"><div class="row" style="gap:6px">${qb(x.d)}<span class="note">${esc(pplD(x.d.date))}</span><span style="flex:1"></span>${st(x)}</div><div class="note">${esc(x.d.cust)}</div><div><b>${esc(String(x.l.desc||"").split(/\n/)[0])}</b> · ${fmt0(+x.l.qty||0)} ${esc(x.l.unit||"")}</div>${wk(x)}</div>`;
+  return`${!L.length?`<div class="empty">No open Plant 1 enquiries without material.</div>`:ph?V.map(card).join(""):`<div class="tablebox"><table class="mt"><thead><tr><th>#</th><th>Quotation · date</th><th>Customer</th><th>Part · work</th><th class="num">Qty</th><th>Stage</th></tr></thead><tbody>${V.map(row).join("")}</tbody></table></div>`}${limMore("jwpenq",L.length,N0,renderPpl)}
+    <div class="note">Plant 1 RFQs and quotations of the last 120 days (not Lost) whose part has not come in on a job work inward yet. When the material comes, the inward line of the same customer and part takes the quote's work content and moves to Waiting for data.</div>`}
 let jwpV="data",jwpOpen="";
 function jwpHTML(){const t=today(),R=jwpRows(),Q=jwpQueue(),ED=jwpEd(),q=key(pplQ),ph=matchMedia("(max-width:760px)").matches;
   const S=new Map(R.map(r=>[r,jwpSt(r,t,Q)])),G={data:[],prog:[],plan:[],pl:[],done:[]};R.forEach(r=>G[jwpStage(r.jp)].push(r));
@@ -13878,19 +13909,19 @@ function jwpHTML(){const t=today(),R=jwpRows(),Q=jwpQueue(),ED=jwpEd(),q=key(ppl
   const macS=r=>{const v=r.jp.mac||"",len=+r.jp.len||0,has=!v||MS.some(m=>key(pplMacN(m))===key(v));return`<select data-jwpf="mac" data-jwp="${id(r)}" title="Machine" style="width:auto;max-width:230px"${dis}><option value="">– machine –</option>${has?"":`<option selected>${esc(v)}</option>`}${MS.map(m=>{const n=pplMacN(m),mx=jwpMax(n),big=len&&mx&&len>mx;return`<option value="${esc(n)}"${key(n)===key(v)?" selected":""}>${esc(n)} · ${big?"too short, max "+mx+" mm":esc(fr(n))}</option>`}).join("")}</select>`};
   const whoS=r=>{const v=r.jp.who||"",fm=MS.find(m=>key(pplMacN(m))===key(r.jp.mac)),O=jwpOps(fm&&fm.dept||"GUN DRILLING"),has=!v||O.some(n=>key(n)===key(v));if(!ED)return v?esc(v):`<span class="note">–</span>`;
     return`<select data-jwpf="who" data-jwp="${id(r)}" title="Operator" style="width:auto;max-width:190px"><option value="">– operator –</option>${has?"":`<option selected>${esc(v)}</option>`}${O.map(n=>{const a=away(n);return`<option value="${esc(n)}"${key(n)===key(v)?" selected":""}>${esc(n)}${a?" · "+esc(a):""}</option>`}).join("")}</select>`};
-  const hrsI=r=>`<input type="number" min="0" step="0.25" data-jwpf="hrs" data-jwp="${id(r)}" value="${esc(r.jp.hrs??"")}" placeholder="h" title="Machine hours for this job${r.jp.hrsM?"":" (from the work content)"}" style="width:64px"${dis}>`;
+  const hrsI=r=>`<input type="number" min="0" step="0.25" data-jwpf="hrs" data-jwp="${id(r)}" value="${esc(r.jp.hrs??"")}" placeholder="${jwpHrs(r)||"h"}" title="Machine hours for this job${r.jp.hrsM?"":" (from the work content)"}" style="width:64px"${dis}>`;
   const when=r=>{const it=Q.at.get(r);return r.jp.done?"Done "+esc(jwpT(Date.parse(r.jp.done))):it&&it.hrs>0?`${esc(jwpT(it.s))} → ${esc(jwpT(it.e))}`:"–"};
   /* the step buttons: Data received, Program ready, then Start / Done once on a machine */
   const stp=r=>{const jp=r.jp,ok=ED||jwpMine(jp),b=(a,l,p)=>`<button class="btn${p?" primary":""}" type="button" data-jwpa="${a}" data-jwp="${id(r)}">${l}</button>`;
     if(jp.done)return(has("rgp.manage")||has("inv.create")||isRole("Admin","Director")?b("sb","Send back →",1):"")+(ok?" "+b("undo","Undo"):"");
     const d=jp.data?`<span class="note" title="Data received">📄 ${esc(pplD(jp.data))}</span>`:ED?b("data","📄 Data received"):"",p=jp.prog?`<span class="note" title="Program ready${jp.progBy?" · marked by "+esc(jp.progBy):""}">💾 ${esc(pplD(jp.prog))}${jp.cam?" · "+esc(jp.cam):""}</span>`:ED&&jp.data?b("prog","💾 Program ready"):"";
     const m=ok&&jp.mac?`${jp.st?"":b("start","▶ Start")+" "}${b("done","✓ Done",1)}`:"";return`<div style="white-space:nowrap">${[d,p].filter(Boolean).join(" ")}</div>${m?`<div style="margin-top:4px;white-space:nowrap">${m}</div>`:""}`};
-  const wk=r=>{const w=r.jp.w,m=jwpMin(w),tx=jwpWTxt(w);return`<div class="note">${tx?esc(tx)+(m?` · est. ${esc(jwpHm(m))}`:""):""}${r.jp.len?` · ${esc(r.jp.len)} mm long`:""} <button type="button" class="linkbtn" data-jwpw="${id(r)}" title="Work content: holes, tapping, settings">✎ ${tx?"work":"add work content"}</button></div>`};
+  const wk=r=>{const w=jwpWork(r),m=jwpMin(w),tx=jwpWTxt(w),qo=!r.jp.w&&tx?jwpQuote(r):null;return`<div class="note">${tx?esc(tx)+(m?` · est. ${esc(jwpHm(m))}`:"")+(qo?` · from ${esc((qo.d.pre||"ZQ-")+qo.d.no)}`:""):""}${r.jp.len?` · ${esc(r.jp.len)} mm long`:""} <button type="button" class="linkbtn" data-jwpw="${id(r)}" title="Work content: holes, tapping, settings">✎ ${tx?"work":"add work content"}</button></div>`};
   const part=r=>`<b>${esc(r.l.desc||"")}</b>${r.l.process?` <span class="note">(${esc(r.l.process)})</span>`:""}<div class="note">${fmt0(r.q)} ${esc(r.l.unit||"NOS")} with us</div>${wk(r)}`;
   const inw=r=>`<button type="button" class="linkbtn" data-jwpview="${esc(r.c.no)}" title="Open this inward">${esc(jwLbl(r.c))}</button><div class="note">${esc(r.c.cust)}</div>`;
   const rec=r=>{const a=jwAge(r.c);return`<div class="note" style="white-space:nowrap">${esc(pplD(r.c.date))} · <span${a>7?' style="color:var(--danger)"':""}>${a} d</span></div>`};
   /* work content editor, under the row it belongs to */
-  const wEd=r=>{if(jwpOpen!==`${r.c.no}|${r.i}`)return"";const w=r.jp.w||{},m=jwpMin(w);return`<div class="pplcard" style="margin:6px 0;border-color:var(--accent)"><div class="row" style="gap:6px"><b>Work content · ${esc(r.l.desc||"")}</b><span class="note">for the whole job (all ${fmt0(r.q)} pcs)</span><span style="flex:1"></span><button class="btn" type="button" data-jwpw="${id(r)}">Close</button></div>
+  const wEd=r=>{if(jwpOpen!==`${r.c.no}|${r.i}`)return"";const w=jwpWork(r)||{},m=jwpMin(w);return`<div class="pplcard" style="margin:6px 0;border-color:var(--accent)"><div class="row" style="gap:6px"><b>Work content · ${esc(r.l.desc||"")}</b><span class="note">for the whole job (all ${fmt0(r.q)} pcs)</span><span style="flex:1"></span><button class="btn" type="button" data-jwpw="${id(r)}">Close</button></div>
     <div class="jwpwg" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:6px 10px">${JWP_W.map(([k,l,u])=>`<label class="f">${esc(l)} <span class="note">${u}</span><input type="number" min="0" step="any" data-jwpk="${k}" data-jwp="${id(r)}" value="${esc(w[k]??"")}"${dis}></label>`).join("")}<label class="f">Job length <span class="note">mm, picks a machine that fits</span><input type="number" min="0" step="any" data-jwpf="len" data-jwp="${id(r)}" value="${esc(r.jp.len??"")}"${dis}></label>
     <label class="f">Data received<input type="date" data-jwpf="data" data-jwp="${id(r)}" value="${esc(r.jp.data||"")}"${dis}></label><label class="f">Program ready<input type="date" data-jwpf="prog" data-jwp="${id(r)}" value="${esc(r.jp.prog||"")}"${dis}></label><label class="f">CAM programmer<select data-jwpf="cam" data-jwp="${id(r)}"${dis}><option value="">–</option>${(()=>{const O=jwpOps(""),v=r.jp.cam||"";return(v&&!O.some(n=>key(n)===key(v))?`<option selected>${esc(v)}</option>`:"")+O.map(n=>`<option${key(n)===key(v)?" selected":""}>${esc(n)}</option>`).join("")})()}</select></label></div>
     <div class="note">Estimated time: <b>${m?esc(jwpHm(m)):"–"}</b>${m&&!r.jp.hrsM?" · fills Hours by itself":r.jp.hrsM?" · Hours typed by hand are kept":""}. Rates: ${JWP_W.map(([k,l,u])=>`${l.replace(/ holes?$/i,"")} ${jwpRate()[k]} ${u==="mm"?"mm/min":"min each"}`).join(", ")} (change under By machine).</div></div>`};
@@ -13903,11 +13934,11 @@ function jwpHTML(){const t=today(),R=jwpRows(),Q=jwpQueue(),ED=jwpEd(),q=key(ppl
     <div class="row" style="gap:6px;margin-top:6px;flex-wrap:wrap"><span class="note">📅 ${when(r)}</span><span style="flex:1"></span>${stp(r)}</div></div>`};
   const kp=(n,l,c)=>`<span class="chip ${c||"calc"}">${n} ${esc(l)}</span>`;
   const tb=(k,l,n)=>`<button type="button" data-jwpv="${k}" aria-pressed="${jwpV===k}">${esc(l)}${n==null?"":" "+n}</button>`;
-  const tabs=`<div class="dseg">${tb("data","📄 Waiting for data",G.data.length)}${tb("prog","💾 Programming",G.prog.length)}${tb("plan","Ready to plan",G.plan.length)}${tb("pl","On machines",G.pl.length)}${tb("mac","By machine")}${tb("done","Done · to send back",G.done.length)}</div>`;
-  const body=jwpV==="mac"?jwpMacHTML(Q,MS,ED):!L.length?`<div class="empty">${R.length?"Nothing here.":"No customer material with us. New inwards on the Job work desk show here by themselves."}</div>`:ph?V.map(card).join(""):`<div class="tablebox"><table class="mt"><thead><tr><th>#</th><th>Inward · received</th><th>Part · work</th><th>Priority · promised</th>${early?"":"<th>Machine · operator</th><th>Hours</th><th>Planned</th>"}<th>Status</th><th>Steps</th></tr></thead><tbody>${V.map(row).join("")}</tbody></table></div>`;
-  return`<div class="panel stack"><div class="row" style="gap:8px;flex-wrap:wrap"><h3 class="sec" style="margin:0">🔧 Job work plan · ${esc(plantName(JWP_PL)||"Plant 1")}</h3><span class="note">inward → data → program → machine → done → send back</span><span style="flex:1"></span>${jwpV==="mac"?"":`<input id="ppl-q" type="search" placeholder="Search inward / customer / part / machine" value="${esc(pplQ)}" style="max-width:260px">`}</div>
-    <div class="row" style="gap:6px;flex-wrap:wrap">${kp(G.data.length+G.prog.length,"waiting data or program")}${kp(G.plan.length,"ready to plan",G.plan.length?"pl-a":"")}${kp(G.pl.length-run,"planned")}${kp(run,"running","pl-b")}${kp(late,"late or will be late",late?"pl-r":"")}${kp(G.done.length,"done, to send back","pl-g")}</div>
-    ${tabs}${body}${jwpV==="mac"?"":limMore("jwp"+jwpV,L.length,N0,renderPpl)}
+  const EQ=jwpEnq();const tabs=`<div class="dseg">${tb("enq","📨 Enquiry",EQ.length)}${tb("data","📄 Waiting for data",G.data.length)}${tb("prog","💾 Programming",G.prog.length)}${tb("plan","Ready to plan",G.plan.length)}${tb("pl","On machines",G.pl.length)}${tb("mac","By machine")}${tb("done","Done · to send back",G.done.length)}</div>`;
+  const body=jwpV==="enq"?jwpEnqHTML(pplQ,ph):jwpV==="mac"?jwpMacHTML(Q,MS,ED):!L.length?`<div class="empty">${R.length?"Nothing here.":"No customer material with us. New inwards on the Job work desk show here by themselves."}</div>`:ph?V.map(card).join(""):`<div class="tablebox"><table class="mt"><thead><tr><th>#</th><th>Inward · received</th><th>Part · work</th><th>Priority · promised</th>${early?"":"<th>Machine · operator</th><th>Hours</th><th>Planned</th>"}<th>Status</th><th>Steps</th></tr></thead><tbody>${V.map(row).join("")}</tbody></table></div>`;
+  return`<div class="panel stack"><div class="row" style="gap:8px;flex-wrap:wrap"><h3 class="sec" style="margin:0">🔧 Job work plan · ${esc(plantName(JWP_PL)||"Plant 1")}</h3><span class="note">enquiry → inward → data → program → machine → done → send back</span><span style="flex:1"></span>${jwpV==="mac"?"":`<input id="ppl-q" type="search" placeholder="Search inward / customer / part / machine" value="${esc(pplQ)}" style="max-width:260px">`}</div>
+    <div class="row" style="gap:6px;flex-wrap:wrap">${kp(EQ.length,"enquiry, no material yet")}${kp(G.data.length+G.prog.length,"waiting data or program")}${kp(G.plan.length,"ready to plan",G.plan.length?"pl-a":"")}${kp(G.pl.length-run,"planned")}${kp(run,"running","pl-b")}${kp(late,"late or will be late",late?"pl-r":"")}${kp(G.done.length,"done, to send back","pl-g")}</div>
+    ${tabs}${body}${jwpV==="mac"||jwpV==="enq"?"":limMore("jwp"+jwpV,L.length,N0,renderPpl)}
     <div class="note">Press 📄 when the customer's data is here and 💾 when the program is ready. Then pick the machine: the job joins that machine's queue (running first, then priority, then promised date) and the planned time works itself out at ${jwpH()} machine hours a day. ${ED?"":"Only the planner, the gun drilling HOD, Sales or Store can change the plan. "}Done jobs wait here until they are sent back from the Job work desk.</div></div>`}
 /* By machine: each machine's queue, Plant 2 project steps on these machines included; settings at the end */
 function jwpMacHTML(Q,MS,ED){const SE=ED&&(pplEd()||isRole("Admin","Director","Department head","HOD")),d=SE?"":" disabled",R=jwpRate();
@@ -13928,7 +13959,7 @@ function jwpSet(v,f,val){const F=jwpFind(v);if(!F)return;if(!jwpEd()){toast("Onl
   const jp=F.l.jp=F.l.jp||{};val=String(val??"").trim();if(f==="hrs"||f==="len")val=val===""?"":String(Math.max(0,Math.round((+val||0)*100)/100));if(f==="pr"&&val==="3")val="";
   if(String(jp[f]??"")===val)return;jwpLog(jp,f,val);if(val==="")delete jp[f];else jp[f]=["hrs","pr","len"].includes(f)?+val:val;
   if(f==="hrs"){if(val==="")delete jp.hrsM;else jp.hrsM=1;jwpAuto(jp)}if(f==="prog"&&val)jp.progBy=jp.progBy||me.name;saveJw();renderPpl()}
-function jwpSetW(v,k,val){const F=jwpFind(v);if(!F)return;if(!jwpEd()){renderPpl();return}const jp=F.l.jp=F.l.jp||{},w=jp.w=jp.w||{};val=String(val??"").trim();const n=Math.max(0,+val||0);
+function jwpSetW(v,k,val){const F=jwpFind(v);if(!F)return;if(!jwpEd()){renderPpl();return}const jp=F.l.jp=F.l.jp||{};if(!jp.w){const q=jwpQuote({c:F.c,l:F.l,jp});if(q&&q.w)jp.w={...q.w}}const w=jp.w=jp.w||{};val=String(val??"").trim();const n=Math.max(0,+val||0);
   if((+w[k]||0)===n)return;if(n)w[k]=n;else delete w[k];if(!Object.keys(w).length)delete jp.w;jwpLog(jp,"w."+k,n);jwpAuto(jp);saveJw();renderPpl()}
 function jwpAct(v,a){const F=jwpFind(v);if(!F)return;const c=F.c,jp=F.l.jp=F.l.jp||{};
   if(a==="sb"){show("jw");jwFormHome("jw");jwin=null;if(!jwInternal(c)&&has("rgp.manage")){jwSend=null;renderJwForm();jwSB=c;renderJwSB();$("#jwbForm").scrollIntoView({block:"start"})}else{jwSB=null;renderJwSB();jwSend=c;renderJwForm();$("#jwForm").scrollIntoView({block:"start"})}return}
@@ -13941,9 +13972,9 @@ document.addEventListener("change",e=>{const x=e.target;if(!x.dataset||!x.closes
   if(x.id==="jwp-h"){const h=+x.value;if(!SE||!(h>0&&h<=24)){toast(SE?"Enter 1 to 24 hours":"Only the planner or HOD can change this");renderPpl();return}M.jwpH=h;saveM();renderPpl();return}
   if(x.dataset.jwpr){if(!SE){renderPpl();return}const n=+x.value;M.jwpRate=Object.assign({},M.jwpRate||{});if(n>0)M.jwpRate[x.dataset.jwpr]=n;else delete M.jwpRate[x.dataset.jwpr];saveM();renderPpl();return}
   if(x.dataset.jwpmax!=null){if(!SE){renderPpl();return}const n=+x.value;M.jwpMax=Object.assign({},M.jwpMax||{});if(n>0)M.jwpMax[x.dataset.jwpmax]=n;else delete M.jwpMax[x.dataset.jwpmax];saveM();renderPpl()}});
-document.addEventListener("click",e=>{const b=e.target.closest&&e.target.closest("[data-jwpv],[data-jwpa],[data-jwpview],[data-jwpw]");if(!b||!b.closest("#view-ppl"))return;
+document.addEventListener("click",e=>{const b=e.target.closest&&e.target.closest("[data-jwpv],[data-jwpa],[data-jwpview],[data-jwpw],[data-jwpdeal]");if(!b||!b.closest("#view-ppl"))return;
   if(b.dataset.jwpv){jwpV=b.dataset.jwpv;jwpOpen="";renderPpl();return}if(b.dataset.jwpw){jwpOpen=jwpOpen===b.dataset.jwpw?"":b.dataset.jwpw;renderPpl();return}
-  if(b.dataset.jwpview){const c=jwins.find(x=>String(x.no)===b.dataset.jwpview);if(c)jwView(c);return}jwpAct(b.dataset.jwp,b.dataset.jwpa)});
+  if(b.dataset.jwpdeal){show("sales");openDeal(b.dataset.jwpdeal);return}if(b.dataset.jwpview){const c=jwins.find(x=>String(x.no)===b.dataset.jwpview);if(c)jwView(c);return}jwpAct(b.dataset.jwp,b.dataset.jwpa)});
 /* machine load: hours booked per machine per day in the week (step hours spread over its working days) */
 /* Urgent job (owner 2026-12-08: "wants to put some urgent or emergency work ... he should select only machine, and only that machine
    plan should get rescheduled"): the planner picks the machine, hours, from date and reason; the steps booked on that machine from
