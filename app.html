@@ -12469,12 +12469,16 @@ function pplTemplateCp(p,v){const T=pplSet(),s1=p.s1||{};
   const steps=pre.concat(post);pplOpWho(steps,p.plant,p.id);return{plates:[],steps}}
 /* steps with no Stage 1 person (grinding, inspection, CMM, checking, dispatch ...) get the least busy person of that step's team (Masters > Operation people) */
 /* cnt0 (optional): open-step count per person worked out once by the caller for many plans (pplOpCnt) */
-const pplOpCnt=()=>{const c=new Map();pplLive().forEach(o=>(o.steps||[]).forEach(s=>{if(!s.done&&s.who)c.set(pplW1(s.who),(c.get(pplW1(s.who))||0)+1)}));return c};
+/* busy count key of a person (owner 2026-12-22 "only sandip sonwane work is not getting displayed in tool room login"): the Employee master person the name
+   stands for, so two people with one first name (P2: SANDIP SONWANE, bench / Sandip Suryawanshi, VMC) are not counted as one; the first name only when it
+   cannot be told apart. The count used to be by first name, so Sandip Sonwane carried the VMC Sandip's open steps and every bench step went to Mustakim. */
+const pplCntK=(n,pl,EB)=>{const w=pplWho(n,pl,EB);return w.e&&w.k!=="many"?"e:"+key(w.e.name):"1:"+pplW1(n)};
+const pplOpCnt=()=>{const c=new Map(),EB=pplEmpBy();pplLive().forEach(o=>(o.steps||[]).forEach(s=>{if(!s.done&&s.who){const k=pplCntK(s.who,o.plant,EB);c.set(k,(c.get(k)||0)+1)}}));return c};
 function pplOpWho(steps,pl,skipId,cnt0){const T=pplSet(),Tm=new Map(Object.keys(T.opTeam||{}).map(k=>[key(k),T.opTeam[k]]));const cnt=cnt0||new Map(),EB=pplEmpBy(),t=today();
-  if(!cnt0)pplLive().forEach(o=>{if(skipId&&key(o.id)===key(skipId))return;(o.steps||[]).forEach(s=>{if(!s.done&&s.who)cnt.set(pplW1(s.who),(cnt.get(pplW1(s.who))||0)+1)})});
+  if(!cnt0)pplLive().forEach(o=>{if(skipId&&key(o.id)===key(skipId))return;(o.steps||[]).forEach(s=>{if(!s.done&&s.who){const k=pplCntK(s.who,o.plant,EB);cnt.set(k,(cnt.get(k)||0)+1)}})});
   steps.forEach(s=>{if(s.who||s.done)return;if(pplVmcWork(s,T)){const h=pplVmcHod(pl);if(h){s.who=h;return}}let L=Tm.get(key(s.op));if(pplProgStep(s)){L=(L||[]).filter(n=>pplCamOk(n,pl,EB));if(!L.length)L=pplCamPeople(pl)}
-    else{const sd=pplStepDept(s,T),DP=pplDeptPeople(sd,pl);if(DP&&DP.length){L=(L||[]).filter(n=>pplInDeptOk(n,sd,pl,EB,1));if(!L.length)L=DP}}if(!L||!L.length)return;const C=L.map((n,i)=>{const w=pplWho(n,pl,EB);return{n:w.e&&w.k==="ok"?String(w.e.name).trim():n,left:w.k==="left",i,c:cnt.get(pplW1(n))||0}}).filter(x=>!x.left);
-    if(!C.length)return;C.sort((a,b)=>a.c-b.c||a.i-b.i);s.who=C[0].n;cnt.set(pplW1(C[0].n),C[0].c+1)})}
+    else{const sd=pplStepDept(s,T),DP=pplDeptPeople(sd,pl);if(DP&&DP.length){L=(L||[]).filter(n=>pplInDeptOk(n,sd,pl,EB,1));if(!L.length)L=DP}}if(!L||!L.length)return;const C=L.map((n,i)=>{const w=pplWho(n,pl,EB);const ck=pplCntK(n,pl,EB);return{n:w.e&&w.k==="ok"?String(w.e.name).trim():n,left:w.k==="left",i,ck,c:cnt.get(ck)||0}}).filter(x=>!x.left);
+    if(!C.length)return;C.sort((a,b)=>a.c-b.c||a.i-b.i);s.who=C[0].n;cnt.set(C[0].ck,C[0].c+1)})}
 /* dates fitted back from the planned dispatch: first 30% of the working days for design / purchase / programming (one after another),
    the middle 60% for the plate operations (one column after another, all plates of a column share its days), the last 10% for
    assembly and dispatch; Dispatched = the planned dispatch date. The planner then changes any date. */
@@ -12671,9 +12675,19 @@ function pplBenchFix(p,cnt,EB){const pl=p.plant,ch=[];EB=EB||pplEmpBy();const W=
   (p.steps||[]).forEach(s=>{if(!pplBenchOp(s.op)||s.done)return;let c=0;if(s.mac){s.mac="";delete s.mA;c=1}
     if(!s.st&&!s.out&&String(s.who||"").trim()&&!pplInDeptOk(s.who,PPL_DRILL,pl,EB,1)){const L=pplDeptPeople(PPL_DRILL,pl);if(L&&L.length){s.who0=s.who;s.who="";W.push(s);c=1}}if(c)ch.push(s)});
   if(W.length){pplOpWho(W,pl,p.id,cnt);W.forEach(s=>{if(!s.who)s.who=s.who0;delete s.who0})}return ch}
-function pplBenchFill(){if(!me||!plans.length||!(pplEd()||isRole("Admin","Director")))return 0;const at=new Date().toISOString(),EB=pplEmpBy();let n=0,cnt=null;
-  pplLive().forEach(p=>{if(p.bnc)return;try{if(!cnt)cnt=pplOpCnt();const ch=pplBenchFix(p,cnt,EB);p.bnc=1;n++;
-      if(ch.length){p.at=at;p.by=me.name;const W=[...new Set(ch.map(s=>s.who).filter(Boolean))];pplLog(p,`Bench work: ${ch.length} step${ch.length===1?"":"s"} taken off the machine and given to drilling people${W.length?" ("+W.join(", ")+")":""}`)}}catch(e){console.error(e)}});
+/* SHARE BENCH WORK AGAIN (owner 2026-12-22, see pplCntK): the first run gave every bench step to one drilling person (Mustakim) because the other one
+   (SANDIP SONWANE) was counted with the VMC Sandip's steps. Once (p.bnc=2), bench steps not started, not on hold and not sent outside that are on a
+   drilling person are shared again among the plant's drilling people, earliest start first, least busy first. Started / done / held steps stay. */
+function pplBenchShare(L,cnt,EB){const W=[];L.forEach(p=>{const DP=pplDeptPeople(PPL_DRILL,p.plant);if(!DP||DP.length<2)return;const K=new Set(DP.map(key));
+    (p.steps||[]).forEach(s=>{if(!pplBenchOp(s.op)||s.done||s.st||s.out||s.hold||!K.has(key(s.who)))return;const k=pplCntK(s.who,p.plant,EB);cnt.set(k,Math.max(0,(cnt.get(k)||0)-1));W.push({p,s,w0:s.who});s.who=""})});
+  W.sort((a,b)=>String(a.s.ps||"9").localeCompare(String(b.s.ps||"9")));W.forEach(x=>{pplOpWho([x.s],x.p.plant,x.p.id,cnt);if(!x.s.who)x.s.who=x.w0});
+  return W.filter(x=>key(x.s.who)!==key(x.w0))}
+function pplBenchFill(){if(!me||!plans.length||!(pplEd()||isRole("Admin","Director")))return 0;const at=new Date().toISOString(),EB=pplEmpBy();let n=0,cnt=null;const R=[];
+  pplLive().forEach(p=>{if((+p.bnc||0)>=2)return;try{if(!cnt)cnt=pplOpCnt();if(!p.bnc){const ch=pplBenchFix(p,cnt,EB);
+      if(ch.length){p.at=at;p.by=me.name;const W=[...new Set(ch.map(s=>s.who).filter(Boolean))];pplLog(p,`Bench work: ${ch.length} step${ch.length===1?"":"s"} taken off the machine and given to drilling people${W.length?" ("+W.join(", ")+")":""}`)}}
+      p.bnc=2;n++;R.push(p)}catch(e){console.error(e)}});
+  if(R.length)try{const mv=pplBenchShare(R,cnt,EB),G=new Map();mv.forEach(x=>{G.set(x.p,(G.get(x.p)||[]).concat([x]))});
+    G.forEach((L,p)=>{p.at=at;p.by=me.name;pplLog(p,`Bench work shared again among drilling people: ${L.map(x=>`${pplStepName(x.s)} ${x.w0} → ${x.s.who}`).join(", ")}`)})}catch(e){console.error(e)}
   if(n){savePlans();/* twice: bench work waits for whichever of Gun drilling / VMC finishing ends first, and those ends move in the first run */try{pplRequeue()}catch(e){console.error(e)}setTimeout(()=>{try{pplRequeue()}catch(e){console.error(e)}},600)}return n}
 setTimeout(()=>{try{pplClockFill()}catch(e){console.error(e)}try{pplDayFill()}catch(e){console.error(e)}},3500);
 setTimeout(()=>{try{pplBenchFill()}catch(e){console.error(e)}},3800);
