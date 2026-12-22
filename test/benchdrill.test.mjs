@@ -34,3 +34,8 @@ assert.deepEqual([...ctx.D("P2")], ["Mustakim Ansari", "Ravi"], "+ usual operato
 assert.equal(ctx.OK("Surendra Singh", "Drilling", "P2", {}, 1), false, "tool maker is not a drilling person");
 assert.equal(ctx.OK("Mustakim Ansari", "Drilling", "P2", {}, 1), true);
 assert.ok(app.includes('s.who&&String(s.who).trim()&&!pplBenchOp(s.op)?"w|"+key(s.who):""'), "bench work not queued one after another on the drilling person");
+// Employee master Sub-group (owner 2026-12-22 "bench work people are sub category of tool room"): Bench people come first
+assert.ok(app.includes('["sub","Sub-group (e.g. Bench in Tool Room)","subs"]') && app.includes('<datalist id="empSubs">') && app.includes('["sub","Sub-group",e=>esc(e.sub||""),e=>e.sub,1,0]'), "Sub-group box + list column");
+assert.ok(app.includes('["sub","Sub-group",["subgroup","subdepartment","subdept","subsection","subcategory"]]'), "Sub-group in the Employee master upload + Excel");
+ctx.emps.push({ name: "Durgesh Shinde", dept: "TOOL ROOM", sub: "Bench", plant: "P2" }, { name: "Dinesh", dept: "TOOL ROOM", sub: "bench", plant: "P1" });
+assert.deepEqual([...ctx.D("P2")], ["Durgesh Shinde"], "Sub-group Bench of this plant: only they");
