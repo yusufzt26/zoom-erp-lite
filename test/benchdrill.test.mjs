@@ -40,7 +40,7 @@ assert.ok(app.includes('["sub","Sub-group",["subgroup","subdepartment","subdept"
 ctx.emps.push({ name: "Durgesh Shinde", dept: "TOOL ROOM", sub: "Bench", plant: "P2" }, { name: "Dinesh", dept: "TOOL ROOM", sub: "bench", plant: "P1" });
 assert.deepEqual([...ctx.D("P2")], ["Durgesh Shinde"], "Sub-group Bench of this plant: only they");
 // bench work after Gun drilling + VMC finishing (owner 2026-12-22 "bench work can be taken after gundrilling, finish vmc")
-assert.ok(app.includes('"Bench work":PPL_BW_AFTER,"Final grinding":PPL_FG_AFTER}') && app.includes('const PPL_BW_AFTER="Gun drilling + VMC finishing",PPL_FG_AFTER="Bench work + Rough grinding";'), "default Starts after");
+assert.ok(app.includes('"Bench work":PPL_BW_AFTER,"Final grinding":PPL_FG_AFTER}') && app.includes('const PPL_BW_AFTER="Gun drilling or VMC finishing",PPL_FG_AFTER="Bench work + Rough grinding + Gun drilling";'), "default Starts after");
 assert.ok(app.includes('if(!(T.raw&&T.raw.bwV))T.after=') && app.includes("rgAll:1,vfV:1,bwV:1,"), "saved masters read with it until saved again");
-assert.ok(app.includes("const N2=c&&pplBenchOp(c)&&N.length>1&&N.some(has)?N.filter(has):N;"), "plate with no gun drilling: VMC finishing only");
-assert.ok(app.includes("if(b&&rg&&vf&&!(L.get(b.id)||[]).includes(vf.id)&&"), "idle gap rule never puts bench before VMC finishing it waits for");
+assert.ok(app.includes('.map(orOne).forEach(nm=>') && app.includes("const orEnd=y=>String(y.done||y.pe||\"9999\")"), '"A or B" = whichever ends first; no gun drilling: VMC finishing');
+assert.ok(app.includes('if(b&&rg&&vf&&!String(aft(b.op)||"").trim()&&'), "idle gap rule never puts bench before VMC finishing it waits for");
