@@ -10,7 +10,7 @@ import { createHash } from "node:crypto";
 import { alertsDue, appQuiet, markWrite, wakeState, QUIET_MS } from "../netlify/wake.mjs";
 
 const app = readFileSync(new URL("../app.html", import.meta.url), "utf8");
-for (const s of ["CLOUD_POLL=90000", "CLOUD_IDLE=10*60000", '"sync?since="+cloud.rev+"&p=1"', '"sync/full"', "!cloudIdle()&&"]) assert.ok(app.includes(s), "missing " + s);
+for (const s of ["if(!Number.isFinite(cloud.rev))return;", "!Number.isFinite(+d.rev))throw", "CLOUD_POLL=90000", "CLOUD_IDLE=10*60000", '"sync?since="+cloud.rev+"&p=1"', '"sync/full"', "!cloudIdle()&&"]) assert.ok(app.includes(s), "missing " + s);
 assert.ok(!/cloudPull\(\);if\(opjRun\.day[^\n]*},45000\)/.test(app), "the 45 s check is gone");
 assert.match(readFileSync(new URL("../netlify/functions/ess-alerts.mjs", import.meta.url), "utf8"), /schedule: "\*\/15 \* \* \* \*"/);
 
@@ -69,6 +69,8 @@ const vk1 = (await call("Sam", "sync?since=" + (await top()))).vk;
 await sql("UPDATE records SET data=jsonb_set(data,'{users,1,role}','\"Store\"') WHERE coll='masters'");
 assert.notEqual((await call("Sam", "sync?since=" + (await top()))).vk, vk1, "masters changed outside the app: read again");
 
+// "since=NaN" (a page whose rev went bad) once sent the whole database every 45 s (2026-12-20): refused now
+for (const bad of ["NaN", "undefined", "-1", "1e3", ""]) { const r = await api(new Request("http://x/api/sync?since=" + bad, { headers: { authorization: "Bearer " + tok.Sam } }), {}); assert.equal(r.status, 400, "since=" + bad); }
 // a big plan: saved whole by one person, the other's regular check gets only what changed
 const plan = { id: "ZT1", no: "ZT1", plant: "P1", steps: Array.from({ length: 60 }, (_, i) => ({ n: "Step " + i, who: "Sam", h: i })), log: [{ at: "1", t: "made" }], vers: [Array.from({ length: 3000 }, (_, i) => (i * 7919 % 10007).toString(36)).join(",")], old: 1 };
 assert.ok((await call("Boss", "sync", { changes: [{ coll: "plans", id: "ZT1", data: plan }] })).results[0].rev);

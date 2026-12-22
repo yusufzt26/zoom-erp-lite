@@ -1782,7 +1782,7 @@ const SYNC={reqs:{id:r=>String(r.no),newest:1,renum:1},saved:{id:p=>String(p.no)
   deletedPOs:{id:d=>String(d.no)+"@"+(d.at||"")},suppliers:{id:s=>String(s.name||"").toUpperCase().replace(/[^A-Z0-9]+/g," ").trim()},rates:{map:1},bins:{map:1},masters:{doc:1},costing:{doc:1},items:{id:i=>String(i.id)},customers:{id:c=>String(c.id)},deals:{id:d=>d.ps&&d.plant&&d.plant!=="P1"?d.plant+"-"+d.no:String(d.no),newest:1,renum:1},fups:{id:f=>String(f.id)},sorders:{id:x=>String(x.no),newest:1,renum:1},dchallans:{id:x=>String(x.no),newest:1,renum:1},invoices:{id:x=>(x.plant&&x.plant!=="P1"?x.plant+"-":"")+x.fy+"-"+x.no,newest:1,renum:1},jobs:{id:j=>String(j.no),renum:j=>!!(j&&j.zNew)},dnotes:{id:x=>String(x.no),newest:1,renum:1},cnotes:{id:x=>x.fy+"-"+x.no,newest:1,renum:1},obills:{id:o=>String(o.id)},bank:{id:l=>String(l.id)},cash:{id:c=>String(c.id)},capa:{id:x=>String(x.no),newest:1,renum:1},emps:{id:e=>String(e.id)},att:{id:a=>String(a.id)},leaves:{id:x=>String(x.no),newest:1,renum:1},lvbal:{id:b=>String(b.id)},hols:{id:h=>h.date+"|"+(h.plant||"")},hrset:{doc:1},sal:{id:x=>String(x.id)},pout:{id:x=>String(x.id)},plog:{id:x=>String(x.id)},adv:{id:x=>String(x.no),newest:1,renum:1},pcr:{id:x=>String(x.no),newest:1,renum:1},kz:{id:x=>String(x.no),newest:1},fb:{id:x=>String(x.no),newest:1},ntc:{id:x=>String(x.id)},macs:{id:m=>String(m.id)},pms:{id:x=>String(x.id)},mreqs:{id:r=>String(r.no),newest:1,renum:1},plans:{id:x=>String(x.id)},plset:{doc:1},opj:{id:x=>String(x.id)},stask:{id:x=>String(x.id)},wkd:{id:x=>String(x.id)},cdraft:{id:x=>String(x.id)},tally:{id:x=>String(x.id),ro:1},tallymap:{doc:1},tallyout:{map:1},gsheet:{id:x=>String(x.id),ro:1},bio:{id:x=>String(x.id),ro:1}};
 const cloud={cache:{},shadow:{},pending:new Map(),rev:0,logins:[],timer:null,busy:false,status:"ok"};
 function cloudFlat(k,v){const S=SYNC[k],o={};if(S.doc){o._=v}else if(S.map){Object.keys(v||{}).forEach(x=>o[x]=v[x])}else(v||[]).forEach(r=>{if(r)o[S.id(r)]=r});return o}
-function cloudLoad(d){cloud.rev=d.rev;cloud.logins=d.logins||[];const by={};(d.records||[]).forEach(r=>{if(r.deleted||!SYNC[r.coll])return;(by[r.coll]=by[r.coll]||[]).push(r)});
+function cloudLoad(d){cloud.rev=Number.isFinite(+d.rev)?+d.rev:Math.max(0,...(d.records||[]).map(r=>+r.rev||0));cloud.logins=d.logins||[];const by={};(d.records||[]).forEach(r=>{if(r.deleted||!SYNC[r.coll])return;(by[r.coll]=by[r.coll]||[]).push(r)});
   Object.keys(SYNC).forEach(k=>{const S=SYNC[k],rs=(by[k]||[]).sort((a,b)=>a.created_rev-b.created_rev);cloud.shadow[k]={};
     if(S.doc){cloud.cache[k]=rs[0]?rs[0].data:null}else if(S.map){const o={};rs.forEach(r=>o[r.id]=r.data);cloud.cache[k]=o}else{const a=rs.map(r=>r.data);if(S.newest)a.reverse();cloud.cache[k]=a}
     const rv=cloudRv(k);rs.forEach(r=>{cloud.shadow[k][r.id]=JSON.stringify(r.data);rv[r.id]=r.rev})})}
@@ -1855,13 +1855,14 @@ function cloudApply(r){const k=r.coll,S=SYNC[k];if(!S)return false;dropIdx(k);co
   if(r.deleted){if(i>=0)a.splice(i,1);return true}
   if(i>=0){const o=a[i];Object.keys(o).forEach(x=>delete o[x]);Object.assign(o,r.data)}else if(S.newest)a.unshift(r.data);else a.push(r.data);return true}
 /* p=1: big changed records come as patches (cloudPatch); one this page cannot patch is fetched whole in one more call */
-async function cloudPull(){try{const d=await api("sync?since="+cloud.rev+"&p=1");cloud.logins=d.logins||cloud.logins;let ch=false,gs=false;const miss=[];
+/* cloud.rev must stay a number: a bad answer once made it NaN, and "since=NaN" then fetched the whole database every check (2026-12-20) */
+async function cloudPull(){if(!Number.isFinite(cloud.rev))return;try{const d=await api("sync?since="+cloud.rev+"&p=1");if(!Array.isArray(d.records)||!Number.isFinite(+d.rev))throw new Error("bad sync answer");cloud.logins=d.logins||cloud.logins;let ch=false,gs=false;const miss=[];
     const use=r=>{if(cloudApply(r)){ch=true;if(r.coll==="gsheet"||r.coll==="sorders"||r.coll==="masters")gs=true}};
     (d.records||[]).forEach(r=>{if(r.base==null){use(r);return}
       if(!SYNC[r.coll]||cloud.pending.has(r.coll+"\u0001"+r.id)||cloudRv(r.coll)[r.id]===r.rev)return; /* own unsaved edit wins / already this version */
       const f=cloudPatch(r);if(f)use(f);else miss.push({coll:r.coll,id:r.id})});
     if(miss.length){const f=await api("sync/full",{method:"POST",body:{keys:miss}});(f.records||[]).forEach(use)}
-    if(gs&&typeof gsAuto==="function")gsAuto();cloud.rev=Math.max(cloud.rev,d.rev);
+    if(gs&&typeof gsAuto==="function")gsAuto();cloud.rev=Math.max(cloud.rev,+d.rev);
     if(ch)cloudRefresh();if(cloud.status==="offline")cloudBadge(cloud.pending.size?"saving":"ok")}catch(e){if(!e.auth)cloudBadge("offline")}}
 function cloudRefresh(){PCX=null;
   if(me){const nm=me.name;const u=M.users.find(x=>x.name===nm);if(u&&u!==me){me=u;plantFix();views.forEach(v=>$("#tab-"+v).hidden=!can(v))}}
@@ -19511,7 +19512,7 @@ requestAnimationFrame(()=>setTimeout(renderMasters,30));
       (j.records||[]).forEach(x=>{all.set(x.coll+"\u0001"+x.id,x);if(x.rev>top)top=x.rev});if(j.last>top&&!j.more)top=j.last}
     d.records=[...all.values()];d.rev=Math.max(top,0);delete d.more;delete d.last;delete d.cuts;return d}
   async function getSync(t){let c=null,texts=null,j=null;
-    try{c=await cacheGet();if(c&&!(c.v===1&&c.vk&&Array.isArray(c.texts)&&c.texts.length&&c.texts.length<=40))c=null}catch(e){c=null}
+    try{c=await cacheGet();if(c&&!(c.v===1&&c.vk&&Array.isArray(c.texts)&&c.texts.length&&c.texts.length<=40&&Number.isFinite(c.rev)))c=null}catch(e){c=null}
     if(c){try{const nt=[];j=await pagesFrom(t,c.rev,nt);
         if(j&&j.vk===c.vk&&j.me===c.me&&!(j.rev<c.rev)){texts=c.texts.concat(nt.filter(x=>{try{return JSON.parse(x).records.length>0}catch(e){return false}}))}}
       catch(e){if(e.http)return null;throw e}}
