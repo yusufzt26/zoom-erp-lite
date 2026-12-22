@@ -47,3 +47,11 @@ assert.ok(LK.includes("/^(core|cavity) assembly/i") && app.includes('(pplOccOp(s
 console.log("planchildparts clean cut ok");
 assert.ok(app.includes('mc:LS.c(/^MACHINING/)') && app.includes('"Machining (Single / Gang)"'), "Single / Gang pick per part");
 console.log("planchildparts machining ok");
+// child parts only project (owner 2026-12-22 "we take only child parts also as project some times"): Stage 2 button, no plates, links to the parts
+{const TC = body("function pplTemplateCp(p,v){", "\n/* steps with no Stage 1");
+assert.ok(TC.includes("T.pre.filter(a=>a[3])") && TC.includes("plates:[]") && TC.includes("pplPdiOp(a[0])||/^(ready for dispatch|dispatched|delivered)/i"), "only child-part pre steps, PDI + dispatch, no plates");
+assert.ok(app.includes('id="ppl-tplcp"') && app.includes('if(id==="ppl-tplcp")') && app.includes("p.cpo=1") && app.includes('N=p.cpo?pplTemplateCp(p,W.v):pplTemplate(p,W.v)'), "button + template again keeps the kind");
+assert.ok(LK.includes("if(p.cpo&&cpS.size)") && LK.includes("L.set(rf.id,lastCp.slice())"), "Ready for dispatch + PDI wait for every child part");
+assert.ok(app.includes('"pmat","steps","cpo"]'), "undo keeps the mark");
+assert.ok(readFileSync(new URL("../public/help.js", import.meta.url), "utf8").includes('id: "ppl-child-parts-only"'), "help answer");
+console.log("planchildparts only ok");}

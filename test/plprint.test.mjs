@@ -7,7 +7,11 @@ const body = (name, next) => { const i = app.indexOf(name); assert.ok(i > 0, nam
 assert.ok(body("function pplDayHTML(){", "/* Printable daily").includes('id="ppl-dprint"'), "Day view has the Print plan sheet button");
 const S = body("function pplDaySheet(", "function pplPrintDay(");
 assert.ok(S.includes("pplLoad(d,8)") && S.includes("pplFillSlots(((o.j&&o.j[di])||[]).filter("), "sheet uses the same day data and shift filling as the Day view");
-assert.ok(S.includes('pplMacs(curPlant,"VMC")'), "VMCs by default");
+assert.ok(S.includes('pplMacs(curPlant,"VMC")') && S.includes("pplPrGrps(curPlant)"), "VMCs by default, group tabs (Grinding, Drilling ...) from the machine master");
+/* owner 2026-12-22 "like VMC, add tabs for grinding, drilling, and other groups if available" */
+{ const G = body("const PPL_PRG=", "function pplDaySheet(");
+  for (const g of ['"Grinding"', '"Drilling"', '"Gun drilling"']) assert.ok(G.includes(g), "group tab " + g);
+  assert.ok(G.includes("filter(g=>G.has(g[0])"), "a tab only when the plant has such machines"); }
 for (const h of ["Time", "ZT No.", "Plate / part", "Grade", "Op.", "Qty", "Job h", "Hrs", "Programmer", "Done", "Remark"]) assert.ok(S.includes(h), "column " + h);
 assert.ok(S.includes("p.pmat") && S.includes("p.pqty") && S.includes("pplProgStep(s)"), "material, qty, programmer prefilled from the plan");
 assert.ok(S.includes('class="dbh"') && S.includes('class="dex"') && S.includes("Free machines: ") && S.includes("SEQ"), "box per machine with operators + hours, a blank line for handwritten jobs, free machines in one line (owner picked design B)");

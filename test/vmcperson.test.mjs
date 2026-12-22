@@ -10,7 +10,7 @@ assert.ok(app.includes("if(pplVmcWork(s)){s.dept=pplStepDept(s);if(pplVmcWrong(s
 // masters normalising
 const grab = (a, b) => app.slice(app.indexOf(a), app.indexOf(b));
 const src = grab("const pplVmcOpN=", "/* a saved step that is VMC machine work");
-const f = new Function(`const key=x=>String(x||"").toUpperCase().trim(),pplOccOp=op=>/outer clean cut/i.test(String(op||""));${src};return pplVmcSet`)();
+const f = new Function(`const key=x=>String(x||"").toUpperCase().trim(),pplOccOp=op=>/outer clean cut/i.test(String(op||"")),pplBenchOp=op=>/^\s*bench\s*work/i.test(String(op||""));${src};return pplVmcSet`)();
 const T = f({ pre: [["VMC child part order", "Purchase", "mord"]], post: [["Outer clean cut", "Programmer", "plan"]],
   ops: [["Roughing programming", "Programmer", "prog", ""], ["VMC roughing", "Programmer", "plan", "VMC", "x"], ["Gun drilling", "Projects", "plan", "Gun drilling"]],
   cproute: [["Hardened", "p", "VMC finishing", "Programmer", "", 1], ["Hardened", "p", "Programming", "Programmer", ""]] });
@@ -31,7 +31,8 @@ const T4in = [["Side setting / Angular", "VMC", "", "VMC", ""]], T4 = f({ pre: [
 assert.equal(T4.ops, T4in, "already right: same list (no new array each call)");
 const dep = new Function(`const key=x=>String(x||"").toUpperCase().trim(),pplOccOp=op=>/outer clean cut/i.test(String(op||"")),pplIsVmcOp=()=>false;${src};${grab("const pplVmcWork=", "const pplSet=()=>")};return pplStepDept`)();
 assert.equal(dep({ g: "op", op: "Side setting / Angular", dept: "Tool Room" }), "VMC", "saved side setting step -> VMC department");
-assert.equal(dep({ g: "op", op: "Bench work", dept: "Tool Room" }), "Tool Room");
+assert.equal(dep({ g: "op", op: "Bench work", dept: "Tool Room" }), "Drilling", "bench work = drilling people (owner 2026-12-22)");
+assert.equal(dep({ g: "op", op: "Final grinding", dept: "Grinding" }), "Grinding");
 // VMC machine steps go to the VMC HOD, not an operator (owner 2026-12-16)
 const hodSrc = grab("function pplVmcHod(pl){", "function pplS1For(");
 const mkHod = (emps, users, hod) => new Function("emps", "M", "hodOf", `const key=x=>String(x||"").toUpperCase().trim(),today=()=>"2026-12-16",idx=(n,a,b)=>b(a),pplW1=s=>key(String(s||"").trim().split(/\\s+/)[0]),pplDeptIs=(a,b)=>key(a)===key(b),pplInDept=pplDeptIs;${hodSrc};return pplVmcHod`)(emps, { users }, () => hod);
