@@ -10,8 +10,9 @@ assert.ok(src.length > 2000);
 const run = (jwins, macs, steps, M) => new Function("jwins", "macs", "steps", "M", `let DGEN=1,curPlant="P1";const me={name:"Raja N",role:"Department head",dept:"GUN DRILLING"};
   const today=()=>"2026-12-22",key=x=>String(x||"").toUpperCase().replace(/[^A-Z0-9]+/g," ").trim(),idx=(n,a,b)=>b(a),pplMacN=m=>m.name+" ("+m.code+")",
   pplMacFind=(n,pl)=>macs.filter(m=>pplMacN(m)===n||m.name===n),pplD=d=>d,pplDiff=(a,b)=>Math.round((Date.parse(a)-Date.parse(b))/864e5),pplW1=s=>key(String(s).split(" ")[0]),
-  jwOutPend=c=>c.lines.map((l,i)=>(+l.qty||0)-((c.sent||[])[i]||0)),p2Rows=()=>steps,isRole=()=>false,has=()=>false,pplEd=()=>false,pplSee=()=>false,p2Sales=()=>false,userPlant=()=>"P1",emps=[];
-  ${src};return{rows:jwpRows(),Q:jwpQueue(),min:jwpMin,stage:jwpStage,macs:jwpMacs(),st:jwpSt}`)(jwins, macs, steps, M);
+  jwOutPend=c=>c.lines.map((l,i)=>(+l.qty||0)-((c.sent||[])[i]||0)),p2Rows=()=>steps,isRole=()=>false,has=()=>false,pplEd=()=>false,pplSee=()=>false,p2Sales=()=>false,userPlant=()=>"P1",emps=[],deals=[],pplAdd=(iso,n)=>{const d=new Date(iso+"T00:00:00Z");d.setUTCDate(d.getUTCDate()+n);return d.toISOString().slice(0,10)},
+  gdRate=(c,t)=>({rate:t==="Cooling holes"?2:t==="Counter"?50:0}),gdMinFor=()=>0;
+  ${src};return{rows:jwpRows(),Q:jwpQueue(),min:jwpMin,stage:jwpStage,macs:jwpMacs(),st:jwpSt,jobMin:jwpJobMin,hrs:jwpHrs,valAuto:jwpValAuto,val:jwpVal,ed:jwpEd}`)(jwins, macs, steps, M);
 
 const macs = [{ name: "ZONJET-15-1612", code: "M01", type: "Gun drilling", plant: "P1", dept: "GUN DRILLING" }, { name: "ENS", code: "M07", type: "Compressor", plant: "P1" },
   { name: "RESHAPNING", code: "M06", type: "DRILL GRANDING", plant: "P1" }, { name: "VANTO V3-1818S", code: "M05", type: "Gun drilling", plant: "P1" }, { name: "VMC 1", code: "V1", type: "VMC", plant: "P2" }];
@@ -31,6 +32,16 @@ assert.deepEqual(r.rows.map(x => r.stage(x.jp)), ["pl", "data", "pl", "prog", "p
 // the owner's job sheet: 650 mm straight = 33 min
 assert.equal(r.min({ s: 650 }), 33);
 assert.equal(r.min({ s: 100, c: 2, set: 1 }), 5 + 10 + 30);
+// work content is per piece (owner 2026-12-22): SHAFT 650 mm x 2 pcs = 66 min, hours follow it until typed
+assert.equal(r.jobMin({ c: jw[0], l: jw[0].lines[0], jp: { w: { s: 650 } }, q: 2 }), 66);
+assert.equal(r.hrs({ c: jw[0], l: jw[0].lines[0], jp: { w: { s: 600 } }, q: 2 }), 1);
+assert.equal(r.hrs({ c: jw[0], l: jw[0].lines[0], jp: { w: { s: 600 }, hrs: 3, hrsM: 1 }, q: 2 }), 3);
+// invoice value per piece: quoted rate, else work content x gun drilling rates, typed value wins
+assert.deepEqual(r.valAuto("A", { s: 650, c: 2 }, null), { v: 1400, src: "gun drilling rates" });
+assert.equal(r.valAuto("A", { s: 650 }, { d: { no: 7, pre: "ZQ-" }, l: { rate: 2351 } }).v, 2351);
+assert.deepEqual(r.val({ c: jw[0], l: jw[0].lines[0], jp: { w: { s: 100 }, val: 999, valM: 1 } }), { v: 999, src: "typed" });
+// who changes the plan (owner 2026-12-22 "admin and HOD and sales"): the gun drilling HOD here; Store / GRN users only view
+assert.equal(r.ed(), false); // the stub isRole() is false for everyone
 // gun drills only (compressor + drill regrinding left out), gun drills first
 assert.deepEqual(r.macs.map(m => m.code), ["M01", "M05"]);
 // queue: running first, then priority (1 Top), then priority 2, then the Plant 2 step (Normal)
@@ -82,4 +93,7 @@ console.log("jwplan ok");
   assert.deepEqual(r.work({ c: J[0], l: J[0].lines[0], jp: { w: { s: 10 } } }), { s: 10 });
 }
 assert.ok(app.includes('${tb("enq","📨 Enquiry",EQ.length)}'));
+assert.ok(app.includes('const jwpEd=()=>!!me&&(isRole("Admin","Director")||jwpHod()||(p2Sales()&&(userPlant()===JWP_PL||!userPlant())));'));
+assert.ok(app.includes("function jwpShiftDoc(d,k){") && app.includes('data-jwpprint="1"'));
+assert.ok(app.includes("+l.rate||jwpBillRate(c,i)||jwRateFor(c.cust,l.process)")); // Send & bill takes the plan's value per piece
 console.log("jwplan enquiry ok");
