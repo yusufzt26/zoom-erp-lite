@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#1d3346">
-<meta name="zt-build" content="beabaea74d6b">
+<meta name="zt-build" content="cf4a67b23bb1">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/favicon.png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
@@ -19531,28 +19531,33 @@ const payIn=p=>{if(!curPlant)return+p.amount||0;const A=p.alloc||[];if(!A.length
   const tot=sum(A.map(a=>+a.amt||0))||1;return sum(A.filter(a=>inPlant((a.grn!=null?grns.find(g=>String(g.no)===String(a.grn)):obills.find(o=>String(o.id??o.no)===String(a.ob)))||{})).map(a=>+a.amt||0))/tot*(+p.amount||0)};
 /* speed (2026-12-11): kept per day and plant until data, the day or the user changes, like homeData */
 function briefData(day){const g=DGEN+"|"+today()+"|"+(me?me.name:""),k=(curPlant||"")+"|"+day;if(briefData.g!==g){briefData.g=g;briefData.m=new Map()}let v=briefData.m.get(k);if(!v){v=briefData0(day);briefData.m.set(k,v)}return v}
-function briefData0(day){const R=[],row=(ty,no,party,amt,by,go,txt)=>R.push({ty,no,party,amt,by,go,txt});
+/* project (ZT) numbers of a document for the day's list (owner 2026-12-22 "add project number"); a GRN with none on it takes its PO's */
+const bJobs=(...X)=>{const o=[],seen=new Set();X.forEach(x=>docJobs(x).forEach(j=>{const k=key(j);if(k&&!seen.has(k)){seen.add(k);o.push(j)}}));return o};
+const bMap=(name,arr)=>idx(name,arr,a=>{const m=new Map();a.forEach(x=>{const k=String(x.no);if(!m.has(k))m.set(k,x)});return m});
+const bPo=no=>no!=null&&no!==""?bMap("saved:no",saved).get(String(no)):null;
+const bGrnJobs=g=>{const J=bJobs(g);return J.length?J:bJobs(bPo(g.po))};
+function briefData0(day){const R=[],row=(ty,no,party,amt,by,go,txt,job)=>R.push({ty,no,party,amt,by,go,txt,job:job||[]});
   const INV=invoices.filter(x=>inPlant(x)&&!x.cancelled&&d10(x.date)===day),CN=cnotes.filter(n=>inPlant(n)&&d10(n.date)===day);
-  INV.forEach(x=>row("Sales invoice",invNo(x),x.cust,invTot(x),x.by,"inv"));CN.forEach(n=>row("Credit note",ntNo("cn",n),n.party,-ntCalc("cn",n).grand,n.by,"inv"));
+  INV.forEach(x=>row("Sales invoice",invNo(x),x.cust,invTot(x),x.by,"inv","",bJobs(x)));CN.forEach(n=>row("Credit note",ntNo("cn",n),n.party,-ntCalc("cn",n).grand,n.by,"inv","",bJobs(n)));
   const sales=sum(INV.map(x=>invCalc(x).ass))-sum(CN.map(n=>ntCalc("cn",n).ass)),salesG=sum(INV.map(invTot))-sum(CN.map(n=>ntCalc("cn",n).grand));
-  const PB=grns.filter(g=>inPlant(g)&&g.status!=="With accounts"&&d10(g.bookedAt)===day);PB.forEach(g=>row("Bill booked","GRN "+g.no,g.sup,grnCalc(g).total,g.bookedBy,"acct"));
+  const PB=grns.filter(g=>inPlant(g)&&g.status!=="With accounts"&&d10(g.bookedAt)===day);PB.forEach(g=>row("Bill booked","GRN "+g.no,g.sup,grnCalc(g).total,g.bookedBy,"acct","",bGrnJobs(g)));
   const TL=tlOn(),RC=[];
   if(TL)tlVch("rcpt").filter(v=>d10(v.date)===day).forEach(v=>RC.push({amt:+v.amt||0,party:v.party||v.ledger,no:v.no}));
-  else{invoices.filter(inPlant).forEach(x=>rcptsOf(x).forEach(r=>{if(d10(r.date)===day)RC.push({amt:+r.amt||0,party:x.cust,no:r.ref||invNo(x)})}));
+  else{invoices.filter(inPlant).forEach(x=>rcptsOf(x).forEach(r=>{if(d10(r.date)===day)RC.push({amt:+r.amt||0,party:x.cust,no:r.ref||invNo(x),job:bJobs(x)})}));
     obills.filter(o=>o.kind==="cust"&&inPlant(o)).forEach(o=>rcptsOf(o).forEach(r=>{if(d10(r.date)===day)RC.push({amt:+r.amt||0,party:o.party,no:r.ref||o.bill||""})}));
-    sorders.filter(inPlant).forEach(x=>(x.adv||[]).forEach(a=>{if(d10(a.date)===day)RC.push({amt:+a.amt||0,party:x.cust,no:"Advance on "+soLbl(x.no)})}))}
-  RC.forEach(r=>row("Payment received",r.no||"",r.party,r.amt,"",TL&&can("tally")?"tally":"inv"));
+    sorders.filter(inPlant).forEach(x=>(x.adv||[]).forEach(a=>{if(d10(a.date)===day)RC.push({amt:+a.amt||0,party:x.cust,no:"Advance on "+soLbl(x.no),job:bJobs(x)})}))}
+  RC.forEach(r=>row("Payment received",r.no||"",r.party,r.amt,"",TL&&can("tally")?"tally":"inv","",r.job));
   const PY=[];if(TL)tlVch("pay").filter(v=>d10(v.date)===day).forEach(v=>PY.push({amt:+v.amt||0,party:v.party||v.ledger,no:v.no}));
-  else pays.filter(p=>d10(p.date)===day).forEach(p=>{const a=payIn(p);if(a>0.004)PY.push({amt:a,party:p.sup,no:(p.mode||"")+(p.ref?" "+p.ref:""),by:p.by})});
-  PY.forEach(r=>row("Payment made",r.no||"",r.party,r.amt,r.by||"",TL&&can("tally")?"tally":"acct"));
-  const PO=saved.filter(p=>inPlant(p)&&p.status==="Approved"&&!p.old&&d10(p.approvedAt)===day);PO.forEach(p=>row("PO released","PO "+p.no,p.sup,+p.total||0,p.approvedBy,"saved"));
-  const GR=grns.filter(g=>inPlant(g)&&d10(g.date)===day);GR.forEach(g=>row("GRN","GRN "+g.no,g.sup,grnCalc(g).total,g.by,"grn"));
-  const QT=deals.filter(d=>inPlant(d)&&(isBoss()||myDeal(d))&&qtSentDay(d)===day);QT.forEach(d=>row("Quotation sent",qtNo(d),d.cust,dealVal(d),d.owner||d.by,"sales"));
-  const SO=sorders.filter(x=>inPlant(x)&&!x.cancelled&&d10(x.date)===day);SO.forEach(x=>row("Sales order",soLbl(x.no),x.cust,sdSub(x),x.by,"so"));
+  else pays.filter(p=>d10(p.date)===day).forEach(p=>{const a=payIn(p);if(a>0.004)PY.push({amt:a,party:p.sup,no:(p.mode||"")+(p.ref?" "+p.ref:""),by:p.by,job:(p.alloc||[]).some(x=>x.grn!=null)?bJobs(...p.alloc.filter(x=>x.grn!=null).map(x=>bMap("grns:no",grns).get(String(x.grn))).filter(Boolean).map(g=>bJobs(g).length?g:bPo(g.po))):bJobs(bPo(p.po))})});
+  PY.forEach(r=>row("Payment made",r.no||"",r.party,r.amt,r.by||"",TL&&can("tally")?"tally":"acct","",r.job));
+  const PO=saved.filter(p=>inPlant(p)&&p.status==="Approved"&&!p.old&&d10(p.approvedAt)===day);PO.forEach(p=>row("PO released","PO "+p.no,p.sup,+p.total||0,p.approvedBy,"saved","",bJobs(p)));
+  const GR=grns.filter(g=>inPlant(g)&&d10(g.date)===day);GR.forEach(g=>row("GRN","GRN "+g.no,g.sup,grnCalc(g).total,g.by,"grn","",bGrnJobs(g)));
+  const QT=deals.filter(d=>inPlant(d)&&(isBoss()||myDeal(d))&&qtSentDay(d)===day);QT.forEach(d=>row("Quotation sent",qtNo(d),d.cust,dealVal(d),d.owner||d.by,"sales","",bJobs(d)));
+  const SO=sorders.filter(x=>inPlant(x)&&!x.cancelled&&d10(x.date)===day);SO.forEach(x=>row("Sales order",soLbl(x.no),x.cust,sdSub(x),x.by,"so","",bJobs(x)));
   const qn=a=>sum((a||[]).map(q=>+q||0)),JI=jwins.filter(c=>inPlant(c)&&!c.old&&d10(c.date)===day),JO=[];
-  JI.forEach(c=>row("Job work inward",jwLbl(c),c.cust,null,c.by,"jw",fmt0(qn(c.lines.map(l=>l.qty)))+" qty"));
-  jwins.filter(inPlant).forEach(c=>(c.outs||[]).forEach(o=>{if(!o.closed&&d10(o.date)===day){JO.push(qn(o.qty)+qn(o.rej));row("Job work outward",jwoLbl(c,o),c.cust,null,o.by,"jw",fmt0(qn(o.qty)+qn(o.rej))+" qty")}}));
-  const RG=rgps.filter(c=>inPlant(c)&&d10(c.date)===day);RG.forEach(c=>row("Returnable challan",rcLbl(c),c.party,null,c.by,"grn",c.purpose||""));
+  JI.forEach(c=>row("Job work inward",jwLbl(c),c.cust,null,c.by,"jw",fmt0(qn(c.lines.map(l=>l.qty)))+" qty",bJobs(c)));
+  jwins.filter(inPlant).forEach(c=>(c.outs||[]).forEach(o=>{if(!o.closed&&d10(o.date)===day){JO.push(qn(o.qty)+qn(o.rej));row("Job work outward",jwoLbl(c,o),c.cust,null,o.by,"jw",fmt0(qn(o.qty)+qn(o.rej))+" qty",bJobs(c))}}));
+  const RG=rgps.filter(c=>inPlant(c)&&d10(c.date)===day);RG.forEach(c=>row("Returnable challan",rcLbl(c),c.party,null,c.by,"grn",c.purpose||"",bJobs(c)));
   return{day,R,sales,salesG,nInv:INV.length,nCN:CN.length,pur:sum(PB.map(g=>grnCalc(g).sub)),purG:sum(PB.map(g=>grnCalc(g).total)),nPB:PB.length,
     rcpt:sum(RC.map(r=>r.amt)),nRC:RC.length,paid:sum(PY.map(r=>r.amt)),nPY:PY.length,TL,
     nPO:PO.length,poV:sum(PO.map(p=>+p.total||0)),nGR:GR.length,grV:sum(GR.map(g=>grnCalc(g).total)),nQT:QT.length,qtV:sum(QT.map(dealVal)),nSO:SO.length,soV:sum(SO.map(sdSub)),
@@ -19575,14 +19580,35 @@ function briefHtml(){const day=bDay(),t=today(),y=addDays(t,-1),B=briefData(day)
     ["Job work inward","Job work inward",fmt0(B.nJI),`${cnt(B.nJI,"challan")} · ${fmt0(B.jiQ)} qty`,"jw",sp(x=>x.nJI)],
     ["Job work outward","Job work outward",fmt0(B.nJO),`${cnt(B.nJO,"return challan")} · ${fmt0(B.joQ)} qty${B.nRG?`<br>+ ${cnt(B.nRG,"returnable challan")} sent`:""}`,"jw",sp(x=>x.nJO)]];
   const lbl=day===t?"Today":day===y?"Yesterday":"",wd=new Date(day+"T00:00:00").toLocaleDateString("en-IN",{weekday:"short"});
-  const T2=T.filter(x=>briefSees(x[0])),R=B.R.filter(r=>briefSees(r.ty)).sort((a,b)=>BRIEF_ORDER.indexOf(a.ty)-BRIEF_ORDER.indexOf(b.ty)),MX=80;
+  const T2=T.filter(x=>briefSees(x[0])),R=B.R.filter(r=>briefSees(r.ty)).sort((a,b)=>BRIEF_ORDER.indexOf(a.ty)-BRIEF_ORDER.indexOf(b.ty));
   return`<div class="bhead"><h2 class="sec">${lbl?lbl+"'s brief":"Brief"}</h2><span class="note">${wd} ${dmy(day)}${curPlant?" · "+esc(plantName(curPlant))+" only":""}</span><span class="grow" style="flex:1"></span>
     <span class="dseg" role="group" aria-label="Day"><button type="button" data-bday="${t}" aria-pressed="${day===t}">Today</button><button type="button" data-bday="${y}" aria-pressed="${day===y}">Yesterday</button></span>
     <input type="date" id="briefDate" value="${day}" max="${t}" aria-label="Pick a day"><button type="button" class="btn" data-bhide title="Hide this tab. Bring it back with Show Today next to the Home tabs.">Hide</button></div>
   <div class="kpis brief"${daOpen.home?' style="grid-auto-flow:row dense"':""}>${isBoss()||can("att")?deptTile(day,"home")+(daOpen.home?`<div style="grid-column:1/-1">${deptDayHtml(day,"home")}</div>`:""):""}${T2.map(([,ti,n,d,go,s])=>kpi(ti,n,d,{go,split:s})).join("")}</div>
   ${day===t&&isBoss()?`<h2 class="sec dsec">HR, Maintenance and QC right now</h2>${hqmHtml(false)}`:""}
-  <div class="panel stack"><div class="row"><h2 class="sec">Everything entered ${lbl?lbl.toLowerCase():"on "+dmy(day)}</h2><span style="flex:1"></span><span class="note">${R.length?cnt(R.length,"entry").replace("entrys","entries")+" · click a row to open its page":""}</span></div>
-  ${R.length?`<div class="tablebox"><table class="est hlist"><thead><tr><th>Type</th><th>No.</th><th>Party</th><th class="num">Amount / qty</th><th>By</th></tr></thead><tbody>${R.slice(0,MX).map(r=>`<tr${can(r.go)?` data-go="${r.go}"`:""}><td>${esc(r.ty)}</td><td>${esc(String(r.no??""))}</td><td>${esc(r.party||"")}</td><td class="num">${r.amt!=null?amtH(r.amt):esc(r.txt||"")}</td><td class="note">${esc(r.by||"")}</td></tr>`).join("")}${R.length>MX?`<tr><td colspan="5" class="note">+ ${R.length-MX} more</td></tr>`:""}</tbody></table></div>`:`<div class="empty">Nothing was entered on this day.</div>`}</div>`}
+  <div class="panel stack"><div class="row"><h2 class="sec">Everything entered ${lbl?lbl.toLowerCase():"on "+dmy(day)}</h2><span style="flex:1"></span><span class="note" id="briefN">${briefCount(R)}</span></div>
+  ${R.length?briefFilt(R)+`<div class="tablebox" id="briefTb">${briefTbl(R)}</div>`:`<div class="empty">Nothing was entered on this day.</div>`}</div>`}
+/* the day's list: Project column + search and Type / Project filters (owner 2026-12-22 "add project number, and search and filter to this list").
+   Typing or picking redraws only this table, not the whole Home page. */
+let briefRows=[];const bF={q:"",ty:"",pj:""},BF_NONE="~none";
+const bJobTxt=r=>r.job.length>3?r.job.slice(0,3).join(", ")+" +"+(r.job.length-3):r.job.join(", ");
+const bHay=r=>r._h||(r._h=key([r.ty,r.no,r.job.join(" "),r.party,r.txt,r.by,r.amt!=null?Math.round(r.amt):""].join(" ")));
+function briefShown(R){const W=key(bF.q).split(/\s+/).filter(Boolean),pk=bF.pj&&bF.pj!==BF_NONE?key(bF.pj):"";
+  return R.filter(r=>(!bF.ty||r.ty===bF.ty)&&(!bF.pj||(bF.pj===BF_NONE?!r.job.length:r.job.some(j=>key(j)===pk)))&&(!W.length||W.every(w=>bHay(r).includes(w))))}
+function briefCount(R){if(!R.length)return"";const n=briefShown(R).length,e=k=>fmt0(k)+(k===1?" entry":" entries");return(n<R.length?e(n)+" of "+fmt0(R.length):e(R.length))+" · click a row to open its page"}
+function briefFilt(R){briefRows=R;const T=[...new Set(R.map(r=>r.ty))],P=new Map();R.forEach(r=>r.job.forEach(j=>{const k=key(j);if(!P.has(k))P.set(k,j)}));
+  const PJ=[...P.values()].sort((a,b)=>(zNum(b)-zNum(a))||String(a).localeCompare(String(b))),none=R.some(r=>!r.job.length);
+  if(bF.ty&&!T.includes(bF.ty))bF.ty="";if(bF.pj&&(bF.pj===BF_NONE?!none:!P.has(key(bF.pj))))bF.pj="";
+  const o=(v,l,on)=>`<option value="${esc(v)}"${on?" selected":""}>${esc(l)}</option>`;
+  return`<div class="row bfilt" style="gap:8px;flex-wrap:wrap"><input type="search" id="brief-q" placeholder="Search no., project, party, by…" value="${esc(bF.q)}" style="flex:1 1 220px;max-width:300px" aria-label="Search the day's entries" autocomplete="off">
+    <select id="brief-ty" aria-label="Type" style="flex:1 1 130px;width:auto;max-width:200px">${o("","All types",!bF.ty)}${T.map(t=>o(t,t,bF.ty===t)).join("")}</select>
+    <select id="brief-pj" aria-label="Project" style="flex:1 1 130px;width:auto;max-width:200px">${o("","All projects",!bF.pj)}${PJ.map(j=>o(j,j,bF.pj===j)).join("")}${none?o(BF_NONE,"No project",bF.pj===BF_NONE):""}</select>
+    <button class="btn" type="button" id="brief-clr"${bF.q||bF.ty||bF.pj?"":" hidden"}>Clear</button></div>`}
+function briefTbl(R){const S=briefShown(R),MX=ltCapNow();
+  if(!S.length)return`<div class="empty">No entry matches. Clear the search or the filters.</div>`;
+  return`<table class="est hlist"><thead><tr><th>Type</th><th>No.</th><th>Project</th><th>Party</th><th class="num">Amount / qty</th><th>By</th></tr></thead><tbody>${S.slice(0,MX).map(r=>`<tr${can(r.go)?` data-go="${r.go}"`:""}><td>${esc(r.ty)}</td><td>${esc(String(r.no??""))}</td><td${r.job.length>3?` title="${esc(r.job.join(", "))}"`:""}>${esc(bJobTxt(r))}</td><td>${esc(r.party||"")}</td><td class="num">${r.amt!=null?amtH(r.amt):esc(r.txt||"")}</td><td class="note">${esc(r.by||"")}</td></tr>`).join("")}${S.length>MX?`<tr><td colspan="6" class="note">+ ${S.length-MX} more. Search or pick a type or project to narrow the list.</td></tr>`:""}</tbody></table>`}
+function briefRedraw(){const T=$("#briefTb"),N=$("#briefN"),C=$("#brief-clr");if(!T)return;T.innerHTML=briefTbl(briefRows);if(N)N.textContent=briefCount(briefRows);if(C)C.hidden=!(bF.q||bF.ty||bF.pj)}
+
 /* ---------- Attendance by department for one day (owner 2026-12-05: HR, Director and Admin see at a glance how many are absent
    in each department). Home > Today (follows the brief's day) and HR > Attendance (own date). Plant picked at the top; with both
    plants, each plant gets its own block and a total. Click a number to see the names. Uses the same day rules as the attendance grid. ---------- */
@@ -19720,6 +19746,9 @@ function homeTabHtml(k,D){const t=today(),K=[];let h="";
     h+=homeList("Open jobs by due date",cut([["Job"],["Customer"],["Status"],["Due","dt"],["Done","num"]]),D.J.slice().sort((a,b)=>(a.due||"9").localeCompare(b.due||"9")).slice(0,10).map(j=>cut([esc(j.no),esc(j.cust||""),stChip(j.status),j.due?`<span${j.due<t?' style="color:var(--danger);font-weight:600"':""}>${dmy(j.due)}</span>`:"-",jobPct(j)+"%"])),"No open job cards.","prod")}}
   return h}
 $("#homeTabBody").addEventListener("click",e=>{if(e.target.closest("[data-bhide]")){briefSet(true);homeTab="ov";try{localStorage.setItem("zpo:homeTab","ov")}catch(err){}renderHome();toast("Today tab hidden. Click Show Today next to the Home tabs to bring it back.");return}const b=e.target.closest("[data-bday]");if(!b)return;briefDay=b.dataset.bday===today()?"":b.dataset.bday;renderHome()});
+$("#homeTabBody").addEventListener("input",e=>{if(e.target.id!=="brief-q")return;bF.q=e.target.value;briefRedraw()});
+$("#homeTabBody").addEventListener("change",e=>{const id=e.target.id;if(id==="brief-ty"||id==="brief-pj"){bF[id==="brief-ty"?"ty":"pj"]=e.target.value;briefRedraw();return}});
+$("#homeTabBody").addEventListener("click",e=>{if(e.target.id!=="brief-clr")return;bF.q=bF.ty=bF.pj="";["brief-q","brief-ty","brief-pj"].forEach(i=>{const x=$("#"+i);if(x)x.value=""});briefRedraw();$("#brief-q")&&$("#brief-q").focus()});
 $("#homeTabBody").addEventListener("change",e=>{if(e.target.id!=="briefDate")return;const v=e.target.value;if(!v)return;briefDay=v>=today()?"":v;renderHome()});
 $("#homeTabs").addEventListener("click",e=>{if(e.target.closest("[data-bshow]")){briefSet(false);homeTab="day";renderHome();return}const b=e.target.closest("[data-htab]");if(!b)return;homeTab=b.dataset.htab;try{localStorage.setItem("zpo:homeTab",homeTab)}catch(err){}renderHome()});
 $("#homeTabs").addEventListener("keydown",e=>{if(!["ArrowLeft","ArrowRight"].includes(e.key))return;const B=[...$("#homeTabs").querySelectorAll("[data-htab]")],i=B.findIndex(b=>b.dataset.htab===homeTab),n=B[(i+(e.key==="ArrowRight"?1:B.length-1))%B.length];if(n){n.click();$(`#homeTabs [data-htab="${n.dataset.htab}"]`).focus()}});
