@@ -11,7 +11,7 @@ assert.ok(body("function pplOpenRows(){", "\n").includes("!pplShutMap().has(key(
 assert.ok(app.includes("function pplMyList(){const t=today(),ED=pplEd(),out=[];pplLive().forEach("), "My tasks");
 assert.ok(app.includes('const M=[];pplLive().forEach(p=>(p.steps||[]).forEach(s=>{if(!s.done&&s.ps&&s.ps<=t&&pplMine(s))'), "Plan steps to close");
 assert.ok(app.includes("let n=0;pplLive().forEach(p=>(p.steps||[]).forEach(s=>{if(!s.done&&!s.hold&&pplMine(s)"), "menu badge");
-assert.ok((app.match(/L=\[\];pplLive\(\)\.forEach\(p=>\(p\.steps\|\|\[\]\)\.forEach\(s=>\{if\(s\.done\|\|s\.hold\|\|!pplDeptIs\(s\.dept,dep\)\)return;/g) || []).length === 2, "HOD board list + priority");
+assert.ok((app.match(/L=\[\];pplLive\(\)\.forEach\(p=>\(p\.steps\|\|\[\]\)\.forEach\(s=>\{if\(s\.done\|\|s\.hold\|\|!pplDeptIs\(pplStepDept\(s,T\),dep\)\)return;/g) || []).length === 2, "HOD board list + priority");
 assert.ok(app.includes(".filter(x=>x===over||!pplShut(x));"), "machine queue");
 assert.ok(app.includes("else if(!s.done&&!sh&&pplSt(s,t)===\"late\"){o.now++;") && app.includes("(s.done||!sh)&&(key(s.who)===k"), "never late now in People / My score");
 assert.ok(app.includes("const pplOpenSet=()=>{const pl=curPlant;return new Set(pjAll().filter(r=>(!r.v.done||r.v.rw)&&!pplShutMap().has(key(r.no))&&"), "least-busy counts");
