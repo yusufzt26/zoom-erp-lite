@@ -2384,7 +2384,13 @@ const ALIAS={"page.req":["req.view"],"page.est":["est.view"],"page.po":["po.view
   "sales.edit":["sales.create","sales.edit"],"prod.edit":["prod.create","prod.edit"]};
 const has=r=>{const s=rightsOf(me);if(s.includes(r))return true;const a=ALIAS[r];return!!a&&a.some(x=>s.includes(x))};
 const TABS={req:["Staff","Department head","Director","Purchase","Admin"],est:["Purchase","Admin"],po:["Purchase","Director","Admin"],saved:["Purchase","Director","Admin"],appr:["Director","Admin"],grn:["Store","Admin"],acct:["Accounts","Admin"],rates:["Purchase","Admin"],mast:["Admin"]};
-const can=v=>v==="home"||(v==="pj"?pjSee():v==="pjd"?pjSee()&&has("dbpj.view"):false)||(v==="ppl"?!!me:false)||(v==="todo"?todoCan():false)||(v==="pout"?poutCan():false)||(v==="plog"?plogCan():false)||(v==="dash"&&(isBoss()||has("mydash.view")||has("eff.view")||has("dbco.view")||has("dbemp.view")||otdSee()||toolSee()))||(v==="qc"&&typeof capa!=="undefined"&&capa.some(c=>capaRcaMine(c)))||(v==="mnt"&&!!me)||(v==="lv"?lvCan():false)||(v==="adv"?advCan():false)||(v==="kz"&&!!me)||(v==="fb"?fbCan():false)||(v==="sreg"?regCan("sales"):false)||(v==="preg"||v==="pinv"?regCan("pur"):false)||(v==="dnv"?has("dn.view"):false)||(v==="fin"?finCan():false)||(v==="pled"?pledCan():false)||(v==="gstr"?gstCan():false)||(v==="jw"?(has("page.grn")||has("rgp.manage")||has("inv.view")):false)||(v==="undo"?canUndo():false)||(v==="tally"?tlCan():false)||(v==="imp"?(()=>{try{return impRows().length>0}catch(e){return isRole("Admin")}})():false)||(v==="buy"?has("po.create"):v==="rmast"?(has("po.create")||isRole("Admin")||has("page.rates")):false)||(["so","dc","inv","cn"].includes(v)?has(v+".view"):has("page."+v));
+/* Masters is not shown to any HOD (owner 2026-12-22 "NOT REQUIRED TO SHOW TO ANY HOD"). Department heads got the page only through
+   Projects view (page.mast = mast.view or proj.view) and saw Masters > Projects, which is also under Sales / Production > Projects.
+   A HOD is a login whose job is Department head / HOD / Checker, or who is on the HOD list (HOD or backup), or the head of a department in Masters.
+   A HOD the Admin ticked Masters (view or edit) for still gets it. */
+const mastIsHod=u=>!!u&&u.role!=="Admin"&&u.role!=="Director"&&(["Department head","HOD","Checker"].includes(u.role)||hodRows().some(h=>h.hod===u.name||h.backup===u.name)||(Array.isArray(M.depts)&&M.depts.some(d=>d&&d.hod===u.name)));
+const mastHodOff=()=>{try{return mastIsHod(me)&&!has("mast.view")&&!has("mast.edit")}catch(e){return false}};
+const can=v=>v==="mast"&&mastHodOff()?false:(v==="home"||(v==="pj"?pjSee():v==="pjd"?pjSee()&&has("dbpj.view"):false)||(v==="ppl"?!!me:false)||(v==="todo"?todoCan():false)||(v==="pout"?poutCan():false)||(v==="plog"?plogCan():false)||(v==="dash"&&(isBoss()||has("mydash.view")||has("eff.view")||has("dbco.view")||has("dbemp.view")||otdSee()||toolSee()))||(v==="qc"&&typeof capa!=="undefined"&&capa.some(c=>capaRcaMine(c)))||(v==="mnt"&&!!me)||(v==="lv"?lvCan():false)||(v==="adv"?advCan():false)||(v==="kz"&&!!me)||(v==="fb"?fbCan():false)||(v==="sreg"?regCan("sales"):false)||(v==="preg"||v==="pinv"?regCan("pur"):false)||(v==="dnv"?has("dn.view"):false)||(v==="fin"?finCan():false)||(v==="pled"?pledCan():false)||(v==="gstr"?gstCan():false)||(v==="jw"?(has("page.grn")||has("rgp.manage")||has("inv.view")):false)||(v==="undo"?canUndo():false)||(v==="tally"?tlCan():false)||(v==="imp"?(()=>{try{return impRows().length>0}catch(e){return isRole("Admin")}})():false)||(v==="buy"?has("po.create"):v==="rmast"?(has("po.create")||isRole("Admin")||has("page.rates")):false)||(["so","dc","inv","cn"].includes(v)?has(v+".view"):has("page."+v)));
 const isRole=(...r)=>!!me&&r.includes(me.role);
 const LAND={Director:"appr",Store:"grn",Accounts:"acct"};
 const landing=()=>"home";
@@ -7047,7 +7053,18 @@ const plogHasIn=(k,pl)=>{const s=rightsOf(me,pl);return s.includes(k)};
 const plogOld=()=>isRole("Admin")||has("prod.create")||has("prod.edit")||has("sal.edit");
 const plogEdit=(k,pl)=>!!me&&(plogOld()||[".create",".edit"].some(a=>plogHasIn(PLOG_R[k]+a,pl||plogPlant())));
 const plogSeeK=(k,pl)=>!!me&&(isRole("Admin","Director")||has("prod.view")||has("sal.view")||plogOld()||[".view",".create",".edit"].some(a=>plogHasIn(PLOG_R[k]+a,pl||plogPlant())));
-const plogCan=()=>!!me&&(isRole("Admin","Director")||has("prod.view")||has("sal.view")||plogOld()||okPlants(me).some(pl=>Object.keys(PLOG_R).some(k=>plogSeeK(k,pl))));
+/* A HOD's departments (owner 2026-12-22, menu items not needed by some HODs): login department, departments they head in Masters, and their
+   own department in the Employee master (same first name, still working; e.g. MANISH is Design on his login but PROJECTS in the Employee master,
+   SUNIL has no login department but is GRINDING there). Empty for anyone who is not a HOD (mastIsHod). Worked out once per data change. */
+function hodDepts(){if(!me||!mastIsHod(me))return[];const g=DGEN+"|"+me.name+"|"+me.role+"|"+(me.dept||"");if(hodDepts.g===g)return hodDepts.v;
+  const D=[me.dept];(M.depts||[]).forEach(d=>{if(d&&d.hod&&sameName(d.hod,me.name))D.push(d.name)});const t=today(),w=pplW1(me.name);
+  emps.forEach(e=>{if(e&&e.dept&&!(e.dol&&e.dol<t)&&e.status!=="Left"&&pplW1(e.name)===w)D.push(e.dept)});
+  hodDepts.g=g;hodDepts.v=D.map(d=>String(d||"").trim()).filter(Boolean);return hodDepts.v}
+const hodOfAny=re=>!!me&&!isRole("Admin","Director")&&hodDepts().some(d=>re.test(d));
+/* Daily production log is not shown to the HODs of Tool Room, Purchase, Grinding and Projects, or to anyone in Purchase (owner 2026-12-22
+   "DAILY PRODUCTION LOG ON LEFT MENU NOT REQUIRED TO SHOW TO HOD OF TOOL ROOM, PURCHASE, HOD OF GRINDING, AND HOD OF PROJECTS"). Admin and Director keep it. */
+const plogHodOff=()=>!!me&&!isRole("Admin","Director")&&(/^purchase$/i.test(String(me.dept||"").trim())||hodOfAny(/^(tool\s*room|purchase|grinding|projects?)$/i));
+const plogCan=()=>!!me&&!plogHodOff()&&(isRole("Admin","Director")||has("prod.view")||has("sal.view")||plogOld()||okPlants(me).some(pl=>Object.keys(PLOG_R).some(k=>plogSeeK(k,pl))));
 const plogPlant=()=>curPlant||plogPl||(me?okPlants(me)[0]:"")||"P1";
 const plogKinds=pl=>(poutSetOf(pl).rule==="p1"?["gd","vmc","cam"]:["vmc","cam","gd"]).filter(k=>plogSeeK(k,pl));
 const plogRec=(k,pl,d)=>plogs.find(x=>x.id===`${k}|${pl}|${d}`)||null;
@@ -12871,8 +12888,11 @@ let pplTab="",pplQ="",pplF="open",pplWk="",pplDep="";
 /* Machine load Week | Month (owner 2026-12-10 "machine calender, we should have option for month also, along with week") */
 let pplCalV="w",pplMo="";
 let pplWkD="";/* phone Week view: the day picked in the day strip */
+/* Project planning Data check and Masters tabs are not shown to the HODs of VMC, Grinding, Projects and Tool Room, even with Plan edit
+   (owner 2026-12-22 "DATA CHECK AND MASTERS NOT REQUIRED TO BE SHOWN TO HOD OF VMC, HOD GRINDING AND HOD OF PROJECTS, AND HOD OF TOOL ROOM"). */
+const pplChkOff=()=>hodOfAny(/^(vmc|grinding|projects?|tool\s*room)$/i);
 function renderPpl(){const B=$("#pplBody");if(!B)return;try{pplSigInit()}catch(e){}const SEE=pplSee(),ED=pplEd();
-  const T=[["wkd","🚚 Week's dispatch"]].concat((SEE?[["board","Board"],["gantt","📊 Gantt"],["load","Machine load"],["run","▶ Running now"],["hod","HOD board"],["my","My tasks"],["me","My score"]].concat(pplEffSee()||pplIsHod()?[["eff","People"]]:[],[["chk","Data check"]]):(pplIsHod()?[["hod","HOD board"],["run","▶ Running now"]]:[]).concat([["my","My tasks"],["me","My score"]],pplIsHod()?[["eff","People"]]:[]))).concat(ED?[["mast","Masters"]]:[]);if(p2See()){const i=T.findIndex(x=>x[0]==="load"),j=T.findIndex(x=>x[0]==="my");T.splice(i>=0?i+1:j>=0?j:T.length,0,["p2",p2Lbl()])}if(jwpSee())T.splice(curPlant===JWP_PL?0:T.length,0,["jwp","🔧 Job work plan"]);if(!pplTab)pplTab=pplTab0();if(!T.some(x=>x[0]===pplTab))pplTab=T[0][0];
+  const T=[["wkd","🚚 Week's dispatch"]].concat((SEE?[["board","Board"],["gantt","📊 Gantt"],["load","Machine load"],["run","▶ Running now"],["hod","HOD board"],["my","My tasks"],["me","My score"]].concat(pplEffSee()||pplIsHod()?[["eff","People"]]:[],pplChkOff()?[]:[["chk","Data check"]]):(pplIsHod()?[["hod","HOD board"],["run","▶ Running now"]]:[]).concat([["my","My tasks"],["me","My score"]],pplIsHod()?[["eff","People"]]:[]))).concat(ED&&!pplChkOff()?[["mast","Masters"]]:[]);if(p2See()){const i=T.findIndex(x=>x[0]==="load"),j=T.findIndex(x=>x[0]==="my");T.splice(i>=0?i+1:j>=0?j:T.length,0,["p2",p2Lbl()])}if(jwpSee())T.splice(curPlant===JWP_PL?0:T.length,0,["jwp","🔧 Job work plan"]);if(!pplTab)pplTab=pplTab0();if(!T.some(x=>x[0]===pplTab))pplTab=T[0][0];
   $("#pplTabs").innerHTML=T.map(([k,l])=>`<button type="button" data-pplt="${k}" aria-pressed="${k===pplTab}">${esc(l)}</button>`).join("");
   B.innerHTML=pplTab==="wkd"?wkdHTML():pplTab==="hod"?pplHodHTML():pplTab==="board"?pplBoard():pplTab==="gantt"?pplGantt2():pplTab==="my"?pplMyHTML():pplTab==="load"?p2Link()+pplLoadHTML():pplTab==="eff"?pplEffHTML():pplTab==="me"?pplMeHTML():pplTab==="chk"?pplCheckHTML():pplTab==="p2"?p2HTML():pplTab==="jwp"?jwpHTML():pplTab==="run"?jbRunHTML():pplMastHTML()
   if(pplTab==="gantt")pplGanttScroll(B);
@@ -13175,7 +13195,9 @@ const wkdDay=d=>WKD_DOW[new Date(d+"T00:00:00Z").getUTCDay()];
 const wkdDD=d=>wkdDay(d)+" "+dmy(d).slice(0,5);
 const wkdDL=d=>wkdDay(d)+" "+(+d.slice(8))+" "+effMon(d);
 const wkdRec=a=>wkds.find(x=>x&&x.id===a)||null;
-const wkdEd=()=>!!me&&(isRole("Admin","Director")||pplEd());
+/* Week's dispatch is view only for the HODs of Tool Room, Grinding, Projects and VMC, even with Plan edit (owner 2026-12-22 "THESE SHOULD BE
+   ONLY VIEW, NOT EDITABLE TO HOD'S OF TOOL ROOM, GRINDING, PROJECTS, AND VMC"): no Lock, Add an extra project, day change or take off; Print/Excel stay. */
+const wkdEd=()=>!!me&&(isRole("Admin","Director")||pplEd()&&!pplChkOff());
 const wkdBoss=()=>isRole("Admin","Director");
 let wkdWk="",wkdAddQ="",wkdAddF="wk",wkdAuto=false;
 /* every project of this plant except cancelled ones, kept per data change (pjAll walks every job) */
@@ -19682,7 +19704,9 @@ function homeTabHtml(k,D){const t=today(),K=[];let h="";
       h+=homeList("Returnable challans still out",[["Challan"],["Sent to"],["Purpose"],["Return by","dt"],["Pending","num"]],byNew(O).slice(0,8).map(c=>[`${esc(rcLbl(c))}`,esc(c.party||""),esc(c.purpose||""),c.expected?`<span${c.expected<t?' style="color:var(--danger);font-weight:600"':""}>${dmy(c.expected)}</span>`:"-",fmt0(rgpPend(c))]),"No material is out on returnable challans.","grn")}
     if(can("stock")&&homeSee("stock"))h+=homeList("Items to reorder",[["Item"],["In stock","num"],["Minimum","num"],["Order","num"]],L.slice(0,10).map(r=>[esc(r.it.name),fmt0(r.bal),fmt0(r.min),fmt0(r.order)]),"No item is below its minimum stock.","stock")}
   if(k==="prod"){h+=`<div class="kpis">${prodTiles().map(w=>kpi(w.t,esc(String(w.n)),esc(w.d),{go:"prod",tone:w.warn?"warn":""})).join("")}${kpi("Logged this week",D.ops.length?fmt0(Math.round(D.hrs*10)/10)+" h":"—",D.ops.length+" operations done",{go:"prod"})}</div>`;
-    h+=homeList("Open jobs by due date",[["Job"],["Customer"],["Status"],["Due","dt"],["Done","num"]],D.J.slice().sort((a,b)=>(a.due||"9").localeCompare(b.due||"9")).slice(0,10).map(j=>[esc(j.no),esc(j.cust||""),stChip(j.status),j.due?`<span${j.due<t?' style="color:var(--danger);font-weight:600"':""}>${dmy(j.due)}</span>`:"-",jobPct(j)+"%"]),"No open job cards.","prod")}
+    /* no Customer column (screen and Excel) for the HODs of Tool Room, VMC, Grinding, Projects (owner 2026-12-22 "OPEN JOBS ONLY CUSTOMER NAME NOT REQUIRED IN THE LIST FOR THESE 4 HODS") */
+    {const nc=pplChkOff(),cut=a=>nc?a.filter((x,i)=>i!==1):a;
+    h+=homeList("Open jobs by due date",cut([["Job"],["Customer"],["Status"],["Due","dt"],["Done","num"]]),D.J.slice().sort((a,b)=>(a.due||"9").localeCompare(b.due||"9")).slice(0,10).map(j=>cut([esc(j.no),esc(j.cust||""),stChip(j.status),j.due?`<span${j.due<t?' style="color:var(--danger);font-weight:600"':""}>${dmy(j.due)}</span>`:"-",jobPct(j)+"%"])),"No open job cards.","prod")}}
   return h}
 $("#homeTabBody").addEventListener("click",e=>{if(e.target.closest("[data-bhide]")){briefSet(true);homeTab="ov";try{localStorage.setItem("zpo:homeTab","ov")}catch(err){}renderHome();toast("Today tab hidden. Click Show Today next to the Home tabs to bring it back.");return}const b=e.target.closest("[data-bday]");if(!b)return;briefDay=b.dataset.bday===today()?"":b.dataset.bday;renderHome()});
 $("#homeTabBody").addEventListener("change",e=>{if(e.target.id!=="briefDate")return;const v=e.target.value;if(!v)return;briefDay=v>=today()?"":v;renderHome()});
