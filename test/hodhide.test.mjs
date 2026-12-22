@@ -40,4 +40,5 @@ assert.ok(line("const can=v=>").startsWith('const can=v=>v==="mast"&&mastHodOff(
 assert.ok(line("const plogCan=").startsWith("const plogCan=()=>!!me&&!plogHodOff()&&("), "production log closed");
 assert.ok(app.includes('pplChkOff()?[]:[["chk","Data check"]]') && app.includes('.concat(ED&&!pplChkOff()?[["mast","Masters"]]:[])'), "planning tabs");
 assert.ok(app.includes('const wkdEd=()=>!!me&&(isRole("Admin","Director")||pplEd()&&!pplChkOff());'), "Week's dispatch view only");
+assert.ok(app.includes('{const nc=pplChkOff(),cut=a=>nc?a.filter((x,i)=>i!==1):a;'), "Home: Open jobs by due date without Customer");
 console.log("hod hide ok");
