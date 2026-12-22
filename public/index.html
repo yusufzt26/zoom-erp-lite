@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#1d3346">
-<meta name="zt-build" content="e5a79bb19dc0">
+<meta name="zt-build" content="a9cfeb7457aa">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/favicon.png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
@@ -12858,9 +12858,22 @@ let pplEffP="3m",pplEffD="";
 const pplEffSee=()=>!!me&&(pplEd()||isRole("Director"));
 /* HOD (owner 2026-12-08 "whether user and HOD dashboard is same?"): an HOD sees the People tab and My score for their own department's people */
 const pplHodL=()=>!me?[]:(M.hods||[]).filter(h=>h&&(key(h.hod)===key(me.name)||key(h.backup)===key(me.name)));
-const pplIsHod=()=>!!me&&!pplEffSee()&&((isRole("Department head","HOD","Checker")&&!!String(me.dept||"").trim())||pplHodL().length>0);
+/* the HOD's OWN departments (owner 2026-12-22 "HOD board is getting confused, every department HOD should get only their machine and people details, it is
+   mixed now"): login department (Department head / HOD / Checker), Masters > Departments where they are the HOD, else (no department on the login) the
+   department most of the employees reporting to them are in. The VMC HOD is also the programming HOD (owner 2026-12-09), so VMC brings CAM.
+   Being someone's backup approver, or the people on their purchase-request HOD list, no longer adds departments: that is what mixed the boards. */
+function pplHodOwn(){if(!me)return[];const g=DGEN+"|"+me.name+"|"+me.role+"|"+(me.dept||"");if(pplHodOwn.g===g)return pplHodOwn.v;const S=[],add=d=>{d=String(d||"").trim();if(d&&!S.some(x=>pplDeptIs(x,d)))S.push(d)};
+  const role=isRole("Department head","HOD","Checker"),main=(M.hods||[]).some(h=>h&&key(h.hod)===key(me.name));if(role)add(me.dept);
+  (M.depts||[]).forEach(d=>{if(d&&d.hod&&sameName(d.hod,me.name))add(d.name)});
+  if(!S.length&&(role||main)){const C=new Map(),t=today();emps.forEach(e=>{if(e.dol&&e.dol<t||!e.dept||!sameName(e.rep,me.name))return;const k=pplK(e.dept);C.set(k,[e.dept,((C.get(k)||[])[1]||0)+1])});const b=[...C.values()].sort((a,b)=>b[1]-a[1])[0];if(b)add(b[0])}
+  if(S.some(d=>/vmc|machin/i.test(d)))add("CAM");pplHodOwn.g=g;pplHodOwn.v=S;return S}
+/* who sees only their own departments on the HOD board, Running now and People: an HOD who is not the planner (Plan create), Admin or Director.
+   A HOD with only "Plan edit" (e.g. Tool Room) used to count as the planner and saw every department. */
+const pplHodOnly=()=>!!me&&!isRole("Admin","Director")&&!pplHas("ppl.create")&&pplHodOwn().length>0;
+const pplInOwn=d=>pplHodOwn().some(x=>pplDeptIs(x,d));
+const pplIsHod=()=>!!me&&!pplEffSee()&&pplHodOwn().length>0;
 /* my team: my department, plus the people the HOD list (Users & rights) puts under me */
-const pplMyTeam=o=>(isRole("Department head","HOD","Checker")&&pplDeptIs(me.dept,o.dept))||pplHodL().some(h=>(h.users||[]).some(u=>key(u)===key(o.nm)||pplW1(u)===pplW1(o.nm)));
+const pplMyTeam=o=>pplInOwn(o.dept);
 function pplEff(from,t){const EB=pplEmpBy(),pl=curPlant,P=new Map(),DN=new Map(),pplDays=(a,b)=>{const k=a+"|"+b;let n=DN.get(k);if(n==null){n=pplDays0(a,b).length;DN.set(k,n)}return{length:n}};
   plans.forEach(p=>{if(pl&&p.plant&&p.plant!==pl)return;const sh=pplShut(p);(p.steps||[]).forEach(s=>{if(!String(s.who||"").trim())return;const w=pplWho(s.who,p.plant,EB),nm=w.e&&(w.k==="ok"||w.k==="plant"||w.k==="left")?String(w.e.name).trim():String(s.who).trim(),k=key(nm);
     const o=P.get(k)||P.set(k,{nm,dept:(w.e&&w.e.dept)||s.dept||"",done:0,hrs:0,onT:0,withPe:0,lateD:0,lateN:0,sp:0,spN:0,now:0,old:0,proj:new Set()}).get(k);
@@ -12869,7 +12882,7 @@ function pplEff(from,t){const EB=pplEmpBy(),pl=curPlant,P=new Map(),DN=new Map()
     else if(!s.done&&!sh&&pplSt(s,t)==="late"){o.now++;o.old=Math.max(o.old,pplDiff(t,s.pe))}})});
   return[...P.values()].map(o=>{const on=o.withPe?Math.round(o.onT*100/o.withPe):null,sp=o.spN?Math.round(o.sp*100/o.spN):null;
     const sc=on==null&&sp==null?null:Math.max(0,Math.min(100,Math.round(0.6*(on??sp)+0.4*(sp??on)-5*o.now)));return Object.assign(o,{on,sp,sc,avgL:o.lateN?Math.round(o.lateD*10/o.lateN)/10:0})})}
-function pplEffHTML(){const HOD=pplIsHod();if(!pplEffSee()&&!HOD)return`<div class="empty">Only the planner, Admin, a Director or an HOD (own department) sees this.</div>`;if(HOD)pplEffD="";const t=today(),fyS=(t.slice(5)>="04-01"?t.slice(0,4):String(+t.slice(0,4)-1))+"-04-01";
+function pplEffHTML(){const HOD=pplIsHod()||pplHodOnly();if(!pplEffSee()&&!HOD)return`<div class="empty">Only the planner, Admin, a Director or an HOD (own department) sees this.</div>`;if(HOD)pplEffD="";const t=today(),fyS=(t.slice(5)>="04-01"?t.slice(0,4):String(+t.slice(0,4)-1))+"-04-01";
   const PR=[["1m","Last 30 days",pplAdd(t,-30)],["3m","Last 3 months",pplAdd(t,-91)],["fy","This year (Apr–Mar)",fyS]],per=PR.find(x=>x[0]===pplEffP)||PR[1];
   const NR=pplNrdBy(per[2]),all=pplEff(per[2],t).filter(o=>!HOD||pplMyTeam(o)),D=[...new Set(all.map(o=>o.dept).filter(Boolean))].sort(),L=all.filter(o=>(!pplEffD||o.dept===pplEffD)&&(o.done||o.now)).sort((a,b)=>(b.sc??-1)-(a.sc??-1)||b.done-a.done);
   const col=v=>v==null?"pl-n":v>=80?"pl-g":v>=60?"pl-a":"pl-r",pc=v=>v==null?"–":v+"%";
@@ -12877,7 +12890,7 @@ function pplEffHTML(){const HOD=pplIsHod();if(!pplEffSee()&&!HOD)return`<div cla
   const dep=D.map(d=>{const X=all.filter(o=>o.dept===d),pe=X.reduce((a,o)=>a+o.withPe,0),on=X.reduce((a,o)=>a+o.onT,0);return[d,pe?Math.round(on*100/pe):0,pe]}).filter(x=>x[2]).sort((a,b)=>b[1]-a[1]);
   const card=(n,tt,d,c)=>`<div class="card" style="cursor:default"><span class="n"${c?` style="color:${c}"`:""}>${n}</span><span class="t">${tt}</span><span class="d">${d}</span></div>`;
   const bar=v=>v==null?"–":`<span class="pplbar" style="width:70px"><i style="width:${v}%"></i></span> ${v}`;
-  return`<div class="panel stack"><div class="row" style="gap:8px;flex-wrap:wrap">${PR.map(([k,l])=>`<button type="button" class="chip ${k===per[0]?"pl-b":"calc"}" data-pplper="${k}" style="cursor:pointer">${esc(l)}</button>`).join("")}${HOD?`<span class="chip calc">Your team${me.dept?": "+esc(me.dept):""}</span>`:""}${HOD?"":[["","All departments"]].concat(D.map(d=>[d,d])).map(([v,l])=>`<button type="button" class="chip ${v===pplEffD?"pl-b":"calc"}" data-ppldep="${esc(v)}" style="cursor:pointer">${esc(l)}</button>`).join("")}</div>
+  return`<div class="panel stack"><div class="row" style="gap:8px;flex-wrap:wrap">${PR.map(([k,l])=>`<button type="button" class="chip ${k===per[0]?"pl-b":"calc"}" data-pplper="${k}" style="cursor:pointer">${esc(l)}</button>`).join("")}${HOD?`<span class="chip calc">Your team: ${esc(pplHodOwn().join(", "))}</span>`:""}${HOD?"":[["","All departments"]].concat(D.map(d=>[d,d])).map(([v,l])=>`<button type="button" class="chip ${v===pplEffD?"pl-b":"calc"}" data-ppldep="${esc(v)}" style="cursor:pointer">${esc(l)}</button>`).join("")}</div>
     <div class="cards">${card(tot.d,"Steps done",`${L.filter(o=>o.done).length} people · ${esc(per[1].toLowerCase())}`)}${card(pc(tot.pe?Math.round(tot.on*100/tot.pe):null),"Done on time","Done on or before the planned end")}${card(tot.now,"Late now",tot.now?"Open steps past their planned end":"Nothing late",tot.now?"var(--danger)":"")}</div>
     ${L.length?`<div class="tablebox"><table class="mt" style="min-width:900px"><thead><tr><th>#</th><th>Person</th><th>Department</th><th class="num">Steps done</th><th class="num">Projects</th><th class="num">Planned hours</th><th>On time</th><th class="num">Avg days late</th><th>Speed vs plan</th><th class="num">Late now</th><th class="num" title="Steps this person marked Done that the next person sent back as not really done">Sent back</th><th>Score</th></tr></thead><tbody>${L.map((o,i)=>`<tr><td>${o.sc==null?"":i+1}</td><td><b>${esc(o.nm)}</b></td><td>${esc(o.dept||"-")}</td><td class="num">${o.done}</td><td class="num">${o.proj.size}</td><td class="num">${o.hrs?Math.round(o.hrs):"–"}</td><td>${bar(o.on)}${o.on==null?"":"%"}</td><td class="num">${o.lateN?o.avgL:"–"}</td><td>${bar(o.sp)}${o.sp==null?"":"%"}</td><td class="num"${o.now?` style="color:var(--danger);font-weight:600" title="Oldest ${o.old} days"`:""}>${o.now||"–"}</td>${(()=>{const n=pplNrdOf(NR,o.nm);return`<td class="num"${n?` style="color:var(--danger);font-weight:600"`:""}>${n||"–"}</td>`})()}<td><span class="chip ${col(o.sc)}">${o.sc==null?"–":o.sc}</span></td></tr>`).join("")}</tbody></table></div>`:`<div class="empty">No steps done in this period yet. Steps count once the person, their HOD or the planner marks them Done.</div>`}
     ${(()=>{if(HOD)return"";const PL=pplPlanners(per[2],t).sort((a,b)=>(b.sc??-1)-(a.sc??-1));if(!PL.length)return"";const c=v=>v==null?"pl-n":v>=80?"pl-g":v>=60?"pl-a":"pl-r",pc=v=>v==null?"–":v+"%";
@@ -12942,7 +12955,7 @@ function pplCalc(L,a,b,t){let done=0,onT=0,pe=0,sp=0,spN=0,now=0;L.forEach(({p,s
   const on=pe?Math.round(onT*100/pe):null,spd=spN?Math.round(sp*100/spN):null,sc=on==null&&spd==null?null:Math.max(0,Math.min(100,Math.round(0.6*(on??spd)+0.4*(spd??on)-5*now)));return{done,onT,pe,on,sp:spd,now,sc}}
 function pplRing(v,size,lab,big){const r=size/2-8,c=2*Math.PI*r,col=v==null?"#c3ccd5":v>=80?"#1f9d55":v>=60?"#e3a008":"#d64545",f=v==null?0:Math.max(0,Math.min(100,v))/100;
   return`<svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" role="img" aria-label="${esc(lab)} ${v==null?"none":v}"><circle cx="${size/2}" cy="${size/2}" r="${r}" fill="none" stroke="rgba(255,255,255,.25)" stroke-width="${big?12:8}"/><circle cx="${size/2}" cy="${size/2}" r="${r}" fill="none" stroke="${col}" stroke-width="${big?12:8}" stroke-linecap="round" stroke-dasharray="${c*f} ${c}" transform="rotate(-90 ${size/2} ${size/2})"/><text x="50%" y="${big?"48%":"54%"}" text-anchor="middle" font-size="${big?34:18}" font-weight="800" fill="#fff">${v==null?"–":v}${big||v==null?"":"%"}</text>${big?`<text x="50%" y="66%" text-anchor="middle" font-size="12" fill="rgba(255,255,255,.85)">${esc(lab)}</text>`:""}</svg>`}
-function pplMeHTML(){const t=today(),HOD=pplIsHod(),ALL=pplEffSee()||HOD;let nm=me?me.name:"";if(ALL&&pplMeN)nm=pplMeN;
+function pplMeHTML(){const t=today(),HOD=pplIsHod()||pplHodOnly(),ALL=pplEffSee()||HOD;let nm=me?me.name:"";if(ALL&&pplMeN)nm=pplMeN;
   const L=pplStepsOf(nm),a=pplAdd(t,-29),C=pplCalc(L,a,t,t),Pv=pplCalc(L,pplAdd(t,-59),pplAdd(t,-30),t);
   const pick=ALL?`<span data-nocb><select id="ppl-men" style="width:auto">${[...new Set([me.name].concat(pplEff(pplAdd(t,-365),t).filter(o=>!HOD||pplMyTeam(o)).map(o=>o.nm)))].sort((x,y)=>x.localeCompare(y)).map(n=>`<option${key(n)===key(nm)?" selected":""}>${esc(n)}</option>`).join("")}</select></span>`:"";
   const lvl=C.sc==null?["🌱","Getting started"]:C.sc>=90?["🏆","Star performer"]:C.sc>=80?["🚀","Strong"]:C.sc>=60?["📈","Building up"]:["💪","Needs a push"];
@@ -14779,6 +14792,11 @@ const pplWAdd=(d,n,O)=>{O=O||pplOffK();let x=d,c=0;const st=n<0?-1:1;while(c<Mat
 const pplStep=(pid,sid)=>{const p=pplRec(pid);return{p,s:p&&(p.steps||[]).find(x=>x.id===sid)}};
 function pplHodHTML(){PPL_PICK.clear();if(!pplHodOk())return`<div class="empty">The HOD board is for the planner, HODs, the Director and the Admin.</div>`;
   const T=pplSet(),SH=T.shifts,t=today(),O=pplOffK(),r1=x=>Math.round(x*10)/10,ED=true;if(!pplHodD||pplHodK<0){const n=pplHodNow();pplHodD=pplHodD||n.d;if(pplHodK<0)pplHodK=n.k}const d=pplHodD,k=Math.min(pplHodK,SH.length-1);
+  /* one department at a time (owner 2026-12-22): an HOD sees only their own; the planner, Admin and Director pick any (their own first, else VMC) */
+  const HD=pplHodDepts();if(!HD.length)return`<div class="empty">No department found for you. Ask the Admin to set your department in Users &amp; rights.</div>`;
+  if(!HD.some(x=>key(x)===key(pplHodDep)))pplHodDep=pplHodOnly()||isRole("Department head","HOD","Checker")&&pplHodOwn().length?HD[0]:(HD.find(x=>/vmc/i.test(x))||HD[0]);
+  const top=`<div class="row" style="gap:6px;flex-wrap:wrap;align-items:center"><b>Department</b>${HD.map(x=>`<button type="button" class="chip${key(x)===key(pplHodDep)?" pl-b":""}" data-hoddep="${esc(x)}" style="cursor:pointer;border:0">${esc(x)}</button>`).join("")}<span class="note">${pplHodOnly()?"Only your department's machines, people and jobs.":"Machines, people and jobs of the picked department only."}</span></div>`;
+  if(!/prog|cam|vmc|machin/i.test(pplHodDep))return top+pplHodMacHTML(pplHodDep,d,k)+pplHodDeptHTML(2);
   /* 1. programs */
   /* OD: jobs an operator marked done in MY ZT, wherever they sit in the plan now: the HOD confirms them in section 2 */
   const lim=pplWAdd(t,3,O),PR=[],OD=[];pplOpenRows().forEach(({p})=>{if(!p)return;(p.steps||[]).forEach(s=>{if(s.opDone&&!s.done)OD.push({p,s});if(s.g==="op"&&!s.done&&!s.prog&&!s.hold&&s.ps&&s.ps<=lim&&pplIsVmcOp(s.op,T))PR.push({p,s})})});PR.sort((a,b)=>String(a.s.ps).localeCompare(String(b.s.ps))||String(a.p.id).localeCompare(String(b.p.id)));
@@ -14808,9 +14826,20 @@ function pplHodHTML(){PPL_PICK.clear();if(!pplHodOk())return`<div class="empty">
     ${off?`<div class="empty">${O.h.has(d)?"Holiday":"Weekly off"}.</div>`:cards?`<div class="pplhg">${cards}</div>`:nHid?`<div class="note">Nothing matches the search.</div>`:`<div class="empty">No VMC jobs booked in this shift. Jobs need a machine, hours and dates in the plan (Stage 2).</div>`}
     ${free.length&&!off?`<div class="note">No job this shift: ${esc(free.join(", "))}</div>`:""}
     <div class="note">📲 Allot shows a job to the machine's operator in MY ZT once you have marked them ✓ At work (or their punch-in has reached the ERP); nothing shows there until you allot it. ✓ Done asks for the actual run and setting hours, the machine used and the operator: they go to the plan, the job card Actual hrs and the Daily production log (VMC). ⇄ Move needs a reason; the planner sees every move on the Board.</div></div>`;
-  /* sections 1-2 are the VMC + programming HOD's; other HODs see only their department work */
-  const vmc=pplEd()||isRole("Director","Admin")||pplHodDepts().some(x=>/prog|cam|vmc|machin/i.test(x));
-  return(vmc?sec1+sec2:"")+pplHodDeptHTML()}
+  /* sections 1-2 are the VMC + programming HOD's (VMC or CAM picked) */
+  return top+sec1+sec2+pplHodDeptHTML(3)}
+/* machines of another department this shift (Tool Room, Grinding, Gun drilling …): the machine master's department / type must match. Read only here;
+   person and machine are changed in Department work below (⇄ Move and ✓ Done with hours are VMC only). */
+function pplHodMacHTML(dep,d,k){const T=pplSet(),SH=T.shifts,O=pplOffK(),r1=x=>Math.round(x*10)/10,wk=pplMon(d),off=pplIsOff(d,O),dn=["Sun","Mon","Tue","Wed","Thu","Fri","Sat"][new Date(d+"T00:00:00Z").getUTCDay()];
+  const hd=`<div class="row" style="gap:8px;flex-wrap:wrap"><h3 class="sec" style="margin:0">1. ${esc(dep)} machines this shift</h3><button class="btn" type="button" data-hodd="-1">◀</button><b>${esc(dn)} ${esc(pplD(d))}</b><button class="btn" type="button" data-hodd="1">▶</button><button class="btn" type="button" data-hodd="0">Now</button><div class="dseg">${SH.map((x,n)=>`<button type="button" data-hodk="${n}" aria-pressed="${n===k}">${esc(x[0])} ${esc(x[1])}–${esc(x[2])}</button>`).join("")}</div></div>`;
+  if(off)return`<div class="panel stack">${hd}<div class="empty">${O.h.has(d)?"Holiday":"Weekly off"}.</div></div>`;
+  const{days,by}=pplLoad(wk),i=days.indexOf(d),mine=m=>pplMacFind(m).some(x=>pplDeptIs(x.dept,dep)||pplDeptIs(x.type,dep)),ent=[...by.entries()].filter(([m])=>mine(m)).sort((a,b)=>a[0].localeCompare(b[0]));
+  if(!ent.length)return`<div class="panel stack">${hd}<div class="note">No ${esc(dep)} machine in the machine master (Maintenance &gt; Machines: Department), or none has a planned job this week.</div></div>`;
+  const OP=pplShOps([d],ent.map(x=>x[0]),SH,T),free=[];let nJ=0;
+  const cards=ent.map(([m,o])=>{const{slots}=pplFillSlots((o.j&&o.j[i])||[],SH),sl=slots[k],L=sl?sl.L:[];if(!L.length){free.push(m);return""}const used=L.filter(x=>!x[2]).reduce((a,x)=>a+x[1],0);
+    return`<div class="pplhm"><div class="row" style="justify-content:space-between;gap:6px"><b>${esc(m)}</b>${pplOpChip(OP.get(m)[0][k],SH[k])}</div>${L.map(([j,h,ov])=>{if(j.urg)return`<div class="pplhj" style="background:var(--b-ffe3e3,#ffe3e3)">⚡ Urgent: ${esc(j.plate||"")} · ${r1(h)}h</div>`;nJ++;
+      return`<div class="pplhj ${j.done?"done":j.st?"run":""}"><a href="#" data-pplo="${esc(j.p)}" data-pplt2="1"><b>${esc(j.p)}</b></a> ${esc(j.plate||"")} · ${esc(j.op)} · ${r1(h)}h${ov?` <b style="color:var(--t-b42318,#b42318)">(over the shift)</b>`:""}${j.done?` <span class="note">Done</span>`:j.st?` <span class="note">Started ${esc(pplD(j.st))}</span>`:""}</div>`}).join("")}<div class="note">used ${r1(used)} of ${r1(sl.cap)}h</div></div>`}).join("");
+  return`<div class="panel stack">${hd}${cards?`<div class="pplhg">${cards}</div>`:`<div class="empty">No ${esc(dep)} jobs booked in this shift.</div>`}${free.length?`<div class="note">No job this shift: ${esc(free.join(", "))}</div>`:""}<div class="note">${nJ} job${nJ===1?"":"s"}. Change the person or machine of a step in Department work below.</div></div>`}
 /* programmer on "Programs to hand over" (owner 2026-12-19 "make this sheet editable for hod to select different person from here directly", "programmer basically"):
    the VMC step's own programming step on the same plate (VMC roughing -> Roughing programming, VMC finishing -> Finishing programming, else the plate's
    last programming step before it; never Program cross checking). The pick list holds CAM people; the change goes on that programming step (s.who, so the
@@ -14833,16 +14862,17 @@ function pplHodPgmCell(p,s,PG){const{ps,v}=pplHodPgm(p,s,PG),CP=PG?(PG.get("cam|
   return pplPickSel(CP,v,`data-hoded="${esc(tg)}" title="${esc(ps?"Programmer of "+pplStepName(ps)+". Pick another CAM person to hand it over.":"This plate has no programming step: the name is kept on this VMC job.")}"`)}
 /* every HOD (owner 2026-12-09 "every hod should be able change edit person allotted or machine allotted, or priority changing"): their department's open
    steps (late or starting within 14 days): change the person, the machine, ▲▼ priority (s.pri, also the order in My tasks). Logged; the planner sees it on the Board. */
-function pplHodDepts(){const all=pplEd()||isRole("Director","Admin"),S=new Set();if(all){plans.forEach(p=>(p.steps||[]).forEach(s=>{if(s.dept)S.add(s.dept)}));return[...S].sort()}
-  if(isRole("Department head","HOD","Checker")&&me.dept)S.add(me.dept);pplHodL().forEach(h=>(h.users||[]).forEach(u=>{const e=emps.find(x=>key(x.name)===key(u));if(e&&e.dept)S.add(e.dept)}));return[...S]}
-function pplHodDeptHTML(){const D=pplHodDepts();if(!D.length)return"";if(!D.some(d=>key(d)===key(pplHodDep)))pplHodDep=D[0];const dep=pplHodDep,t=today(),lim=pplAdd(t,14),T=pplSet();
-  const L=[];pplLive().forEach(p=>(p.steps||[]).forEach(s=>{if(s.done||s.hold||!pplDeptIs(s.dept,dep))return;if(!(s.pe&&s.pe<t)&&!(s.ps&&s.ps<=lim))return;L.push({p,s})}));
+function pplHodDepts(){if(pplHodOnly()||!(pplEd()||isRole("Director","Admin")))return pplHodOwn();const own=isRole("Department head","HOD","Checker")?pplHodOwn():[];
+  const g=DGEN+"|"+me.name;if(pplHodDepts.g===g)return pplHodDepts.v;const S=[],T=pplSet();plans.forEach(p=>(p.steps||[]).forEach(s=>{const d=pplStepDept(s,T);if(d&&!own.some(x=>pplDeptIs(x,d))&&!S.some(x=>pplDeptIs(x,d)))S.push(d)}));
+  pplHodDepts.g=g;pplHodDepts.v=own.concat(S.sort((x,y)=>x.localeCompare(y)));return pplHodDepts.v}
+function pplHodDeptHTML(no){const D=pplHodDepts();if(!D.length)return"";if(!D.some(d=>key(d)===key(pplHodDep)))pplHodDep=D[0];const dep=pplHodDep,t=today(),lim=pplAdd(t,14),T=pplSet();
+  const L=[];pplLive().forEach(p=>(p.steps||[]).forEach(s=>{if(s.done||s.hold||!pplDeptIs(pplStepDept(s,T),dep))return;if(!(s.pe&&s.pe<t)&&!(s.ps&&s.ps<=lim))return;L.push({p,s})}));
   L.sort((a,b)=>(a.s.pri??999)-(b.s.pri??999)||String(a.s.ps||"").localeCompare(String(b.s.ps||""))||String(a.p.id).localeCompare(String(b.p.id)));
   const PE=emps.filter(e=>!(e.dol&&e.dol<t)&&pplDeptIs(e.dept,dep)).map(e=>String(e.name).trim()),PL=PE.length?PE:pplPeople(curPlant);
   const Pc=new Map();L.forEach(o=>{const w=String(o.s.who||"").trim();Pc.set(w,(Pc.get(w)||0)+1)});if(pplHod3P&&!Pc.has(pplHod3P))pplHod3P="";
   const LF=L.filter(o=>(!pplHod3P||String(o.s.who||"").trim()===pplHod3P)&&pplHodHit(pplHod3Q,o.p.id,o.s.plate,o.s.op,o.s.who,o.s.mac)),V=LF.slice(0,pplHodDAll?300:25),LI=new Map(L.map((o,i)=>[o,i]));
   const macO=(x,p)=>{const a=T.ops.find(o=>key(o[0])===key(x.op))||pplOpRow(T,x.op)||[];const ty=a[3]||"";if(!ty&&!x.mac)return null;return[...new Set(pplMacs(pplOpPl(x.op,p.plant),ty).concat(x.mac?[x.mac]:[]))]};
-  return`<div class="panel stack"><div class="row" style="gap:8px;flex-wrap:wrap"><h3 class="sec" style="margin:0">3. Department work: person, machine, priority</h3>${D.length>1?`<div class="row" style="gap:4px;flex-wrap:wrap">${D.map(d=>`<button type="button" class="chip${key(d)===key(dep)?" pl-b":""}" data-hoddep="${esc(d)}" style="cursor:pointer;border:0">${esc(d)}</button>`).join("")}</div>`:`<span class="chip pl-b">${esc(dep)}</span>`}<span class="note">Open steps late or starting in the next 14 days. Top = do first (also the order in My tasks). Changes are logged and the planner sees them.</span></div>
+  return`<div class="panel stack"><div class="row" style="gap:8px;flex-wrap:wrap"><h3 class="sec" style="margin:0">${no||3}. Department work: person, machine, priority</h3><span class="chip pl-b">${esc(dep)}</span><span class="note">Open steps late or starting in the next 14 days. Top = do first (also the order in My tasks). Changes are logged and the planner sees them.</span></div>
     ${L.length?pplHodFilt("Person","ppl-hod3-q",pplHod3Q,"ppl-hod3-pf",pplHod3P,[...Pc.entries()].sort((a,b)=>a[0].localeCompare(b[0])),LF.length,L.length):""}
     ${L.length&&!LF.length?`<div class="note">Nothing matches the search.</div>`:""}
     ${LF.length?`<div class="tablebox"><table class="mt"><thead><tr><th>Priority</th><th>Project · step</th><th>Planned</th><th>Person</th><th>Machine</th><th></th></tr></thead><tbody>${V.map((o,n0)=>{const{p,s}=o,n=LI.get(o),id=esc(p.id)+"|"+esc(s.id),late=s.pe&&s.pe<t,M=macO(s,p);
@@ -14858,7 +14888,7 @@ function pplHodEdit(pid,sid,f,v){const{p,s}=pplStep(pid,sid);if(!s)return;v=Stri
   if(v&&(f==="pgm"||f==="who"&&pplProgStep(s))&&!pplCamOk(v,p.plant)){toast(`${v} is not in CAM. Programming is for CAM people only.`);return}s[f]=v;const lab=f==="mac"?"Machine":f==="pgm"?"Programmer":"Person";
   (p.moves||(p.moves=[])).push({at:new Date().toISOString(),by:me.name,sid:s.id,step:pplStepName(s),kind:f,from:{v:was},to:{v},why:""});if(p.moves.length>100)p.moves=p.moves.slice(-100);
   pplLog(p,`${lab} changed by ${me.name}: ${pplStepName(s)} ${was||"–"} → ${v||"–"}`);pplPut(p);toast(`${lab} changed: ${v||"–"}`)}
-function pplHodPri(pid,sid,dir){const dep=pplHodDep,t=today(),lim=pplAdd(t,14),L=[];pplLive().forEach(p=>(p.steps||[]).forEach(s=>{if(s.done||s.hold||!pplDeptIs(s.dept,dep))return;if(!(s.pe&&s.pe<t)&&!(s.ps&&s.ps<=lim))return;L.push({p,s})}));
+function pplHodPri(pid,sid,dir){const dep=pplHodDep,T=pplSet(),t=today(),lim=pplAdd(t,14),L=[];pplLive().forEach(p=>(p.steps||[]).forEach(s=>{if(s.done||s.hold||!pplDeptIs(pplStepDept(s,T),dep))return;if(!(s.pe&&s.pe<t)&&!(s.ps&&s.ps<=lim))return;L.push({p,s})}));
   L.sort((a,b)=>(a.s.pri??999)-(b.s.pri??999)||String(a.s.ps||"").localeCompare(String(b.s.ps||""))||String(a.p.id).localeCompare(String(b.p.id)));const a=L.findIndex(x=>x.s.id===sid),b=a+dir;if(a<0||b<0||b>=L.length)return;
   [L[a],L[b]]=[L[b],L[a]];const ch=new Set();L.forEach((x,n)=>{if(x.s.pri!==n*10){x.s.pri=n*10;ch.add(x.p)}});const x=L[b];
   (x.p.moves||(x.p.moves=[])).push({at:new Date().toISOString(),by:me.name,sid:x.s.id,step:pplStepName(x.s),kind:"pri",from:{v:String(a+1)},to:{v:String(b+1)},why:dep});pplLog(x.p,`Priority ${dir<0?"up":"down"} by ${me.name}: ${pplStepName(x.s)} (${dep})`);ch.add(x.p);ch.forEach(p=>pplPut(p));renderPpl()}
@@ -17587,11 +17617,13 @@ function jbRun(){const t=today(),pl=curPlant,g=DGEN+"|"+t+"|"+pl;if(jbRun.g===g&
   const by=x=>x.s?(x.s.mac||pplStepDept(x.s)||x.s.who||"-"):(x.o.machine||x.o.who||"-");
   const srt=(a,b)=>by(a).localeCompare(by(b))||String(a.p?a.p.id:a.j.no).localeCompare(String(b.p?b.p.id:b.j.no));R.sort(srt);D.sort(srt);
   jbRun.g=g;jbRun.v={R,D,by};return jbRun.v}
-function jbRunHTML(){const{R,D,by}=jbRun(),t=today();
+function jbRunHTML(){let{R,D,by}=jbRun();const t=today(),OWN=pplHodOnly()||pplIsHod();
+  /* an HOD sees only their own departments' steps and machines (owner 2026-12-22) */
+  if(OWN){const mOk=m=>!!m&&pplMacFind(m).some(x=>pplInOwn(x.dept)||pplInOwn(x.type)),inO=x=>x.s?pplInOwn(pplStepDept(x.s))||mOk(x.s.mac):mOk(x.o.machine);R=R.filter(inO);D=D.filter(inO)}
   const row=(x,started)=>{if(x.o)return{a:` data-jopen="${esc(x.j.no)}"`,c:[esc(by(x)),`<b>${esc(x.j.no)}</b>`,esc(x.o.op),esc(x.o.who||""),x.o.start?dmy(x.o.start).slice(0,5):"","",`<span class="note">job card</span>`]};
     const s=x.s,late=started?s.pe&&s.pe<t:0;return{a:` data-pplopen="${esc(x.p.id)}"`,c:[esc(by(x)),`<b>${esc(x.p.id)}</b>`,esc(pplStepName(s)),esc(s.who||""),started?dmy(s.st).slice(0,5):"",s.pe?`<span${late?' style="color:var(--danger)"':""}>${esc(dmy(s.pe).slice(0,5))}</span>`:"",started?(late?`<span class="chip st-Back">Past planned end</span>`:`<span class="chip st-Approved">Running</span>`):`<span class="chip sugg">Today, not started</span>`]}};
   const cols=[["Machine / department"],["Project"],["Step"],["Person"],["Started","dt"],["Planned end","dt"],["Status"]];
-  return(R.length?ltT(cols,R.map(x=>row(x,1))):`<div class="empty">No plan step is started and not done.</div>`)+
+  return(OWN?`<div class="row" style="gap:6px;margin-bottom:6px"><span class="chip pl-b">Your department: ${esc(pplHodOwn().join(", "))}</span></div>`:"")+(R.length?ltT(cols,R.map(x=>row(x,1))):`<div class="empty">No plan step is started and not done.</div>`)+
     (D.length?`<h3 class="sec" style="margin-top:12px">On today's plan, not started yet · ${D.length}</h3>`+ltT(cols,D.map(x=>row(x,0))):"")+
     `<div class="note">From the project plans: a step shows here once its person or HOD presses Start, and leaves when it is ticked Done. Click a row to open the plan.</div>`}
 const pbFold=(s,n)=>s in PB.t?!PB.t[s]:(!n||s==="Completed"||s==="Cancelled");
