@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#1d3346">
-<meta name="zt-build" content="a9132f3a63b6">
+<meta name="zt-build" content="6bdfe832779a">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/favicon.png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
@@ -887,6 +887,7 @@ button.btn.remindb{padding:2px 8px;font-size:12px}
 .pa-xls{position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:9999;display:flex;align-items:center;justify-content:center;padding:12px}.pa-xls-box{background:var(--panel,#fff);border-radius:10px;max-width:min(1100px,100%);max-height:92vh;width:100%;display:flex;flex-direction:column;gap:8px;padding:12px}.pa-xls-t{overflow:auto;flex:1}.pa-xls-t table{border-collapse:collapse;font-size:14px}.pa-xls-t td{border:1px solid var(--line,#ccc);padding:4px 8px;white-space:nowrap}
 /* Dashboard > Efficiency (owner 2026-12-08) */
 .dseg button:disabled{opacity:.4;cursor:default}
+.dseg.pplprg{flex-wrap:wrap}.dseg.pplprg button{white-space:nowrap}
 .effbar{display:inline-block;flex:1;min-width:60px;height:11px;border-radius:6px;background:var(--line);overflow:hidden;vertical-align:middle}.effbar i{display:block;height:100%}
 .edg3{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:12px}
 .edli{display:flex;gap:10px;align-items:center;padding:6px 4px;border-bottom:1px solid var(--line);cursor:pointer}
@@ -14268,7 +14269,13 @@ function pplDayHTML(){pplDgOk=pplHodOk();const t=today();if(!pplDay)pplDay=t;con
    that we can directly give printout for shopfloor users"; their sheet ZT_VPS/51: machine, ZT code, material, project/plate, operation, qty, program hours,
    hours in one shift, programmer, remark, total per machine, red = priority). Made from the same Day view data (pplLoad + pplFillSlots), so the paper
    and the screen always agree. Built only when Print is clicked: one Map of steps, one Map of programmers, nothing per row over all plans. */
-let pplPrSh="",pplPrAll=0;
+let pplPrSh="",pplPrAll="vmc";
+/* machine groups for the print sheet (owner 2026-12-22 "like VMC, add tabs for grinding, drilling, and other groups if available"): from the machine
+   master type of this plant; a tab is shown only when the plant has such machines. Utilities (stabiliser, chiller, hoist) are in no group. */
+const PPL_PRG=[["vmc","VMCs",t=>t==="vmc"],["grind","Grinding",t=>/grind/.test(t)&&!/bench/.test(t)],["gd","Gun drilling",t=>/gun/.test(t)],["drill","Drilling",t=>/drill|tapp/.test(t)&&!/gun/.test(t)],
+  ["edm","EDM / wire cut",t=>/edm|wire|spark/.test(t)],["turn","Turning / milling",t=>/lathe|turn|mill/.test(t)&&t!=="vmc"],["qc","CMM / inspection",t=>/cmm|measur|inspect/.test(t)]];
+function pplPrGrps(pl){const G=new Map();macs.forEach(m=>{if(m.status==="Scrapped"||(pl&&(m.plant||"P1")!==pl))return;const t=String(m.type||"").trim().toLowerCase(),g=PPL_PRG.find(x=>x[2](t)),n=g&&pplMacN(m);if(n)(G.get(g[0])||G.set(g[0],new Set()).get(g[0])).add(n)});
+  return PPL_PRG.filter(g=>G.has(g[0])||g[0]==="vmc").map(g=>({k:g[0],l:g[1],M:G.get(g[0])||new Set(pplMacs(pl,"VMC"))}))}
 const pplOpShort=op=>{const o=String(op||"");return/roughing$/i.test(o)&&/vmc/i.test(o)?"ROUGH":/finishing$/i.test(o)&&/vmc/i.test(o)?"FINISH":/angular/i.test(o)?"ANGULAR":o.toUpperCase()};
 function pplDaySheet(d,shSel,all){const t=today(),LD=pplLoad(d,8),by=LD.by,T=pplSet(),SH0=T.shifts||[],O=pplOffK(),off=pplIsOff(d,O),r1=x=>Math.round(x*10)/10,
     WD=["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"],m0=x=>{const[a,b]=String(x||"0:0").split(":").map(Number);return(a||0)*60+(b||0)};
@@ -14277,20 +14284,20 @@ function pplDaySheet(d,shSel,all){const t=today(),LD=pplLoad(d,8),by=LD.by,T=ppl
      a VMC job counts as ready when the HOD ticked ✓ Program ready (s.prog), its Roughing / Finishing programming step is done, or it is already started / done.
      The ready jobs fill the shifts from the shift start (so the next ready job moves up); the others are listed under the box as "PROGRAM NOT READY", highlighted (owner: "if programmer has not clicked program readiness, it should be highlighted"). */
   const rdy=j=>{if(j.urg||j.done||j.st||j.prog||!/vmc/i.test(j.op||""))return true;const x=j.sid!=null&&SB.get(j.sid);return!!(x&&PD.has(x.p.id+"|"+(j.plate||"")+"|"+(/rough/i.test(j.op)?"r":"f")))};
-  /* VMCs only by default, like the owner's sheet; "All machines" adds grinders, drills, CMM ... that have jobs */
-  const VM=new Set(pplMacs(curPlant,"VMC")),DW=["Sun","Mon","Tue","Wed","Thu","Fri","Sat"],dw=x=>DW[new Date(x+"T00:00:00Z").getUTCDay()];
+  /* VMCs only by default, like the owner's sheet; a group tab (Grinding, Drilling ...) = every machine of that group; "All machines" = VMCs + any machine with jobs */
+  const GR=pplPrGrps(curPlant),grp=GR.find(g=>g.k===all)||GR[0],VM=all==="all"?new Set(pplMacs(curPlant,"VMC")):grp.M,isV=all!=="all"&&grp.k==="vmc",gName=all==="all"?"All machines":grp.l,DW=["Sun","Mon","Tue","Wed","Thu","Fri","Sat"],dw=x=>DW[new Date(x+"T00:00:00Z").getUTCDay()];
   /* 36 hours (owner 2026-12-12 "todays plan should have next 36 hours of plan", "means the back plan in each row is next 12 hours plan"): the day's working
      shifts on top (24 h), then the next ~12 h of shifts as Backup rows in each machine box (owner picked "backup rows in each box"). Weekly off / holiday skipped.
      A shift picked = only that shift on top, the next ~12 h as backup. SEQ = working shifts one after another from this day. */
   const SEQ=[];for(let di=0;di<5;di++){if(pplIsOff(LD.days[di],O))continue;for(let k=0;k<SH0.length;k++)SEQ.push({di,k})}
   let W=shSel?SEQ.filter(x=>x.di===0&&SH0[x.k][0]===shSel).slice(0,1):SEQ.length?SEQ.filter(x=>x.di===SEQ[0].di):[];const BW=[];{let i=W.length?SEQ.indexOf(W[W.length-1])+1:0,hh=0;while(i<SEQ.length&&hh<10){BW.push(SEQ[i]);hh+=pplShH(SH0[SEQ[i].k]);i++}}
   W.concat(BW).forEach(w=>{w.lbl=dw(LD.days[w.di])+" "+SH0[w.k][0]});const jOf=o=>W.concat(BW).some(w=>((o.j&&o.j[w.di])||[]).length),lastW=BW.length?BW[BW.length-1]:W[W.length-1];
-  const ent=[...by.entries()].filter(([m,o])=>VM.has(m)||(all&&jOf(o))).sort((a,b)=>a[0].localeCompare(b[0],undefined,{numeric:true})),OP=pplShOps(LD.days.slice(0,lastW?lastW.di+1:1),ent.map(x=>x[0]),SH0,T);
+  const ent=[...by.entries()].filter(([m,o])=>VM.has(m)||(all==="all"&&jOf(o))).sort((a,b)=>a[0].localeCompare(b[0],undefined,{numeric:true})),OP=pplShOps(LD.days.slice(0,lastW?lastW.di+1:1),ent.map(x=>x[0]),SH0,T);
   /* owner 2026-12-12 picked design B of 4 sober mock-ups: one box per machine (grey heading with operators and hours), light lines only, tick box; free machines in one line at the top */
   /* backup plan (owner 2026-12-12 "backup plan also should be given so that if some job doubt occurs, operator can select next job"): the next 2 jobs
      in each machine's queue after this day (same machine queue, next 7 days), one pplLoad for the whole sheet */
   let nJob=0,hAll=0,nWt=0;const free=[],two=W.length+BW.length>1,tc=x=>String(x||"").replace(/\S+/g,w=>/[a-z]/.test(w)||/\d/.test(w)?w:w.charAt(0)+w.slice(1).toLowerCase()),nm=m=>{const x=String(m).match(/^(.*?)\s*\(([^)]*)\)\s*$/);return x?[x[1],x[2]]:[m,""]};
-  const cg=`<colgroup>${two?'<col style="width:60px">':""}<col style="width:80px"><col style="width:54px"><col><col style="width:46px"><col style="width:48px"><col style="width:30px"><col style="width:38px"><col style="width:42px"><col style="width:112px"><col style="width:36px"><col style="width:${two?70:110}px"></colgroup>`;
+  const cg=`<colgroup>${two?'<col style="width:60px">':""}<col style="width:80px"><col style="width:54px"><col><col style="width:46px"><col style="width:${isV?48:92}px"><col style="width:30px"><col style="width:38px"><col style="width:42px"><col style="width:${isV?112:84}px"><col style="width:36px"><col style="width:${two?70:110}px"></colgroup>`;
   const th=`<tr class="dth">${two?"<td>Shift</td>":""}<td>Time</td><td>ZT No.</td><td>Plate / part</td><td>Grade</td><td>Op.</td><td class="c">Qty</td><td class="r">Job h</td><td class="r">Hrs</td><td>Programmer</td><td class="c">Done</td><td>Remark</td></tr>`;
   const body=ent.map(([m,o])=>{const WT=new Map(),FS=LD.days.map((x,di)=>pplFillSlots(((o.j&&o.j[di])||[]).filter(j=>{if(rdy(j))return true;if((W.some(w=>w.di===di)||BW.some(w=>w.di===di))&&j.sid!=null){const y=WT.get(j.sid);if(y)y.h+=+j.h||0;else WT.set(j.sid,{j,h:+j.h||0,lbl:dw(LD.days[di])+(j.sh?" "+j.sh:"")})}return false}),SH0).slots),R=[],seen=new Set();let tot=0;
     let pw=null;W.forEach(w=>{const sl=FS[w.di][w.k];let a=m0(sl.sh[1]);sl.L.forEach(([j,h,ov])=>{if(j.sid!=null)seen.add(j.sid);const x=j.sid!=null?SB.get(j.sid):null,p=x&&x.p,s=x&&x.s,pl=j.plate||"";
@@ -14324,21 +14331,21 @@ function pplDaySheet(d,shSel,all){const t=today(),LD=pplLoad(d,8),by=LD.by,T=ppl
 .dps .dbx{display:inline-block;width:11px;height:11px;border:1px solid #555;vertical-align:middle}.dps .dnt{margin-top:7px;font-size:9px;color:var(--t-555555,#555)}
 .dps .dsg{display:grid;grid-template-columns:repeat(3,1fr);gap:30px;margin-top:30px;font-size:10px}.dps .dsg div{border-top:1px solid #333;padding-top:4px;text-align:center;color:var(--t-333333,#333)}
 .dps [contenteditable]:hover{background:var(--b-fffbe6,#fffbe6)}.dps [contenteditable]:focus{outline:2px solid #f5a524;outline-offset:-2px;background:var(--b-fffbe6,#fffbe6)}</style>
-<div class="dps"><div class="dph"><div><div class="dtt">DAILY MACHINE PLAN</div><div class="dco">${esc(COMPANY.name)}${curPlant?" · "+esc(plantName(curPlant)||curPlant):""}</div></div><div class="dmt"><div>Date <b>${WD[new Date(d+"T00:00:00Z").getUTCDay()]} ${dmy(d)}</b></div><div>Shift <b>${shTxt}</b></div><div>Form ZT_VPS/51 · printed ${esc(nowT)}${me?" · "+esc(me.name):""}</div></div></div>
+<div class="dps"><div class="dph"><div><div class="dtt">DAILY MACHINE PLAN${isV?"":" · "+esc(gName.toUpperCase())}</div><div class="dco">${esc(COMPANY.name)}${curPlant?" · "+esc(plantName(curPlant)||curPlant):""}</div></div><div class="dmt"><div>Date <b>${WD[new Date(d+"T00:00:00Z").getUTCDay()]} ${dmy(d)}</b></div><div>Shift <b>${shTxt}</b></div><div>Form ZT_VPS/51 · printed ${esc(nowT)}${me?" · "+esc(me.name):""}</div></div></div>
 <div class="dsum">${!W.length&&!BW.length?`<b>${O.h.has(d)?"Holiday":"Weekly off"}: no shifts planned.</b> `:off?`<b>${O.h.has(d)?"Holiday":"Weekly off"} on ${dmy(d)}: the plan starts on the next working day.</b> `:""}${nJob} job${nJob===1?"":"s"} with program ready on ${ent.length-free.length} of ${ent.length} machines · ${r1(hAll)} h planned · Free machines: ${free.length?esc(free.join(", ")):"none"}${nWt?` · <b style="color:var(--t-8b1a1a,#8b1a1a)">⚠ ${nWt} VMC job${nWt===1?"":"s"} not timed: program not ready (red rows)</b>`:""}</div>
 ${body||`<div class="dsum" style="padding:20px 0">No jobs planned on this day.</div>`}
 <div class="dnt"><b style="color:var(--t-8b1a1a,#8b1a1a)">Dark red</b> = urgent job or more than the shift holds: do these first. Job h = whole job; Hrs = hours booked in that shift. Backup = the plan of the next 12 hours, to start early when a job of these shifts cannot run. Only VMC jobs whose program is marked ready are planned here; the others are listed in red under each machine as PROGRAM NOT READY (Project planning &gt; HOD board &gt; ✓ Program ready moves them into the timed plan). Write any change in Remark; tick Done when the job is finished.</div>
-<div class="dsg"><div>Prepared by (Planning)</div><div>VMC / Programming HOD</div><div>Shift in-charge</div></div></div>`}
-function pplPrintDay(sh,all){if(sh!=null)pplPrSh=sh;if(all!=null)pplPrAll=all;const d=pplDay||today(),SH=pplSet().shifts||[];if(pplPrSh&&!SH.some(x=>x[0]===pplPrSh))pplPrSh="";
+<div class="dsg"><div>Prepared by (Planning)</div><div>${isV?"VMC / Programming HOD":all==="all"?"HOD":esc(gName)+" HOD"}</div><div>Shift in-charge</div></div></div>`}
+function pplPrintDay(sh,all){if(sh!=null)pplPrSh=sh;if(all!=null)pplPrAll=all;const d=pplDay||today(),SH=pplSet().shifts||[];if(pplPrSh&&!SH.some(x=>x[0]===pplPrSh))pplPrSh="";if(pplPrAll!=="all"&&!pplPrGrps(curPlant).some(g=>g.k===pplPrAll))pplPrAll="vmc";
   const old=document.getElementById("pplPrPv");if(old)old.remove();
-  const seg=`<div class="row" style="gap:8px;flex-wrap:wrap"><span class="note">Shift on the sheet:</span><span class="dseg" role="group" aria-label="Shift">${[["","Next 36 hours"]].concat(SH.map(x=>[x[0],"Only "+x[0]+" "+x[1]+"–"+x[2]])).map(([k,l])=>`<button type="button" data-pplprs="${esc(k)}" aria-pressed="${k===pplPrSh}">${esc(l)}</button>`).join("")}</span><span class="note">Machines:</span><span class="dseg" role="group" aria-label="Machines">${[[0,"VMCs"],[1,"All machines with jobs"]].map(([k,l])=>`<button type="button" data-pplpra="${k}" aria-pressed="${k===pplPrAll}">${l}</button>`).join("")}</span></div>`;
+  const seg=`<div class="row" style="gap:8px;flex-wrap:wrap"><span class="note">Shift on the sheet:</span><span class="dseg" role="group" aria-label="Shift">${[["","Next 36 hours"]].concat(SH.map(x=>[x[0],"Only "+x[0]+" "+x[1]+"–"+x[2]])).map(([k,l])=>`<button type="button" data-pplprs="${esc(k)}" aria-pressed="${k===pplPrSh}">${esc(l)}</button>`).join("")}</span><span class="note">Machines:</span><span class="dseg pplprg" role="group" aria-label="Machines">${pplPrGrps(curPlant).map(g=>[g.k,g.l]).concat([["all","All machines with jobs"]]).map(([k,l])=>`<button type="button" data-pplpra="${k}" aria-pressed="${k===pplPrAll}">${esc(l)}</button>`).join("")}</span></div>`;
   /* owner 2026-12-12 "most of them to be prefilled ... further modifyable": every box of the sheet can be typed over before printing;
      docPv prints o.doc at click time, so o.doc follows the edited paper. Changes are on this paper only, the plan is not changed. */
-  const o={id:"pplPrPv",title:"Daily machine plan "+pplD(d),label:"Daily machine plan",doc:pplDaySheet(d,pplPrSh,pplPrAll),file:`Machine-plan-${d}${pplPrSh?"-"+pplPrSh:""}.pdf`,extra:seg,
+  const o={id:"pplPrPv",title:"Daily machine plan "+pplD(d),label:"Daily machine plan",doc:pplDaySheet(d,pplPrSh,pplPrAll),file:`Machine-plan-${d}${pplPrAll!=="vmc"?"-"+pplPrAll:""}${pplPrSh?"-"+pplPrSh:""}.pdf`,extra:seg,
     note:(pplDaySheet.last&&!pplDaySheet.last.nJob&&pplDaySheet.last.nWt?`<b style="color:var(--t-b42318,#b42318)">No VMC program is marked ready yet</b>, so all ${pplDaySheet.last.nWt} VMC jobs are listed in red as PROGRAM NOT READY. The VMC / Programming HOD marks them in Project planning &gt; HOD board &gt; ✓ Program ready. `:"")+"Filled from the plan of this day in Project planning. <b>Tap any box to change or add text before printing</b> (a blank line under each machine is for extra jobs). Changes are on this paper only; the plan itself is not changed."};
   const dv=docPv(o),pp=dv.querySelector("[data-pvbox] .paper");pp.querySelectorAll(".dps td,.dps .dbh span,.dps .dsum,.dps .dmt b").forEach(x=>{if(x.querySelector(".dbx")||x.closest(".dth"))return;x.contentEditable="true";x.spellcheck=false});
   pp.addEventListener("input",()=>{o.doc=pp.innerHTML.replace(/ contenteditable="true"| spellcheck="false"/g,"")})}
-document.addEventListener("click",e=>{const b=e.target.closest&&e.target.closest("[data-pplprs]");if(b){pplPrintDay(b.dataset.pplprs);return}const ba=e.target.closest&&e.target.closest("[data-pplpra]");if(ba){pplPrintDay(null,+ba.dataset.pplpra);return}if(e.target.closest&&e.target.closest("#ppl-dprint"))pplPrintDay()});
+document.addEventListener("click",e=>{const b=e.target.closest&&e.target.closest("[data-pplprs]");if(b){pplPrintDay(b.dataset.pplprs);return}const ba=e.target.closest&&e.target.closest("[data-pplpra]");if(ba){pplPrintDay(null,ba.dataset.pplpra);return}if(e.target.closest&&e.target.closest("#ppl-dprint"))pplPrintDay()});
 /* BOM upload (owner 2026-12-09 "option to upload bom, and prefill description and sizes", "operations drawn directly based on plate description",
    "it will have description, size, qty, operation and its hours"): our own BOM sheet, one row per plate: Plate description, Size (L x W x T mm), Qty,
    then one column per plate operation (Masters order) holding its hours ("y" = done, hours not known yet; empty = not done on this plate).
