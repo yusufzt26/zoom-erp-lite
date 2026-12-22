@@ -92,7 +92,7 @@ console.log("jwplan ok");
   assert.deepEqual(r.work(row), { s: 4204 });
   assert.deepEqual(r.work({ c: J[0], l: J[0].lines[0], jp: { w: { s: 10 } } }), { s: 10 });
 }
-assert.ok(app.includes('${tb("enq","📨 Enquiry",EQ.length)}'));
+assert.ok(app.includes('${tb("enq","📨 Enquiry",eqn)}'));
 assert.ok(app.includes('const jwpEd=()=>!!me&&(isRole("Admin","Director")||jwpHod()||(p2Sales()&&(userPlant()===JWP_PL||!userPlant())));'));
 assert.ok(app.includes("function jwpShiftDoc(d,k){") && app.includes('data-jwpprint="1"'));
 assert.ok(app.includes("+l.rate||jwpBillRate(c,i)||jwRateFor(c.cust,l.process)")); // Send & bill takes the plan's value per piece
@@ -120,3 +120,23 @@ assert.ok(app.includes("if(JW&&!s.done&&JW.S.has(s))return;") && app.includes("i
 assert.ok(app.includes("pplLoad(pplWk,7,false,1)") && app.includes("pplLoad(pplMo,n,false,1)") && app.includes("pplLoad(d,1,false,1)"));
 assert.ok(app.includes('if(pid==="§JW"){jwpMoveWin(') && app.includes('data-jwpml="${esc(j.jw)}"'));
 console.log("jwplan machine load ok");
+// search + filters on every Plant 1 list, newest first (owner 2026-12-22)
+assert.ok(app.includes('const JWP_FT={enq:"c",data:"cgpd",prog:"cgpd",plan:"cgpd",pl:"cmogpd",mac:"cmopd",done:"cmo"};'));
+assert.ok(app.includes("function jwpFit(r,q,st,t){") && app.includes("${tabs}${jwpFlHTML(R,EQ,MS)}${body}") && app.includes("jwpMacHTML(Q,MS,ED,q,t)") && app.includes("jwpEnqHTML(pplQ,ph,jwpFl.c)"));
+assert.ok(app.includes('let jwpFl={c:"",m:"",o:"",g:"",p:"",d:""},jwpSo="new";') && app.includes("G.done.slice().sort((a,b)=>String(b.jp.done).localeCompare(String(a.jp.done))||nwd(a,b))"));
+assert.ok(app.includes('id="ppl-mlq"') && app.includes("function pplMLDim(B){"));
+{
+  const fn = n => { const a = app.indexOf("function " + n + "("); let d = 0, i = app.indexOf("{", a); for (; i < app.length; i++) { if (app[i] === "{") d++; else if (app[i] === "}" && !--d) break } return app.slice(a, i + 1) };
+  const fit = new Function("V", "Fl", `const key=s=>String(s??"").toUpperCase().replace(/\\s+/g," ").trim(),jwLbl=c=>"JW-"+c.no,jwpPr=jp=>+jp.pr||3,pplAdd=(iso,n)=>{const d=new Date(iso+"T00:00:00Z");d.setUTCDate(d.getUTCDate()+n);return d.toISOString().slice(0,10)};
+    const JWP_FT={data:"cgpd",pl:"cmogpd"};let jwpV=V,jwpFl=Fl;${fn("jwpFit")};return jwpFit`);
+  const r = { c: { no: 5, cust: "ACME" }, i: 0, l: { desc: "CORE" }, jp: { mac: "M01", who: "RAM", cam: "SNEHAL", pr: 2, due: "2026-12-25" } };
+  const F0 = { c: "", m: "", o: "", g: "", p: "", d: "" };
+  assert.equal(fit("pl", F0)(r, "ACM", "Planned", "2026-12-22"), true);
+  assert.equal(fit("pl", F0)(r, "XYZ", "Planned", "2026-12-22"), false);
+  assert.equal(fit("pl", { ...F0, m: "M02" })(r, "", "Planned", "2026-12-22"), false);
+  assert.equal(fit("data", { ...F0, m: "M02" })(r, "", "Planned", "2026-12-22"), true); // no machine filter on this tab
+  assert.equal(fit("pl", { ...F0, d: "7" })(r, "", "Planned", "2026-12-22"), true);
+  assert.equal(fit("pl", { ...F0, d: "late" })(r, "", "Planned", "2026-12-22"), false);
+  assert.equal(fit("pl", { ...F0, p: "2", g: "SNEHAL", o: "RAM", c: "ACME" })(r, "", "", "2026-12-22"), true);
+}
+console.log("jwplan filters ok");
