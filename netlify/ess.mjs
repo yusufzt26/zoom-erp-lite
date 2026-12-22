@@ -157,6 +157,16 @@ export function shopGate(R, e, dep) {
   if (/vmc/i.test(String(dep || "")) || /vmc/i.test(String((e && e.dept) || ""))) return { ok: false, why: R && R.next ? `Your shift on ${R.next.mac} starts at ${R.next.s}` : "No machine for you in this shift", mac: R && R.next ? R.next.mac : "" };
   return { ok: true, why: "", mac: "" };
 }
+// Hold (owner 2026-12-22 "in between, add HOLD, reason for hold is required, for every user"): a started job held with a reason.
+// The operator's hold is a.ph {at, d, why} on the opj record (a.re {at, of} = started again); the ERP's is the step's s.ph {at, why, by}.
+// The newest hold still open counts: an ERP hold ends when the operator starts again after it; an operator hold ends when the ERP ended it (s.phl at).
+export function mjobHold(s, a) {
+  if (s && s.done) return null; const L = (s && s.phl) || [], c = [];
+  if (a && a.ph && !L.some((h) => h && h.at === a.ph.at)) c.push({ at: String(a.ph.at || ""), why: String(a.ph.why || ""), by: String(a.n || "") });
+  if (s && s.ph && !(a && a.re && String(a.re.at) > String(s.ph.at || ""))) c.push({ at: String(s.ph.at || ""), why: String(s.ph.why || ""), by: String(s.ph.by || "") });
+  return c.sort((x, y) => y.at.localeCompare(x.at))[0] || null;
+}
+export const holdWhy = (v) => { const w = String(v || "").replace(/\s+/g, " ").trim().slice(0, 200); return w.length >= 3 ? w : ""; };
 export function mjobState(s, a) { if (s && s.done) return "done"; if ((s && s.opDone) || (a && a.dn)) return "said"; if ((s && s.st) || (a && a.st)) return "run"; return ""; }
 
 export const PG_OFF = "This is turned off for you in MY ZT. Speak to HR.";
@@ -399,7 +409,7 @@ export function essApi(ctx) {
       ]);
       const SM = new Map(); P.forEach((r) => (r.steps || []).forEach((s) => { if (s && s.id) SM.set(String(s.id), s); }));
       const AM = new Map(AC.map((r) => [String(r.data.sid), r.data]));
-      R.vis.forEach((v) => v.J.forEach((j) => { if (!j.sid) return; const s = SM.get(j.sid), a = AM.get(j.sid); j.st = mjobState(s, a); if (!s) j.gone = 1; if (j.kept && j.st === "done") j.drop = 1;
+      R.vis.forEach((v) => v.J.forEach((j) => { if (!j.sid) return; const s = SM.get(j.sid), a = AM.get(j.sid); j.st = mjobState(s, a); const hd = j.st === "run" ? mjobHold(s, a) : null; if (hd) j.hold = hd; else delete j.hold; if (!s) j.gone = 1; if (j.kept && j.st === "done") j.drop = 1;
         if (j.st === "said") j.act = (a && a.dn && a.dn.act) || (s && s.opDone && s.opDone.act) || ""; if (j.st === "done") j.act = (s && s.act) || ""; }));
     }
     R.vis.forEach((v) => { v.J = v.J.filter((j) => !j.drop); });
@@ -413,7 +423,10 @@ export function essApi(ctx) {
     const ex = (await one("opj", "a|" + job.sid)) || {}, at = new Date().toISOString(), ist = new Date(Date.now() + 330 * 60000);
     const a = { ...ex, id: "a|" + job.sid, sid: job.sid, p: job.p, pl: job.pl || "", op: job.op || "", h: job.h || 0, eid: String(e.id), n: e.name || "", mac: (slot && slot.mac) || job.mac || "", date: (slot && slot.date) || ist.toISOString().slice(0, 10), sh: (slot && slot.sh) || "" };
     if (via) a.via = via; else delete a.via;
+    if (act === "hold") { a.ph = { at, d: ist.toISOString().slice(0, 10), why: holdWhy(b.why) }; await put("opj", a.id, a, by); return; }
+    if (act === "start" && job.hold) { delete a.ph; a.re = { at, of: job.hold.at }; await put("opj", a.id, a, by); return; }
     if (!a.st) a.st = { at, d: ist.toISOString().slice(0, 10), t: ist.toISOString().slice(11, 16) };
+    if (act === "done") delete a.ph;
     if (act === "done") a.dn = { at, act: hr(b.run), set: hr(b.set) };
     await put("opj", a.id, a, by);
   }
@@ -456,7 +469,7 @@ export function essApi(ctx) {
     const L = R.filter((r) => r.s && r.s.id && !skip.has(String(r.s.id)) && whoIs(r.s.who, e, E)).map((r) => ({ p: String(r.p), sid: String(r.s.id), pl: String(r.s.plate || ""), op: String(r.s.op || ""), mac: String(r.s.mac || ""), h: +r.s.hrs || 0, ps: r.s.ps || "", pe: r.s.pe || "", s: r.s }))
       .sort((a, b) => String(a.s.st ? "0" : "1").localeCompare(b.s.st ? "0" : "1") || (a.s.pri ?? 999) - (b.s.pri ?? 999) || String(a.ps).localeCompare(String(b.ps))).slice(0, 40);
     const AC = L.length ? new Map((await q("SELECT data FROM records WHERE coll='opj' AND NOT deleted AND id=ANY($1)", [L.map((x) => "a|" + x.sid)])).map((r) => [String(r.data.sid), r.data])) : new Map();
-    return L.map(({ s, ...x }) => { const a = AC.get(x.sid), st = mjobState(s, a); return { ...x, st, late: !!(x.pe && x.pe < t), act: st === "said" ? (a && a.dn && a.dn.act) || (s.opDone && s.opDone.act) || "" : "" }; });
+    return L.map(({ s, ...x }) => { const a = AC.get(x.sid), st = mjobState(s, a), hold = st === "run" ? mjobHold(s, a) : null; return { ...x, st, ...(hold ? { hold } : {}), late: !!(x.pe && x.pe < t), act: st === "said" ? (a && a.dn && a.dn.act) || (s.opDone && s.opDone.act) || "" : "" }; });
   }
   async function shop(u, path, m, req, url) {
     if (!u.dept) return json({ error: "This shop PC login has no department. Ask the Admin to set it in Users & rights." }, 400);
@@ -471,13 +484,15 @@ export function essApi(ctx) {
       return json({ name: r.e.name, code: r.e.code || "", mjob: mj, steps: await shopSteps(r.e, r.E, skip) });
     }
     if (path === "floor/act" && m === "POST") {
-      const b = await body(req), sid = String((b && b.sid) || ""), act = String((b && b.act) || ""); if (!sid || !["start", "done"].includes(act)) return json({ error: "Bad request" }, 400);
+      const b = await body(req), sid = String((b && b.sid) || ""), act = String((b && b.act) || ""); if (!sid || !["start", "hold", "done"].includes(act)) return json({ error: "Bad request" }, 400);
+      if (act === "hold" && !holdWhy(b.why)) return json({ error: "Write the reason for the hold." }, 400);
       const r = await shopOne(u, b.eid); if (r.error) return json({ error: r.error }, 403);
       const e = r.e, mj = await mjobFor(e, true); let job = null, slot = null; (mj ? mj.vis : []).forEach((v) => v.J.forEach((j) => { if (j.sid === sid) { job = j; slot = v; } }));
       if (!job) job = (await shopSteps(e, r.E, new Set())).find((x) => x.sid === sid) || null;
       if (!job) return json({ error: "This job is not yours in this shift any more. Tap Refresh." }, 400);
       if (job.st === "done") return json({ error: "Your HOD has already marked this job done." }, 400);
-      if (act === "start" && job.st) return json({ error: "Already started." }, 400);
+      if (act === "start" && job.st && !job.hold) return json({ error: "Already started." }, 400);
+      if (act === "hold" && (job.st !== "run" || job.hold)) return json({ error: job.hold ? "Already on hold." : "Start the job first." }, 400);
       await opjPut(e, job, slot, act, b, `${u.name} for ${label(e)}`, u.name);
       return json({ ok: true });
     }
@@ -682,10 +697,12 @@ export function essApi(ctx) {
     // ▶ Start / ✓ Done on a job of the shift on show now; kept apart from the plan ("a|<step>"), the planner / HOD browsers copy it onto the step
     if (path === "ess/mjob" && m === "POST") {
       if (!pgOn(e, "mjob")) return json({ error: PG_OFF }, 403);
-      const b = await body(req), sid = String((b && b.sid) || ""), act = String((b && b.act) || ""); if (!sid || !["start", "done"].includes(act)) return json({ error: "Bad request" }, 400);
+      const b = await body(req), sid = String((b && b.sid) || ""), act = String((b && b.act) || ""); if (!sid || !["start", "hold", "done"].includes(act)) return json({ error: "Bad request" }, 400);
+      if (act === "hold" && !holdWhy(b.why)) return json({ error: "Write the reason for the hold." }, 400);
       const M = await mjobFor(e); let job = null, slot = null; (M ? M.vis : []).forEach((v) => v.J.forEach((j) => { if (j.sid === sid) { job = j; slot = v; } }));
       if (!job) return json({ error: "This job is not on your machine in this shift any more. Pull down to refresh." }, 400);
       if (job.st === "done") return json({ error: "Your HOD has already marked this job done." }, 400);
+      if (act === "hold" && (job.st !== "run" || job.hold)) return json({ error: job.hold ? "Already on hold." : "Start the job first." }, 400);
       await opjPut(e, job, slot, act, b, by, "");
       return json({ ok: true, mjob: await mjobFor(e) });
     }
