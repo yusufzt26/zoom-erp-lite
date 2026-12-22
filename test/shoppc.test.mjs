@@ -87,6 +87,15 @@ assert.equal((await call("VMC-PC", "floor/act", { eid: "E1", sid: "s2", act: "st
 assert.equal((await call("VMC-PC", "floor/act", { eid: "E1", sid: "s1", act: "start" })).s, 200);
 let a = (await sql("SELECT data,updated_by FROM records WHERE coll='opj' AND id='a|s1'"))[0]; assert.equal(a.data.eid, "E1"); assert.equal(a.data.via, "VMC-PC"); assert.equal(a.data.mac, "VMC 3"); assert.ok(a.data.st); assert.match(a.updated_by, /VMC-PC for Ravi Patil/);
 assert.equal((await call("VMC-PC", "floor/act", { eid: "E1", sid: "s1", act: "start" })).s, 400, "already started");
+// Hold (owner 2026-12-22): reason needed, held job shows its reason, Start again resumes
+assert.equal((await call("VMC-PC", "floor/act", { eid: "E1", sid: "s1", act: "hold", why: " " })).s, 400, "hold needs a reason");
+assert.equal((await call("VMC-PC", "floor/act", { eid: "E1", sid: "s1", act: "hold", why: "Waiting for cutter" })).s, 200);
+assert.equal((await call("VMC-PC", "floor/act", { eid: "E1", sid: "s1", act: "hold", why: "again" })).s, 400, "already on hold");
+let hj = (await call("VMC-PC", "floor/jobs?eid=E1")).j.mjob.vis[0].J[0]; assert.equal(hj.st, "run"); assert.equal(hj.hold.why, "Waiting for cutter");
+assert.equal((await call("VMC-PC", "floor/act", { eid: "E1", sid: "s1", act: "start" })).s, 200, "Start again after a hold");
+hj = (await call("VMC-PC", "floor/jobs?eid=E1")).j.mjob.vis[0].J[0]; assert.equal(hj.hold, undefined);
+a = (await sql("SELECT data FROM records WHERE coll='opj' AND id='a|s1'"))[0].data; assert.equal(a.ph, undefined); assert.ok(a.re && a.re.of);
+assert.equal((await call("VMC-PC", "floor/act", { eid: "E1", sid: "s1", act: "hold", why: "Power cut" })).s, 200);
 assert.equal((await call("VMC-PC", "floor/act", { eid: "E1", sid: "s1", act: "done", run: "5.5", set: "1" })).s, 200);
 a = (await sql("SELECT data FROM records WHERE coll='opj' AND id='a|s1'"))[0].data; assert.equal(a.dn.act, "5.5"); assert.equal(a.dn.set, "1");
 assert.equal((await call("VMC-PC", "floor/jobs?eid=E1")).j.mjob.vis[0].J[0].st, "said");

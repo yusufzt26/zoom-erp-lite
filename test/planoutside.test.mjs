@@ -29,7 +29,7 @@ assert.ok(body("function pplOutBack(c,date){", "/* the send-outside window").inc
 assert.ok(body("function pplOutChallan(pid,sid){", "/* challan saved").includes("ppl:{p:p.id,sid:x.id}"), "challan lines carry the plan step");
 assert.ok(app.includes('A(on,"Plan jobs to send outside","grn"') && app.includes('A(on,"Outside jobs: choose the vendor","ppl"'), "store and project / design person get it in To clear");
 // HOD board: send outside (highlighted when the machine queue pushed it), planner sees it
-const HOD = body("function pplHodDeptHTML(){", "function pplHodEdit(");
+const HOD = body("function pplHodDeptHTML(no){", "function pplHodEdit(");
 assert.ok(HOD.includes("data-hodout") && HOD.includes("Machine full +") && HOD.includes("data-hodin"), "HOD board send outside / bring back in");
 assert.ok(app.includes('if(hod&&!why){toast("Say why it goes outside");return}'), "HOD says why");
 assert.ok(body("function pplMovesHTML(){", "function pplMovesSeen(").includes('m.kind==="out"'), "planner sees jobs sent outside");
