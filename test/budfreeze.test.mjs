@@ -14,7 +14,7 @@ assert.ok(!/for\(const p of saved\)/.test(bih) && bih.includes('idx("saved:bih"'
 assert.ok(/function budPoChip\(p\)\{[^\n]*budCalc\(\)\.over/.test(app), "the over-budget chip still reads the budget figures");
 console.log("budfreeze ok");
 // speed quick fixes 1-3 (owner 2026-12-07 picked option A)
-assert.ok(app.includes("let stkN=200,slipN=100;") && app.includes("L.slice(0,stkN)") && app.includes("byNew(slips).slice(0,slipN)"), "stock register and slips show a page at a time");
+assert.ok(app.includes("let stkN=200,slipN=100;") && app.includes("L.slice(0,stkN)") && app.includes("byNew(SL).slice(0,slipN)"), "stock register and slips show a page at a time");
 assert.ok(app.includes('$("#stk-q").oninput=()=>{stkN=200;renderStock()}') && app.includes("data-stkmore") && app.includes("data-slipmore"), "search looks at all items, Show more adds rows");
 assert.ok(app.includes('function movements(){const c=IDX["*mv"]') && app.includes('function stockItems(){const c=IDX["*stk"]') && app.includes('delete IDX["*mv"];delete IDX["*stk"];'), "stock movements and balances worked out once per update, dropped on any data change");
 assert.ok(app.includes("setTimeout(()=>renderBadges(true),0)") && /function renderBadges\(soft\)\{\n  if\(!me\)return;const sig=DGEN\+/.test(app), "switching page reuses the badge counts while nothing changed");
