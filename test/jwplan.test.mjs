@@ -1,0 +1,142 @@
+// node test/jwplan.test.mjs : Planning > "Job work plan" for Plant 1 (owner 2026-12-22 "for plant 1 since it is only doing job works, we would like
+// to add a job planning tab for plant 1 for job works"; flow: inward -> data -> programming -> program ready -> one of the 5 machines by size)
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+
+const app = readFileSync(new URL("../app.html", import.meta.url), "utf8");
+const src = app.slice(app.indexOf("const JWP_PL="), app.indexOf("let jwpV="));
+assert.ok(src.length > 2000);
+
+const run = (jwins, macs, steps, M) => new Function("jwins", "macs", "steps", "M", `let DGEN=1,curPlant="P1";const me={name:"Raja N",role:"Department head",dept:"GUN DRILLING"};
+  const today=()=>"2026-12-22",key=x=>String(x||"").toUpperCase().replace(/[^A-Z0-9]+/g," ").trim(),idx=(n,a,b)=>b(a),pplMacN=m=>m.name+" ("+m.code+")",
+  pplMacFind=(n,pl)=>macs.filter(m=>pplMacN(m)===n||m.name===n),pplD=d=>d,pplDiff=(a,b)=>Math.round((Date.parse(a)-Date.parse(b))/864e5),pplW1=s=>key(String(s).split(" ")[0]),
+  jwOutPend=c=>c.lines.map((l,i)=>(+l.qty||0)-((c.sent||[])[i]||0)),p2Rows=()=>steps,isRole=()=>false,has=()=>false,pplEd=()=>false,pplSee=()=>false,p2Sales=()=>false,userPlant=()=>"P1",emps=[],deals=[],pplAdd=(iso,n)=>{const d=new Date(iso+"T00:00:00Z");d.setUTCDate(d.getUTCDate()+n);return d.toISOString().slice(0,10)},
+  gdRate=(c,t)=>({rate:t==="Cooling holes"?2:t==="Counter"?50:0}),gdMinFor=()=>0;
+  ${src};return{rows:jwpRows(),Q:jwpQueue(),min:jwpMin,stage:jwpStage,macs:jwpMacs(),st:jwpSt,jobMin:jwpJobMin,hrs:jwpHrs,valAuto:jwpValAuto,val:jwpVal,ed:jwpEd}`)(jwins, macs, steps, M);
+
+const macs = [{ name: "ZONJET-15-1612", code: "M01", type: "Gun drilling", plant: "P1", dept: "GUN DRILLING" }, { name: "ENS", code: "M07", type: "Compressor", plant: "P1" },
+  { name: "RESHAPNING", code: "M06", type: "DRILL GRANDING", plant: "P1" }, { name: "VANTO V3-1818S", code: "M05", type: "Gun drilling", plant: "P1" }, { name: "VMC 1", code: "V1", type: "VMC", plant: "P2" }];
+const G1 = "ZONJET-15-1612 (M01)";
+const jw = [
+  { no: "Z/1", plant: "P1", date: "2026-12-20", cust: "A", lines: [{ desc: "SHAFT", qty: 2, jp: { data: "2026-12-20", prog: "2026-12-21", mac: G1, hrs: 2, pr: 2, w: { s: 650 } } }, { desc: "PLATE", qty: 1 }] },
+  { no: "Z/2", plant: "P1", date: "2026-12-21", cust: "B", lines: [{ desc: "CORE", qty: 1, jp: { data: "2026-12-21", prog: "2026-12-21", mac: G1, hrs: 4, pr: 1, due: "2026-12-22" } }] },
+  { no: "Z/3", plant: "P1", date: "2026-12-21", cust: "C", lines: [{ desc: "BLOCK", qty: 1, jp: { data: "2026-12-21" } }, { desc: "SENT", qty: 1, jp: { mac: G1, hrs: 9 } }], sent: [0, 1] },
+  { no: "Z/4", plant: "P2", date: "2026-12-21", cust: "D", lines: [{ desc: "OTHER PLANT", qty: 1 }] },
+  { no: "Z/5", plant: "P1", date: "2026-12-19", cust: "E", lines: [{ desc: "RUNNING", qty: 1, jp: { data: "2026-12-19", prog: "2026-12-19", mac: G1, hrs: 3, pr: 5, st: new Date(Date.now() - 36e5).toISOString() } }] },
+];
+const p2 = [{ p: { id: "ZT2424", plant: "P2" }, s: { id: "s1", op: "Gun drilling", plate: "Core", mac: G1, hrs: 5, ps: "2026-12-21" }, pr: 3, tp: "P1" }];
+const r = run(jw, macs, p2, {});
+// one job per Plant 1 inward line still with us; a line sent back and the other plant's inward are not jobs
+assert.deepEqual(r.rows.map(x => x.l.desc), ["SHAFT", "PLATE", "CORE", "BLOCK", "RUNNING"]);
+assert.deepEqual(r.rows.map(x => r.stage(x.jp)), ["pl", "data", "pl", "prog", "pl"]);
+// the owner's job sheet: 650 mm straight = 33 min
+assert.equal(r.min({ s: 650 }), 33);
+assert.equal(r.min({ s: 100, c: 2, set: 1 }), 5 + 10 + 30);
+// work content is per piece (owner 2026-12-22): SHAFT 650 mm x 2 pcs = 66 min, hours follow it until typed
+assert.equal(r.jobMin({ c: jw[0], l: jw[0].lines[0], jp: { w: { s: 650 } }, q: 2 }), 66);
+assert.equal(r.hrs({ c: jw[0], l: jw[0].lines[0], jp: { w: { s: 600 } }, q: 2 }), 1);
+assert.equal(r.hrs({ c: jw[0], l: jw[0].lines[0], jp: { w: { s: 600 }, hrs: 3, hrsM: 1 }, q: 2 }), 3);
+// invoice value per piece: quoted rate, else work content x gun drilling rates, typed value wins
+assert.deepEqual(r.valAuto("A", { s: 650, c: 2 }, null), { v: 1400, src: "gun drilling rates" });
+assert.equal(r.valAuto("A", { s: 650 }, { d: { no: 7, pre: "ZQ-" }, l: { rate: 2351 } }).v, 2351);
+assert.deepEqual(r.val({ c: jw[0], l: jw[0].lines[0], jp: { w: { s: 100 }, val: 999, valM: 1 } }), { v: 999, src: "typed" });
+// who changes the plan (owner 2026-12-22 "admin and HOD and sales"): the gun drilling HOD here; Store / GRN users only view
+assert.equal(r.ed(), false); // the stub isRole() is false for everyone
+// gun drills only (compressor + drill regrinding left out), gun drills first
+assert.deepEqual(r.macs.map(m => m.code), ["M01", "M05"]);
+// queue: running first, then priority (1 Top), then priority 2, then the Plant 2 step (Normal)
+const L = r.Q.by.get(G1);
+assert.deepEqual(L.map(it => it.r ? it.r.l.desc : it.x.p.id), ["RUNNING", "CORE", "SHAFT", "ZT2424"]);
+for (let i = 1; i < L.length; i++) assert.ok(L[i].s >= L[i - 1].e - 1, "no overlap on one machine");
+// 20 machine hours a day by default: 4 h of work = 4.8 clock hours
+const core = L[1]; assert.equal(Math.round((core.e - core.s) / 36e5 * 10) / 10, 4.8);
+{const x = { jp: { mac: G1, hrs: 1, prog: "2026-12-01", due: "2026-12-20" } }; assert.equal(r.st(x, "2026-12-19", { at: new Map([[x, { e: Date.parse("2026-12-23T12:00:00") }]]) })[0], "Will be late 3 d");
+ assert.equal(r.st(x, "2026-12-19", { at: new Map([[x, { e: Date.parse("2026-12-19T12:00:00") }]]) })[0], "Planned");
+ assert.equal(r.st({ jp: { data: "2026-12-01" } }, "2026-12-19", r.Q)[0], "Programming"); assert.equal(r.st({ jp: {} }, "2026-12-19", r.Q)[0], "Waiting for data");
+ assert.equal(r.st({ jp: { mac: G1, hrs: 2 } }, "2026-12-19", { at: new Map() })[0], "Planned · program not ready");}
+// hours per day from the settings
+const r2 = run(jw, macs, p2, { jwpH: 24 }); const c2 = r2.Q.by.get(G1)[1]; assert.equal(Math.round((c2.e - c2.s) / 36e5), 4);
+
+// wiring: tab in Project planning (first for Plant 1), desk button, saves on the inward line, speed limits
+assert.ok(app.includes('if(jwpSee())T.splice(curPlant===JWP_PL?0:T.length,0,["jwp","🔧 Job work plan"]);'));
+assert.ok(app.includes('pplTab==="jwp"?jwpHTML():'));
+assert.ok(app.includes('const pplTab0=()=>curPlant===JWP_PL&&jwpSee()?"jwp":'));
+assert.ok(app.includes('id="btn-jwd-plan"') && app.includes('$("#btn-jwd-plan").onclick=()=>{pplTab="jwp";show("ppl")};'));
+assert.ok(/function jwpRows\(\)\{const g=DGEN\+"\|"\+today\(\);if\(jwpRows\.g===g/.test(app)); // worked out once per data change
+assert.ok(app.includes('const N0=ph?30:100,V=L.slice(0,limN("jwp"+jwpV,N0));'));
+assert.ok(app.includes("L.slice(0,15).map(li)"));
+console.log("jwplan ok");
+
+// Enquiry stage (owner 2026-12-22 "jobs for which rfq received, but job is not in inwards, will be in enquiry stage only")
+{
+  const src2 = app.slice(app.indexOf("const JWP_RX="), app.indexOf("function jwpEnqHTML("));
+  const e = new Function("deals", "jwins", `let DGEN=1;const JWP_PL="P1",today=()=>"2026-12-22",key=x=>String(x||"").toUpperCase().replace(/[^A-Z0-9]+/g," ").trim(),
+    pplAdd=(iso,n)=>{const d=new Date(iso+"T00:00:00Z");d.setUTCDate(d.getUTCDate()+n);return d.toISOString().slice(0,10)},JWP_W=[["s","Straight holes","mm"],["c","Counter holes","Nos"]],
+    jwpMin=w=>w?Math.round((+w.s||0)/20+(+w.c||0)*5):0;${src2};return{parse:jwpParse,enq:jwpEnq(),quote:jwpQuote,work:jwpWork}`);
+  const D = [
+    { no: 1012, plant: "P1", stage: "Enquiry", date: "2026-12-20", cust: "SAI GANESH TOOLING", lines: [{ qty: 1, desc: "SGT 607 CORE PLATE\nSTRAIGHT HOLES : 3929 MM\nBAFFLE HOLES : 1954 MM\nCOUNTER : 50 NOS\nLIFTING HOLES : 08 NOS\nTAPPING : 12 NOS" }] },
+    { no: 1011, plant: "P1", stage: "Quotation sent", date: "2026-12-19", cust: "MARCOPOLO", lines: [{ qty: 1, desc: "270968 CORE PLATE\nSTRAIGHT HOLES : 4,204 MM" }, { qty: 1, desc: "270968 CAVITY PLATE\nRELIEF HOLES : 3274 MM" }] },
+    { no: 900, plant: "P1", stage: "Lost", date: "2026-12-19", cust: "X", lines: [{ desc: "LOST PART" }] },
+    { no: 901, plant: "P2", stage: "Enquiry", date: "2026-12-19", cust: "X", lines: [{ desc: "MOULD" }] },
+    { no: 800, plant: "P1", stage: "Enquiry", date: "2026-05-01", cust: "OLD", lines: [{ desc: "TOO OLD" }] },
+  ];
+  const J = [{ no: "Z/1", plant: "P1", date: "2026-12-21", cust: "MARCOPOLO", lines: [{ desc: "270968 CORE PLATE", qty: 1 }] }];
+  const r = e(D, J);
+  assert.deepEqual(r.parse(D[0].lines[0].desc), { s: 3929, b: 1954, c: 50, l: 8, t: 12 });
+  assert.deepEqual(r.parse("270968 CORE PLATE\nSTRAIGHT HOLES : 4,204 MM"), { s: 4204 });
+  assert.equal(r.parse("SHAFT"), null);
+  // enquiries = quote lines whose part has not come in yet (Lost, Plant 2 and older than 120 days left out)
+  assert.deepEqual(r.enq.map(x => x.d.no + " " + x.p), ["1012 SGT 607 CORE PLATE", "1011 270968 CAVITY PLATE"]);
+  // the inward line takes the quote's work content until it is typed in the plan
+  const row = { c: J[0], l: J[0].lines[0], jp: {} };
+  assert.deepEqual(r.work(row), { s: 4204 });
+  assert.deepEqual(r.work({ c: J[0], l: J[0].lines[0], jp: { w: { s: 10 } } }), { s: 10 });
+}
+assert.ok(app.includes('${tb("enq","📨 Enquiry",eqn)}'));
+assert.ok(app.includes('const jwpEd=()=>!!me&&(isRole("Admin","Director")||jwpHod()||(p2Sales()&&(userPlant()===JWP_PL||!userPlant())));'));
+assert.ok(app.includes("function jwpShiftDoc(d,k){") && app.includes('data-jwpprint="1"'));
+assert.ok(app.includes("+l.rate||jwpBillRate(c,i)||jwRateFor(c.cust,l.process)")); // Send & bill takes the plan's value per piece
+console.log("jwplan enquiry ok");
+// Machine load (owner 2026-12-22 picked "Yes, like the mockup"): job work + Plant 2 steps on the gun drills at the queue's times, split by day and shift
+{
+  const fn = n => { const a = app.indexOf("function " + n + "("); let d = 0, i = app.indexOf("{", a); for (; i < app.length; i++) { if (app[i] === "{") d++; else if (app[i] === "}" && !--d) break } return app.slice(a, i + 1) };
+  const src3 = fn("jwpLoadAdd");
+  const run3 = (Q, days, SH) => new Function("Q", "days", "SH", `const jwpH=()=>20,jwpSee=()=>true,jwLbl=c=>"JW-"+c.no,jwpPr=jp=>+jp.pr||3,pplPri=()=>3,pplAlOk=()=>true,jwpMacs=()=>[{code:"M01"},{code:"M02"}],pplMacN=m=>m.code;
+    ${src3};const by=new Map();jwpLoadAdd({Q,S:new Set()},days,by,SH);return by`)(Q, days, SH);
+  const t0 = new Date("2026-12-22T08:00:00").getTime(), hr = 24 / 20 * 36e5;
+  const r = { c: { no: 7, cust: "ACME" }, i: 0, l: { desc: "CORE PLATE\nSTRAIGHT HOLES : 400 MM" }, jp: { pr: 2 } };
+  const x = { p: { id: "ZT2400" }, s: { id: "s1", plate: "CAVITY", op: "Gun drilling", ps: "2026-12-23" } };
+  const Q = { by: new Map([["M01", [{ r, s: t0, e: t0 + 20 * hr, hrs: 20 }, { x, s: t0 + 20 * hr, e: t0 + 25 * hr, hrs: 5 }]]]) };
+  const SH = [["Day", "08:00", "20:00"], ["Night", "20:00", "08:00"]];
+  const by = run3(Q, ["2026-12-22", "2026-12-23"], SH), o = by.get("M01");
+  assert.deepEqual(o.h.map(h => Math.round(h * 10) / 10), [20, 5]); // 20 work hours = 24 clock hours; then 5 h of the Plant 2 step
+  const J = o.j[0];
+  assert.deepEqual(J.map(j => [j.jw || j.p, j.sh, Math.round(j.h * 10) / 10]), [["7|0", "Day", 10], ["7|0", "Night", 10]]);
+  assert.equal(J[0].p, "ACME"); assert.equal(J[0].plate, "CORE PLATE"); assert.equal(J[0].op, "JW-7"); // Plant 1 jobs go by customer + job name (owner 2026-12-22) assert.equal(J[0].pr, 2);
+  assert.deepEqual(o.j[1].map(j => [j.p, j.sid, j.sh, j.jw || ""]), [["ZT2400", "s1", "Day", ""]]);
+  assert.ok(by.has("M02")); // every gun drill gets a row, free or not
+}
+assert.ok(app.includes("if(JW&&!s.done&&JW.S.has(s))return;") && app.includes("if(JW)jwpLoadAdd(JW,days,by,SH);")); // Plant 2 steps from the queue, not twice
+assert.ok(app.includes("pplLoad(pplWk,7,false,1)") && app.includes("pplLoad(pplMo,n,false,1)") && app.includes("pplLoad(d,1,false,1)"));
+assert.ok(app.includes('if(pid==="§JW"){jwpMoveWin(') && app.includes('data-jwpml="${esc(j.jw)}"'));
+console.log("jwplan machine load ok");
+// search + filters on every Plant 1 list, newest first (owner 2026-12-22)
+assert.ok(app.includes('const JWP_FT={enq:"c",data:"cgpd",prog:"cgpd",plan:"cgpd",pl:"cmogpd",mac:"cmopd",done:"cmo"};'));
+assert.ok(app.includes("function jwpFit(r,q,st,t){") && app.includes("${tabs}${jwpFlHTML(R,EQ,MS)}${body}") && app.includes("jwpMacHTML(Q,MS,ED,q,t)") && app.includes("jwpEnqHTML(pplQ,ph,jwpFl.c)"));
+assert.ok(app.includes('let jwpFl={c:"",m:"",o:"",g:"",p:"",d:""},jwpSo="new";') && app.includes("G.done.slice().sort((a,b)=>String(b.jp.done).localeCompare(String(a.jp.done))||nwd(a,b))"));
+assert.ok(app.includes('id="ppl-mlq"') && app.includes("function pplMLDim(B){"));
+{
+  const fn = n => { const a = app.indexOf("function " + n + "("); let d = 0, i = app.indexOf("{", a); for (; i < app.length; i++) { if (app[i] === "{") d++; else if (app[i] === "}" && !--d) break } return app.slice(a, i + 1) };
+  const fit = new Function("V", "Fl", `const key=s=>String(s??"").toUpperCase().replace(/\\s+/g," ").trim(),jwLbl=c=>"JW-"+c.no,jwpPr=jp=>+jp.pr||3,pplAdd=(iso,n)=>{const d=new Date(iso+"T00:00:00Z");d.setUTCDate(d.getUTCDate()+n);return d.toISOString().slice(0,10)};
+    const JWP_FT={data:"cgpd",pl:"cmogpd"};let jwpV=V,jwpFl=Fl;${fn("jwpFit")};return jwpFit`);
+  const r = { c: { no: 5, cust: "ACME" }, i: 0, l: { desc: "CORE" }, jp: { mac: "M01", who: "RAM", cam: "SNEHAL", pr: 2, due: "2026-12-25" } };
+  const F0 = { c: "", m: "", o: "", g: "", p: "", d: "" };
+  assert.equal(fit("pl", F0)(r, "ACM", "Planned", "2026-12-22"), true);
+  assert.equal(fit("pl", F0)(r, "XYZ", "Planned", "2026-12-22"), false);
+  assert.equal(fit("pl", { ...F0, m: "M02" })(r, "", "Planned", "2026-12-22"), false);
+  assert.equal(fit("data", { ...F0, m: "M02" })(r, "", "Planned", "2026-12-22"), true); // no machine filter on this tab
+  assert.equal(fit("pl", { ...F0, d: "7" })(r, "", "Planned", "2026-12-22"), true);
+  assert.equal(fit("pl", { ...F0, d: "late" })(r, "", "Planned", "2026-12-22"), false);
+  assert.equal(fit("pl", { ...F0, p: "2", g: "SNEHAL", o: "RAM", c: "ACME" })(r, "", "", "2026-12-22"), true);
+}
+console.log("jwplan filters ok");

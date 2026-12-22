@@ -13,5 +13,6 @@ const only=process.env.ONLY?process.env.ONLY.split(","):null;
 const V=await pg.evaluate(()=>window.__ev("views.slice()"));
 for(const v of V){if(only&&!only.includes(v))continue;await time("page "+v,`show("${v}")`);await new Promise(r=>setTimeout(r,300))}
 if(!only||only.includes("pplt"))for(const t of ["board","gantt","load","hod","my","me","eff","chk","mast"]){await pg.evaluate(()=>window.__ev(`show("home")`));await time("planning "+t,`pplTab="${t}";show("ppl")`);await new Promise(r=>setTimeout(r,300))}
+if(!only||only.includes("jwp"))for(const v of ["enq","data","prog","plan","pl","mac","done"]){await pg.evaluate(()=>window.__ev(`show("home")`));await time("job work plan P1 "+v,`curPlant="P1";pplTab="jwp";jwpV="${v}";show("ppl")`);await new Promise(r=>setTimeout(r,300))}
 if(!only||only.includes("pplm"))for(const c of ["m","d"]){await time("planning load "+c,`pplTab="load";pplCalV="${c}";renderPpl()`)}
 console.log("errors",JSON.stringify(errs.slice(0,5)));await b.close();process.exit(0);
