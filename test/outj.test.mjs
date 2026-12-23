@@ -8,7 +8,7 @@ assert.ok(app.includes('<section id="view-outj"') && app.includes('<button id="t
 assert.ok(app.includes('views.push("outj")') && app.includes('["outj","🚚","Outside jobs"]'), "in the left menu under Production");
 assert.ok(app.includes('(v==="outj"?outjCan():false)'), "page rule");
 const C = body("function outjCan(){", "\nlet outjF");
-assert.ok(C.includes('isRole("Admin","Director","Store")') && C.includes("/^stores?$/i") && C.includes('pplHas("ppl.create")'), "Admin, Director, Store, planner");
+assert.ok(C.includes('isRole("Admin","Store")') && !C.includes('"Director"') && C.includes("/^stores?$/i") && C.includes('pplHas("ppl.create")'), "Admin, Store, planner (not Director)");
 assert.ok(C.includes("projects?|tool\\s*room|vmc|quality|qc"), "Projects, Tool Room, VMC and QC HODs");
 const R = body("function renderOutj(){", "views.push(\"outj\")");
 assert.ok(R.includes('$("#view-outj").hidden)return'), "drawn only when shown");
