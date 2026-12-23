@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#1d3346">
-<meta name="zt-build" content="9e40a3339ad7">
+<meta name="zt-build" content="60207a764037">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/favicon.png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
@@ -19657,12 +19657,15 @@ const toolSee=()=>!!me&&has("dbtool.view");
    stock-value tick (Users & rights > Dashboard "Stock alerts, stock value": store, purchase, accounts by default) */
 const toolCost=()=>!!me&&(isBoss()||has("dbstk.view"));
 let toolDept=null,toolQ="",toolAll=false,toolSub="iss";/* iss = issued to the department, st = available in store (one list at a time: less scrolling) */
-function toolData(){const g=DGEN+"|"+today();if(toolData.g!==g){toolData.g=g;toolData.v=toolData0()}return toolData.v}
+function toolData(){const g=DGEN+"|"+today()+"|"+(curPlant||"");if(toolData.g!==g){toolData.g=g;toolData.v=toolData0()}return toolData.v}
 function toolData0(){
   const poBy=idx("saved:tlno",saved,A=>new Map(A.map(p=>[String(p.no),p]))),rqBy=idx("reqs:tlno",reqs,A=>new Map(A.map(r=>[String(r.no),r])));
   const T=new Map(),row=(k,desc)=>{let t=T.get(k);if(!t)T.set(k,t={k,desc,dep:new Map(),lastIn:"",by:new Set()});return t};
   items.forEach(i=>{if(/tool|cutter/i.test([i.cat,i.subcat,i.type].join(" ")))row(key(i.name),i.name)});
-  grns.forEach(g=>{if(g.old||!Array.isArray(g.lines))return;const p=poBy.get(String(g.poNo));
+  /* owner 2026-12-23 (RAJA.N, Plant 1 only, saw Plant 2 issue slips): only the plant at the top (all the plants the person may see on "All plants").
+     GRNs by g.plant, slips by slipPl (an old slip without a plant = plant of the store person who made it); In store = stockItems() of that plant */
+  const tlPl=curPlant||"";
+  grns.forEach(g=>{if(g.old||!Array.isArray(g.lines)||!inPlant(g))return;const p=poBy.get(String(g.poNo));
     g.lines.forEach(l=>{const q=(+l.recv||0)-(+l.rej||0);if(!(q>0))return;const k=key(l.desc);
       const pl=p&&Array.isArray(p.lines)?(p.lines[+l.i]&&l.i!==""&&l.i!=null?p.lines[+l.i]:p.lines.find(x=>key(x.desc)===k)):null;
       const tool=(pl&&ptLike(poLineCat(p,pl))==="Tools & cutters")||T.has(k);if(!tool)return;const t=row(k,l.desc);
@@ -19672,7 +19675,7 @@ function toolData0(){
   /* who is in which department: ERP users and employees; an issue slip "to" can also be the department's own name (e.g. "VMC") */
   const PD=new Map();emps.forEach(e=>{if(e&&e.name&&e.dept)PD.set(key(e.name),TL_DK(e.dept))});M.users.forEach(u=>{if(u.dept)PD.set(key(u.name),TL_DK(u.dept))});
   const deps=new Set([...T.values()].flatMap(t=>[...t.dep.keys()]));M.users.forEach(u=>{if(u.dept)deps.add(TL_DK(u.dept))});
-  const I=new Map();slips.forEach(s=>{if(s.type!=="Issue"&&s.type!=="Return")return;const to=String(s.to||"").trim(),tk=key(to),d=PD.get(tk)||(deps.has(TL_DK(to))?TL_DK(to):"");
+  const I=new Map();slips.forEach(s=>{if(s.type!=="Issue"&&s.type!=="Return")return;if(tlPl&&slipPl(s)!==tlPl)return;const to=String(s.to||"").trim(),tk=key(to),d=PD.get(tk)||(deps.has(TL_DK(to))?TL_DK(to):"");
     (s.lines||[]).forEach(l=>{if(!T.has(l.k))return;const z=d+"|"+tk+"|"+l.k;let x=I.get(z);if(!x)I.set(z,x={dept:d,to:to||"-",k:l.k,desc:l.desc,unit:l.unit,q:0,last:"",slip:"",job:""});
       x.q+=(s.type==="Issue"?1:-1)*(+l.qty||0);if(s.type==="Issue"&&s.date>=x.last){x.last=s.date;x.slip=SLIP.Issue.pre+s.no;x.job=s.job||""}})});
   const S=new Map(stockItems().map(i=>[i.k,i]));
@@ -19704,7 +19707,7 @@ function renderDash(){const P=$("#dashBody");if(!P||!me)return;const boss=isBoss
   if(P._otd&&dashTab!=="otd"){P.onclick=P.oninput=P.onchange=null;P._otd=0}
   if(dashUser&&!M.users.some(u=>u.name===dashUser))dashUser="";
   $("#dashTabs").hidden=false;$("#dashTabs").querySelectorAll("button").forEach(b=>{b.setAttribute("aria-pressed",b.dataset.dtab===dashTab?"true":"false");if(b.dataset.dtab==="co")b.hidden=!coD;if(b.dataset.dtab==="me"){b.textContent=boss?"People":"My dashboard";b.hidden=!myD||(boss&&edD)}if(b.dataset.dtab==="eff")b.hidden=!efD;if(b.dataset.dtab==="tool")b.hidden=!tlD;if(b.dataset.dtab==="emp")b.hidden=!edD;if(b.dataset.dtab==="otd"){b.hidden=!otD;b.textContent=otdCo()?"On-time delivery":"My on-time"}if(b.dataset.dtab==="st"){b.hidden=!stD;const n=stDue(me.name).length;b.innerHTML="Special tasks"+(n?` <span class="gtn">${n}</span>`:"")}});
-  if(dashTab==="tool"){$("#dashUserSel").hidden=true;$("#dashPer").hidden=true;$("#dashRange").textContent="";$("#dashTitle").textContent="Tools & cutters";P._otd=1;P.innerHTML=toolHTML();toolWire(P);return}
+  if(dashTab==="tool"){$("#dashUserSel").hidden=true;$("#dashPer").hidden=true;$("#dashRange").textContent=curPlant?plantName(curPlant)+" only":"";$("#dashTitle").textContent="Tools & cutters";P._otd=1;P.innerHTML=toolHTML();toolWire(P);return}
   if(dashTab==="st"){$("#dashUserSel").hidden=true;$("#dashPer").hidden=true;$("#dashRange").textContent=curPlant?plantName(curPlant)+" only":"";$("#dashTitle").textContent="Special tasks";P.innerHTML=stHTML(me.name)||`<div class="empty">No special tasks for you.</div>`;stWire(P);return}
   if(dashTab==="emp"){$("#dashUserSel").hidden=true;$("#dashPer").hidden=true;$("#dashRange").textContent=curPlant?plantName(curPlant)+" only":"";$("#dashTitle").textContent="Employees";P.innerHTML=edHTML();edWire(P);return}
   if(dashTab==="otd"&&otdMine()){$("#dashUserSel").hidden=true;$("#dashPer").hidden=true;$("#dashRange").textContent="";$("#dashTitle").textContent="My on-time";P._otd=1;P.innerHTML=otdSw()+otdMyHTML();otdMyWire(P);requestAnimationFrame(()=>setTimeout(()=>{const x=$("#otdMyLst");if(x&&dashTab==="otd"&&!$("#view-dash").hidden)x.innerHTML=otdMyListHTML()},30));return}
