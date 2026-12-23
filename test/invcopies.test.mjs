@@ -18,6 +18,6 @@ assert.ok(!app.includes("<b>ORIGINAL FOR RECIPIENT</b>"));
 const body = app.slice(app.indexOf("function taxInvCopy(x,copy"), app.indexOf("\nfunction ", app.indexOf("function taxInvCopy(x,copy") + 10));
 assert.ok(body.includes("einvRow(x"), "taxInvCopy must include the e-invoice row");
 // savePDF takes a list of documents, each starting on a new page
-const sp = app.slice(app.indexOf("async function savePDF"), app.indexOf("/* delete purchase requests"));
+const sp = app.slice(app.indexOf("async function pdfMake"), app.indexOf("/* delete purchase requests"));
 assert.ok(sp.includes("Array.isArray(html)") && sp.includes("pdf.addPage(\"a4\",ori)"));
 console.log("invcopies ok");

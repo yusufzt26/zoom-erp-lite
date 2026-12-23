@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#1d3346">
-<meta name="zt-build" content="831bc5dce45d">
+<meta name="zt-build" content="09c8bc6bf120">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/favicon.png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
@@ -4669,30 +4669,35 @@ const ntFile=(t,x)=>pdfDoc(NT[t].name.replace(/ /g,"-"),ntNo(t,x),x.party,pdfRef
 const jwFile=(c,o)=>pdfDoc("Job-work-return",jwoLbl(c,o),c.cust,pdfRef(pdfPrj(c),pdfLine(c.lines)));
 const rcFile=c=>pdfDoc("Returnable-challan","RC-"+c.no,c.party,pdfRef(pdfPrj(c),c.purpose,pdfLine(c.lines)));
 const rqFile=r=>pdfDoc("Purchase-request",r.no,r.dept||r.by,pdfRef(r.job,pdfLine((r.lines||[]).map(rqText))));
-async function savePDF(html,filename){
-  if(!window.jspdf||!window.html2canvas){toast("PDF tools did not load. Check the connection and reload.");return}
-  toast("Preparing PDF...");
-  /* html may be a list of documents (e.g. the three copies of a tax invoice): each one starts on a new page of the same PDF */
+/* The PDF of a document: each part (e.g. each copy of a tax invoice) drawn by html2canvas on its own page(s).
+   html2canvas copies the whole ERP page into a hidden frame before it draws. Every page opened stays in the page (35,000+ elements
+   for a sales login), so that copy took 40-150 s on a phone. It now copies only the document (and the page's styles): the same PDF in about 1 s. */
+async function pdfMake(html){
   const parts=Array.isArray(html)?html:[html];let pdf=null,host=null;
-  try{
-    for(const part of parts){
+  try{for(const part of parts){
     host=document.createElement("div");host.style.cssText="position:fixed;left:-10000px;top:0;width:794px";
     host.innerHTML=`<div class="paper" style="box-shadow:none;width:794px">${part}</div>`;document.body.appendChild(host);
     /* a document wider than A4 portrait (many columns) is widened to fit all columns, then printed landscape and scaled to the page */
     const el=host.firstChild,need=Math.max(794,...[...el.querySelectorAll("table")].map(t=>t.scrollWidth+(el.scrollWidth-el.clientWidth)+60),el.scrollWidth);
     const land=need>820,W=land?Math.max(1123,need):794;if(W!==794){host.style.width=W+"px";el.style.width=W+"px"}
-    const canvas=await html2canvas(el,{scale:2,backgroundColor:"#ffffff",useCORS:true,windowWidth:W+40});
+    const keep=host,canvas=await html2canvas(el,{scale:2,backgroundColor:"#ffffff",useCORS:true,windowWidth:W+40,
+      ignoreElements:n=>n.parentNode===document.body&&n!==keep&&n.tagName!=="STYLE"&&n.tagName!=="LINK"});
     const pw=land?297:210,ph=land?210:297,ori=land?"landscape":"portrait";
     if(!pdf)pdf=new window.jspdf.jsPDF({unit:"mm",format:"a4",orientation:ori});else pdf.addPage("a4",ori);
     const ih=canvas.height*pw/canvas.width;const img=canvas.toDataURL("image/jpeg",0.92);
     let y=0;for(;;){pdf.addImage(img,"JPEG",0,-y,pw,ih);y+=ph;if(y>=ih-1)break;pdf.addPage("a4",ori)}
     host.remove();host=null}
-    const blob=pdf.output("blob");
+    return pdf}finally{if(host)host.remove()}}
+async function savePDF(html,filename){
+  if(!window.jspdf||!window.html2canvas){toast("PDF tools did not load. Check the connection and reload.");return}
+  toast("Preparing PDF...");
+  try{
+    const blob=(await pdfMake(html)).output("blob");
     let dl=null;try{dl=window.claude&&window.claude.use?await window.claude.use("downloads"):null}catch(e){dl=null}
     if(dl){try{await dl.save({filename,data:blob});toast(`Saved ${filename}`)}catch(e){if(e&&e.code!=="declined")toast("Download is not available in this view")}}
     else if(!inFrame){const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download=filename;document.body.appendChild(a);a.click();a.remove();toast(`Saved ${filename}`)}
     else toast("Download is not available in this view");
-  }catch(err){toast("Could not make the PDF. Try again.")}finally{if(host)host.remove()}
+  }catch(err){toast("Could not make the PDF. Try again.")}
 }
 /* ---------- Print and preview: every document can be printed or saved as a PDF straight from its preview ----------
    printDoc prints the same document HTML the PDF is made from (each copy of a tax invoice on its own page) in the browser's
@@ -14949,17 +14954,6 @@ const pplHLOn=P=>pplHL&&P.includes(pplHL)?" pplhlon":"";
 function pplHLCss(){let st=document.getElementById("pplhlst");if(!st){st=document.createElement("style");st.id="pplhlst";document.head.appendChild(st)}st.textContent=pplHL?`.pplhlon .pplcj[data-pplo="${CSS.escape(pplHL)}"]{opacity:1!important;outline:2px solid var(--accent-solid);outline-offset:-1px;box-shadow:0 0 0 3px rgba(255,170,0,.45)}`:""}
 const pplHLChips=P=>P.length?`<div class="row pplhcs" style="gap:4px;flex-wrap:wrap">${P.map(p=>`<button type="button" class="chip pplhc${p===pplHL?" on":""}" data-pplhl="${esc(p)}" aria-pressed="${p===pplHL}" style="background:${pplPCol(p)};color:var(--t-1d2a33,#1d2a33)" title="${p===pplHL?"Tap again to show all projects":"Show "+esc(p)+"'s jobs on the calendar"}">${esc(p)}</button>`).join("")}${pplHL&&P.includes(pplHL)?`<span class="note pplhcn">Showing ${esc(pplHL)} · tap it again for all</span>`:""}</div>`:"";
 let pplGF=new Set((()=>{try{return JSON.parse(localStorage.getItem("pplGF")||"[]")}catch(e){return[]}})()),pplDense=(()=>{try{return localStorage.getItem("pplDense")!=="0"}catch(e){return true}})();
-/* OWN MACHINES ONLY on Machine load Day / Week / Month and the Daily machine plan (owner 2026-12-23 "VMC AND CAM TEAM AND VMC HOD IS ABLE TO SEE
-   MACHINES LIST ON CALENDER OF OTHER DEPARTMENT, NOT REQUIRED"): the VMC department (staff, shop PC, HOD) and the CAM programmers see only the
-   VMC machines (machine department in Maintenance > Machines). Owner "YES" the same day: the HODs of Grinding (machines SG) and Tool Room (BENCH)
-   see only their own machines too. PPL_ML_TEAM = whole department (staff too), PPL_ML_HOD = only that department's HOD; add a department to switch it on.
-   Admin, Director and the planner (Plan create) see every machine. Worked out once per data change. */
-const PPL_ML_TEAM=["VMC"],PPL_ML_HOD=["VMC","Grinding","Tool Room"];
-function pplMlSeeD(){if(!me)return null;const g=DGEN+"|"+me.name+"|"+me.role+"|"+(me.dept||"")+"|"+curPlant;if(pplMlSeeD.g===g)return pplMlSeeD.v;let v=null;
-  try{if(!isRole("Admin","Director")&&!pplHas("ppl.create")){const own=(L,d)=>L.find(x=>pplDeptIs(pplMlDN(x),pplMlDN(d)));const D=new Set();
-    if(pgmOnly())D.add("VMC");const ld=own(PPL_ML_TEAM,me.dept);if(ld)D.add(ld);hodDepts().forEach(d=>{const x=own(PPL_ML_HOD,d);if(x)D.add(x)});if(D.size)v=[...D]}}catch(e){v=null}
-  pplMlSeeD.g=g;return pplMlSeeD.v=v}
-const pplMlSee=ent=>{const D=pplMlSeeD();if(!D)return ent;return ent.filter(e=>{const f=pplMacFind(e[0],curPlant)[0]||pplMacFind(e[0])[0],d=f&&(f.dept||f.type);return!!d&&D.some(x=>pplDeptIs(pplMlDN(x),pplMlDN(d)))})};
 function pplGrp(ent){const DO=new Map((M.depts||[]).map((d,i)=>[key(d&&d.name||""),i])),G=new Map(),OT="Other machines";
   ent.forEach(e=>{const f=pplMacFind(e[0],curPlant)[0]||pplMacFind(e[0])[0],d=String(f&&(f.dept||f.type)||"").trim()||OT;(G.get(d)||G.set(d,[]).get(d)).push(e)});
   return[...G.entries()].sort((a,b)=>(a[0]===OT)-(b[0]===OT)||(DO.get(key(a[0]))??999)-(DO.get(key(b[0]))??999)||a[0].localeCompare(b[0])).map(([d,L])=>({d,L:L.sort((a,b)=>a[0].localeCompare(b[0],undefined,{numeric:true})),f:pplGF.has(d)}))}
@@ -14973,7 +14967,7 @@ function pplLoadHTML(){if(pplCalV==="m")return pplMonthHTML();if(pplCalV==="d")r
     const J=(o.j&&o.j[i])||[],{slots,over}=pplFillSlots(J,SH);
     const tot=J.reduce((a,j)=>a+j.h,0);
     return`<td${tot<0.05?` title="Free all day"`:` title="${r1(tot)} of ${r1(cap)}h booked"`}${pplDgT(m,d)}>${slots.map((sl,sk)=>sl.L.length?pplOpChip(OP.get(m)[i][sk],sl.sh)+sl.L.map(([j,h,ov])=>ov?`<div class="pplcj" style="background:var(--b-ffe3e3,#ffe3e3);border:1px solid #e5484d" title="More than the shifts hold">⚠ ${esc(j.p)} ${esc(j.plate)} · ${r1(h)}h over</div>`:job(j,h,sl.sh,d)).join(""):"").join("")}${over?`<div class="note" style="color:var(--t-b42318,#b42318);font-weight:600">${r1(over)}h more than the shifts</div>`:""}</td>`};
-  const ent=pplMlSee([...by.entries()].sort((a,b)=>a[0].localeCompare(b[0]))),OP=pplShOps(days,ent.map(x=>x[0]),SH,T);
+  const ent=[...by.entries()].sort((a,b)=>a[0].localeCompare(b[0])),OP=pplShOps(days,ent.map(x=>x[0]),SH,T);
   /* phone: one day at a time (day strip on top), same table with one day column */
   const ph=!pplOpV&&matchMedia("(max-width:760px)").matches;if(!days.includes(pplWkD))pplWkD=days.includes(t)?t:days.find(d=>!pplIsOff(d,O))||days[0];
   const I=ph?[days.indexOf(pplWkD)]:days.map((d,i)=>i),wcap=days.filter(d=>!pplIsOff(d,O)).length*cap;
@@ -15014,7 +15008,7 @@ function pplMonthHTML(){const t=today();if(!pplMo)pplMo=t.slice(0,8)+"01";const 
   const{days,by}=pplLoad(pplMo,n,false,1),T=pplSet(),SH=T.shifts,cap=SH.reduce((a,x)=>a+pplShH(x),0)||T.hpd,O=pplOffK(),r1=x=>Math.round(x*10)/10,WD=["Sun","Mon","Tue","Wed","Thu","Fri","Sat"];
   const MN=["January","February","March","April","May","June","July","August","September","October","November","December"],work=days.filter(d=>!pplIsOff(d,O)),mcap=work.length*cap;
   const lvl=h=>h<0.05?"f":h>cap+0.05?"x":h/cap>0.85?"h":h/cap>=0.5?"m":"l";
-  const ent=pplMlSee([...by.entries()].sort((a,b)=>a[0].localeCompare(b[0])));
+  const ent=[...by.entries()].sort((a,b)=>a[0].localeCompare(b[0]));
   const rowM=([m,o])=>{const tot=r1(o.h.reduce((a,b)=>a+b,0)),fd=days.filter((d,i)=>!pplIsOff(d,O)&&o.h[i]<0.05&&(d>=t||days[n-1]<t)),nf=fd.find(d=>d>=t),pc=mcap?Math.round(tot/mcap*100):0;
     const fx=`${fd.length} free day${fd.length===1?"":"s"}${days[0]<t&&days[n-1]>=t?" left":""}${nf?` · next ${pplD(nf)}`:""}`;return`<tr><td class="pplcm" title="${esc(m+"\n"+tot+" / "+r1(mcap)+"h · "+pc+"%\n"+fx)}"><div class="pplmn"><b>${esc(m)}</b></div><div class="note pplmn">${tot}/${r1(mcap)}h · ${pc}% · ${esc(fx)}</div></td>${days.map((d,i)=>{const off=pplIsOff(d,O),h=o.h[i],L=(o.w&&o.w[i])||[];
       const tip=`${WD[new Date(d+"T00:00:00Z").getUTCDay()]} ${pplD(d)} · ${m}\n${off?(O.h.has(d)?"Holiday":"Weekly off")+"\n":""}${r1(h)} of ${r1(cap)}h booked${off?"":h<cap?" · free "+r1(cap-h)+"h":h>cap+0.05?" · "+r1(h-cap)+"h more than the shifts":""}${L.length?"\n"+L.join("\n"):""}\nTap to open this week`;
@@ -15032,7 +15026,7 @@ function pplMonthHTML(){const t=today();if(!pplMo)pplMo=t.slice(0,8)+"01";const 
 let pplDay="";
 const pplHM=m=>{m=((Math.round(m)%1440)+1440)%1440;return String(Math.floor(m/60)).padStart(2,"0")+":"+String(m%60).padStart(2,"0")};
 function pplDayHTML(){pplDgOk=pplMlOn();const t=today();if(!pplDay)pplDay=t;const d=pplDay,{by}=pplLoad(d,1,false,1),T=pplSet(),SH=T.shifts,cap=SH.reduce((a,x)=>a+pplShH(x),0)||T.hpd,O=pplOffK(),off=pplIsOff(d,O),r1=x=>Math.round(x*10)/10,WD=["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"];
-  const ent=pplMlSee([...by.entries()].sort((a,b)=>a[0].localeCompare(b[0]))),OP=pplShOps([d],ent.map(x=>x[0]),SH,T),m0=x=>{const[a,b]=String(x||"0:0").split(":").map(Number);return(a||0)*60+(b||0)};
+  const ent=[...by.entries()].sort((a,b)=>a[0].localeCompare(b[0])),OP=pplShOps([d],ent.map(x=>x[0]),SH,T),m0=x=>{const[a,b]=String(x||"0:0").split(":").map(Number);return(a||0)*60+(b||0)};
   const job=(j,h,a)=>`<div class="pplcj ppldj" style="background:${pplJBg(j)}${j.done?";opacity:.55":""}"${pplJOpen(j)}${pplDgA(j)} title="${esc(j.p+" · "+j.plate+(j.op?" · "+j.op:"")+" · "+r1(h)+"h"+(j.done?" · done":""))}">${pplDgB(j,d)}${p2Tag(j)}<span class="ppldt">${pplHM(a)}–${pplHM(a+h*60)}</span><span>${pplPrB(j)}<b>${esc(j.p)}</b> ${esc(j.plate)}${j.op?` · ${esc(j.op)}`:""} · ${r1(h)}h${j.done?" ✓":""}</span></div>`;
   const busy=[],free=[];
   const rowD=([m,o])=>{const J=(o.j&&o.j[0])||[],{slots,over}=pplFillSlots(J,SH),tot=J.reduce((a,j)=>a+j.h,0),pc=Math.min(100,tot/cap*100),bc=tot>cap?"#e5484d":pc>85?"#f5a524":"#30a46c";(tot<0.05?free:busy).push(m);
@@ -15057,9 +15051,7 @@ let pplPrSh="",pplPrAll="vmc";
 const PPL_PRG=[["vmc","VMCs",t=>t==="vmc"],["grind","Grinding",t=>/grind/.test(t)&&!/bench/.test(t)],["gd","Gun drilling",t=>/gun/.test(t)],["drill","Drilling",t=>/drill|tapp/.test(t)&&!/gun/.test(t)],
   ["edm","EDM / wire cut",t=>/edm|wire|spark/.test(t)],["turn","Turning / milling",t=>/lathe|turn|mill/.test(t)&&t!=="vmc"],["qc","CMM / inspection",t=>/cmm|measur|inspect/.test(t)]];
 function pplPrGrps(pl){const G=new Map();macs.forEach(m=>{if(m.status==="Scrapped"||(pl&&(m.plant||"P1")!==pl))return;const t=String(m.type||"").trim().toLowerCase(),g=PPL_PRG.find(x=>x[2](t)),n=g&&pplMacN(m);if(n)(G.get(g[0])||G.set(g[0],new Set()).get(g[0])).add(n)});
-  const R=PPL_PRG.filter(g=>G.has(g[0])||g[0]==="vmc").map(g=>({k:g[0],l:g[1],M:G.get(g[0])||new Set(pplMacs(pl,"VMC"))}));if(!pplMlSeeD())return R;
-  /* own machines only (pplMlSee): just the groups with one of their machines */
-  const O=R.map(g=>({k:g.k,l:g.l,M:new Set(pplMlSee([...g.M].map(m=>[m])).map(e=>e[0]))})).filter(g=>g.M.size);return O.length?O:R.slice(0,1)}
+  return PPL_PRG.filter(g=>G.has(g[0])||g[0]==="vmc").map(g=>({k:g[0],l:g[1],M:G.get(g[0])||new Set(pplMacs(pl,"VMC"))}))}
 const pplOpShort=op=>{const o=String(op||"");return/roughing$/i.test(o)&&/vmc/i.test(o)?"ROUGH":/finishing$/i.test(o)&&/vmc/i.test(o)?"FINISH":/angular/i.test(o)?"ANGULAR":o.toUpperCase()};
 function pplDaySheet(d,shSel,all){const t=today(),LD=pplLoad(d,8),by=LD.by,T=pplSet(),SH0=T.shifts||[],O=pplOffK(),off=pplIsOff(d,O),r1=x=>Math.round(x*10)/10,
     WD=["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"],m0=x=>{const[a,b]=String(x||"0:0").split(":").map(Number);return(a||0)*60+(b||0)};
@@ -15076,7 +15068,7 @@ function pplDaySheet(d,shSel,all){const t=today(),LD=pplLoad(d,8),by=LD.by,T=ppl
   const SEQ=[];for(let di=0;di<5;di++){if(pplIsOff(LD.days[di],O))continue;for(let k=0;k<SH0.length;k++)SEQ.push({di,k})}
   let W=shSel?SEQ.filter(x=>x.di===0&&SH0[x.k][0]===shSel).slice(0,1):SEQ.length?SEQ.filter(x=>x.di===SEQ[0].di):[];const BW=[];{let i=W.length?SEQ.indexOf(W[W.length-1])+1:0,hh=0;while(i<SEQ.length&&hh<10){BW.push(SEQ[i]);hh+=pplShH(SH0[SEQ[i].k]);i++}}
   W.concat(BW).forEach(w=>{w.lbl=dw(LD.days[w.di])+" "+SH0[w.k][0]});const jOf=o=>W.concat(BW).some(w=>((o.j&&o.j[w.di])||[]).length),lastW=BW.length?BW[BW.length-1]:W[W.length-1];
-  const ent=pplMlSee([...by.entries()].filter(([m,o])=>VM.has(m)||(all==="all"&&jOf(o))).sort((a,b)=>a[0].localeCompare(b[0],undefined,{numeric:true}))),OP=pplShOps(LD.days.slice(0,lastW?lastW.di+1:1),ent.map(x=>x[0]),SH0,T);
+  const ent=[...by.entries()].filter(([m,o])=>VM.has(m)||(all==="all"&&jOf(o))).sort((a,b)=>a[0].localeCompare(b[0],undefined,{numeric:true})),OP=pplShOps(LD.days.slice(0,lastW?lastW.di+1:1),ent.map(x=>x[0]),SH0,T);
   /* owner 2026-12-12 picked design B of 4 sober mock-ups: one box per machine (grey heading with operators and hours), light lines only, tick box; free machines in one line at the top */
   /* backup plan (owner 2026-12-12 "backup plan also should be given so that if some job doubt occurs, operator can select next job"): the next 2 jobs
      in each machine's queue after this day (same machine queue, next 7 days), one pplLoad for the whole sheet */
@@ -15120,9 +15112,9 @@ function pplDaySheet(d,shSel,all){const t=today(),LD=pplLoad(d,8),by=LD.by,T=ppl
 ${body||`<div class="dsum" style="padding:20px 0">No jobs planned on this day.</div>`}
 <div class="dnt"><b style="color:var(--t-8b1a1a,#8b1a1a)">Dark red</b> = urgent job or more than the shift holds: do these first. Job h = whole job; Hrs = hours booked in that shift. Backup = the plan of the next 12 hours, to start early when a job of these shifts cannot run. Only VMC jobs whose program is marked ready are planned here; the others are listed in red under each machine as PROGRAM NOT READY (Project planning &gt; HOD board &gt; ✓ Program ready moves them into the timed plan). Write any change in Remark; tick Done when the job is finished.</div>
 <div class="dsg"><div>Prepared by (Planning)</div><div>${isV?"VMC / Programming HOD":all==="all"?"HOD":esc(gName)+" HOD"}</div><div>Shift in-charge</div></div></div>`}
-function pplPrintDay(sh,all){if(sh!=null)pplPrSh=sh;if(all!=null)pplPrAll=all;const d=pplDay||today(),SH=pplSet().shifts||[];if(pplPrSh&&!SH.some(x=>x[0]===pplPrSh))pplPrSh="";if((pplPrAll!=="all"||pplMlSeeD())&&!pplPrGrps(curPlant).some(g=>g.k===pplPrAll))pplPrAll=pplPrGrps(curPlant)[0].k;
+function pplPrintDay(sh,all){if(sh!=null)pplPrSh=sh;if(all!=null)pplPrAll=all;const d=pplDay||today(),SH=pplSet().shifts||[];if(pplPrSh&&!SH.some(x=>x[0]===pplPrSh))pplPrSh="";if(pplPrAll!=="all"&&!pplPrGrps(curPlant).some(g=>g.k===pplPrAll))pplPrAll="vmc";
   const old=document.getElementById("pplPrPv");if(old)old.remove();
-  const seg=`<div class="row" style="gap:8px;flex-wrap:wrap"><span class="note">Shift on the sheet:</span><span class="dseg" role="group" aria-label="Shift">${[["","Next 36 hours"]].concat(SH.map(x=>[x[0],"Only "+x[0]+" "+x[1]+"–"+x[2]])).map(([k,l])=>`<button type="button" data-pplprs="${esc(k)}" aria-pressed="${k===pplPrSh}">${esc(l)}</button>`).join("")}</span><span class="note">Machines:</span><span class="dseg pplprg" role="group" aria-label="Machines">${pplPrGrps(curPlant).map(g=>[g.k,g.l]).concat(pplMlSeeD()?[]:[["all","All machines with jobs"]]).map(([k,l])=>`<button type="button" data-pplpra="${k}" aria-pressed="${k===pplPrAll}">${esc(l)}</button>`).join("")}</span></div>`;
+  const seg=`<div class="row" style="gap:8px;flex-wrap:wrap"><span class="note">Shift on the sheet:</span><span class="dseg" role="group" aria-label="Shift">${[["","Next 36 hours"]].concat(SH.map(x=>[x[0],"Only "+x[0]+" "+x[1]+"–"+x[2]])).map(([k,l])=>`<button type="button" data-pplprs="${esc(k)}" aria-pressed="${k===pplPrSh}">${esc(l)}</button>`).join("")}</span><span class="note">Machines:</span><span class="dseg pplprg" role="group" aria-label="Machines">${pplPrGrps(curPlant).map(g=>[g.k,g.l]).concat([["all","All machines with jobs"]]).map(([k,l])=>`<button type="button" data-pplpra="${k}" aria-pressed="${k===pplPrAll}">${esc(l)}</button>`).join("")}</span></div>`;
   /* owner 2026-12-12 "most of them to be prefilled ... further modifyable": every box of the sheet can be typed over before printing;
      docPv prints o.doc at click time, so o.doc follows the edited paper. Changes are on this paper only, the plan is not changed. */
   const o={id:"pplPrPv",title:"Daily machine plan "+pplD(d),label:"Daily machine plan",doc:pplDaySheet(d,pplPrSh,pplPrAll),file:`Machine-plan-${d}${pplPrAll!=="vmc"?"-"+pplPrAll:""}${pplPrSh?"-"+pplPrSh:""}.pdf`,extra:seg,
@@ -18374,17 +18366,7 @@ function sendTo(name,kind,t){const P=sendParty(name,kind);if(!P)return{P:null,li
 /* PDF as a file, without downloading it */
 async function pdfBlob(html){if(!window.jspdf||!window.html2canvas)throw userErr("PDF tools did not load. Check the connection and reload.");
   /* html may be a list of documents (the three copies of a tax invoice): each one starts on a new page of the same PDF, as in savePDF */
-  const parts=Array.isArray(html)?html:[html];let pdf=null,host=null;
-  try{for(const part of parts){
-    host=document.createElement("div");host.style.cssText="position:fixed;left:-10000px;top:0;width:794px";host.innerHTML=`<div class="paper" style="box-shadow:none;width:794px">${part}</div>`;document.body.appendChild(host);
-    const el=host.firstChild,need=Math.max(794,...[...el.querySelectorAll("table")].map(t=>t.scrollWidth+(el.scrollWidth-el.clientWidth)+60),el.scrollWidth);
-    const land=need>820,W=land?Math.max(1123,need):794;if(W!==794){host.style.width=W+"px";el.style.width=W+"px"}
-    const canvas=await html2canvas(el,{scale:2,backgroundColor:"#ffffff",useCORS:true,windowWidth:W+40});const pw=land?297:210,ph=land?210:297,ori=land?"landscape":"portrait";
-    if(!pdf)pdf=new window.jspdf.jsPDF({unit:"mm",format:"a4",orientation:ori});else pdf.addPage("a4",ori);
-    const ih=canvas.height*pw/canvas.width;const img=canvas.toDataURL("image/jpeg",0.92);
-    let y=0;for(;;){pdf.addImage(img,"JPEG",0,-y,pw,ih);y+=ph;if(y>=ih-1)break;pdf.addPage("a4",ori)}
-    host.remove();host=null}
-    return pdf.output("blob")}finally{if(host)host.remove()}}
+  return(await pdfMake(html)).output("blob")}
 async function pdfSaveBlob(blob,filename){let dl=null;try{dl=window.claude&&window.claude.use?await window.claude.use("downloads"):null}catch(e){dl=null}
   if(dl){try{await dl.save({filename,data:blob});return true}catch(e){return false}}
   if(!inFrame){const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download=filename;document.body.appendChild(a);a.click();a.remove();return true}return false}
