@@ -8,7 +8,7 @@ const W = body("function pplShutWhy(p,v){", "function pplShutMap(");
 assert.ok(W.includes("if(p.shut)") && W.includes("if(v&&v.done)") && W.includes('v.st==="Cancelled"') && W.includes('s.g==="post"&&s.done&&/^dispatched$|deliver/i'), "closed = planner closed, project dispatched / completed, cancelled, or Dispatched step done");
 // a closed plan leaves every open list
 assert.ok(body("function pplOpenRows(){", "\n").includes("!pplShutMap().has(key(r.no))"), "Board, Data check, Gantt");
-assert.ok(app.includes("function pplMyList(){const t=today(),ED=pplEd(),out=[];pplLive().forEach("), "My tasks");
+assert.ok(app.includes("function pplMyList(){const t=today(),ED=pplEd(),out=[],T=pplSet(),PG=new Map();pplLive().forEach("), "My tasks");
 assert.ok(app.includes('const M=[];pplLive().forEach(p=>(p.steps||[]).forEach(s=>{if(!s.done&&s.ps&&s.ps<=t&&pplMine(s))'), "Plan steps to close");
 assert.ok(app.includes("let n=0;pplLive().forEach(p=>(p.steps||[]).forEach(s=>{if(!s.done&&!s.hold&&pplMine(s)"), "menu badge");
 assert.ok((app.match(/L=\[\];pplLive\(\)\.forEach\(p=>\(p\.steps\|\|\[\]\)\.forEach\(s=>\{if\(s\.done\|\|s\.hold\|\|!pplDeptIs\(pplStepDept\(s,T\),dep\)\)return;/g) || []).length === 2, "HOD board list + priority");

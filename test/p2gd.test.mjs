@@ -46,7 +46,7 @@ assert.equal((app.match(/\$\{pplDgB\(j,d\)\}\$\{p2Tag\(j\)\}/g) || []).length, 3
 assert.ok(/const p2Pick=\(s,p\)=>pplEd\(\)\|\|isRole\("Admin","Director"\)\|\|pplHod\(s\)\|\|pplMacHod\(s\)\|\|p2SalesOk\(p,s\)/.test(app)); // Sales picks operator + machine (2026-12-14)
 assert.ok(app.includes('data-p2mac=') && app.includes('pplHodEdit(pid,sid,"mac",v)'));
 assert.ok(app.includes('pplHodEdit(pid,sid,"who",v)'));
-assert.ok(/function pplMyList\(\)\{const t=today\(\),ED=pplEd\(\),out=\[\];pplLive\(\)\.forEach/.test(app));
+assert.ok(/function pplMyList\(\)\{const t=today\(\),ED=pplEd\(\),out=\[\](,T=pplSet\(\),PG=new Map\(\))?;pplLive\(\)\.forEach/.test(app));
 assert.ok(app.includes('function pplDoneOk(s){return pplEd()||pplMine(s)||pplHod(s)||pplMacHod(s)}'));
 assert.ok(app.includes('isRole("Admin","Director","Sales","Store")||/^(sales|stor)/i.test(String(me.dept||"").trim())')); // owner 2026-12-14: Sales and Store see it
 assert.ok(app.includes("O=p2Ops(s,d,AW,x.tp,x.md),"));
