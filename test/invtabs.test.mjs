@@ -28,3 +28,25 @@ assert.match(app, /const invLive=x=>!x\.old&&!x\.cancelled&&!invVoid\(x\)/);
 assert.match(app, /L=INV_QF\[invTab\]\?A\.filter\(INV_QF\[invTab\]\):A;if\(matchMedia\("\(max-width:760px\)"\)\.matches\)lim=30/);
 assert.match(app, /ltT\(COLS,L\.slice\(0,limN\("sd-"\+t,lim\)\)/);
 console.log("invtabs ok");
+
+// Over 60 days never more than To collect (owner 2026-12-23 "take receipts off oldest bills")
+{
+  const src = app.slice(app.indexOf("function custDuesTl("), app.indexOf("function renderSDList("));
+  const custDuesTl = new Function(src + "; return custDuesTl")();
+  const o60 = "2026-10-24";
+  const B = [
+    { party: "ZOOM", ledger: "ZOOM", due: 9507868, date: "2026-06-01" },
+    { party: "ZOOM", ledger: "ZOOM", due: 500000, date: "2026-12-10" },
+    { party: "ZOOM", ledger: "ZOOM", due: -7760212, date: "", oa: true },
+    { party: "A", ledger: "A", due: 100000, date: "2026-12-01" },
+    { party: "A", ledger: "A", due: 50000, date: "2026-08-01" },
+    { party: "CR", ledger: "CR", due: 20000, date: "2026-07-01" },
+    { party: "CR", ledger: "CR", due: -90000, date: "", oa: true },
+  ];
+  const r = custDuesTl(B, o60);
+  assert.equal(Math.round(r.recv), 9507868 + 500000 - 7760212 + 150000, "customers in credit left out");
+  assert.equal(Math.round(r.old), 9507868 - 7760212 + 50000, "receipts on account pay the oldest bills first");
+  assert.ok(r.old <= r.recv);
+  assert.match(app, /if\(tlOn\(\)\)return custDuesTl\(tlData\(\)\.B\.filter\(b=>b\.kind==="cust"&&ok\(b\)\),o60\)/);
+}
+console.log("custDuesTl ok");
