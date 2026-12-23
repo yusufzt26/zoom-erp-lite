@@ -10,7 +10,7 @@ assert.ok(D.includes("pplLoad(d,1,false,1)") && D.includes("pplFillSlots(J,SH)")
 assert.ok(D.includes("pplShOps([d]") && D.includes("pplOpChip("), "operator per shift");
 assert.ok(D.includes('data-pplday="-1"') && D.includes('data-pplday="1"') && D.includes('id="ppl-dday"') && D.includes('data-pplday="0"'), "previous / next day, date pick, today");
 assert.ok(D.includes("pplHM(a)") && D.includes("ppldt"), "jobs carry clock times from the shift start");
-assert.ok(D.includes("Outside today"), "outside jobs of the day");
+assert.ok(!D.includes("Outside today"), "outside jobs are on their own page, not in the day view (owner 2026-12-23)");
 assert.ok(app.includes('data-ppldy="${d}"') && app.includes('const dy=t.closest("[data-ppldy]");if(dy){pplDay=dy.dataset.ppldy;pplCalV="d"'), "tap a day in Week opens it");
 assert.ok(app.includes('if(e.target.id==="ppl-dday"'), "date pick changes the day");
 assert.ok(/@media \(max-width:700px\)\{\.ppldr\{grid-template-columns:1fr\}/.test(app), "phone: shifts stacked under each machine");

@@ -11,5 +11,5 @@ assert.ok(M.includes("pplLoad(pplMo,n,false,1)"), "month uses the same machine q
 assert.ok(M.includes('data-pplmd="${d}"'), "each day can be tapped");
 assert.ok(M.includes("Free machines") && M.includes("free day"), "free days and free machines shown");
 assert.ok(app.includes('const md=t.closest("[data-pplmd]");if(md){') && app.includes('pplCalV="w";renderPpl()'), "tapping a day opens that week");
-assert.ok(body("function pplOutRows(days){", "function pplLoadHTML(").includes("s.ps>days[days.length-1]"), "outside rows not tied to 7 days");
+assert.ok(!M.includes("pplout"), "no outside row in the month (own page since 2026-12-23)");
 console.log("plmonth ok");
