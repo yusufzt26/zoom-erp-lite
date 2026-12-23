@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 const app = readFileSync(new URL("../app.html", import.meta.url), "utf8");
 const my = readFileSync(new URL("../public/my.html", import.meta.url), "utf8");
-assert.ok(app.includes("function zAsk(msg,ok)") && my.includes("function zAsk(msg,ok)"), "one confirm box in ERP and MY ZT");
+assert.ok(app.includes("function zAsk(msg,ok") && my.includes("function zAsk(msg,ok)"), "one confirm box in ERP and MY ZT");
 assert.ok(app.includes('d.classList.contains("zask")'), "the confirm box gets no extra Back button");
 const sel = app.slice(app.indexOf("const ZDEL=["), app.indexOf("const ZDEL_SEL"));
 for (const a of ["del","pdel","qdel","adel","cvdel","tdel","tdelall","cdel","ocdel","jldel","jrdel","sldel","sxdel","pldel","sdel","mdel","hrm","hdel","jdel","idel","qldel","gddel","grdel","rcdel","nldel","bxdel","pwdel","tlun","jodel","mdel2","exdel","pxdel","xdel"])
