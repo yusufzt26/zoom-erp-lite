@@ -47,6 +47,8 @@ console.log("invtabs ok");
   assert.equal(Math.round(r.recv), 9507868 + 500000 - 7760212 + 150000, "customers in credit left out");
   assert.equal(Math.round(r.old), 9507868 - 7760212 + 50000, "receipts on account pay the oldest bills first");
   assert.ok(r.old <= r.recv);
+  assert.equal(Math.round(r.B.reduce((a, b) => a + b.due, 0)), Math.round(r.recv), "B = bills left unpaid, sums to To collect");
+  assert.equal(r.B.length, 4, "ZOOM old bill part paid + new bill, A two bills, CR none");
   assert.match(app, /if\(tlOn\(\)\)return custDuesTl\(tlData\(\)\.B\.filter\(b=>b\.kind==="cust"&&ok\(b\)\),o60\)/);
 }
 console.log("custDuesTl ok");
