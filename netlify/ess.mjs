@@ -157,6 +157,92 @@ export function shopGate(R, e, dep) {
   if (/vmc/i.test(String(dep || "")) || /vmc/i.test(String((e && e.dept) || ""))) return { ok: false, why: R && R.next ? `Your shift on ${R.next.mac} starts at ${R.next.s}` : "No machine for you in this shift", mac: R && R.next ? R.next.mac : "" };
   return { ok: true, why: "", mac: "" };
 }
+/* SHOP PC GRAPHS (owner 2026-12-23 "what graphs can be added for employees in this blank area", picked pictures 1, 3, 4; no Star of the week).
+   Under the names, for the whole department: Today's jobs (done / running / waiting / late), Machines now (running, not started, free, under repair)
+   or, for a department with no machines (Tool Room…), Moulds on the bench, Jobs done this week (Fri–Thu, day vs night shift) and the Week's dispatch
+   with this department's open jobs per project. After a name is tapped: that person's own jobs done this week, on-time and hours today.
+   Pure: the server reads the records once (cached 60 s per plant + department) and this works the figures out. No customer names, no money.
+   "Done" = the operator pressed Stop (finished) or the step was ticked Done; plan-sheet imports do not count. Late counts only the last 14 days. */
+const istDay = (iso) => { const t = Date.parse(iso || ""); return isNaN(t) ? "" : new Date(t + 330 * 60000).toISOString().slice(0, 10); };
+const addD = (d, n) => new Date(Date.parse(d + "T00:00:00Z") + n * 864e5).toISOString().slice(0, 10);
+export const floorWeek = (d) => addD(d, -((new Date(d + "T00:00:00Z").getUTCDay() + 2) % 7)); // Friday, like Week's dispatch
+const vmcStep = (s) => /vmc|side setting|angular/i.test(String(s.op || "")) || (/vmc/i.test(String(s.mac || "")) && !/program/i.test(String(s.op || "")));
+export function floorStepIn(s, dep) { return !!s && (vmcStep(s) ? deptIs("VMC", dep) : deptIs(s.dept, dep)); }
+// when a step was finished: the operator's Stop first, then the ERP's Done tick (a plan-sheet import is not a finish)
+export function floorFin(s, a) {
+  if (a && a.dn && a.dn.at) return istDay(a.dn.at);
+  if (s && s.opDone && s.opDone.at) return istDay(s.opDone.at);
+  if (s && s.done && s.doneBy !== "Sheet import" && /^\d{4}-\d{2}-\d{2}/.test(String(s.done))) return String(s.done).slice(0, 10);
+  return "";
+}
+const FLOOR_C = new Map();
+export function floorDash({ dep, E, steps, A, rec, macs, mreqs, wk, nowD, nowM }) {
+  const ws = floorWeek(nowD), late0 = addD(nowD, -14), now = dayN(nowD) * 1440 + nowM, Ag = (sid) => A.get(String(sid)) || null;
+  const EK = new Map(E.map((e) => [ukey(e.name), e])), byWho = (w) => E.find((e) => whoIs(w, e, E)) || null;
+  // the department's machines (Maintenance machine master), and the machine plan slots on them or with its people
+  const mk = (x) => ukey(x).replace(/ /g, ""), M = [], MK = new Map();
+  (macs || []).forEach((m) => { if (!m || m.status === "Scrapped" || !(deptIs(m.dept, dep) || (deptIs("VMC", dep) && /vmc/i.test(String(m.type || m.name || ""))))) return;
+    const o = { id: String(m.id || ""), n: String(m.code || m.name || ""), s: [] }; M.push(o); [m.name, m.code, m.name && m.code ? `${m.name} (${m.code})` : ""].forEach((x) => { if (x) MK.set(mk(x), o); }); });
+  const slot = (L) => { const p = String(L.mac || "").match(/\(([^)]+)\)\s*$/); return MK.get(mk(L.mac)) || (p && MK.get(mk(p[1]))) || null; };
+  const todaySid = new Set(), slotSid = new Set();
+  Object.keys((rec && rec.d) || {}).forEach((d) => ((rec.d[d]) || []).forEach((L) => {
+    if (!L) return; let m = slot(L); const mine = (L.eid && E.some((e) => String(e.id) === String(L.eid))) || EK.has(ukey(L.n));
+    if (!m && !mine) return; if (!m) { m = { id: "", n: String(L.mac || ""), s: [] }; M.push(m); MK.set(mk(L.mac), m); }
+    const sh = (rec.sh || [])[L.k] || (rec.sh || [])[0]; if (!sh) return; const a = hmMin(sh[1]), b = hmMin(sh[2]), S = dayN(d) * 1440 + a, Z = dayN(d) * 1440 + b + (b <= a ? 1440 : 0);
+    m.s.push({ S, Z, t: sh[1], n: String(L.n || ""), J: (L.J || []).filter(Boolean) });
+    (L.J || []).forEach((j) => { if (j && j.sid) { slotSid.add(String(j.sid)); if (d === nowD) todaySid.add(String(j.sid)); } });
+  }));
+  const D = steps.filter((x) => x && x.s && x.s.id && (floorStepIn(x.s, dep) || slotSid.has(String(x.s.id))));
+  const SM = new Map(D.map((x) => [String(x.s.id), x]));
+  // 1. today's jobs
+  const T = { done: 0, run: 0, wait: 0, late: 0 };
+  D.forEach(({ s }) => { if (s.hold) return; const a = Ag(s.id), f = floorFin(s, a);
+    if (f) { if (f === nowD) T.done++; return; } if (s.done) return;
+    if (s.pe && s.pe < nowD) { if (s.pe >= late0) T.late++; return; }
+    if (s.st || (a && a.st)) T.run++; else if ((s.ps && s.ps <= nowD) || todaySid.has(String(s.id))) T.wait++; });
+  // 2. machines now (or the moulds on the bench for a department with no machines)
+  let mac = null, bench = null;
+  if (M.length) {
+    const down = new Map(); (mreqs || []).forEach((r) => { if (r && r.mac && ["Open", "Working"].includes(r.status) && (r.type === "Breakdown" || r.downFrom)) down.set(String(r.mac), r); });
+    mac = M.slice(0, 16).map((m) => {
+      const r = m.id && down.get(m.id); if (r) return { m: m.n, st: "x", t: String(r.prob || r.type || "Breakdown").slice(0, 60), since: String(r.downFrom || "").slice(11, 16) || istDay(r.at).slice(5).split("-").reverse().join("/") };
+      const cur = m.s.filter((x) => x.S <= now && now <= x.Z), J = cur.flatMap((x) => x.J.map((j) => ({ ...j, n: x.n })));
+      const run = J.find((j) => { const x = SM.get(String(j.sid)), a = Ag(j.sid); return (a && a.st || x && x.s.st) && !(x && floorFin(x.s, a)) && !(x && x.s.done); });
+      if (run) { const x = SM.get(String(run.sid)), hd = x ? mjobHold(x.s, Ag(run.sid)) : null;
+        return { m: m.n, st: hd ? "h" : "r", t: [run.p, run.pl].filter(Boolean).join(" · "), op: run.op || "", n: run.n, why: hd ? hd.why : "" }; }
+      const open = J.filter((j) => { const x = SM.get(String(j.sid)); return j.u || !(x && (x.s.done || floorFin(x.s, Ag(j.sid)))); });
+      if (open.length) return { m: m.n, st: "w", t: `${open.length} job${open.length > 1 ? "s" : ""} not started`, n: cur[0].n };
+      const nx = m.s.filter((x) => x.S > now && x.S - now <= 18 * 60 && x.J.length).sort((x, y) => x.S - y.S)[0];
+      return { m: m.n, st: "f", t: nx ? `Next job at ${nx.t}` : "No job planned", n: cur[0] ? cur[0].n : "" };
+    });
+  } else {
+    const P = new Map(); D.forEach(({ p, s }) => { (P.get(p) || P.set(p, []).get(p)).push(s); });
+    bench = [...P.entries()].map(([p, L]) => {
+      const fin = (s) => !!(floorFin(s, Ag(s.id)) || s.done), open = L.filter((s) => !fin(s) && !s.hold);
+      const now1 = open.filter((s) => s.st || (Ag(s.id) && Ag(s.id).st) || (s.ps && s.ps <= addD(nowD, 1)) || (s.pe && s.pe < nowD && s.pe >= late0));
+      if (!now1.length) return null;
+      const who = [...new Set(now1.filter((s) => s.st || (Ag(s.id) && Ag(s.id).st)).map((s) => String(s.who || "").trim().split(/\s+/)[0]).filter(Boolean))].slice(0, 3);
+      const due = open.map((s) => s.pe).filter(Boolean).sort()[0] || "", st = now1.find((s) => s.st || (Ag(s.id) && Ag(s.id).st));
+      return { p, done: L.length - open.length, tot: L.length, op: String((st || now1[0]).op || ""), who, due, late: !!(due && due < nowD) };
+    }).filter(Boolean).sort((a, b) => (b.late - a.late) || String(a.due || "9").localeCompare(String(b.due || "9")) || a.p.localeCompare(b.p));
+    bench = { n: bench.length, L: bench.slice(0, 5) };
+  }
+  // 3. finished this week, by day and shift, and per person (for their own page)
+  const days = [0, 1, 2, 3, 4, 5, 6].map((i) => ({ d: addD(ws, i), day: 0, night: 0 })), per = {};
+  D.forEach(({ s }) => { const a = Ag(s.id), f = floorFin(s, a); if (!f || f < ws || f > nowD) return; const i = dayN(f) - dayN(ws), night = !!(a && /night/i.test(String(a.sh || "")));
+    days[i][night ? "night" : "day"]++;
+    const e = (a && a.eid && E.find((x) => String(x.id) === String(a.eid))) || (s.opDone && EK.get(ukey(s.opDone.by))) || byWho(s.who); if (!e) return;
+    const o = per[e.id] || (per[e.id] = { d: [0, 0, 0, 0, 0, 0, 0], on: 0, late: 0 }); o.d[i]++; if (s.pe) { if (f <= s.pe) o.on++; else o.late++; } });
+  // 4. this week's dispatch list, with this department's open jobs on each project
+  let disp = null;
+  if (wk && wk.items && wk.items.length) {
+    const left = new Map(); D.forEach(({ p, s }) => { if (!s.done && !s.hold && !floorFin(s, Ag(s.id))) left.set(p, (left.get(p) || 0) + 1); });
+    const R = wk.items.filter((it) => it.rm !== "rm" && it.rm !== "ex").map((it) => ({ no: it.no, day: it.day || "", ok: !!it.act, late: !it.act && !!it.day && it.day < nowD, left: left.get(String(it.no).toUpperCase()) || 0 }))
+      .sort((a, b) => (a.ok - b.ok) || (b.late - a.late) || String(a.day).localeCompare(String(b.day)));
+    disp = { a: wk.a, b: wk.b, ready: R.filter((r) => r.ok).length, tot: R.length, L: R.slice(0, 5), more: Math.max(0, R.length - 5) };
+  }
+  return { day: nowD, ws, today: T, mac, bench, week: days.map((x) => ({ d: x.d, day: x.day, night: x.night })), night: days.some((x) => x.night), disp, per };
+}
 // Hold (owner 2026-12-22 "in between, add HOLD, reason for hold is required, for every user"): a started job held with a reason.
 // The operator's hold is a.ph {at, d, why} on the opj record (a.re {at, of} = started again); the ERP's is the step's s.ph {at, why, by}.
 // The newest hold still open counts: an ERP hold ends when the operator starts again after it; an operator hold ends when the ERP ended it (s.phl at).
@@ -436,10 +522,14 @@ export function essApi(ctx) {
      It opens only /floor: the department's people, each picks their own name and sees only their own machine jobs + plan steps with Start / Done.
      No PIN (owner picked "B. Name only"): a person whose machine is gated (VMC, see mjobPick) can be picked only once the HOD marked them At work
      for the shift (or a punch-in reached the ERP); everyone else follows the MY ZT rule. Every press is saved with the PC's login name (a.via). */
-  async function shopPeople(u) {
+  async function shopEmps(u) {
     const pl = u.plant || "P1", dep = u.dept || "", t = todayIST();
-    const E = (await q("SELECT id,data FROM records WHERE coll='emps' AND NOT deleted")).map((r) => ({ ...r.data, id: r.id }))
+    return (await q("SELECT id,data FROM records WHERE coll='emps' AND NOT deleted")).map((r) => ({ ...r.data, id: r.id }))
       .filter((e) => working(e) && !(e.dol && e.dol < t) && (e.plant || "P1") === pl && deptIs(e.dept, dep)).sort((a, b) => String(a.name || "").localeCompare(String(b.name || "")));
+  }
+  async function shopPeople(u) {
+    const pl = u.plant || "P1", dep = u.dept || "";
+    const E = await shopEmps(u);
     if (!E.length) return { E, G: new Map() };
     const rec = await one("opj", "plan-" + pl), ist = new Date(Date.now() + 330 * 60000), nowD = ist.toISOString().slice(0, 10), nowM = ist.getUTCHours() * 60 + ist.getUTCMinutes();
     const y = new Date(Date.parse(nowD + "T00:00:00Z") - 864e5).toISOString().slice(0, 10), ms = [...new Set([y.slice(0, 7), nowD.slice(0, 7)])];
@@ -472,6 +562,39 @@ export function essApi(ctx) {
     const AC = L.length ? new Map((await q("SELECT data FROM records WHERE coll='opj' AND NOT deleted AND id=ANY($1)", [L.map((x) => "a|" + x.sid)])).map((r) => [String(r.data.sid), r.data])) : new Map();
     return L.map(({ s, ...x }) => { const a = AC.get(x.sid), st = mjobState(s, a), hold = st === "run" ? mjobHold(s, a) : null; return { ...x, st, ...(hold ? { hold } : {}), late: !!(x.pe && x.pe < t), act: st === "said" ? (a && a.dn && a.dn.act) || (s.opDone && s.opDone.act) || "" : "" }; });
   }
+  // the department's figures for the graphs under the names (floorDash), read once a minute per plant + department; the own page reuses them
+  async function shopDash(u, E0) {
+    const pl = u.plant || "P1", ck = pl + "|" + ukey(u.dept), c = FLOOR_C.get(ck); if (c && Date.now() - c.t < 60000) return c.v;
+    const E = E0 || (await shopEmps(u));
+    const ist = new Date(Date.now() + 330 * 60000), nowD = ist.toISOString().slice(0, 10), nowM = ist.getUTCHours() * 60 + ist.getUTCMinutes(), d0 = addD(floorWeek(nowD), -14);
+    const [S, A, rec, MC, MR, wk] = await Promise.all([
+      // only the fields the graphs use (plans are large: a whole step can carry logs and lists)
+      q(`SELECT upper(r.id) AS p, jsonb_build_object('id',s->'id','op',s->'op','plate',s->'plate','mac',s->'mac','dept',s->'dept','who',s->'who','ps',s->'ps','pe',s->'pe','st',s->'st',
+          'done',s->'done','doneBy',s->'doneBy','opDone',s->'opDone','hold',s->'hold','ph',s->'ph','phl',s->'phl') AS s
+        FROM records r, jsonb_array_elements(CASE WHEN jsonb_typeof(r.data->'steps')='array' THEN r.data->'steps' ELSE '[]'::jsonb END) s
+        WHERE r.coll='plans' AND NOT r.deleted AND coalesce(r.data->>'plant','P1')=$1 AND coalesce(r.data->>'shut','') IN ('','false')`, [pl]),
+      q("SELECT data FROM records WHERE coll='opj' AND NOT deleted AND id LIKE 'a|%' AND data->>'date'>=$1", [d0]),
+      one("opj", "plan-" + pl),
+      q("SELECT id, data FROM records WHERE coll='macs' AND NOT deleted AND coalesce(data->>'plant','P1')=$1", [pl]),
+      q("SELECT data FROM records WHERE coll='mreqs' AND NOT deleted AND coalesce(data->>'plant','P1')=$1 AND data->>'status' IN ('Open','Working')", [pl]),
+      wkdFor({ plant: pl, name: "" }).catch(() => null),
+    ]);
+    const v = floorDash({ dep: u.dept, E, steps: S.map((r) => ({ p: String(r.p), s: r.s })), A: new Map(A.map((r) => [String(r.data.sid), r.data])), rec,
+      macs: MC.map((r) => ({ ...r.data, id: r.data.id || r.id })), mreqs: MR.map((r) => r.data), wk, nowD, nowM });
+    FLOOR_C.set(ck, { t: Date.now(), v }); if (FLOOR_C.size > 50) FLOOR_C.delete([...FLOOR_C.keys()][0]);
+    return v;
+  }
+  // the person's own page: their week from the department figures + today's punch-in and the run / setting hours they typed at Stop
+  async function shopMe(u, e, E) {
+    const dsh = await shopDash(u, E), t = todayIST(), m = t.slice(0, 7), ist = new Date(Date.now() + 330 * 60000), nowM = ist.getUTCHours() * 60 + ist.getUTCMinutes();
+    const [a, b, AC] = await Promise.all([one("att", attId(e.code, m)), one("bio", attId(e.code, m)),
+      q("SELECT data FROM records WHERE coll='opj' AND NOT deleted AND id LIKE 'a|%' AND data->>'eid'=$1 AND data->>'date'>=$2", [String(e.id), addD(t, -2)])]);
+    const r = HRC.withBio(a, b), x = (r && r.d && r.d[t.slice(8, 10)]) || {}, tm = (v) => /^\d{1,2}[:.]\d{2}/.test(String(v || "")) ? hmMin(String(v).replace(".", ":")) : null;
+    const i = tm(x.in), o = tm(x.out), hrs = i == null ? null : Math.max(0, Math.round(((o != null && o > i ? o : nowM) - i) / 6) / 10);
+    let run = 0, set = 0; AC.forEach(({ data: q1 }) => { if (q1 && q1.dn && istDay(q1.dn.at) === t) { run += +q1.dn.act || 0; set += +q1.dn.set || 0; } });
+    const p = dsh.per[e.id] || { d: [0, 0, 0, 0, 0, 0, 0], on: 0, late: 0 };
+    return { ws: dsh.ws, day: dsh.day, d: p.d, on: p.on, late: p.late, inT: i == null ? "" : String(x.in).slice(0, 5), outT: o == null ? "" : String(x.out).slice(0, 5), hrs, run: Math.round(run * 10) / 10, set: Math.round(set * 10) / 10 };
+  }
   async function shop(u, path, m, req, url) {
     if (!u.dept) return json({ error: "This shop PC login has no department. Ask the Admin to set it in Users & rights." }, 400);
     const md = await mastersDoc(), pn = ((md?.plants || []).find((p) => p && p.id === (u.plant || "P1")) || {}).name || u.plant || "P1";
@@ -482,7 +605,11 @@ export function essApi(ctx) {
     if (path === "floor/jobs" && m === "GET") {
       const r = await shopOne(u, url.searchParams.get("eid")); if (r.error) return json({ error: r.error }, 403);
       const mj = await mjobFor(r.e, true), skip = new Set(); (mj ? mj.vis : []).forEach((v) => v.J.forEach((j) => j.sid && skip.add(j.sid)));
-      return json({ name: r.e.name, code: r.e.code || "", mjob: mj, steps: await shopSteps(r.e, r.E, skip) });
+      const [steps, me] = await Promise.all([shopSteps(r.e, r.E, skip), shopMe(u, r.e, r.E).catch((err) => { console.error("floor me", err); return null; })]);
+      return json({ name: r.e.name, code: r.e.code || "", mjob: mj, steps, me });
+    }
+    if (path === "floor/dash" && m === "GET") {
+      const { per, ...v } = await shopDash(u); return json(v);
     }
     if (path === "floor/act" && m === "POST") {
       const b = await body(req), sid = String((b && b.sid) || ""), act = String((b && b.act) || ""); if (!sid || !["start", "hold", "done"].includes(act)) return json({ error: "Bad request" }, 400);
@@ -495,6 +622,7 @@ export function essApi(ctx) {
       if (act === "start" && job.st && !job.hold) return json({ error: "Already started." }, 400);
       if (act === "hold" && (job.st !== "run" || job.hold)) return json({ error: job.hold ? "Already on hold." : "Start the job first." }, 400);
       await opjPut(e, job, slot, act, b, `${u.name} for ${label(e)}`, u.name);
+      FLOOR_C.delete((u.plant || "P1") + "|" + ukey(u.dept)); // the graphs show the press at once on this PC
       return json({ ok: true });
     }
     return json({ error: "Not found" }, 404);

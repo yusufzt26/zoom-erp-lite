@@ -4,7 +4,7 @@
 // The API part runs on a real Postgres when ZPO_DB_URL is set (it wipes that database).
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
-import { deptIs, whoIs, shopGate, isShopPc, SHOP_ROLE } from "../netlify/ess.mjs";
+import { deptIs, whoIs, shopGate, isShopPc, SHOP_ROLE, floorDash, floorWeek, floorFin, floorStepIn } from "../netlify/ess.mjs";
 const rd = (f) => readFileSync(new URL(f, import.meta.url), "utf8");
 const app = rd("../app.html"), floor = rd("../public/floor.html"), api = rd("../netlify/functions/api.mjs"), toml = rd("../netlify.toml");
 
@@ -20,6 +20,39 @@ let g = shopGate({ vis: [], lock: [{ mac: "VMC 3" }] }, { dept: "VMC" }, "VMC");
 g = shopGate({ vis: [], lock: [], next: { mac: "VMC 3", s: "20:00" } }, { dept: "VMC" }, "VMC"); assert.equal(g.ok, false); assert.match(g.why, /starts at 20:00/);
 assert.equal(shopGate(null, { dept: "VMC" }, "VMC").ok, false, "VMC person with no machine this shift");
 assert.equal(shopGate(null, { dept: "Tool room" }, "Tool room").ok, true, "other departments are open");
+
+// graphs under the names (owner 2026-12-23, pictures 1, 3, 4; no Star of the week)
+assert.equal(floorWeek("2026-12-23"), "2026-12-18", "week starts Friday"); assert.equal(floorWeek("2026-12-18"), "2026-12-18"); assert.equal(floorWeek("2026-12-24"), "2026-12-18");
+assert.equal(floorFin({ done: "2026-12-20", doneBy: "Sheet import" }, null), "", "a sheet import is not a finish");
+assert.equal(floorFin({ done: "2026-12-20" }, { dn: { at: "2026-12-19T15:00:00Z" } }), "2026-12-19", "the operator's Stop counts first (IST day)");
+assert.equal(floorFin({ opDone: { at: "2026-12-21T20:00:00Z" } }, null), "2026-12-22", "after 18:30 UTC is the next IST day");
+assert.ok(floorStepIn({ op: "VMC finishing", dept: "" }, "VMC")); assert.ok(floorStepIn({ op: "Side setting", dept: "Programming" }, "VMC"));
+assert.ok(!floorStepIn({ op: "Finishing programming", mac: "VMC 3", dept: "CAM" }, "VMC")); assert.ok(floorStepIn({ op: "Fitting", dept: "Tool Room" }, "tool room"));
+{
+  const nowD = "2026-12-23", E1 = [{ id: "E1", name: "Ravi Patil", code: "E1" }, { id: "E2", name: "Sagar More", code: "E2" }];
+  const st = (id, x) => ({ p: x.p || "ZT1", s: { id, ...x } });
+  const steps = [st("a", { op: "VMC roughing", mac: "VMC 3", ps: nowD, pe: nowD, done: nowD, who: "Ravi Patil" }), st("b", { op: "VMC finishing", mac: "VMC 3", ps: nowD, pe: "2026-12-24" }),
+    st("c", { op: "VMC roughing", mac: "VMC 4", ps: "2026-12-21", pe: "2026-12-22" }), st("d", { op: "VMC roughing", ps: "2026-11-01", pe: "2026-11-02" }),
+    st("e", { op: "VMC finishing", ps: "2026-12-30", pe: "2026-12-31" }), st("f", { op: "Fitting", dept: "Tool Room", ps: nowD }),
+    st("g", { op: "VMC roughing", ps: "2026-12-19", pe: "2026-12-18", done: "2026-12-19", who: "Sagar" }), st("h", { op: "VMC roughing", done: "2026-12-10" }),
+    st("i", { op: "VMC roughing", ps: nowD, hold: 1 }), st("k", { op: "Ready for dispatch", dept: "Tool Room", p: "ZT2" })];
+  const A = new Map([["b", { sid: "b", eid: "E1", st: { at: "x" } }], ["a", { sid: "a", eid: "E1", sh: "Night", dn: { at: "2026-12-23T05:00:00Z" } }]]);
+  const rec = { sh: [["Day", "00:00", "23:59"]], d: { [nowD]: [{ mac: "VMC 3", k: 0, n: "Ravi Patil", eid: "E1", J: [{ p: "ZT1", pl: "CORE", op: "VMC finishing", sid: "b", h: 3 }] },
+    { mac: "VMC 4", k: 0, n: "Sagar More", eid: "E2", J: [{ p: "ZT1", op: "VMC roughing", sid: "c", h: 2 }] }] } };
+  const macs = [{ id: "M3", name: "VMC 3", type: "VMC" }, { id: "M4", name: "VMC 4", type: "VMC" }, { id: "M5", name: "VMC 5", type: "VMC" }, { id: "M6", name: "VMC 6", type: "VMC" }, { id: "G1", name: "Okamoto", type: "Grinder", dept: "Grinding" }, { id: "M7", name: "VMC 7", type: "VMC", status: "Scrapped" }];
+  const mreqs = [{ mac: "M6", status: "Open", type: "Breakdown", prob: "Spindle noise", downFrom: "2026-12-23T09:20" }, { mac: "M5", status: "Open", type: "Service" }];
+  const wk = { a: "2026-12-18", b: "2026-12-24", items: [{ no: "ZT1", day: "2026-12-22", act: "" }, { no: "ZT2", day: "2026-12-24", act: "2026-12-21" }, { no: "ZT3", day: "2026-12-24", rm: "rm" }] };
+  const d = floorDash({ dep: "VMC", E: E1, steps, A, rec, macs, mreqs, wk, nowD, nowM: 600 });
+  assert.deepEqual(d.today, { done: 1, run: 1, wait: 0, late: 1 }, "done today a, running b, late c (d too old, e later, g earlier, i on hold, f other dept)");
+  assert.deepEqual(d.mac.map((m) => [m.m, m.st]), [["VMC 3", "r"], ["VMC 4", "w"], ["VMC 5", "f"], ["VMC 6", "x"]], "running / not started / free / under repair; scrapped + grinder left out");
+  assert.equal(d.mac[0].n, "Ravi Patil"); assert.equal(d.mac[3].t, "Spindle noise"); assert.equal(d.mac[3].since, "09:20"); assert.equal(d.bench, null);
+  assert.deepEqual(d.week.map((x) => [x.day, x.night]), [[0, 0], [1, 0], [0, 0], [0, 0], [0, 0], [0, 1], [0, 0]], "g day shift Sat, a night shift Wed; h before the week");
+  assert.equal(d.night, true); assert.deepEqual(d.per.E1, { d: [0, 0, 0, 0, 0, 1, 0], on: 1, late: 0 }); assert.deepEqual(d.per.E2, { d: [0, 1, 0, 0, 0, 0, 0], on: 0, late: 1 }, "g: first name, finished after its planned end");
+  assert.deepEqual(d.disp, { a: "2026-12-18", b: "2026-12-24", ready: 1, tot: 2, more: 0, L: [{ no: "ZT1", day: "2026-12-22", ok: false, late: true, left: 4 }, { no: "ZT2", day: "2026-12-24", ok: true, late: false, left: 0 }] }, "taken-off ZT3 not counted; VMC jobs left on ZT1 = b, c, d, e");
+  const t = floorDash({ dep: "Tool Room", E: [{ id: "E5", name: "Durgesh Yadav" }], steps: steps.concat([st("m", { op: "Assembly", dept: "Tool Room", ps: "2026-12-20", pe: "2026-12-22", st: "2026-12-21", who: "Durgesh" })]), A: new Map(), rec: null, macs, mreqs, wk: null, nowD, nowM: 600 });
+  assert.equal(t.mac, null, "no Tool Room machines"); assert.deepEqual(t.bench.L.map((b) => [b.p, b.done, b.tot, b.late, b.who.join()]), [["ZT1", 0, 2, true, "Durgesh"]], "ZT2 Ready for dispatch not due yet");
+  assert.equal(t.disp, null); assert.deepEqual(t.today, { done: 0, run: 0, wait: 1, late: 1 });
+}
 
 // ERP: the job in Users & rights, no rights, login goes to /floor
 assert.ok(app.includes('const SHOP_PC="Shop PC";ROLE_RIGHTS[SHOP_PC]=[];'));
@@ -112,6 +145,14 @@ assert.equal((await call("TOOL-PC", "floor/jobs?eid=E5")).j.steps[0].st, "run");
 assert.equal((await call("TOOL-PC", "floor/act", { eid: "E6", sid: "t1", act: "done" })).s, 400, "Ranjan cannot stop Durgesh's step");
 assert.equal((await call("TOOL-PC", "floor/act", { eid: "E5", sid: "t1", act: "done" })).s, 200);
 assert.equal((await call("TOOL-PC", "floor/jobs?eid=E5")).j.steps[0].st, "said");
+// graphs: the department's figures (no customer, no money), and the person's own week on their page
+await put("macs", "M3", { id: "M3", name: "VMC 3", type: "VMC", plant: "P1" }); await put("macs", "M9", { id: "M9", name: "VMC 9", type: "VMC", plant: "P2" });
+r = await call("VMC-PC", "floor/dash"); assert.equal(r.s, 200); assert.equal(r.j.per, undefined, "nobody's figures on the common screen");
+assert.deepEqual(r.j.mac.map((m) => m.m), ["VMC 3", "VMC 4"], "Plant 2 machine left out; VMC 4 from the machine plan"); assert.equal(r.j.today.done, 1, "s1 stopped as finished today");
+assert.equal(r.j.week.reduce((a, x) => a + x.day + x.night, 0), 1); assert.equal(r.j.bench, null);
+r = await call("TOOL-PC", "floor/dash"); assert.equal(r.j.mac, null); assert.deepEqual(r.j.bench.L, [], "t1 stopped, t3 done, t2 in 2099, ZT9 closed"); assert.equal(r.j.today.done, 2, "t1 stopped today + t3 ticked Done today");
+assert.equal((await call("Yusuf", "floor/dash")).s, 404, "a normal login has no floor page");
+const me1 = (await call("VMC-PC", "floor/jobs?eid=E1")).j.me; assert.equal(me1.d.reduce((a, b) => a + b, 0), 1); assert.equal(me1.run, 5.5); assert.equal(me1.set, 1); assert.equal(me1.hrs, null, "no punch-in");
 // logout works for the shop PC; the token is gone after
 assert.equal((await call("TOOL-PC", "logout", {})).s, 200); assert.equal((await call("TOOL-PC", "floor/names")).s, 401);
 await db.end();
