@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#1d3346">
-<meta name="zt-build" content="837725d1a82d">
+<meta name="zt-build" content="f43e8f6cad83">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/favicon.png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
@@ -315,6 +315,8 @@ h2.dsec{margin-top:10px}
 .kflg{display:flex;flex-direction:column;gap:1px;font-size:11px;color:var(--muted);min-width:0}.kflg.kfrow{flex-direction:row;flex-wrap:wrap;gap:2px 10px}
 .kflg i{display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:4px;vertical-align:0}.kflg b{color:var(--ink)}
 .kfax{display:flex;justify-content:space-between;font-size:10.5px;color:var(--muted)}
+.kpi>.kfch{margin-top:auto;padding-top:2px;gap:6px}.kpi>.kfch svg[width="60"]{width:46px;height:46px}.kpi>.kfch>.kflg{font-size:10.5px;line-height:1.3;flex:1}.kpi>.kfch>.kflg:not(.kfrow)>span{display:flex;align-items:center;white-space:nowrap;gap:3px}.kpi>.kfch>.kflg:not(.kfrow)>span>i{margin-right:0;flex:none}.kpi>.kfch>.kflg:not(.kfrow)>span>b{margin-left:auto}
+#homeCards .card.wkc{display:flex;flex-direction:column}#homeCards .card>.kfch{margin-top:auto;padding-top:4px}#homeCards .card>.kfch svg[width="60"]{width:44px;height:44px}#homeCards .card>.kfch>.kflg{font-size:10.5px;line-height:1.3;flex:1}#homeCards .card>.kfch>.kflg>span{display:flex;align-items:center;white-space:nowrap;gap:3px}#homeCards .card>.kfch>.kflg>span>i{margin-right:0;flex:none}#homeCards .card>.kfch>.kflg>span>b{margin-left:auto}
 .kflist{margin-top:12px}.kflist select{width:auto;max-width:100%}table.lt td.kfd,table.lt th.kfd{text-align:right;white-space:nowrap}.kfold{color:var(--danger)}.kfwho{margin-top:14px;font-size:13px}.kfwho summary{cursor:pointer;color:var(--muted)}
 @media (max-width:760px){.kfgrid{grid-template-columns:1fr 1fr;gap:8px}.kfc{padding:8px 9px}.kfn{font-size:19px}.kfch svg[width="60"]{width:48px;height:48px}}
 .dsecb{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,440px),1fr));gap:12px;align-items:start}.dsecb>.dtiles{align-content:start}.dsecb>.dtiles.w3{grid-column:1/-1}.dsecb>.dtiles>.kpi{border-radius:10px}
@@ -8972,55 +8974,60 @@ function renderRep(){
 }
 
 /* ---------- home ---------- */
+/* small graph on a Home "Your work" card (owner 2026-12-23): how long things have waited (or how late), or the card's own split.
+   Given as a function so the menu badges, which also use workItems, do not pay for it. */
+const wkPie=P=>kfPie(P.map(([l,k,v])=>({l,c:`var(--s${k})`,v})));
+function wkAge(D,late){const t=today(),g=[0,0,0,0];D.forEach(d=>{const x=String(d||"");if(!x)return;const n=Math.max(0,Math.floor(waitHours(x)/24));g[n<=3?0:n<=7?1:n<=30?2:3]++});
+  return wkPie([[late?"1-3 days late":"Up to 3 days",3,g[0]],[late?"4-7 days late":"4-7 days",4,g[1]],[late?"8-30 days late":"8-30 days",2,g[2]],[late?"Over 30 days late":"Over 30 days",5,g[3]]].filter((x,i)=>x[2]>0||i===0))}
 function workItems(){
-  const W=[];const IP=A=>A.filter(inPlant);const add=(n,t,d,v,warn)=>W.push({n,t,d,v,warn});
+  const W=[];const IP=A=>A.filter(inPlant);const add=(n,t,d,v,warn,ch)=>W.push({n,t,d,v,warn,ch});
   /* project plan steps (owner 2026-12-14: a programmer saw "Nothing waiting" with steps due): my steps due or late, steps just handed
      over to me (the step before done), steps sent back to me as not really done, and for an HOD the department's late steps */
-  if(typeof pplLive==="function"&&plans.length&&me){const t=today(),d3=pplAdd(t,-3),HOD=isRole("Department head","HOD","Checker");let due=0,late=0,dl=0,ho=0,bk=0;const isMe=n=>pplMine({who:n});
+  if(typeof pplLive==="function"&&plans.length&&me){const t=today(),d3=pplAdd(t,-3),HOD=isRole("Department head","HOD","Checker");let due=0,late=0,dl=0,ho=0,bk=0;const dlPe=[];const isMe=n=>pplMine({who:n});
     pplLive().forEach(p=>{if(p.hold)return;const by=(p.ho||p.nrd)?new Map((p.steps||[]).map(s=>[s.id,s])):null;
-      (p.steps||[]).forEach(s=>{if(s.done||s.hold)return;const lt=pplSt(s,t)==="late";if(pplMine(s)){if(s.ps&&s.ps<=t)due++;if(lt)late++}else if(HOD&&lt&&pplHod(s))dl++});
+      (p.steps||[]).forEach(s=>{if(s.done||s.hold)return;const lt=pplSt(s,t)==="late";if(pplMine(s)){if(s.ps&&s.ps<=t)due++;if(lt)late++}else if(HOD&&lt&&pplHod(s)){dl++;dlPe.push(s.pe)}});
       (p.ho||[]).forEach(h=>{if(String(h.at).slice(0,10)<d3||!(h.to||[]).some(isMe))return;(h.st||[]).forEach(x=>{const s=by.get(x.id);if(s&&!s.done)ho++})});
       (p.nrd||[]).forEach(x=>{if(!isMe(x.who))return;const s=by.get(x.sid);if(s&&!s.done)bk++})});
     if(bk)add(bk,"Plan steps sent back to you","Marked Done but not really finished: finish them, then Done again","ppl",true);
     if(ho)add(ho,"Plan steps ready for you","The step before is done: you can start","ppl",true);
-    if(due||late)add(due,"My plan steps due",late?`${late} late: open My tasks and mark Done when finished`:"Planned to start by today: open My tasks","ppl",!!late);
-    if(dl)add(dl,"Department plan steps late","Steps of your department past their planned end","ppl",true)}
+    if(due||late)add(due,"My plan steps due",late?`${late} late: open My tasks and mark Done when finished`:"Planned to start by today: open My tasks","ppl",!!late,()=>wkPie([["On time",3,Math.max(0,due-late)],["Late",5,late]]));
+    if(dl)add(dl,"Department plan steps late","Steps of your department past their planned end","ppl",true,()=>wkAge(dlPe,"late"))}
   if(has("req.create")){add(IP(reqs).filter(r=>r.by===me.name&&r.status==="Sent back").length,"My requests sent back","Correct and resubmit","req",true);
-    add(IP(reqs).filter(r=>r.by===me.name&&["Submitted","Checked","Approved","Estimated","PO raised"].includes(r.status)).length,"My open requests","Waiting with your department head or Purchase","req")}
-  if(has("req.check")||IP(reqs).some(r=>canCheckReq(r)))add(IP(reqs).filter(r=>canCheckReq(r)).length,"Requests to approve","From your department, then they go to Purchase","req",true);
-  if(!REQ_DIRECT&&has("req.approve"))add(IP(reqs).filter(r=>canApproveReq(r)).length,"Requests to approve","Checked, waiting for you as approver","req",true);
-  if(has("po.create")){add(new Set(pendToOrder().filter(x=>inPlant(x.r)).map(x=>x.r.no)).size,"Lines to buy","Approved request lines not on a PO yet: open Make PO","buy",true);
+    {const M=IP(reqs).filter(r=>r.by===me.name&&["Submitted","Checked","Approved","Estimated","PO raised"].includes(r.status)),c=f=>M.filter(f).length;add(M.length,"My open requests","Waiting with your department head or Purchase","req",false,()=>wkPie([["With HOD",4,c(r=>r.status==="Submitted")],["With approver",7,c(r=>r.status==="Checked")],["With Purchase",1,c(r=>r.status==="Approved"||r.status==="Estimated")],["PO made",3,c(r=>r.status==="PO raised")]]))}}
+  if(has("req.check")||IP(reqs).some(r=>canCheckReq(r))){const L=IP(reqs).filter(r=>canCheckReq(r));add(L.length,"Requests to approve","From your department, then they go to Purchase","req",true,()=>wkAge(L.map(r=>waitStart("reqs",r)||r.date)))}
+  if(!REQ_DIRECT&&has("req.approve")){const L=IP(reqs).filter(r=>canApproveReq(r));add(L.length,"Requests to approve","Checked, waiting for you as approver","req",true,()=>wkAge(L.map(r=>waitStart("reqs",r)||r.date)))}
+  if(has("po.create")){{const L=pendToOrder().filter(x=>inPlant(x.r));add(new Set(L.map(x=>x.r.no)).size,"Lines to buy","Approved request lines not on a PO yet: open Make PO","buy",true,()=>wkAge([...new Set(L.map(x=>x.r))].map(r=>r.apprAt||r.date)))}
     add(IP(saved).filter(p=>p.status==="Sent back").length,"POs sent back","Correct and resend","saved",true);
     add(IP(saved).filter(p=>p.status==="Draft").length,"Draft POs","Not yet sent for approval","saved");
-    add(IP(saved).filter(p=>p.status==="Approved"&&!p.sentAt&&!p.closed&&!p.recv).length,"Approved POs to send","Send to the vendor by email or WhatsApp","saved",true);
-    add(IP(saved).filter(poPendAppr).length,"POs with approver","Waiting for approval","saved");
-    add(IP(saved).filter(p=>!p.closed&&p.needBy&&p.needBy<today()&&p.status!=="Draft").length,"POs past required date","Material is late, follow up with the supplier","saved",true)}
+    {const L=IP(saved).filter(p=>p.status==="Approved"&&!p.sentAt&&!p.closed&&!p.recv);add(L.length,"Approved POs to send","Send to the vendor by email or WhatsApp","saved",true,()=>wkAge(L.map(p=>p.approvedAt||p.date)))}
+    {const L=IP(saved).filter(poPendAppr);add(L.length,"POs with approver","Waiting for approval","saved",false,()=>wkAge(L.map(p=>waitStart("saved",p)||p.date)))}
+    {const L=IP(saved).filter(p=>!p.closed&&p.needBy&&p.needBy<today()&&p.status!=="Draft");add(L.length,"POs past required date","Material is late, follow up with the supplier","saved",true,()=>wkAge(L.map(p=>p.needBy),"late"))}}
   {const H=mreqs.filter(r=>mrAmHod(r)&&mrHodWait(r)).length,C=mreqs.filter(r=>mrMine(r)&&mrToClose(r)).length;
    if(H)add(H,"Maintenance requests to confirm (HOD)","Raised by your people. Maintenance is already on them","mnt",true);
    if(C)add(C,"Maintenance done: check and close","Check the work, then close the request (or say Not fixed)","mnt",true)}
   if(has("mnt.edit")){const P=mreqs.filter(mrInMy).filter(mrOpen);add(P.filter(r=>r.type==="Breakdown").length,"Open breakdowns","Machines down: take up and repair","mnt",true);add(P.filter(r=>r.type!=="Breakdown"&&r.status==="Open").length,"Maintenance requests to take up","Problems reported, not taken up yet","mnt",true);add(pmDueList().filter(o=>o.left<=0).length,"PM due today or overdue","Preventive maintenance: tick Done when finished","mnt",true)}
   else{add(mreqs.filter(r=>mrMine(r)&&mrOpen(r)).length,"My maintenance requests","Reported to maintenance, not done yet","mnt");if(mrSeesAll()){const O=mreqs.filter(mntIn).filter(mrOpen);W.push({n:O.filter(r=>r.type==="Breakdown").length,t:"Machines down (maintenance)",d:"Open breakdowns, both plants",v:"mnt"});W.push({n:O.length,t:"Maintenance requests open",d:"Reported or being worked on",v:"mnt"});W.push({n:pmDueList().filter(o=>o.left<0).length,t:"PM overdue",d:"Preventive maintenance past its date",v:"mnt"})}}
-  if(lvCan()){const n=lvToMe().length;if(n||has("lv.edit"))add(n,"Leave and gate passes to approve","Employees' applications waiting for you","lv",true);const o=otWait().length;if(o)add(o,"Overtime to check","Approved by HOD: check against the punch and enter the final time","lv",true)}
+  if(lvCan()){const n=lvToMe().length;if(n||has("lv.edit"))add(n,"Leave and gate passes to approve","Employees' applications waiting for you","lv",true,()=>wkAge(lvToMe().map(a=>waitStart("leaves",a))));const o=otWait().length;if(o)add(o,"Overtime to check","Approved by HOD: check against the punch and enter the final time","lv",true)}
   if(typeof advToMe==="function"){if(advCan()){const n=advToMe().length;if(n)add(n,"Salary advances to approve","Employees' advance requests waiting for you","adv",true);const p=advToPay().length;if(p)add(p,"Salary advances to pay","Approved: pay the employee, then Pay and close","acct",true)}
     const k=kzToMe().length;if(k)add(k,"Kaizens to evaluate or approve","Employees' improvement ideas waiting for you","kz",true);if(fbCan()){const f=fbNew().length;if(f)add(f,"New anonymous feedback","Read and reply","fb",true)}}
   if(typeof pcrToMe==="function"){const a=pcrToMe().length;if(a)add(a,"Petty cash to approve","HR's petty cash requests waiting for you","hr",true);const p=pcrToPay().length;if(p)add(p,"Petty cash to give HR","Approved: give the cash and close","acct",true);
     if(has("hr.create")){const o=pcrs.filter(x=>inPlant(x)&&["Pending","Approved"].includes(x.status)).length;if(o)add(o,"Petty cash requests open","Waiting for approval or for Accounts","hr")}}
   if(has("gate.edit")){const g=gateToday();if(g.length)add(g.filter(a=>!a.gOut).length,"Gate passes to let out","Approved for today: note the time out and back","lv",true)}
-  if(has("po.approve"))add(IP(saved).filter(poPendAppr).length,"POs to approve","Review, approve and sign","appr",true);
+  if(has("po.approve")){const L=IP(saved).filter(poPendAppr);add(L.length,"POs to approve","Review, approve and sign","appr",true,()=>wkAge(L.map(p=>waitStart("saved",p)||p.date)))}
   {const n=IP(ocWaitList()).length;if(n&&has("po.approve"))add(n,"GRN other charges to approve","Transport, handling… not on the PO","todo",true);if(n&&has("acct.book"))add(n,"GRNs held for other charges","Waiting for approval before booking","acct")}
-  if(can("jw")){const A=jwins.filter(inPlant);add(A.filter(c=>jwOutPend(c).some(x=>x>0.0001)).length,"Customer material with us","Job work to finish, send back and bill","jw");add(A.filter(c=>jwSentUnbilled(c)>0.0001).length,"Job work sent back, not billed","Make the invoice","jw",true)}
-  if(has("rgp.manage")){add(IP(rgps).filter(c=>c.status!=="Closed").length,"Returnable challans open","Material out, not yet back","grn");
+  if(can("jw")){const A=jwins.filter(inPlant);{const L=A.filter(c=>jwOutPend(c).some(x=>x>0.0001));add(L.length,"Customer material with us","Job work to finish, send back and bill","jw",false,()=>wkAge(L.map(c=>c.date)))}add(A.filter(c=>jwSentUnbilled(c)>0.0001).length,"Job work sent back, not billed","Make the invoice","jw",true)}
+  if(has("rgp.manage")){{const L=IP(rgps).filter(c=>c.status!=="Closed"),t=today();add(L.length,"Returnable challans open","Material out, not yet back","grn",false,()=>wkPie([["Not due yet",3,L.filter(c=>!c.expected||c.expected>=t).length],["Overdue",5,L.filter(c=>c.expected&&c.expected<t).length]]))}
     add(IP(rgps).filter(c=>c.status!=="Closed"&&c.expected&&c.expected<today()).length,"Challans overdue for return","Follow up with the party","grn",true)}
-  if(has("grn.create")||has("page.grn"))add(IP(saved).filter(p=>p.status==="Approved"&&!p.closed&&pendingLines(p).length).length,"POs waiting for material","Create GRN when material arrives","grn",true);
-  if(has("page.prod")){const t=today(),A=jobs.filter(j=>{const x=jbSt(j);return x!=="Completed"&&x!=="Cancelled"});add(A.filter(j=>j.due&&j.due<t).length,"Jobs past due date","Production behind plan","prod",true);add(A.filter(j=>{const x=jbSt(j);return x==="In progress"||x==="Trial"}).length,"Jobs in progress","Job cards on the shop floor","prod")}
+  if(has("grn.create")||has("page.grn")){const L=IP(saved).filter(p=>p.status==="Approved"&&!p.closed&&pendingLines(p).length),t=today();add(L.length,"POs waiting for material","Create GRN when material arrives","grn",true,()=>wkPie([["Not due yet",3,L.filter(p=>!p.needBy||p.needBy>=t).length],["Late",5,L.filter(p=>p.needBy&&p.needBy<t).length]]))}
+  if(has("page.prod")){const t=today(),A=jobs.filter(j=>{const x=jbSt(j);return x!=="Completed"&&x!=="Cancelled"});add(A.filter(j=>j.due&&j.due<t).length,"Jobs past due date","Production behind plan","prod",true);{const L=A.filter(j=>{const x=jbSt(j);return x==="In progress"||x==="Trial"});add(L.length,"Jobs in progress","Job cards on the shop floor","prod",false,()=>wkPie([["In progress",1,L.filter(j=>jbSt(j)==="In progress").length],["Trial",4,L.filter(j=>jbSt(j)==="Trial").length]]))}}
   if(has("page.sales")){const t=today(),F=fups.filter(f=>!f.done&&myFup(f)&&f.date<=t);add(F.length,"Sales follow-ups due",F.some(f=>f.date<t)?"Some are overdue":"Calls and visits for today","sales",true);
-    add(deals.filter(d=>myDeal(d)&&!["Won","Lost"].includes(d.stage)).length,"Open enquiries","Quote and follow up","sales")}
+    {const L=deals.filter(d=>myDeal(d)&&!["Won","Lost"].includes(d.stage)),c=st=>L.filter(d=>(d.stage||"Enquiry")===st).length;add(L.length,"Open enquiries","Quote and follow up","sales",false,()=>wkPie([["Enquiry",1,c("Enquiry")],["Quotation sent",4,c("Quotation sent")],["Negotiation",7,c("Negotiation")]]))}}
   {const SW=storeWait();if(SW.length&&has("stock.issue"))add(SW.length,"Items to hand over from store","Request lines given from store: hand over, then click Handed over","stock",true);
     else if(SW.length&&has("po.create"))add(SW.length,"Diverted to store, not handed over","Request lines given from store, the store has not handed them over yet","req");
     const mw=SW.filter(x=>x.r.by===me.name).length;if(mw&&!has("stock.issue"))add(mw,"My items to collect from store","Given from our own store for your requests","req",true)}
   if(has("stock.issue")){const I=stockItems();W.push({n:I.filter(i=>i.bal>0.0001).length,t:"Items in stock",d:"Issue material against a Job No.",v:"stock"});if(homeSee("stock"))W.push({n:"₹"+fmt0(Math.round(I.reduce((a,i)=>a+i.value,0))),t:"Stock value",d:"At average purchase rate",v:"stock"});const lo=lowStock().length;W.push({n:lo,t:"Below minimum stock",d:"Raise a purchase request",v:"stock",warn:true})}
   if(has("acct.book")||has("page.acct")){
-    add(IP(grns).filter(g=>g.status==="With accounts").length,"GRNs to book","Enter voucher number","acct",true);
+    {const L=IP(grns).filter(g=>g.status==="With accounts");add(L.length,"GRNs to book","Enter voucher number","acct",true,()=>wkAge(L.map(g=>g.date)))}
     if(homeSee("pay")){const vs=vendSummary(),od=vs.reduce((a,v)=>a+v.overdue,0),d7=vs.reduce((a,v)=>a+v.due7,0),out=vs.reduce((a,v)=>a+v.booked-v.paid,0);W.push({n:"₹"+fmt0(Math.round(od)),t:"Overdue to vendors",d:"Past payment terms",v:"acct",warn:od>0,zero:od<=0});
     W.push({n:"₹"+fmt0(Math.round(d7)),t:"Due in next 7 days",d:"Plan payments",v:"acct",zero:d7<=0});
     W.push({n:"₹"+fmt0(Math.round(out)),t:"Total outstanding",d:"Booked, not yet paid",v:"acct",zero:out<=0})}}
@@ -10368,6 +10375,10 @@ function sdFromDC(d){if(d.inv){const v=invoices.find(x=>sdId("inv",x)===d.inv);i
    plus opening bills (invoices imported from the old ERP carry no payments, so they count as settled). */
 function billedIn(mo,ok=inPlant){const I=invoices.filter(v=>ok(v)&&!v.cancelled&&String(v.date||"").slice(0,7)===mo),N=cnotes.filter(n=>ok(n)&&!n.cancelled&&String(n.date||"").slice(0,7)===mo);
   let g=0,a=0;I.forEach(v=>{const k=invCalc(v);g+=k.grand;a+=k.ass});N.forEach(n=>{const k=ntCalc("cn",n);g-=k.grand;a-=k.ass});return{g,a}}
+/* receivable split by bill age (0-30 / 31-60 / 61-90 / over 90 days), the same bills as custDues: Tally's unpaid customer bills when Tally is on, else ERP invoices + opening bills */
+function recvAge(ok=inPlant){const ag=[0,0,0,0],add=(d,v)=>{if(v>0.004)ag[supAge(d)]+=v};
+  if(tlOn())tlData().B.forEach(b=>{if(b.kind==="cust"&&ok(b))add(b.date,+b.due||0)});
+  else{invoices.forEach(v=>{if(ok(v)&&!v.cancelled)add(v.date,invDue(v))});obills.forEach(o=>{if(o.kind==="cust"&&ok(o))add(o.date,Math.max(0,obBal(o)))})}return ag}
 function custDues(ok=inPlant){const o60=addDays(today(),-60);
   if(tlOn()){const B=tlData().B.filter(b=>b.kind==="cust"&&ok(b));return{TL:true,recv:B.reduce((a,b)=>a+(+b.due||0),0),old:B.filter(b=>b.date&&b.date<o60).reduce((a,b)=>a+(+b.due||0),0)}}
   const I=invoices.filter(v=>ok(v)&&!v.cancelled),O=obills.filter(o=>o.kind==="cust"&&ok(o)),ob=o=>Math.max(0,obBal(o));
@@ -19772,9 +19783,9 @@ function kfData(){const PL=kfPl(),g=DGEN+"|"+today()+"|"+PL+"|"+(me?me.name:"");
     D.recv={TL:CD.TL,tot:CD.recv,old:CD.old,B,pie:AB.map(([lo,hi,l],k)=>({l,c:`var(--s${k+1})`,v:B.reduce((s,b)=>{const n=kfDays(b.d,t);return n!=null&&n>=lo&&n<=hi?s+b.a:s},0)}))}}
   kfData.g=g;kfData.v=D;return D}
 /* small charts: donut (pie), bars, two-line month compare */
-function kfPie(P,money){const T=P.reduce((a,p)=>a+p.v,0),r=22,C=2*Math.PI*r;let o=0;
+function kfPie(P,money){const T=P.reduce((a,p)=>a+p.v,0),r=22,C=2*Math.PI*r,F=typeof money==="function"?money:fmtL;let o=0;
   const segs=T?P.filter(p=>p.v>0).map(p=>{const f=p.v/T,s=`<circle cx="30" cy="30" r="${r}" fill="none" style="stroke:${p.c}" stroke-width="11" stroke-dasharray="${(f*C).toFixed(2)} ${C.toFixed(2)}" stroke-dashoffset="${(-o*C).toFixed(2)}" transform="rotate(-90 30 30)"/>`;o+=f;return s}).join(""):`<circle cx="30" cy="30" r="${r}" fill="none" style="stroke:var(--line)" stroke-width="11"/>`;
-  return`<div class="kfch"><svg viewBox="0 0 60 60" width="60" height="60" role="img" aria-label="${esc(P.map(p=>p.l+" "+(money?fmtL(p.v):p.v)).join(", "))}">${segs}</svg><div class="kflg">${P.map(p=>`<span><i style="background:${p.c}"></i>${esc(p.l)} <b>${money?esc(fmtL(p.v)):p.v}</b></span>`).join("")}</div></div>`}
+  return`<div class="kfch"><svg viewBox="0 0 60 60" width="60" height="60" role="img" aria-label="${esc(P.map(p=>p.l+" "+(money?F(p.v):p.v)).join(", "))}">${segs}</svg><div class="kflg">${P.map(p=>`<span><i style="background:${p.c}"></i>${esc(p.l)} <b>${money?esc(F(p.v)):p.v}</b></span>`).join("")}</div></div>`}
 function kfBars(V,L,c,money){const mx=Math.max(1e-9,...V),w=100/V.length;
   return`<div class="kfch kfbar"><svg viewBox="0 0 100 40" preserveAspectRatio="none" width="100%" height="40" role="img" aria-label="${esc(V.map((v,i)=>L[i]+" "+(money?fmtL(v):fmt0(v))).join(", "))}">${V.map((v,i)=>`<rect x="${(i*w+w*.15).toFixed(2)}" width="${(w*.7).toFixed(2)}" y="${(40-Math.max(v>0?1.5:0,v/mx*38)).toFixed(2)}" height="${Math.max(v>0?1.5:0,v/mx*38).toFixed(2)}" style="fill:${c}"><title>${esc(L[i]+": "+(money?fmtL(v):fmt0(v)))}</title></rect>`).join("")}</svg><div class="kfax"><span>${esc(L[0])}</span><span>${esc(L[L.length-1])}</span></div></div>`}
 function kfLine(A,B,la,lb){const n=Math.max(A.length,B.length,2),mx=Math.max(1,...A,...B),pt=L=>L.map((v,i)=>`${(i/(n-1)*100).toFixed(2)},${(40-v/mx*38).toFixed(2)}`).join(" ");
@@ -19868,12 +19879,18 @@ function renderDash(){const P=$("#dashBody");if(!P||!me)return;const boss=isBoss
 let homeTab=(()=>{try{return localStorage.getItem("zpo:homeTab")||"ov"}catch(e){return"ov"}})();
 let homeInit=false;/* director and admin land on Today the first time Home opens after logging in */
 const kpiL=v=>amtH(v);
+/* small charts inside the Home > Overview tiles (owner 2026-12-23, same as Raja's key figures): this month day by day vs last month, FY month bars */
+/* short money for a chart key: ₹ 29,000 / ₹ 2.6 L / ₹ 14.8 Cr */
+const fmtS=v=>Math.abs(v)>=1e7?"₹ "+(v/1e7).toFixed(1)+" Cr":fmtL(v);
+const DAY3=["Sun","Mon","Tue","Wed","Thu","Fri","Sat"];
+const hcSm=D=>kfLine(D.ch.smC,D.ch.smP,MON3[+D.cm.slice(5,7)-1],MON3[+D.pm.slice(5,7)-1]);
+const hcFy=(D,k,c)=>kfBars(D.ch[k],D.ch.fyM.map(m=>MON3[+m.slice(5,7)-1]),c,true);
 const fyStart=()=>{const t=today(),y=+t.slice(0,4),m=+t.slice(5,7);return`${m>=4?y:y-1}-04-01`};
 const last12=()=>{const t=today(),y=+t.slice(0,4),m=+t.slice(5,7),o=[];for(let i=11;i>=0;i--)o.push(new Date(Date.UTC(y,m-1-i,1)).toISOString().slice(0,7));return o};
 const prevMon=()=>{const t=today();return new Date(Date.UTC(+t.slice(0,4),+t.slice(5,7)-2,1)).toISOString().slice(0,7)};
 const weekMon=()=>{const t=new Date(today()+"T00:00:00Z"),d=(t.getUTCDay()+6)%7;return addDays(today(),-d)};
 /* a tile: label, figure, line under it; tone "warn" = red edge and figure, "ok" = green */
-const kpi=(t,n,d,o)=>{o=o||{};const go=o.go&&can(o.go)?o.go:"";return`<${go?`button type="button" data-go="${esc(go)}"`:"div"} class="kpi${o.tone?" "+o.tone:""}"><span class="t">${esc(t)}</span><span class="n">${n}</span><span class="d">${d}</span>${o.gst!=null?`<span class="kgst">${o.gst}</span>`:""}${o.split?`<span class="ksplit">${o.split.map(([l,v])=>`<span><i>${esc(l)}</i><b>${v}</b></span>`).join("")}</span>`:""}</${go?"button":"div"}>`};
+const kpi=(t,n,d,o)=>{o=o||{};const go=o.go&&can(o.go)?o.go:"";return`<${go?`button type="button" data-go="${esc(go)}"`:"div"} class="kpi${o.tone?" "+o.tone:""}"><span class="t">${esc(t)}</span><span class="n">${n}</span><span class="d">${d}</span>${o.gst!=null?`<span class="kgst">${o.gst}</span>`:""}${o.split?`<span class="ksplit">${o.split.map(([l,v])=>`<span><i>${esc(l)}</i><b>${v}</b></span>`).join("")}</span>`:""}${o.ch||""}</${go?"button":"div"}>`};
 /* small line under a before-GST figure: total with GST and the GST in it */
 const gstTxt=(base,incl)=>`With GST <b>${kpiL(incl)}</b><br>GST amount ${kpiL(incl-base)}`;
 const trendTxt=(a,b)=>{if(!b)return a?`<b class="up">new</b> vs last month`:"nothing last month";const p=Math.round((a-b)/b*100);return`<b class="${p>=0?"up":"down"}">${p>=0?"▲":"▼"} ${Math.abs(p)}%</b> vs last month`};
@@ -19892,7 +19909,15 @@ function homeData0(){const t=today(),cm=t.slice(0,7),pm=prevMon(),fs=fyStart(),M
   const payb=TL?tlDue("sup"):curPlant?plantDue()+obSupDue():vendSummary().reduce((a,v)=>a+v.booked-v.paid,0);
   const SI=stockItems(),zero=new Set(SI.filter(i=>i.bal<=0.0001).map(i=>i.k));lowStock().forEach(r=>zero.add(key(r.it.name)));
   const wk=weekMon(),J=jobs.filter(j=>j.status!=="Completed"),OPS=jobs.flatMap(j=>(j.ops||[]).filter(o=>o.status==="Done"&&d10(o.end)>=wk));
-  return{t,cm,pm,fs,MS,INV,GR,sales12,purch12,
+  /* small charts in the Overview tiles (owner 2026-12-23 "make small graphs and pie charts as done to Raja"): worked out here once, kept with homeData */
+  const dy=new Map(),dAdd=(d,v)=>dy.set(d,(dy.get(d)||0)+v),pm1=pm+"-01";INV.forEach(x=>{const d=sortDay(x.date);if(d>=pm1&&d<=t)dAdd(d,sOf(x))});CN.forEach(n=>{const d=sortDay(n.date);if(d>=pm1&&d<=t)dAdd(d,-cOf(n))});
+  const dn=+t.slice(8,10),pmN=new Date(Date.UTC(+pm.slice(0,4),+pm.slice(5,7),0)).getUTCDate(),cum=(mo,n)=>{const o=[];let s=0;for(let i=1;i<=n;i++){s+=dy.get(mo+"-"+String(i).padStart(2,"0"))||0;o.push(s)}return o};
+  const sm12=new Map(MS.map((k,i)=>[k,sales12[i]])),fyS=fyM.map(k=>sm12.has(k)?sm12.get(k):salesIn(d=>m7(d)===k));
+  const ageL=["≤30 d","31-60 d","61-90 d","90+ d"],ageP=ag=>ag.map((v,k)=>({l:ageL[k],c:`var(--s${k+1})`,v})),SD=homeSee("pay")?supDues():{ag:[0,0,0,0]};
+  const zN=SI.filter(i=>i.bal<=0.0001).length;
+  const wd=[];for(let d=wk;d<=t;d=addDays(d,1))wd.push(d);const wh=new Map();OPS.forEach(o=>{const d=d10(o.end);wh.set(d,(wh.get(d)||0)+(+o.act||0))});
+  const ch={smC:cum(cm,dn),smP:cum(pm,pmN),fyM,fyS,fyP:fyM.map(k=>pAt(k).n),recvAge:ageP(homeSee("sal")?recvAge(inPlant):[0,0,0,0]),payAge:ageP(SD.ag),stk:[{l:"At zero",c:"var(--s5)",v:zN},{l:"Below min.",c:"var(--s3)",v:Math.max(0,zero.size-zN)}],wd,wh:wd.map(d=>wh.get(d)||0)};
+  return{t,cm,pm,fs,MS,INV,GR,sales12,purch12,ch,
     salesM:salesIn(d=>m7(d)===cm),salesPM:salesIn(d=>m7(d)===pm),salesFY:salesIn(d=>d>=fs&&d<=t),purFY:sum(fyM.map(k=>pAt(k).n)),purM:pAt(cm).n,
     salesMG:salesInG(d=>m7(d)===cm),salesFYG:salesInG(d=>d>=fs&&d<=t),purFYG:sum(fyM.map(k=>pAt(k).g)),purMG:pAt(cm).g,
     recv,recvP:recv,old,payb,paybP:TL?payb:plantDue()+obSupDue(),TL,obC:TL||obills.some(o=>o.kind==="cust"),obS:TL||obills.some(o=>o.kind==="sup"),alerts:zero.size,stv:SI.reduce((a,i)=>a+i.value,0),J,late:J.filter(j=>j.due&&j.due<t),ops:OPS,hrs:sum(OPS.map(o=>o.act))}}
@@ -19926,16 +19951,18 @@ function renderHome(){
   HP=splitPlants()?PL.map(p=>({p,D:withPlant(p.id,homeData)})):null;
   if(homeTab!=="ov"){$("#homeTabBody").innerHTML=homeTabHtml(homeTab,D);return}
   const seen=new Set(),QA=HQA.filter(([v,,t,,nw,ok])=>{if(!can(v)||seen.has(t)||(nw==="rgp"&&!has("rgp.manage"))||(v==="po"&&!has("po.create"))||(ok&&!ok()))return false;seen.add(t);return true}).slice(0,10);
-  $("#homeQuick").innerHTML=QA.map(([v,ic,t,d,nw],i)=>`<button type="button" class="qact" data-qa="${i}" data-go="${v}"${nw?` data-new="${nw}"`:""}><b><i aria-hidden="true">${ic}</i>${esc(t)}</b><span>${esc(d)}</span></button>`).join("");
+  /* owner 2026-12-23: no shortcut buttons on Home for Director, Admin and HR (they use the menu) */
+  const noQA=isBoss()||isHrDept(me);$("#homeQuick").hidden=noQA||!QA.length;
+  $("#homeQuick").innerHTML=noQA?"":QA.map(([v,ic,t,d,nw],i)=>`<button type="button" class="qact" data-qa="${i}" data-go="${v}"${nw?` data-new="${nw}"`:""}><b><i aria-hidden="true">${ic}</i>${esc(t)}</b><span>${esc(d)}</span></button>`).join("");
   const K=[];
   /* own department's attendance today (owner 2026-12-20); Director/Admin see every department on the Today tab */
   {let a="";if(!isBoss())try{a=myAttTile("myh")}catch(e){console.error(e)}if(a)K.push(a);const B=$("#homeMyAtt");if(B){let h="";if(a&&daOpen.myh)try{h=deptDayHtml(today(),"myh")}catch(e){console.error(e)}B.innerHTML=h;B.hidden=!h}}
-  if(homeSee("sal")){K.push(kpi("Sales this month",kpiL(D.salesM),trendTxt(D.salesM,D.salesPM),{go:"inv",gst:gstTxt(D.salesM,D.salesMG),split:hSplit("salesM")}));K.push(kpi("Sales this year (FY)",kpiL(D.salesFY),`${dmy(D.fs)} to today, before GST`,{go:"inv",gst:gstTxt(D.salesFY,D.salesFYG),split:hSplit("salesFY")}));
-    K.push(kpi("To collect",kpiL(D.recv),D.old>0.5?`${kpiL(D.old)} older than 60 days${D.TL?" · "+tlHint():""}`:obHint("cust",D)||"from customers",{go:obGo("cust",D)||"inv",tone:D.recv>0.5?"warn":"",split:hSplit("recvP",D.recv)}))}
-  if(homeSee("pay"))K.push(kpi("To pay",kpiL(D.payb),obHint("sup",D)||"to vendors",{go:obGo("sup",D)||"acct",split:hSplit("paybP",D.payb)}));
-  if(homeSee("pur"))K.push(kpi("Purchases this year",kpiL(D.purFY),tlPurFrom()?"from Tally, before GST":"before GST",{go:can("acct")?"acct":"saved",gst:gstTxt(D.purFY,D.purFYG),split:hSplit("purFY")}));
-  if(homeSee("stock"))K.push(kpi("Stock alerts",fmt0(D.alerts),"items at zero or below minimum",{go:"stock",tone:D.alerts?"warn":""}));
-  if(homeSee("prod"))K.push(kpi("Production this week",D.ops.length?fmt0(Math.round(D.hrs*10)/10)+" h":"—",D.ops.length?`${D.ops.length} operation${D.ops.length>1?"s":""} done · ${D.J.length} jobs open`:D.J.length?`${D.J.length} jobs open, nothing logged yet`:"no job cards yet",{go:"prod",tone:D.late.length?"warn":""}));
+  if(homeSee("sal")){K.push(kpi("Sales this month",kpiL(D.salesM),trendTxt(D.salesM,D.salesPM),{go:"inv",gst:gstTxt(D.salesM,D.salesMG),split:hSplit("salesM"),ch:hcSm(D)}));K.push(kpi("Sales this year (FY)",kpiL(D.salesFY),`${dmy(D.fs)} to today, before GST`,{go:"inv",gst:gstTxt(D.salesFY,D.salesFYG),split:hSplit("salesFY"),ch:hcFy(D,"fyS","var(--s1)")}));
+    K.push(kpi("To collect",kpiL(D.recv),D.old>0.5?`${kpiL(D.old)} older than 60 days${D.TL?" · "+tlHint():""}`:obHint("cust",D)||"from customers",{go:obGo("cust",D)||"inv",tone:D.recv>0.5?"warn":"",split:hSplit("recvP",D.recv),ch:kfPie(D.ch.recvAge,fmtS)}))}
+  if(homeSee("pay"))K.push(kpi("To pay",kpiL(D.payb),obHint("sup",D)||"to vendors",{go:obGo("sup",D)||"acct",split:hSplit("paybP",D.payb),ch:kfPie(D.ch.payAge,fmtS)}));
+  if(homeSee("pur"))K.push(kpi("Purchases this year",kpiL(D.purFY),tlPurFrom()?"from Tally, before GST":"before GST",{go:can("acct")?"acct":"saved",gst:gstTxt(D.purFY,D.purFYG),split:hSplit("purFY"),ch:hcFy(D,"fyP","var(--s4)")}));
+  if(homeSee("stock"))K.push(kpi("Stock alerts",fmt0(D.alerts),"items at zero or below minimum",{go:"stock",tone:D.alerts?"warn":"",ch:kfPie(D.ch.stk)}));
+  if(homeSee("prod"))K.push(kpi("Production this week",D.ops.length?fmt0(Math.round(D.hrs*10)/10)+" h":"—",D.ops.length?`${D.ops.length} operation${D.ops.length>1?"s":""} done · ${D.J.length} jobs open`:D.J.length?`${D.J.length} jobs open, nothing logged yet`:"no job cards yet",{go:"prod",tone:D.late.length?"warn":"",ch:kfBars(D.ch.wh,D.ch.wd.map(d=>DAY3[new Date(d+"T00:00:00Z").getUTCDay()]),"var(--s3)")}));
   $("#homeKpi").innerHTML=K.join("");$("#homeKpi").hidden=!K.length;
   {const q=hqmHtml(false);$("#homeHqm").innerHTML=q?`<h2 class="sec dsec">HR, Maintenance and QC right now</h2>${q}`:"";$("#homeHqm").hidden=!q}
   const showChart=homeSee("sal")||homeSee("pur");$("#homeChart").hidden=!showChart;
@@ -19945,7 +19972,7 @@ function renderHome(){
       $("#homeChart").innerHTML=`<h3>${ttl}, by plant</h3><div class="note">${nt} Both plants on the same scale.</div><div class="hpcharts">${HP.map(x=>`<div class="hpchart"><b>${esc(x.p.name)}</b>${vBars(D.MS,ser(x.D),{money:true,max:mx})}</div>`).join("")}</div>`}
     else $("#homeChart").innerHTML=`<h3>${ttl}</h3><div class="note">${nt.slice(0,-1)}${curPlant?" · "+esc(plantName(curPlant))+" only":""}.</div>`+vBars(D.MS,S,{money:true})}
   const W0=workItems(),W=W0.filter(w=>!(w.n===0||w.zero||/^₹\s?0$/.test(String(w.n))));$("#homeCardsH").hidden=!W0.length;
-  $("#homeCards").innerHTML=W.length?W.map(w=>`<button class="card${w.warn&&w.n&&w.n!==0?" warn":""}${w.zero||w.n===0?" zero":""}" data-go="${w.v}"><span class="n">${w.n}</span><span class="t">${esc(w.t)}</span><span class="d">${esc(w.d)}</span></button>`).join(""):W0.length?`<div class="panel empty">Nothing is waiting for you right now.</div>`:(K.length?"":`<div class="panel empty">No tasks for your role. Ask the admin to give you rights on the Users &amp; rights page.</div>`);
+  $("#homeCards").innerHTML=W.length?W.map(w=>{let ch="";if(w.ch)try{ch=w.ch()}catch(e){console.error(e)}return`<button class="card${w.warn&&w.n&&w.n!==0?" warn":""}${w.zero||w.n===0?" zero":""}${ch?" wkc":""}" data-go="${w.v}"><span class="n">${w.n}</span><span class="t">${esc(w.t)}</span><span class="d">${esc(w.d)}</span>${ch}</button>`}).join(""):W0.length?`<div class="panel empty">Nothing is waiting for you right now.</div>`:(K.length?"":`<div class="panel empty">No tasks for your role. Ask the admin to give you rights on the Users &amp; rights page.</div>`);
   const st=s=>reqs.filter(r=>r.status===s).length;
   $("#homeFlow").hidden=!homeSee("flow");
   $("#flowBox").innerHTML=[["Requests with checker",st("Submitted")],["Requests with approver",st("Checked")],["Approved requests",st("Approved")+st("Estimated")],["POs for approval",saved.filter(p=>p.status==="Pending approval").length],["Approved POs open",saved.filter(p=>p.status==="Approved"&&!p.closed).length],["GRNs to book",grns.filter(g=>g.status==="With accounts").length],["GRNs unpaid",grns.filter(g=>["Booked","Part paid"].includes(g.status)).length],["POs closed",saved.filter(p=>p.closed).length]].map(([t,n])=>`<div><b>${n}</b><span>${t}</span></div>`).join("");
@@ -20075,11 +20102,13 @@ function attScope(u){if(!u||!u.name)return null;const D=new Set();if(String(u.de
   return{f,depts:DL,id:u.name+"|"+DL.join(",")}}
 function daF(where){if(where==="myh")return attScope(me);if(where==="mine")return attScope(M.users.find(x=>x.name===daU)||(me&&me.name===daU?me:null));return null}
 /* small tile: present of total for the user's own department(s); click opens the department table with names */
+/* small pie of today's attendance for a Home tile (owner 2026-12-23); empty parts left out of the key */
+const attPie=(p,a,l,nm,off,ng)=>kfPie([{l:"Present",c:"var(--s1)",v:p},{l:"Absent",c:"var(--s5)",v:a},{l:"Leave",c:"var(--s3)",v:l},{l:"Not in yet",c:"var(--s2)",v:nm},{l:"Night, from tonight",c:"var(--s7)",v:ng||0},{l:"Off",c:"var(--s6)",v:off}].filter((x,i)=>!i||x.v>0));
 function myAttTile(where){if(!HC())return"";const F=daF(where);if(!F)return"";const t=today(),S=deptSets(t,where),all=[].concat(...S.map(s=>s.R)),c=k=>all.reduce((n,r)=>n+r[k].length,0);
   const n=c("n"),p=c("p"),a=c("a"),l=c("l"),nm=c("nm"),off=c("off"),lt=all.reduce((x,r)=>x+r.lt.length,0);
   const d=n?[a&&fmt0(a)+" absent",l&&fmt0(l)+" on leave",lt&&fmt0(lt)+" late",nm&&fmt0(nm)+" not punched yet",off&&fmt0(off)+" off"].filter(Boolean).join(" · ")||"Everyone present":"Nobody of "+F.depts.join(", ")+" on the rolls";
   const nm0=F.depts.length===1?F.depts[0]:F.depts.length?F.depts.length+" departments":"My team";
-  return`<button type="button" class="kpi${a?" warn":""}" data-datog="${where}" aria-expanded="${daOpen[where]}" title="${esc(F.depts.join(", "))}: click to see who is present, absent, late or on leave"><span class="t">${esc(nm0)}: present today</span><span class="n">${fmt0(p)} of ${fmt0(n)}</span><span class="d">${esc(d)}<br><b style="color:var(--accent)">${daOpen[where]?"Hide names ▴":"See names ▾"}</b></span></button>`}
+  return`<button type="button" class="kpi${a?" warn":""}" data-datog="${where}" aria-expanded="${daOpen[where]}" title="${esc(F.depts.join(", "))}: click to see who is present, absent, late or on leave"><span class="t">${esc(nm0)}: present today</span><span class="n">${fmt0(p)} of ${fmt0(n)}</span><span class="d">${esc(d)}<br><b style="color:var(--accent)">${daOpen[where]?"Hide names ▴":"See names ▾"}</b></span>${n?attPie(p,a,l,nm,off):""}</button>`}
 function deptTile(day,where){if(!HC())return"";const S=deptSets(day),t=today(),c=(R,k)=>R.reduce((n,r)=>n+r[k].length,0),all=[].concat(...S.map(s=>s.R)),a=c(all,"a"),n=c(all,"n"),l=c(all,"l"),nm=c(all,"nm");
   const d=[l&&fmt0(l)+" on leave",nm&&fmt0(nm)+(day===t?" not punched yet":" not marked")].filter(Boolean).join(" · ");
   const sp=S.length>1?`<span class="ksplit">${S.map(s=>`<span><i>${esc(s.p.short||s.p.name||s.p.id)}</i><b>${fmt0(c(s.R,"a"))} of ${fmt0(c(s.R,"n"))}</b></span>`).join("")}</span>`:"";
@@ -20139,23 +20168,28 @@ function hqmData(){const t=today(),m=t.slice(0,7),H=HC();let att=null;
     adv:AP.length,advAmt:sum(AP.map(a=>+a.amt||0)),pay:AA.length,payAmt:sum(AA.map(a=>+a.amt||0)),cash:sum(cash.filter(inPlant).map(cashAmt)),
     bd:BD.length,bdNew:BD.filter(r=>r.status==="Open").length,oth:MR.length-BD.length,othNew:MR.filter(r=>r.type!=="Breakdown"&&r.status==="Open").length,
     pmOver:PM.filter(o=>o.left<0).length,pmToday:PM.filter(o=>o.left===0).length,pmWeek:PM.filter(o=>o.left>0&&o.left<=7).length,
-    capa:CQ.length,capaNew:cs("Open"),rca:cs("Allotted"),rcaOk:cs("RCA given"),working:cs("Working"),late:CQ.filter(c=>c.due&&c.due<t).length}}
+    capa:CQ.length,capaNew:cs("Open"),rca:cs("Allotted"),rcaOk:cs("RCA given"),working:cs("Working"),late:CQ.filter(c=>c.due&&c.due<t).length,
+    /* for the small charts in the Home tiles (owner 2026-12-23) */
+    lvAge:(()=>{const g=[0,0,0];LV.forEach(a=>{const h=waitHours(waitStart("leaves",a));g[h<24?0:h<72?1:2]++});return g})(),
+    rcaLate:CQ.filter(c=>(c.status||"Open")==="Allotted"&&c.due&&c.due<t).length,rcaOkLate:CQ.filter(c=>c.status==="RCA given"&&c.due&&c.due<t).length,
+    cash7:(()=>{const C=cash.filter(inPlant),D7=[];for(let i=6;i>=0;i--)D7.push(addDays(t,-i));const by=new Map();let open=0;C.forEach(c=>{const d=d10(c.date);if(d<D7[0])open+=cashAmt(c);else if(d<=t)by.set(d,(by.get(d)||0)+cashAmt(c))});
+      return{D7,V:D7.map(d=>open+=by.get(d)||0)}})()}}
 /* dash: Dashboard tiles (data-dgo), else Home tiles (data-go) */
 function hqmHtml(dash){if(!homeSee("hqm"))return"";const D=hqmData(),pl=(n,w)=>`${fmt0(n)} ${w}${n===1?"":"s"}`;
-  const T=(t,n,d,w,go)=>dash?tile(n,t,d,w,go&&can(go)?go:""):kpi(t,n,esc(d),{go,tone:w?"warn":""});
+  const pie=(P,money)=>kfPie(P.map(([l,k,v])=>({l,c:`var(--s${k})`,v})),money),T=(t,n,d,w,go,ch)=>dash?tile(n,t,d,w,go&&can(go)?go:""):kpi(t,n,esc(d),{go,tone:w?"warn":"",ch});
   const G=(ic,title,go,lbl,tiles)=>`<div class="hqm"><div class="row hqmh"><h3><span aria-hidden="true">${ic}</span> ${esc(title)}</h3><span style="flex:1"></span>${can(go)?`<button type="button" class="linkbtn" ${dash?"data-dgo":"data-go"}="${go}">${esc(lbl)} →</button>`:""}</div><div class="${dash?"cards dtiles":"kpis"}">${tiles.join("")}</div></div>`;
-  const A=D.att,hr=[A?T("Present today",`${fmt0(A.p)} of ${fmt0(A.n)}`,A.nm===A.n?"Attendance for today not in yet":[A.a&&fmt0(A.a)+" absent",A.l&&fmt0(A.l)+" on leave",A.late&&fmt0(A.late)+" late",A.nm&&fmt0(A.nm)+" not marked",A.ny&&"🌙 "+fmt0(A.ny)+" night shift from tonight",A.mn&&"🌙? "+fmt0(A.mn)+" on day shift may come for night"].filter(Boolean).join(" · ")||"Everyone marked",A.a>0,"att")
+  const A=D.att,hr=[A?T("Present today",`${fmt0(A.p)} of ${fmt0(A.n)}`,A.nm===A.n?"Attendance for today not in yet":[A.a&&fmt0(A.a)+" absent",A.l&&fmt0(A.l)+" on leave",A.late&&fmt0(A.late)+" late",A.nm&&fmt0(A.nm)+" not marked",A.ny&&"🌙 "+fmt0(A.ny)+" night shift from tonight",A.mn&&"🌙? "+fmt0(A.mn)+" on day shift may come for night"].filter(Boolean).join(" · ")||"Everyone marked",A.a>0,"att",A.n?attPie(A.p,A.a,A.l,A.nm,A.off,A.ny+A.mn):"")
       :T("Present today","—",D.emps?"Attendance rules did not load":"No employees in the Employee master yet",false,D.emps?"att":"emp"),
-    T("Leave waiting",fmt0(D.lv),D.gate?pl(D.gate,"gate pass")+" waiting too":"for HOD or HR approval",D.lv>0,"lv"),
-    T("Advances waiting",fmt0(D.adv),(D.adv?inr0(D.advAmt)+" asked":"none to approve")+(D.pay?` · ${fmt0(D.pay)} approved, to pay`:""),D.adv>0,"adv"),
-    T("Cash in hand",amtH(D.cash),"Cash book, "+(curPlant?plantName(curPlant):"all plants"),D.cash<-0.005,"hr")];
-  const mn=[T("Machines down now",fmt0(D.bd),D.bd?(D.bdNew?`${fmt0(D.bdNew)} not taken up yet`:"all being repaired"):"no open breakdowns",D.bd>0,"mnt"),
-    T("Other repairs open",fmt0(D.oth),D.othNew?`${fmt0(D.othNew)} not taken up yet`:"reported, not done",false,"mnt"),
-    T("PM due",fmt0(D.pmOver+D.pmToday),[D.pmOver&&fmt0(D.pmOver)+" overdue",D.pmToday&&fmt0(D.pmToday)+" due today",fmt0(D.pmWeek)+" more in 7 days"].filter(Boolean).join(" · "),D.pmOver>0,"mnt")];
-  const qc=[T("Open CAPAs",fmt0(D.capa),[D.capaNew&&fmt0(D.capaNew)+" not allotted",D.working&&fmt0(D.working)+" action going on",D.late&&fmt0(D.late)+" past target"].filter(Boolean).join(" · ")||"none open",D.late>0,"qc"),
-    T("RCA pending",fmt0(D.rca),"allotted, waiting for the person responsible",D.rca>0,"qc"),
-    T("RCA to approve",fmt0(D.rcaOk),"RCA given, waiting for QC",false,"qc"),
-    (()=>{const P=pdiDueRows(),t=today(),l=P.filter(r=>r.due&&r.due<=t).length,s=P.filter(r=>r.P.qcAt).length;return T("PDI to send",fmt0(P.length),P.length?[fmt0(P.length-s)+" with QC",fmt0(s)+" with Sales",l&&fmt0(l)+" due today or late"].filter(Boolean).join(" · "):"no PDI report due",l>0,"qc")})()];
+    T("Leave waiting",fmt0(D.lv),D.gate?pl(D.gate,"gate pass")+" waiting too":"for HOD or HR approval",D.lv>0,"lv",D.lv+D.gate?pie([["Under 1 day",3,D.lvAge[0]],["1-3 days",4,D.lvAge[1]],["Over 3 days",5,D.lvAge[2]]]):""),
+    T("Advances waiting",fmt0(D.adv),(D.adv?inr0(D.advAmt)+" asked":"none to approve")+(D.pay?` · ${fmt0(D.pay)} approved, to pay`:""),D.adv>0,"adv",D.adv+D.pay?pie([["To approve",4,D.advAmt],["To pay",1,D.payAmt]],fmtS):""),
+    T("Cash in hand",amtH(D.cash),"Cash book, "+(curPlant?plantName(curPlant):"all plants"),D.cash<-0.005,"hr",kfBars(D.cash7.V.map(v=>Math.max(0,v)),D.cash7.D7.map(d=>+d.slice(8)+" "+MON3[+d.slice(5,7)-1]),"var(--s3)",true))];
+  const mn=[T("Machines down now",fmt0(D.bd),D.bd?(D.bdNew?`${fmt0(D.bdNew)} not taken up yet`:"all being repaired"):"no open breakdowns",D.bd>0,"mnt",D.bd?pie([["Not taken up",5,D.bdNew],["Being repaired",1,D.bd-D.bdNew]]):""),
+    T("Other repairs open",fmt0(D.oth),D.othNew?`${fmt0(D.othNew)} not taken up yet`:"reported, not done",false,"mnt",D.oth?pie([["Not taken up",5,D.othNew],["Being repaired",1,D.oth-D.othNew]]):""),
+    T("PM due",fmt0(D.pmOver+D.pmToday),[D.pmOver&&fmt0(D.pmOver)+" overdue",D.pmToday&&fmt0(D.pmToday)+" due today",fmt0(D.pmWeek)+" more in 7 days"].filter(Boolean).join(" · "),D.pmOver>0,"mnt",D.pmOver+D.pmToday+D.pmWeek?pie([["Overdue",5,D.pmOver],["Today",4,D.pmToday],["Next 7 days",1,D.pmWeek]]):"")];
+  const qc=[T("Open CAPAs",fmt0(D.capa),[D.capaNew&&fmt0(D.capaNew)+" not allotted",D.working&&fmt0(D.working)+" action going on",D.late&&fmt0(D.late)+" past target"].filter(Boolean).join(" · ")||"none open",D.late>0,"qc",D.capa?pie([["Not allotted",5,D.capaNew],["RCA pending",4,D.rca],["RCA to approve",7,D.rcaOk],["Action going on",1,D.working]]):""),
+    T("RCA pending",fmt0(D.rca),"allotted, waiting for the person responsible",D.rca>0,"qc",D.rca?pie([["Within target",3,D.rca-D.rcaLate],["Past target",5,D.rcaLate]]):""),
+    T("RCA to approve",fmt0(D.rcaOk),"RCA given, waiting for QC",false,"qc",D.rcaOk?pie([["Within target",3,D.rcaOk-D.rcaOkLate],["Past target",5,D.rcaOkLate]]):""),
+    (()=>{const P=pdiDueRows(),t=today(),l=P.filter(r=>r.due&&r.due<=t).length,s=P.filter(r=>r.P.qcAt).length;return T("PDI to send",fmt0(P.length),P.length?[fmt0(P.length-s)+" with QC",fmt0(s)+" with Sales",l&&fmt0(l)+" due today or late"].filter(Boolean).join(" · "):"no PDI report due",l>0,"qc",P.length?pie([["With QC",1,P.length-s],["With Sales",4,s]]):"")})()];
   return`<div class="hqmwrap">${G("👥","HR","att","Open HR",hr)}${G("🔧","Maintenance","mnt","Open Maintenance",mn)}${G("✅","QC","qc","Open CAPA",qc)}</div>`}
 function homeTabHtml(k,D){const t=today(),K=[];let h="";
   if(k==="day")return briefHtml();
