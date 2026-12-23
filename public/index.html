@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#1d3346">
-<meta name="zt-build" content="813b4f37518f">
+<meta name="zt-build" content="cb6a8034e865">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/favicon.png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
@@ -4669,30 +4669,35 @@ const ntFile=(t,x)=>pdfDoc(NT[t].name.replace(/ /g,"-"),ntNo(t,x),x.party,pdfRef
 const jwFile=(c,o)=>pdfDoc("Job-work-return",jwoLbl(c,o),c.cust,pdfRef(pdfPrj(c),pdfLine(c.lines)));
 const rcFile=c=>pdfDoc("Returnable-challan","RC-"+c.no,c.party,pdfRef(pdfPrj(c),c.purpose,pdfLine(c.lines)));
 const rqFile=r=>pdfDoc("Purchase-request",r.no,r.dept||r.by,pdfRef(r.job,pdfLine((r.lines||[]).map(rqText))));
-async function savePDF(html,filename){
-  if(!window.jspdf||!window.html2canvas){toast("PDF tools did not load. Check the connection and reload.");return}
-  toast("Preparing PDF...");
-  /* html may be a list of documents (e.g. the three copies of a tax invoice): each one starts on a new page of the same PDF */
+/* The PDF of a document: each part (e.g. each copy of a tax invoice) drawn by html2canvas on its own page(s).
+   html2canvas copies the whole ERP page into a hidden frame before it draws. Every page opened stays in the page (35,000+ elements
+   for a sales login), so that copy took 40-150 s on a phone. It now copies only the document (and the page's styles): the same PDF in about 1 s. */
+async function pdfMake(html){
   const parts=Array.isArray(html)?html:[html];let pdf=null,host=null;
-  try{
-    for(const part of parts){
+  try{for(const part of parts){
     host=document.createElement("div");host.style.cssText="position:fixed;left:-10000px;top:0;width:794px";
     host.innerHTML=`<div class="paper" style="box-shadow:none;width:794px">${part}</div>`;document.body.appendChild(host);
     /* a document wider than A4 portrait (many columns) is widened to fit all columns, then printed landscape and scaled to the page */
     const el=host.firstChild,need=Math.max(794,...[...el.querySelectorAll("table")].map(t=>t.scrollWidth+(el.scrollWidth-el.clientWidth)+60),el.scrollWidth);
     const land=need>820,W=land?Math.max(1123,need):794;if(W!==794){host.style.width=W+"px";el.style.width=W+"px"}
-    const canvas=await html2canvas(el,{scale:2,backgroundColor:"#ffffff",useCORS:true,windowWidth:W+40});
+    const keep=host,canvas=await html2canvas(el,{scale:2,backgroundColor:"#ffffff",useCORS:true,windowWidth:W+40,
+      ignoreElements:n=>n.parentNode===document.body&&n!==keep&&n.tagName!=="STYLE"&&n.tagName!=="LINK"});
     const pw=land?297:210,ph=land?210:297,ori=land?"landscape":"portrait";
     if(!pdf)pdf=new window.jspdf.jsPDF({unit:"mm",format:"a4",orientation:ori});else pdf.addPage("a4",ori);
     const ih=canvas.height*pw/canvas.width;const img=canvas.toDataURL("image/jpeg",0.92);
     let y=0;for(;;){pdf.addImage(img,"JPEG",0,-y,pw,ih);y+=ph;if(y>=ih-1)break;pdf.addPage("a4",ori)}
     host.remove();host=null}
-    const blob=pdf.output("blob");
+    return pdf}finally{if(host)host.remove()}}
+async function savePDF(html,filename){
+  if(!window.jspdf||!window.html2canvas){toast("PDF tools did not load. Check the connection and reload.");return}
+  toast("Preparing PDF...");
+  try{
+    const blob=(await pdfMake(html)).output("blob");
     let dl=null;try{dl=window.claude&&window.claude.use?await window.claude.use("downloads"):null}catch(e){dl=null}
     if(dl){try{await dl.save({filename,data:blob});toast(`Saved ${filename}`)}catch(e){if(e&&e.code!=="declined")toast("Download is not available in this view")}}
     else if(!inFrame){const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download=filename;document.body.appendChild(a);a.click();a.remove();toast(`Saved ${filename}`)}
     else toast("Download is not available in this view");
-  }catch(err){toast("Could not make the PDF. Try again.")}finally{if(host)host.remove()}
+  }catch(err){toast("Could not make the PDF. Try again.")}
 }
 /* ---------- Print and preview: every document can be printed or saved as a PDF straight from its preview ----------
    printDoc prints the same document HTML the PDF is made from (each copy of a tax invoice on its own page) in the browser's
@@ -18399,17 +18404,7 @@ function sendTo(name,kind,t){const P=sendParty(name,kind);if(!P)return{P:null,li
 /* PDF as a file, without downloading it */
 async function pdfBlob(html){if(!window.jspdf||!window.html2canvas)throw userErr("PDF tools did not load. Check the connection and reload.");
   /* html may be a list of documents (the three copies of a tax invoice): each one starts on a new page of the same PDF, as in savePDF */
-  const parts=Array.isArray(html)?html:[html];let pdf=null,host=null;
-  try{for(const part of parts){
-    host=document.createElement("div");host.style.cssText="position:fixed;left:-10000px;top:0;width:794px";host.innerHTML=`<div class="paper" style="box-shadow:none;width:794px">${part}</div>`;document.body.appendChild(host);
-    const el=host.firstChild,need=Math.max(794,...[...el.querySelectorAll("table")].map(t=>t.scrollWidth+(el.scrollWidth-el.clientWidth)+60),el.scrollWidth);
-    const land=need>820,W=land?Math.max(1123,need):794;if(W!==794){host.style.width=W+"px";el.style.width=W+"px"}
-    const canvas=await html2canvas(el,{scale:2,backgroundColor:"#ffffff",useCORS:true,windowWidth:W+40});const pw=land?297:210,ph=land?210:297,ori=land?"landscape":"portrait";
-    if(!pdf)pdf=new window.jspdf.jsPDF({unit:"mm",format:"a4",orientation:ori});else pdf.addPage("a4",ori);
-    const ih=canvas.height*pw/canvas.width;const img=canvas.toDataURL("image/jpeg",0.92);
-    let y=0;for(;;){pdf.addImage(img,"JPEG",0,-y,pw,ih);y+=ph;if(y>=ih-1)break;pdf.addPage("a4",ori)}
-    host.remove();host=null}
-    return pdf.output("blob")}finally{if(host)host.remove()}}
+  return(await pdfMake(html)).output("blob")}
 async function pdfSaveBlob(blob,filename){let dl=null;try{dl=window.claude&&window.claude.use?await window.claude.use("downloads"):null}catch(e){dl=null}
   if(dl){try{await dl.save({filename,data:blob});return true}catch(e){return false}}
   if(!inFrame){const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download=filename;document.body.appendChild(a);a.click();a.remove();return true}return false}
