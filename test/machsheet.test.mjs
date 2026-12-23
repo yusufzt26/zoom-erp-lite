@@ -14,7 +14,7 @@ const mk = (plans, macs) => new Function("plans", "macs", `const KEYM=new Map(),
   const pplRec=no=>plans.find(p=>key(p.id)===key(no))||null,pplShut=p=>!!p.shut,pplLive=()=>plans.filter(p=>!p.shut),pplStepName=s=>s.plate?s.op+" · "+s.plate:s.op;
   const pplSet=()=>({ops:[["VMC roughing","VMC"],["VMC finishing","VMC"],["Final grinding","Grinding"]]}),pplMacN=m=>m.name+" ("+m.code+")";
   const pplMacs=(pl,t)=>macs.filter(m=>m.plant===pl&&m.type===t).map(pplMacN),pplMacFind=(n,pl)=>macs.filter(m=>pplMacN(m)===n&&(!pl||m.plant===pl));
-  let n=0;const itId=()=>"n"+(++n),pplHodOk=()=>true,pplVOf=p=>JSON.parse(JSON.stringify({plates:p.plates,steps:p.steps})),pplSnap=(p,w)=>{(p.vers||(p.vers=[])).push(w)},pplLog=(p,w)=>log.push(p.id+": "+w),put=[],pplPut=(p,o)=>put.push([p.id,o]);
+  let n=0;const itId=()=>"n"+(++n),pplHodOk=()=>true,pplMlAll=()=>true,pplMlDeptOk=()=>true,pplVOf=p=>JSON.parse(JSON.stringify({plates:p.plates,steps:p.steps})),pplSnap=(p,w)=>{(p.vers||(p.vers=[])).push(w)},pplLog=(p,w)=>log.push(p.id+": "+w),put=[],pplPut=(p,o)=>put.push([p.id,o]);
   ${helpers}
   ${src};return{pplMSParse,pplMSScore,pplMSMac,pplMSCheck,pplMSApply,log,put}`)(plans, macs);
 

@@ -26,3 +26,28 @@ assert.ok(app.includes('if(pgmOnly())for(let i=T.length-1;i>=0;i--)if(PGM_PPL_OF
 assert.ok(app.includes('&&!(pgmOnly()&&k!=="cam")'), "production log: CAM programming only");
 assert.ok(app.includes('const np=pgmOnly();T.hidden=np;'), "QC: CAPA only, no PDI tab");
 console.log("pgmhide ok");
+// Machine load view only except planner / Admin / the machine's own department HOD (owner 2026-12-23)
+{
+  const src2 = block("const pplMlAll=", "\nlet pplDgOk=");
+  const ml = (me, rights, hodD, macs, steps = {}) => new Function("me", "rights", "hodD", "macs", "steps", `
+    const isRole=(...r)=>r.includes(me.role),pplHas=r=>rights.includes(r),hodDepts=()=>hodD,pplK=s=>String(s||"").toLowerCase().replace(/[^a-z0-9]/g,""),
+    pplDeptIs=(a,b)=>{const x=pplK(a),y=pplK(b);return!!x&&!!y&&(x===y||x.startsWith(y)||y.startsWith(x)||(/tool/.test(x)&&/tool/.test(y)))},
+    pplMacFind=n=>macs.filter(m=>m.name===n),pplStep=(p,sid)=>({s:steps[sid]}),pplStepDept=s=>s.dept;
+    ${src2}
+    return {all:pplMlAll(),on:pplMlOn(),vmc:pplMlMacOk("VMC 1"),sg:pplMlMacOk("SG 1"),bench:pplMlMacOk("RD 1"),
+      job:pplMlJobOk({p:"Z",sid:"a",mac:"VMC 1"}),gjob:pplMlJobOk({p:"Z",sid:"b",mac:"SG 1"})}`)(me, rights, hodD, macs, steps);
+  const macs = [{ name: "VMC 1", dept: "VMC" }, { name: "SG 1", dept: "SG" }, { name: "RD 1", dept: "BENCH" }];
+  const st = { a: { dept: "VMC" }, b: { dept: "Grinding" } };
+  let r = ml({ name: "SARVESH", role: "Department head" }, ["ppl.create"], ["Design"], macs, st);
+  assert.ok(r.all && r.on && r.vmc && r.sg && r.job, "planner edits all");
+  r = ml({ name: "YUSUF", role: "Admin" }, [], [], macs, st); assert.ok(r.all && r.vmc, "Admin edits all");
+  r = ml({ name: "D", role: "Director" }, ["ppl.view"], [], macs, st); assert.ok(!r.on && !r.vmc && !r.job, "Director view only");
+  r = ml({ name: "PRAMESH", role: "Staff" }, ["ppl.view"], [], macs, st); assert.ok(!r.on && !r.job, "programmer view only");
+  r = ml({ name: "VISHWAS", role: "Department head" }, ["ppl.edit"], ["VMC"], macs, st);
+  assert.ok(!r.all && r.on && r.vmc && !r.sg && r.job && !r.gjob, "VMC HOD: VMC machines and jobs only");
+  r = ml({ name: "SUNIL", role: "Department head" }, [], ["GRINDING"], macs, st); assert.ok(r.sg && !r.vmc && r.gjob && !r.job, "SG = Grinding");
+  r = ml({ name: "DEEPU", role: "Department head" }, ["ppl.edit"], ["Tool Room"], macs, st); assert.ok(r.bench && !r.vmc && !r.all, "BENCH = Tool Room, ppl.edit is not planner");
+  assert.ok(app.includes("const pplLoadTools=()=>(pplMlAll()?"), "Urgent job + Fill machines only planner/Admin");
+  assert.ok(app.includes("pplDgOk=pplMlOn()&&!pplOpV;") && app.includes("function pplDayHTML(){pplDgOk=pplMlOn();"), "drag gate");
+  console.log("machine load view only ok");
+}
