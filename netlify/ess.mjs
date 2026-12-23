@@ -486,7 +486,9 @@ export function essApi(ctx) {
     if (R.vis.length) {
       const y = new Date(Date.parse(nowD + "T00:00:00Z") - 2 * 864e5).toISOString().slice(0, 10), have = new Set(R.vis.flatMap((v) => v.J.map((j) => j.sid)));
       (await q("SELECT data FROM records WHERE coll='opj' AND NOT deleted AND data->>'eid'=$1 AND data->>'date'>=$2", [String(e.id), y])).forEach(({ data: a }) => {
-        if (!a || !a.sid || a.dn || have.has(a.sid)) return; have.add(a.sid); R.vis[0].J.push({ p: a.p, pl: a.pl || "", op: a.op || "", h: +a.h || 0, sid: a.sid, kept: 1 }); });
+        // on the card of the machine it was started on when that machine is on show (an operator on 2+ machines), else the first card; the machine goes with it
+        if (!a || !a.sid || a.dn || have.has(a.sid)) return; have.add(a.sid); const mac = String(a.mac || ""), v = (mac && R.vis.find((x) => x.mac === mac)) || R.vis[0];
+        v.J.push({ p: a.p, pl: a.pl || "", op: a.op || "", h: +a.h || 0, sid: a.sid, kept: 1, ...(mac ? { mac } : {}) }); });
     }
     const sids = [], pids = new Set(); R.vis.forEach((v) => v.J.forEach((j) => { if (j.sid) { sids.push(j.sid); pids.add(String(j.p).toUpperCase()); } }));
     if (sids.length) {
@@ -508,7 +510,8 @@ export function essApi(ctx) {
   async function opjPut(e, job, slot, act, b, by, via) {
     const hr = (v) => { const n = Math.round((+v || 0) * 2) / 2; return n > 0 && n <= 36 ? String(n) : ""; };
     const ex = (await one("opj", "a|" + job.sid)) || {}, at = new Date().toISOString(), ist = new Date(Date.now() + 330 * 60000);
-    const a = { ...ex, id: "a|" + job.sid, sid: job.sid, p: job.p, pl: job.pl || "", op: job.op || "", h: job.h || 0, eid: String(e.id), n: e.name || "", mac: (slot && slot.mac) || job.mac || "", date: (slot && slot.date) || ist.toISOString().slice(0, 10), sh: (slot && slot.sh) || "" };
+    // a started job kept on the card from an earlier shift keeps the machine it was started on (not the machine of the card it shows under)
+    const a = { ...ex, id: "a|" + job.sid, sid: job.sid, p: job.p, pl: job.pl || "", op: job.op || "", h: job.h || 0, eid: String(e.id), n: e.name || "", mac: (job.kept && job.mac) || (slot && slot.mac) || job.mac || "", date: (slot && slot.date) || ist.toISOString().slice(0, 10), sh: (slot && slot.sh) || "" };
     if (via) a.via = via; else delete a.via;
     if (act === "hold") { a.ph = { at, d: ist.toISOString().slice(0, 10), why: holdWhy(b.why) }; await put("opj", a.id, a, by); return; }
     if (act === "start" && job.hold) { delete a.ph; a.re = { at, of: job.hold.at }; await put("opj", a.id, a, by); return; }
