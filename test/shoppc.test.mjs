@@ -153,6 +153,31 @@ assert.equal(r.j.week.reduce((a, x) => a + x.day + x.night, 0), 1); assert.equal
 r = await call("TOOL-PC", "floor/dash"); assert.equal(r.j.mac, null); assert.deepEqual(r.j.bench.L, [], "t1 stopped, t3 done, t2 in 2099, ZT9 closed"); assert.equal(r.j.today.done, 2, "t1 stopped today + t3 ticked Done today");
 assert.equal((await call("Yusuf", "floor/dash")).s, 404, "a normal login has no floor page");
 const me1 = (await call("VMC-PC", "floor/jobs?eid=E1")).j.me; assert.equal(me1.d.reduce((a, b) => a + b, 0), 1); assert.equal(me1.run, 5.5); assert.equal(me1.set, 1); assert.equal(me1.hrs, null, "no punch-in");
+// one operator on 2 machines (owner 2026-12-23): a card per machine; a job he started earlier on VMC 5, since moved out of this shift by the queue,
+// stays on the VMC 5 card and its Done keeps VMC 5 (it used to go under the first card and save that card's machine)
+await put("opj", "plan-P1", { id: "plan-P1", plant: "P1", sh: [["Day", "00:00", "23:59"]], d: { [D]: [
+  { mac: "VMC 4", k: 0, n: "Sagar More", eid: "E2", v: 1, J: [{ p: "ZT1", pl: "CAVITY", op: "VMC roughing", h: 4, sid: "s2", al: 1 }] },
+  { mac: "VMC 5", k: 0, n: "Sagar More", eid: "E2", v: 1, J: [{ p: "ZT2", pl: "CORE", op: "VMC roughing", h: 3, sid: "s5", al: 1 }] }] } });
+await put("plans", "ZT2", { id: "ZT2", plant: "P1", steps: [{ id: "s5", op: "VMC roughing", plate: "CORE", mac: "VMC 5", dept: "VMC", ps: D }, { id: "s6", op: "VMC finishing", plate: "CORE", mac: "VMC 5", dept: "VMC", ps: D, st: D }] });
+await put("opj", "a|s6", { id: "a|s6", sid: "s6", p: "ZT2", pl: "CORE", op: "VMC finishing", h: 5, eid: "E2", n: "Sagar More", mac: "VMC 5", date: D, sh: "Day", st: { at: new Date().toISOString(), d: D, t: "08:00" } });
+r = await call("VMC-PC", "floor/jobs?eid=E2"); assert.deepEqual(r.j.mjob.vis.map((v) => [v.mac, v.J.map((j) => j.sid)]), [["VMC 4", ["s2"]], ["VMC 5", ["s5", "s6"]]]);
+assert.equal(r.j.mjob.vis[1].J[1].mac, "VMC 5"); assert.equal(r.j.mjob.vis[1].J[1].kept, 1);
+assert.equal((await call("VMC-PC", "floor/act", { eid: "E2", sid: "s6", act: "done", run: "4" })).s, 200);
+assert.equal((await sql("SELECT data FROM records WHERE coll='opj' AND id='a|s6'"))[0].data.mac, "VMC 5", "Done keeps the machine it was started on");
+// a started job not done yet shows to the next operator of that machine (owner 2026-12-23 "YES"), even when its planned hours do not reach their shift:
+// s7 started in the plan, s8 started on the shop PC (ERP not copied yet); not s9 (started 10 days ago), not s6 (said done), not s5 (not started)
+const old10 = new Date(Date.parse(D + "T00:00:00Z") - 10 * 864e5).toISOString().slice(0, 10);
+await put("opj", "plan-P1", { id: "plan-P1", plant: "P1", sh: [["Day", "00:00", "23:59"]], d: { [D]: [{ mac: "VMC 5", k: 0, n: "Ravi Patil", eid: "E1", v: 1, J: [] }] } });
+await put("plans", "ZT3", { id: "ZT3", plant: "P1", steps: [{ id: "s7", op: "VMC finishing", plate: "CAVITY", mac: "VMC 5", hrs: "6", ps: D, st: D, stBy: "Sagar More (on VMC-PC)" },
+  { id: "s8", op: "VMC roughing", plate: "INSERT", mac: "VMC 5", hrs: "2", ps: D }, { id: "s9", op: "VMC roughing", plate: "OLD", mac: "VMC 5", ps: old10, st: old10 },
+  { id: "s10", op: "VMC roughing", plate: "OTHER", mac: "VMC 6", ps: D, st: D }] });
+await put("opj", "a|s8", { id: "a|s8", sid: "s8", p: "ZT3", pl: "INSERT", op: "VMC roughing", h: 2, eid: "E2", n: "Sagar More", mac: "VMC 5", date: D, sh: "Day", st: { at: new Date().toISOString(), d: D, t: "09:00" }, via: "VMC-PC" });
+r = await call("VMC-PC", "floor/jobs?eid=E1"); const cv = r.j.mjob.vis.find((v) => v.mac === "VMC 5");
+assert.deepEqual(cv.J.map((j) => j.sid).sort(), ["s7", "s8"]); assert.ok(cv.J.every((j) => j.st === "run" && j.kept && j.by === "Sagar More"));
+assert.equal((await call("VMC-PC", "floor/act", { eid: "E1", sid: "s7", act: "start" })).s, 400, "already started");
+assert.equal((await call("VMC-PC", "floor/act", { eid: "E1", sid: "s7", act: "done", run: "6" })).s, 200);
+a = (await sql("SELECT data FROM records WHERE coll='opj' AND id='a|s7'"))[0].data; assert.equal(a.mac, "VMC 5"); assert.equal(a.eid, "E1"); assert.ok(a.dn);
+assert.deepEqual((await call("VMC-PC", "floor/jobs?eid=E1")).j.mjob.vis.find((v) => v.mac === "VMC 5").J.map((j) => j.sid), ["s8"], "said done leaves the card");
 // logout works for the shop PC; the token is gone after
 assert.equal((await call("TOOL-PC", "logout", {})).s, 200); assert.equal((await call("TOOL-PC", "floor/names")).s, 401);
 await db.end();

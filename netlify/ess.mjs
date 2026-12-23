@@ -486,7 +486,24 @@ export function essApi(ctx) {
     if (R.vis.length) {
       const y = new Date(Date.parse(nowD + "T00:00:00Z") - 2 * 864e5).toISOString().slice(0, 10), have = new Set(R.vis.flatMap((v) => v.J.map((j) => j.sid)));
       (await q("SELECT data FROM records WHERE coll='opj' AND NOT deleted AND data->>'eid'=$1 AND data->>'date'>=$2", [String(e.id), y])).forEach(({ data: a }) => {
-        if (!a || !a.sid || a.dn || have.has(a.sid)) return; have.add(a.sid); R.vis[0].J.push({ p: a.p, pl: a.pl || "", op: a.op || "", h: +a.h || 0, sid: a.sid, kept: 1 }); });
+        // on the card of the machine it was started on when that machine is on show (an operator on 2+ machines), else the first card; the machine goes with it
+        if (!a || !a.sid || a.dn || have.has(a.sid)) return; have.add(a.sid); const mac = String(a.mac || ""), v = (mac && R.vis.find((x) => x.mac === mac)) || R.vis[0];
+        v.J.push({ p: a.p, pl: a.pl || "", op: a.op || "", h: +a.h || 0, sid: a.sid, kept: 1, ...(mac ? { mac } : {}) }); });
+      // a job started on one of these machines and not done yet shows on that machine's card in every later shift too (owner 2026-12-23 "YES":
+      // "any started job that is not done should always show to the next operator on that machine"), even when its planned hours do not reach this shift.
+      // Started = the plan step's Start, or a Start pressed in MY ZT / on the shop PC that the ERP has not copied yet; only starts of the last 7 days.
+      const macs = [...new Set(R.vis.map((v) => v.mac).filter(Boolean))], wk = new Date(Date.parse(nowD + "T00:00:00Z") - 7 * 864e5).toISOString().slice(0, 10), pl = e.plant || "P1";
+      if (macs.length) {
+        const [PS, AS] = await Promise.all([
+          q(`SELECT r.id AS p, s FROM records r, jsonb_array_elements(CASE WHEN jsonb_typeof(r.data->'steps')='array' THEN r.data->'steps' ELSE '[]'::jsonb END) s
+            WHERE r.coll='plans' AND NOT r.deleted AND coalesce(r.data->>'plant','P1')=$1 AND coalesce(r.data->>'shut','') IN ('','false') AND s->>'mac'=ANY($2)
+              AND coalesce(s->>'st','')>=$3 AND coalesce(s->>'done','') IN ('','false') AND coalesce(s->>'hold','') IN ('','false') AND s->'opDone' IS NULL`, [pl, macs, wk]),
+          q("SELECT data FROM records WHERE coll='opj' AND NOT deleted AND id LIKE 'a|%' AND data->>'mac'=ANY($1) AND data->>'date'>=$2", [macs, wk]),
+        ]);
+        const C = PS.filter((r) => r.s && r.s.id).map((r) => ({ p: String(r.p), pl: String(r.s.plate || ""), op: String(r.s.op || ""), h: +r.s.hrs || 0, sid: String(r.s.id), mac: String(r.s.mac) }))
+          .concat(AS.map((r) => r.data).filter((a) => a && a.sid && a.st && !a.dn).map((a) => ({ p: String(a.p), pl: String(a.pl || ""), op: String(a.op || ""), h: +a.h || 0, sid: String(a.sid), mac: String(a.mac) })));
+        C.forEach((j) => { if (have.has(j.sid)) return; have.add(j.sid); const v = R.vis.find((x) => x.mac === j.mac); if (v) v.J.unshift({ ...j, kept: 1, carry: 1 }); });
+      }
     }
     const sids = [], pids = new Set(); R.vis.forEach((v) => v.J.forEach((j) => { if (j.sid) { sids.push(j.sid); pids.add(String(j.p).toUpperCase()); } }));
     if (sids.length) {
@@ -497,6 +514,8 @@ export function essApi(ctx) {
       const SM = new Map(); P.forEach((r) => (r.steps || []).forEach((s) => { if (s && s.id) SM.set(String(s.id), s); }));
       const AM = new Map(AC.map((r) => [String(r.data.sid), r.data]));
       R.vis.forEach((v) => v.J.forEach((j) => { if (!j.sid) return; const s = SM.get(j.sid), a = AM.get(j.sid); j.st = mjobState(s, a); const hd = j.st === "run" ? mjobHold(s, a) : null; if (hd) j.hold = hd; else delete j.hold; if (!s) j.gone = 1; if (j.kept && j.st === "done") j.drop = 1;
+        // carried from an earlier shift: only while it is still running (on hold counts); who started it, when it was someone else
+        if (j.carry) { if (j.st !== "run") j.drop = 1; const by = String((a && a.n) || (s && s.stBy) || "").replace(/\s*\(.*$/, "").trim(); if (by && ukey(by) !== ukey(e.name)) j.by = by; }
         if (j.st === "said") j.act = (a && a.dn && a.dn.act) || (s && s.opDone && s.opDone.act) || ""; if (j.st === "done") j.act = (s && s.act) || ""; }));
     }
     R.vis.forEach((v) => { v.J = v.J.filter((j) => !j.drop); });
@@ -508,7 +527,8 @@ export function essApi(ctx) {
   async function opjPut(e, job, slot, act, b, by, via) {
     const hr = (v) => { const n = Math.round((+v || 0) * 2) / 2; return n > 0 && n <= 36 ? String(n) : ""; };
     const ex = (await one("opj", "a|" + job.sid)) || {}, at = new Date().toISOString(), ist = new Date(Date.now() + 330 * 60000);
-    const a = { ...ex, id: "a|" + job.sid, sid: job.sid, p: job.p, pl: job.pl || "", op: job.op || "", h: job.h || 0, eid: String(e.id), n: e.name || "", mac: (slot && slot.mac) || job.mac || "", date: (slot && slot.date) || ist.toISOString().slice(0, 10), sh: (slot && slot.sh) || "" };
+    // a started job kept on the card from an earlier shift keeps the machine it was started on (not the machine of the card it shows under)
+    const a = { ...ex, id: "a|" + job.sid, sid: job.sid, p: job.p, pl: job.pl || "", op: job.op || "", h: job.h || 0, eid: String(e.id), n: e.name || "", mac: (job.kept && job.mac) || (slot && slot.mac) || job.mac || "", date: (slot && slot.date) || ist.toISOString().slice(0, 10), sh: (slot && slot.sh) || "" };
     if (via) a.via = via; else delete a.via;
     if (act === "hold") { a.ph = { at, d: ist.toISOString().slice(0, 10), why: holdWhy(b.why) }; await put("opj", a.id, a, by); return; }
     if (act === "start" && job.hold) { delete a.ph; a.re = { at, of: job.hold.at }; await put("opj", a.id, a, by); return; }
