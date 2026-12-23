@@ -19,9 +19,8 @@ assert.ok(Q.includes("else N.push({p,s,b0,w})") && Q.includes("end.set(s.id,lf?[
 assert.ok(body("function pplFit(p,v){", "/* LINKS").includes("if(s.out)return pplOutDays(s.out)"), "dates from final data use the outside days");
 assert.ok(body("function pplFore(", "const pplForeChip").includes("s.out?pplOutDays(s.out)"), "expected dates use the outside days");
 assert.ok(body("function pplAutoMac(", "\n  return").includes("!s.out"), "auto machines leaves outside steps alone");
-// Machine load: Outside rows per vendor
-assert.ok(body("function pplLoadHTML(){", "/* BOM upload").includes("${rows}${OUTR}"), "Outside rows on the Machine load calendar");
-assert.ok(body("function pplOutRows(days){", "function pplLoadHTML(){").includes("Vendor not chosen yet"), "jobs with no vendor yet have their own row");
+// Machine load no longer shows outside jobs (owner 2026-12-23): they are on Production > Outside jobs (test/outj.test.mjs)
+assert.ok(!app.includes("function pplOutRows(") && !body("function pplLoadHTML(){", "/* BOM upload").includes("pplout"), "no Outside rows in Machine load");
 // returnable challan link: save starts the step, Receive back of the whole qty marks it done
 assert.ok(app.includes("rgps.unshift(c);saveRgps();if(c.lines.some(l=>l.ppl))pplOutSent(c);"), "new challan starts the plan steps");
 assert.ok(app.includes("if(c.lines.some(l=>l.ppl))pplOutBack(c,c.returns[c.returns.length-1].date);"), "Receive back marks them done");
