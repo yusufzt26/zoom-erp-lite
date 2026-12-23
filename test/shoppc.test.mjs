@@ -178,6 +178,28 @@ assert.equal((await call("VMC-PC", "floor/act", { eid: "E1", sid: "s7", act: "st
 assert.equal((await call("VMC-PC", "floor/act", { eid: "E1", sid: "s7", act: "done", run: "6" })).s, 200);
 a = (await sql("SELECT data FROM records WHERE coll='opj' AND id='a|s7'"))[0].data; assert.equal(a.mac, "VMC 5"); assert.equal(a.eid, "E1"); assert.ok(a.dn);
 assert.deepEqual((await call("VMC-PC", "floor/jobs?eid=E1")).j.mjob.vis.find((v) => v.mac === "VMC 5").J.map((j) => j.sid), ["s8"], "said done leaves the card");
+// auto next job (owner 2026-12-23): on a ticked machine, once the operator pressed Done on everything of the shift, the next job sent ahead opens by itself
+// (no ERP open): s12 waits for s11, s13 is after it; one at a time. The HOD sending the Done back makes s11 run again; s12 already started keeps running.
+await put("opj", "plan-P1", { id: "plan-P1", plant: "P1", sh: [["Day", "00:00", "23:59"]], d: { [D]: [{ mac: "VMC 7", k: 0, n: "Ravi Patil", eid: "E1", v: 1, au: 1,
+  J: [{ p: "ZT4", pl: "CORE", op: "VMC roughing", h: 6, sid: "s11", al: 1 }], nx: [{ p: "ZT4", pl: "CORE", op: "VMC finishing", h: 4, sid: "s12", w: ["s11"] }, { p: "ZT4", pl: "CAVITY", op: "VMC roughing", h: 5, sid: "s13" }] }] } });
+await put("plans", "ZT4", { id: "ZT4", plant: "P1", steps: [{ id: "s11", op: "VMC roughing", plate: "CORE", mac: "VMC 7", hrs: "6", ps: D },
+  { id: "s12", op: "VMC finishing", plate: "CORE", mac: "VMC 7", hrs: "4", ps: D }, { id: "s13", op: "VMC roughing", plate: "CAVITY", mac: "VMC 7", hrs: "5", ps: D }] });
+const v7 = async () => (await call("VMC-PC", "floor/jobs?eid=E1")).j.mjob.vis.find((v) => v.mac === "VMC 7");
+let c7 = await v7(); assert.deepEqual(c7.J.map((j) => j.sid), ["s11"], "nothing opens while s11 is open"); assert.equal(c7.nx, undefined, "the next jobs are not sent to the screen");
+assert.equal((await call("VMC-PC", "floor/act", { eid: "E1", sid: "s11", act: "start" })).s, 200);
+assert.deepEqual((await v7()).J.map((j) => j.sid), ["s11"], "running = busy");
+assert.equal((await call("VMC-PC", "floor/act", { eid: "E1", sid: "s11", act: "done", run: "4" })).s, 200);
+c7 = await v7(); assert.deepEqual(c7.J.map((j) => [j.sid, j.st]), [["s11", "said"], ["s12", ""]], "Done opens the next job at once"); assert.equal(c7.J[1].nx, 1);
+assert.equal((await call("VMC-PC", "floor/act", { eid: "E1", sid: "s12", act: "start" })).s, 200, "the opened job can be started");
+assert.deepEqual((await v7()).J.map((j) => j.sid), ["s11", "s12"], "one at a time: s13 waits while s12 runs");
+// the HOD sends s11's Done back (ERP: s.opBack = that Done, s.st kept): s11 runs again, s12 keeps running (carried, started on VMC 7)
+const dn11 = (await sql("SELECT data FROM records WHERE coll='opj' AND id='a|s11'"))[0].data.dn.at;
+await put("plans", "ZT4", { id: "ZT4", plant: "P1", steps: [{ id: "s11", op: "VMC roughing", plate: "CORE", mac: "VMC 7", hrs: "6", ps: D, st: D, opBack: dn11 },
+  { id: "s12", op: "VMC finishing", plate: "CORE", mac: "VMC 7", hrs: "4", ps: D }, { id: "s13", op: "VMC roughing", plate: "CAVITY", mac: "VMC 7", hrs: "5", ps: D }] });
+c7 = await v7(); assert.deepEqual(c7.J.map((j) => [j.sid, j.st]).sort(), [["s11", "run"], ["s12", "run"]]);
+// without the tick nothing opens
+await put("opj", "plan-P1", { id: "plan-P1", plant: "P1", sh: [["Day", "00:00", "23:59"]], d: { [D]: [{ mac: "VMC 7", k: 0, n: "Ravi Patil", eid: "E1", v: 1, J: [], nx: [{ p: "ZT4", sid: "s13" }] }] } });
+assert.ok(!(await v7()).J.some((j) => j.sid === "s13"));
 // logout works for the shop PC; the token is gone after
 assert.equal((await call("TOOL-PC", "logout", {})).s, 200); assert.equal((await call("TOOL-PC", "floor/names")).s, 401);
 await db.end();
