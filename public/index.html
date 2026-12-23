@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#1d3346">
-<meta name="zt-build" content="2b56c1a0daa8">
+<meta name="zt-build" content="4cfcf0620f97">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/favicon.png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
@@ -12504,7 +12504,10 @@ const pplRec=no=>{pplSigInit();return plans.find(p=>key(p.id)===key(no))||null};
 function pplSigInit(){plans.forEach(p=>{pplRenPlan(p);if(p&&p.id&&!PPL_SIG.has(key(p.id)))pplSigTake(p)})}
 const pplW1=s=>key(String(s||"").trim().split(/\s+/)[0]);
 /* the step is "mine": my name on it (first name is enough, as the sheet writes only first names) */
-const pplMine=s=>!!me&&!!s.who&&(key(s.who)===key(me.name)||pplW1(s.who)===pplW1(me.name));
+/* owner 2026-12-23 "programmers are not able to see my task": the login BINAYBALA is "Binay Bala" on the steps, so the name with the spaces taken out counts too */
+const pplK0=s=>key(s).replace(/ /g,"");
+const pplMeIs=n=>!!me&&!!n&&(key(n)===key(me.name)||pplW1(n)===pplW1(me.name)||pplK0(n)===pplK0(me.name));
+const pplMine=s=>!!me&&!!s.who&&pplMeIs(s.who);
 const pplK=s=>key(s).toLowerCase();
 const pplDeptIs=(a,b)=>{const x=pplK(a),y=pplK(b);return!!x&&!!y&&(x===y||x.startsWith(y)||y.startsWith(x)||(/tool/.test(x)&&/tool/.test(y))||(/qc|quality/.test(x)&&/qc|quality/.test(y))||(/stor/.test(x)&&/stor/.test(y))||(/prog|cam/.test(x)&&/prog|cam/.test(y)))};
 const pplHod=s=>!!me&&isRole("Department head","HOD","Checker")&&(pplDeptIs(me.dept,s.dept)||pplHodStep(s));
@@ -14159,8 +14162,16 @@ function pplBoard(){const R=pplOpenRows(),SR=pplShutRows(),ED=pplEd(),CU=pjCustO
 /* Start | Hold | Done in that order (owner 2026-12-22): Start in words; Hold only while started; a held step shows Start again */
 const pplStHoldBtns=(s,at,da)=>s.done?"":!s.st||s.ph?`<button class="btn" type="button" ${da}="start" ${at} title="${esc(s.ph?"Start again. "+pplPhTip(s):"Start")}">Start</button>`:`<button class="btn" type="button" ${da}="hold" ${at} title="Stop for now: the reason is needed">Hold</button>`;
 /* My tasks: my steps (by name), my department's steps for an HOD, any department for the planner */
-function pplMyList(){const t=today(),ED=pplEd(),out=[];pplLive().forEach(p=>(p.steps||[]).forEach(s=>{
+function pplMyList(){const t=today(),ED=pplEd(),out=[],T=pplSet(),PG=new Map();pplLive().forEach(p=>(p.steps||[]).forEach(s=>{
+    const g=pplPgmTask(p,s,T,PG);if(g&&(pplMeIs(g.who)||ED&&pplDep&&pplDeptIs(g.dept,pplDep)))out.push({p,s:g,k:pplSt(g,t),pg:s});
     const mine=pplMine(s),hod=pplHod(s),dep=ED&&pplDep?pplDeptIs(s.dept,pplDep):false;if(!(mine||hod||dep||(ED&&!pplDep&&false)))return;out.push({p,s,k:pplSt(s,t)})}));return out.sort((a,b)=>(a.s.pri??999)-(b.s.pri??999))}
+/* programs given on the VMC job (owner 2026-12-23 "task reallotted to them by HOD also should be displayed in my task"): a VMC plate job whose plate has
+   no Roughing / Finishing programming step keeps its programmer on the VMC job (HOD board > 1. Programs to hand over, s.pgm) or takes the project's
+   Stage 1 programmer. Until now only the HOD board showed these; the programmer's My tasks did not. Here it is a card "Program for <VMC job>",
+   due on the day the VMC job starts, closed by 💾 Program ready (the same s.prog the HOD ticks). Not a step of its own: nothing is added to the plan. */
+function pplPgmTask(p,s,T,PG){if(s.g!=="op"||s.hold||!pplIsVmcOp(s.op,T))return null;if((s.done||s.st)&&!s.prog)return null;if(pplProgFor(p,s,PG))return null;
+  const who=String(s.pgm||(p.s1||{}).prog||"").trim();if(!who||s.prog&&!s.pgm&&!pplSame(s.prog.by,who))return null;/* Done column: a program ticked by the HOD shows only when it was given by name */const pd=s.prog?String(s.prog.at||"").slice(0,10):"";
+  return{id:s.id,g:"pg",plate:s.plate,op:"Program for "+s.op,dept:"CAM",who,ps:s.ps,pe:s.ps,mac:s.mac,hrs:"",pri:s.pri,done:pd,doneBy:s.prog?s.prog.by||"":"",rem:""}}
 let pplMyT="now";
 /* My tasks as a board (owner 2026-12-19 "make MY task like this attached rfq sheet, where all 4 columns are displayed, and with one filter all four
    columns will get filtered by typing first 3 letter"): Today | Late | Next 7 days | Done (7 days) side by side like the RFQ & quotations board,
@@ -14187,15 +14198,17 @@ function pplMyHTML(){const t=today(),ED=pplEd(),L=pplMyList(),wk=pplAdd(t,7),q=k
     if(!s.done&&pplDoneOk(s)&&me)(c.LK.L.get(s.id)||[]).map(i=>c.by.get(i)).filter(y=>y&&y.done&&y.doneBy&&y.done>=pplAdd(t,-14)&&key(y.doneBy)!==key(me.name)).slice(0,1).forEach(y=>{const tx=`${pplStepName(y)} done ${pplD(y.done)} by ${y.doneBy}`;
       o.push(`<div class="note n"><span title="${esc("Before: "+tx)}">✓ ${esc(tx)}</span><button type="button" class="linkbtn" data-pplnrd="${esc(p.id)}|${esc(s.id)}|${esc(y.id)}" title="It is not really finished: send it back to ${esc(y.doneBy)}. It opens again and they and their HOD are told.">Not done?</button></div>`)});
     return o.join("")};
+  const pgN=x=>{const v=x.pg,tx=[pplStepName(v),v.mac,v.who,v.ps?"from "+pplD(v.ps):""].filter(Boolean).join(" · ");return`<div class="note n" title="${esc("VMC job: "+tx)}">➜ ${esc(tx)}</div>`};
+  const pgB=x=>x.s.done?`<span class="note">💾 ready</span>`:`<button class="btn primary" type="button" data-pplpgr="${esc(x.p.id)}|${esc(x.s.id)}" title="The program for this VMC job is ready: the VMC HOD and the machine plan see it as ready">💾 Program ready</button>`;
   const card=x=>{const s=x.s,p=x.p,c=PPL_C[x.k],ln=[s.ph&&!s.done?"Hold: "+s.ph.why:"",pplD(s.ps)+(s.pe&&s.pe!==s.ps?"–"+pplD(s.pe):""),s.plate?s.op:s.dept,s.hrs?s.hrs+" h":"",s.mac||"",s.who&&!pplMine(s)?s.who:"",s.done?"done "+pplD(s.done)+" by "+(s.doneBy||""):"",s.rem||""].filter(Boolean).join(" · ");
     return`<div class="pplcard pplmyc ${c[0]}"><div class="l"><button type="button" class="linkbtn t" data-pplstep="${esc(p.id)}" data-ps="${s.id}" title="${esc(p.id+" · "+(s.plate||s.op))} (details)">${esc(p.id)} · ${esc(s.plate||s.op)}</button>${s.ph&&!s.done?`<span class="chip pl-a" title="${esc(pplPhTip(s))}">On hold</span>`:`<span class="chip ${c[0]}">${x.k==="late"?`${pplDiff(t,s.pe)} d late`:x.k==="run"?"Started "+esc(pplD(s.st)):esc(c[1])}</span>`}</div>
-    <div class="l m"><span title="${esc(ln)}">${esc(ln)}</span>${s.done?`<button class="btn" type="button" data-pplm="undo" data-pp="${esc(p.id)}" data-ps="${s.id}">Undo</button>`:`${pplStHoldBtns(s,`data-pp="${esc(p.id)}" data-ps="${esc(s.id)}"`,"data-pplm")}<button class="btn primary" type="button" data-pplm="done" data-pp="${esc(p.id)}" data-ps="${s.id}">✓ Done</button>`}</div>${s.done?"":nbL(p,s)}</div>`};
+    <div class="l m"><span title="${esc(ln)}">${esc(ln)}</span>${x.pg?pgB(x):s.done?`<button class="btn" type="button" data-pplm="undo" data-pp="${esc(p.id)}" data-ps="${s.id}">Undo</button>`:`${pplStHoldBtns(s,`data-pp="${esc(p.id)}" data-ps="${esc(s.id)}"`,"data-pplm")}<button class="btn primary" type="button" data-pplm="done" data-pp="${esc(p.id)}" data-ps="${s.id}">✓ Done</button>`}</div>${s.done?"":x.pg?pgN(x):nbL(p,s)}</div>`};
   const ph=matchMedia("(max-width:640px)").matches,N0=ph?30:100;
   const col=([k,l])=>{const S=G[k].sort((a,b)=>k==="done"?String(b.s.done).localeCompare(String(a.s.done)):String(a.s.pe||a.s.ps).localeCompare(String(b.s.pe||b.s.ps)));
     return`<div class="sb-col pplmy-${k}"><h3><span>${esc(l)} · ${S.length}${q&&A[k].length!==S.length?` <span class="note">of ${A[k].length}</span>`:""}</span></h3>${S.slice(0,limN("pplmy-"+k,N0)).map(card).join("")||`<div class="sb-empty">${q&&A[k].length?"No match":"None"}</div>`}${limMore("pplmy-"+k,S.length,N0,renderPpl)}</div>`};
   return`<div class="panel stack"><div class="row" style="flex-wrap:wrap;gap:8px;align-items:center"><b>${esc(me?me.name:"")}</b>${ED?`<span data-nocb><select id="ppl-dep" style="width:auto"><option value="">My own steps</option>${deps.map(d=>`<option${d===pplDep?" selected":""}>${esc(d)}</option>`).join("")}</select></span>`:""}<span class="note">today ${esc(pplD(t))}</span><input id="ppl-q" class="pplmyq" type="search" placeholder="Search all four columns: project, plate, step, machine…" title="Type a few letters (e.g. ZT2 or TOP): all four columns are filtered at once" value="${esc(pplQ)}" style="max-width:320px;flex:1 1 200px">${FS||FN||pplQ?`<span class="pplmyfs">${FS}${FN||pplQ?`<button type="button" class="btn" id="pplmy-clr" title="Show everything again">✕ Clear${FN?" "+FN+" filter"+(FN>1?"s":""):""}</button>`:""}</span>`:""}</div>
     ${L.length?`<div class="sb-board pplmyb">${T.map(col).join("")}</div>`:`<div class="empty">No planned steps in your name yet. The planner puts your name on steps in Project planning.</div>`}
-    <div class="note" style="margin:0">Click a step name for details. Done saves today's date and your name. Steps show here by your name${isRole("Department head","HOD","Checker")?" and your department":""}.</div></div>`}
+    <div class="note" style="margin:0">Click a step name for details. Done saves today's date and your name. Steps show here by your name${isRole("Department head","HOD","Checker")?" and your department":""}, also steps your HOD moves to you. Programmers also see the programs given to them on VMC jobs (💾 Program ready closes them).</div></div>`}
 /* From Plant 2 (owner 2026-12-13 "can we give inhouse job list and priority from plant 2 to plant 1, which they can see live and planned date",
    "for gun drilling", picked option A): Plant 2 projects' steps booked on a machine of the plant in the header (gun drilling of Plant 2 is done
    on Plant 1's gun drills, see pplMacPlOk). One list with the project's priority, the step before it, planned dates, status and Start / Done,
@@ -15250,6 +15263,9 @@ function pplPickFill(el){if(!el||el.dataset.pickOk)return;const L=PPL_PICK.get(e
 ["focusin","mousedown","touchstart"].forEach(ev=>document.addEventListener(ev,e=>{const el=e.target&&e.target.closest&&e.target.closest("select[data-pick]");if(el)pplPickFill(el)},{capture:true,passive:true}));
 function pplPickOpts(L,v){v=String(v||"").trim();const sel=v?L.find(n=>key(n)===key(v))||L.find(n=>pplSame(n,v)):null,A=v&&!sel?[v].concat(L):L,S=sel||v;
   return A.map(n=>`<option${n===S?" selected":""}>${esc(n)}</option>`).join("")}
+/* 💾 Program ready from the programmer's My tasks card (pplPgmTask): the same mark as the HOD board's ✓ Program ready, logged with "(My tasks)" */
+function pplPgmReady(pid,sid){const{p,s}=pplStep(pid,sid);if(!p||!s||s.prog)return;const g=pplPgmTask(p,s,pplSet());if(!g||!(pplMeIs(g.who)||pplHodOk()))return;
+  s.prog={at:new Date().toISOString(),by:me.name,hrs:""};pplLog(p,`Program ready: ${pplStepName(s)} (My tasks)`);pplPut(p);toast(`Program ready: ${p.id} ${s.plate||""}`);renderPpl()}
 function pplHodPgm(p,s,PG){const ps=pplProgFor(p,s,PG);return{ps,v:String((ps?ps.who:s.pgm)||(p.s1||{}).prog||"").trim()}}
 function pplHodPgmCell(p,s,PG){const{ps,v}=pplHodPgm(p,s,PG),CP=PG?(PG.get("cam|"+p.plant)||PG.set("cam|"+p.plant,pplCamPeople(p.plant)).get("cam|"+p.plant)):pplCamPeople(p.plant);
   const tg=ps?`${p.id}|${ps.id}|who`:`${p.id}|${s.id}|pgm`;
@@ -15477,7 +15493,7 @@ const PPL_ROLE=k=>(PPL_S1.find(x=>x[0]===k)||[,""])[1];
 const pplRoleK=l=>{const x=PPL_S1.find(a=>key(a[1])===key(l)||a[0]===String(l||"").trim());return x?x[0]:""};
 /* Suggest a Stage 1 person: of the role's team, the one with the fewest open projects in that role (project not dispatched /
    cancelled). People who have left (Employee master leaving date) are skipped; Program checking never suggests the programmer. */
-const pplSame=(a,b)=>!!a&&!!b&&(key(a)===key(b)||pplW1(a)===pplW1(b));
+const pplSame=(a,b)=>!!a&&!!b&&(key(a)===key(b)||pplW1(a)===pplW1(b)||pplK0(a)===pplK0(b));
 const pplOpenSet=()=>{const pl=curPlant;return new Set(pjAll().filter(r=>(!r.v.done||r.v.rw)&&!pplShutMap().has(key(r.no))&&r.v.st!=="Cancelled"&&(!pl||!r.v.plant||r.v.plant===pl)).map(r=>key(r.no)))};
 function pplBusy(k,skip,open){open=open||pplOpenSet();const c=new Map();plans.forEach(p=>{if(skip&&key(p.id)===key(skip))return;const n=p.s1&&p.s1[k];if(n&&open.has(key(p.id)))c.set(pplW1(n),(c.get(pplW1(n))||0)+1)});return c}
 function pplSug(k,s1,no,pl,C){C=C||{};const T=C.T||pplSet(),EB=C.EB||pplEmpBy(),cam=PPL_CAM_S1.includes(k);let team=(T.team[k]||[]).filter(Boolean);
@@ -16178,6 +16194,7 @@ document.addEventListener("click",e=>{const V=e.target.closest("#view-ppl");if(!
   if(t.id==="pplmy-clr"){pplMyF={};pplQ="";renderPpl();return}
   const my=t.closest("[data-pplmy]");if(my){pplMyT=my.dataset.pplmy;renderPpl();return}
   const m=t.closest("[data-pplm]");if(m){pplMark(m.dataset.pp,m.dataset.ps,m.dataset.pplm);return}
+  const pgr=t.closest("[data-pplpgr]");if(pgr){pplPgmReady(...pgr.dataset.pplpgr.split("|"));return}
   const st=t.closest("[data-pplstep]");if(st){pplStepWin(st.dataset.pplstep,st.dataset.ps,!!(pplW&&$("#pplWin")&&key(pplW.p.id)===key(st.dataset.pplstep)));return} /* the plan open beside: the change goes into it */
   const pd=t.closest("[data-ppldep]");if(pd){pplEffD=pd.dataset.ppldep;renderPpl();return}
   const pr=t.closest("[data-pplper]");if(pr){pplEffP=pr.dataset.pplper;renderPpl();return}
