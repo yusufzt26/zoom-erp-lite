@@ -121,7 +121,10 @@ export const pgOn = (e, k) => HRC.myPgOn(e, k);
 // record "plan-<plant>", see opjBuild in app.html); this picks the employee's slots. rec.sh = [[name,start,end]], rec.d = {date: [{mac,k,n,eid,J}]}.
 const hmMin = (t) => { const a = String(t || "").split(":"); return (+a[0] || 0) * 60 + (+a[1] || 0); };
 const dayN = (d) => Math.round(Date.parse(d + "T00:00:00Z") / 864e5);
-export function mjobPick(rec, e, nowD, nowM, inOf, atw) {
+// L.off = the HOD set Auto next job "Off" on that machine: the shop PC too shows only allotted jobs and opens no next job.
+// shop = the department PC inside the company (owner 2026-12-24 "for shop pc, it should be auto alloted"): no At work gate (the PC is inside, so the
+// shift start or a punch-in opens every machine like non-VMC ones) and every job of the shift shows without Allot. MY ZT keeps both (phone can be at home).
+export function mjobPick(rec, e, nowD, nowM, inOf, atw, shop) {
   if (!rec || !rec.d || !Array.isArray(rec.sh) || !e) return null;
   const now = dayN(nowD) * 1440 + nowM, nk = ukey(e.name), vis = [], up = [], lock = [];
   Object.keys(rec.d).sort().forEach((d) => (rec.d[d] || []).forEach((L) => {
@@ -130,9 +133,11 @@ export function mjobPick(rec, e, nowD, nowM, inOf, atw) {
     const a = hmMin(sh[1]), b = hmMin(sh[2]), S = dayN(d) * 1440 + a, E = dayN(d) * 1440 + b + (b <= a ? 1440 : 0);
     const p = inOf ? String(inOf(d) || "") : "", pm = /^\d{1,2}[:.]\d{2}/.test(p) ? dayN(d) * 1440 + hmMin(p.replace(".", ":")) : null, punched = pm != null && pm >= S - 180 && pm <= E && pm <= now;
     // only what the HOD has allotted on the HOD board (owner 2026-12-14); urgent jobs always. na = jobs on the machine not allotted yet
-    const J0 = L.J || [], x = { date: d, sh: sh[0], s: sh[1], e: sh[2], night: b <= a, mac: L.mac, J: J0.filter((j) => j && (j.u || j.al)), na: J0.filter((j) => j && !j.u && !j.al).length };
+    const J0 = L.J || [], x = { date: d, sh: sh[0], s: sh[1], e: sh[2], night: b <= a, mac: L.mac, J: J0.filter((j) => j && (j.u || j.al || (shop && !L.off))), na: shop && !L.off ? 0 : J0.filter((j) => j && !j.u && !j.al).length,
+      // auto next job machine (HOD board tick): the machine's next jobs, opened by mjobFor once everything of the shift is done
+      ...(L.au || (shop && L.nx) ? { au: 1, nx: (L.nx || []).filter((j) => j && j.sid) } : {}) };
     // VMC machines only (owner 2026-12-17 "for rest every machine they can see it live"): v from the ERP copy, else the machine name
-    const gate = L.v != null ? !!L.v : /vmc/i.test(String(L.mac || "")), w = gate && typeof atw === "function" ? atw(d, L.k) : null, hod = !!(w && w.at) && now >= S - 180;
+    const gate = !shop && (L.v != null ? !!L.v : /vmc/i.test(String(L.mac || ""))), w = gate && typeof atw === "function" ? atw(d, L.k) : null, hod = !!(w && w.at) && now >= S - 180;
     if (!gate && now <= E + 60 && (now >= S || punched)) vis.push({ ...x, k: L.k, why: punched && pm < S ? "punch" : "shift", inT: punched ? p.slice(0, 5) : "" });
     else if (gate && now <= E + 60 && now >= S - 180 && (punched || hod)) vis.push({ ...x, k: L.k, why: punched ? "punch" : "hod", inT: punched ? p.slice(0, 5) : "", wAt: hod ? String(w.at) : "", wBy: hod ? String(w.by || "") : "" });
     else if (gate && now <= E && now >= S - 180) lock.push({ ...x, k: L.k, n: x.J.length, J: undefined, na: undefined });
@@ -170,7 +175,7 @@ const vmcStep = (s) => /vmc|side setting|angular/i.test(String(s.op || "")) || (
 export function floorStepIn(s, dep) { return !!s && (vmcStep(s) ? deptIs("VMC", dep) : deptIs(s.dept, dep)); }
 // when a step was finished: the operator's Stop first, then the ERP's Done tick (a plan-sheet import is not a finish)
 export function floorFin(s, a) {
-  if (a && a.dn && a.dn.at) return istDay(a.dn.at);
+  if (dnOk(s, a) && a.dn.at) return istDay(a.dn.at);
   if (s && s.opDone && s.opDone.at) return istDay(s.opDone.at);
   if (s && s.done && s.doneBy !== "Sheet import" && /^\d{4}-\d{2}-\d{2}/.test(String(s.done))) return String(s.done).slice(0, 10);
   return "";
@@ -253,7 +258,9 @@ export function mjobHold(s, a) {
   return c.sort((x, y) => y.at.localeCompare(x.at))[0] || null;
 }
 export const holdWhy = (v) => { const w = String(v || "").replace(/\s+/g, " ").trim().slice(0, 200); return w.length >= 3 ? w : ""; };
-export function mjobState(s, a) { if (s && s.done) return "done"; if ((s && s.opDone) || (a && a.dn)) return "said"; if ((s && s.st) || (a && a.st)) return "run"; return ""; }
+// an operator's Done the HOD sent back (s.opBack = that Done's time) does not count: the job is running again
+const dnOk = (s, a) => !!(a && a.dn) && !(s && s.opBack && s.opBack === a.dn.at);
+export function mjobState(s, a) { if (s && s.done) return "done"; if ((s && s.opDone) || dnOk(s, a)) return "said"; if ((s && s.st) || (a && a.st)) return "run"; return ""; }
 
 export const PG_OFF = "This is turned off for you in MY ZT. Speak to HR.";
 const APP_PG = { leave: "leave", short: "leave", gate: "gate", ot: "ot" };
@@ -473,7 +480,7 @@ export function essApi(ctx) {
     if (!shop && !pgOn(e, "mjob")) return null;
     const rec = await one("opj", "plan-" + (e.plant || "P1")); if (!rec) return null;
     const ist = new Date(Date.now() + 330 * 60000), nowD = ist.toISOString().slice(0, 10), nowM = ist.getUTCHours() * 60 + ist.getUTCMinutes();
-    const mine = mjobPick(rec, e, nowD, nowM, null, null); if (!mine || (!mine.vis.length && !mine.lock.length && !mine.next)) return null;
+    const mine = mjobPick(rec, e, nowD, nowM, null, null, shop); if (!mine || (!mine.vis.length && !mine.lock.length && !mine.next)) return null;
     // the HOD's "At work" marks for the slots that could open now
     const W = new Map((await q("SELECT id, data FROM records WHERE coll='opj' AND NOT deleted AND id=ANY($1)", [mine.lock.map((v) => `w|${v.date}|${v.k}|${e.id}`)])).map((r) => [r.id, r.data]));
     const atw = (d, k) => W.get(`w|${d}|${k}|${e.id}`) || null;
@@ -481,7 +488,7 @@ export function essApi(ctx) {
     const dates = [...new Set(Object.keys(rec.d || {}))], months = [...new Set(dates.map((d) => d.slice(0, 7)))], A = {};
     await Promise.all(months.map(async (m) => { const [a, b] = await Promise.all([one("att", attId(e.code, m)), one("bio", attId(e.code, m))]); A[m] = HRC.withBio(a, b); }));
     const inOf = (d) => { const r = A[d.slice(0, 7)]; const x = r && r.d && r.d[d.slice(8, 10)]; return (x && x.in) || ""; };
-    const R = mjobPick(rec, e, nowD, nowM, inOf, atw);
+    const R = mjobPick(rec, e, nowD, nowM, inOf, atw, shop);
     // a job this operator started stays on their card until it is done, even when the machine queue has since moved it off this shift
     if (R.vis.length) {
       const y = new Date(Date.parse(nowD + "T00:00:00Z") - 2 * 864e5).toISOString().slice(0, 10), have = new Set(R.vis.flatMap((v) => v.J.map((j) => j.sid)));
@@ -506,19 +513,32 @@ export function essApi(ctx) {
       }
     }
     const sids = [], pids = new Set(); R.vis.forEach((v) => v.J.forEach((j) => { if (j.sid) { sids.push(j.sid); pids.add(String(j.p).toUpperCase()); } }));
+    // auto next job: the next jobs sent ahead and the steps they wait for are read with the rest
+    R.vis.forEach((v) => (v.nx || []).forEach((j) => { sids.push(j.sid, ...(j.w || [])); pids.add(String(j.p).toUpperCase()); }));
+    let SM = new Map(), AM = new Map();
     if (sids.length) {
       const [P, AC] = await Promise.all([
         q("SELECT upper(id) AS id, data->'steps' AS steps FROM records WHERE coll='plans' AND NOT deleted AND upper(id)=ANY($1)", [[...pids]]),
         q("SELECT data FROM records WHERE coll='opj' AND NOT deleted AND id=ANY($1)", [sids.map((s) => "a|" + s)]),
       ]);
-      const SM = new Map(); P.forEach((r) => (r.steps || []).forEach((s) => { if (s && s.id) SM.set(String(s.id), s); }));
-      const AM = new Map(AC.map((r) => [String(r.data.sid), r.data]));
+      P.forEach((r) => (r.steps || []).forEach((s) => { if (s && s.id) SM.set(String(s.id), s); }));
+      AM = new Map(AC.map((r) => [String(r.data.sid), r.data]));
       R.vis.forEach((v) => v.J.forEach((j) => { if (!j.sid) return; const s = SM.get(j.sid), a = AM.get(j.sid); j.st = mjobState(s, a); const hd = j.st === "run" ? mjobHold(s, a) : null; if (hd) j.hold = hd; else delete j.hold; if (!s) j.gone = 1; if (j.kept && j.st === "done") j.drop = 1;
         // carried from an earlier shift: only while it is still running (on hold counts); who started it, when it was someone else
         if (j.carry) { if (j.st !== "run") j.drop = 1; const by = String((a && a.n) || (s && s.stBy) || "").replace(/\s*\(.*$/, "").trim(); if (by && ukey(by) !== ukey(e.name)) j.by = by; }
         if (j.st === "said") j.act = (a && a.dn && a.dn.act) || (s && s.opDone && s.opDone.act) || ""; if (j.st === "done") j.act = (s && s.act) || ""; }));
     }
     R.vis.forEach((v) => { v.J = v.J.filter((j) => !j.drop); });
+    // AUTO NEXT JOB (owner 2026-12-23): on a machine the HOD ticked, once nothing of the shift is left to do (every job done or said done by the operator,
+    // none running or on hold), the machine's next job opens here by itself, even at night with no ERP open: the first one sent ahead (later shift of the
+    // day or the next working day, never later) that nobody has started and whose earlier steps are all done or said done. One at a time.
+    const all = new Set(R.vis.flatMap((v) => v.J.map((j) => j.sid).filter(Boolean)));
+    const fin = (id) => { const s = SM.get(String(id)); if (!s) return true; const st = mjobState(s, AM.get(String(id))); return st === "done" || st === "said"; };
+    R.vis.forEach((v) => {
+      const N = v.nx || []; delete v.nx; if (!v.au || !N.length || v.J.some((j) => j.sid && (j.st === "" || j.st === "run"))) return;
+      const n = N.find((j) => { const s = SM.get(j.sid); return s && !s.hold && !all.has(j.sid) && !mjobState(s, AM.get(j.sid)) && (j.w || []).every(fin); });
+      if (n) { const { w, ...x } = n; all.add(n.sid); v.J.push({ ...x, nx: 1, st: "" }); }
+    });
     return { ...R, at: rec.at || "" };
   }
 
@@ -553,14 +573,12 @@ export function essApi(ctx) {
     if (!E.length) return { E, G: new Map() };
     const rec = await one("opj", "plan-" + pl), ist = new Date(Date.now() + 330 * 60000), nowD = ist.toISOString().slice(0, 10), nowM = ist.getUTCHours() * 60 + ist.getUTCMinutes();
     const y = new Date(Date.parse(nowD + "T00:00:00Z") - 864e5).toISOString().slice(0, 10), ms = [...new Set([y.slice(0, 7), nowD.slice(0, 7)])];
-    const [W, A] = await Promise.all([
-      q("SELECT id,data FROM records WHERE coll='opj' AND NOT deleted AND id LIKE 'w|%' AND data->>'date'>=$1", [y]),
-      q("SELECT coll,id,data FROM records WHERE coll IN ('att','bio') AND NOT deleted AND id=ANY($1)", [E.flatMap((e) => ms.map((m) => attId(e.code, m)))]),
-    ]);
-    const WM = new Map(W.map((r) => [r.id, r.data])), AM = new Map(A.map((r) => [r.coll + "|" + r.id, r.data])), G = new Map();
+    // no At work marks on the shop PC (owner 2026-12-24): the shift start or a punch-in opens the name
+    const A = await q("SELECT coll,id,data FROM records WHERE coll IN ('att','bio') AND NOT deleted AND id=ANY($1)", [E.flatMap((e) => ms.map((m) => attId(e.code, m)))]);
+    const AM = new Map(A.map((r) => [r.coll + "|" + r.id, r.data])), G = new Map();
     E.forEach((e) => {
       const inOf = (d) => { const m = d.slice(0, 7), r = HRC.withBio(AM.get("att|" + attId(e.code, m)), AM.get("bio|" + attId(e.code, m))), x = r && r.d && r.d[d.slice(8, 10)]; return (x && x.in) || ""; };
-      const R = rec ? mjobPick(rec, e, nowD, nowM, inOf, (d, k) => WM.get(`w|${d}|${k}|${e.id}`) || null) : null;
+      const R = rec ? mjobPick(rec, e, nowD, nowM, inOf, null, true) : null;
       G.set(String(e.id), shopGate(R, e, dep));
     });
     return { E, G };

@@ -322,6 +322,16 @@ function canLedger(u) { const r = Array.isArray(u.rights) ? u.rights : null; if 
 async function tallyLedgerApi(me, url) {
   const u = await profile(me); if (!(u && canLedger(u)) && !(await isAdmin(me))) return json({ error: "You do not have the right to see party ledgers" }, 403);
   const id = String(url.searchParams.get("id") || "");
+  if (url.searchParams.get("sum")) { // Dashboard > Cash flow: each party's debits and credits by voucher type between two dates, summed in the database (no entries sent)
+    const D = (v) => (/^\d{4}-\d{2}-\d{2}$/.test(String(v || "")) ? String(v) : "");
+    const f = D(url.searchParams.get("from")) || "1900-01-01", t = D(url.searchParams.get("to")) || "2999-12-31", cut = D(url.searchParams.get("cut")) || "1900-01-01"; // pre = before cut (days the ERP has no invoices for)
+    const rows = await q(`SELECT r.data->>'co' co,r.data->>'name' name,r.data->>'kind' kind,x->>2 vt,(x->>0)<$3 pre,
+        COALESCE(SUM(CASE WHEN (x->>3)::numeric>0 THEN (x->>3)::numeric ELSE 0 END),0) dr,COALESCE(SUM(CASE WHEN (x->>3)::numeric<0 THEN -(x->>3)::numeric ELSE 0 END),0) cr
+      FROM records r, jsonb_array_elements(CASE WHEN jsonb_typeof(r.data->'e')='array' THEN r.data->'e' ELSE '[]'::jsonb END) x
+      WHERE r.coll='tallyled' AND NOT r.deleted AND r.id LIKE 'e:%' AND x->>0>=$1 AND x->>0<=$2 GROUP BY 1,2,3,4,5`, [f, t, cut]);
+    const st = (await q("SELECT data FROM records WHERE coll='tallyled' AND NOT deleted AND id LIKE 'ls:%'")).map((r) => r.data);
+    return json({ from: f, to: t, rows: rows.map((r) => [r.co, r.name, r.kind, r.vt || "", Number(r.dr), Number(r.cr), r.pre ? 1 : 0]), status: st });
+  }
   if (!id) { // the list of parties, without their entries, and when each company was last read
     const rows = await q("SELECT id,data->>'co' co,data->>'name' name,data->>'kind' kind,(data->>'n')::int n,(data->>'cl')::numeric cl FROM records WHERE coll='tallyled' AND NOT deleted AND id LIKE 'e:%' ORDER BY data->>'name'");
     const st = (await q("SELECT data FROM records WHERE coll='tallyled' AND NOT deleted AND id LIKE 'ls:%'")).map((r) => r.data);

@@ -46,7 +46,20 @@ r = mjobPick(day, E, "2026-12-13", 9 * 60, () => "", HERE); assert.deepEqual(r.v
 r = mjobPick({ ...day, d: { "2026-12-13": [{ ...day.d["2026-12-13"][0], J: [{ p: "ZT3", sid: "c", h: 3 }, { u: 1, pl: "urgent", h: 1 }] }] } }, E, "2026-12-13", 9 * 60, () => "", HERE);
 assert.equal(r.vis[0].J.length, 1); assert.ok(r.vis[0].J[0].u, "urgent jobs show without allotting"); assert.equal(r.vis[0].na, 1);
 assert.ok(app.includes("const pplAlOk=s=>!!(s&&s.allot&&s.allot.mac&&s.allot.mac===s.mac)"), "moved to another machine = not allotted");
-assert.ok(app.includes("act:s.act,pr:pplPri(p),al:pplAlOk(s)})") && app.includes("if(j.al)x.al=1;"), "allot flag goes into the MY ZT copy");
+assert.ok(app.includes("act:s.act,pr:pplPri(p),al:pplAlOk(s)||(pplAalOn(AA,s.mac)?2:false),od:s.opDone?1:0})") && app.includes("if(j.al)x.al=1;"), "allot flag (or the machine's Auto next job tick) goes into the MY ZT copy");
+// auto next job (owner 2026-12-23): the ticked machine's slot carries au + its next jobs; a Done the HOD sent back is not "said"
+r = mjobPick({ ...day, d: { "2026-12-13": [{ ...day.d["2026-12-13"][0], au: 1, nx: [{ p: "ZT9", sid: "n1", h: 4, w: ["x"] }, { p: "ZT9" }] }] } }, E, "2026-12-13", 9 * 60, () => "", HERE);
+assert.equal(r.vis[0].au, 1); assert.deepEqual(r.vis[0].nx.map((j) => j.sid), ["n1"]);
+// MY ZT: an unticked machine sends no next jobs; the shop PC (shop=true) takes them on every machine, opens VMC slots without the At work mark, shows every job
+const un = { ...day, d: { "2026-12-13": [{ ...day.d["2026-12-13"][0], v: 1, J: [{ p: "ZT3", sid: "c", h: 3 }], nx: [{ p: "ZT9", sid: "n1", h: 4 }] }] } };
+r = mjobPick(un, E, "2026-12-13", 9 * 60, () => "", () => null); assert.equal(r.vis.length, 0, "MY ZT: VMC locked without the mark"); assert.equal(r.lock[0].nx, undefined);
+r = mjobPick({ ...un, d: { "2026-12-13": [{ ...un.d["2026-12-13"][0], off: 1, nx: undefined }] } }, E, "2026-12-13", 9 * 60, () => "", null, true);
+assert.deepEqual(r.vis[0].J, [], "Auto next job Off: the shop PC shows only allotted jobs"); assert.equal(r.vis[0].na, 1); assert.equal(r.vis[0].nx, undefined);
+r = mjobPick(un, E, "2026-12-13", 9 * 60, () => "", null, true); assert.equal(r.vis.length, 1, "shop PC: open at shift start"); assert.deepEqual(r.vis[0].J.map((j) => j.sid), ["c"], "not allotted, still shown"); assert.equal(r.vis[0].na, 0); assert.deepEqual(r.vis[0].nx.map((j) => j.sid), ["n1"]);
+assert.equal(mjobState({ st: "2026-12-13", opBack: "T1" }, { dn: { at: "T1" } }), "run", "sent back by the HOD = running again");
+assert.equal(mjobState({ st: "2026-12-13", opBack: "T1" }, { dn: { at: "T2" } }), "said", "pressed Done again after");
+assert.ok(app.includes("const fin=r&&r[0]===\"m\"?pplFinOf(s):null;if(fin){fixed(r,fin.d,fin.h);return}"), "a finished machine job takes only its actual hours in the queue");
+assert.ok(app.includes("if(!s.st&&x.r[0]===\"m\"&&pplAalOn(AAL,s.mac)&&x.e0>TDW&&x.e0<=TDW1&&x.w.every(id=>!node.has(id)))x.e0=TDW;"), "next working day's job moves up only on ticked machines with earlier steps done");
 assert.ok(app.includes('data-hodal="${id}|1"') && app.includes("data-hodall="), "HOD board Allot / Allot all");
 // state: HOD done wins, then the operator's Done, then started
 assert.equal(mjobState({ done: "2026-12-13" }, { dn: {} }), "done");
@@ -70,7 +83,7 @@ assert.ok(app.includes("Operators say done (${OD.length})"), "HOD board lists op
 const grind = { sh: rec.sh, d: { "2026-12-13": [{ mac: "Surface grinder 1", k: 0, n: "Ravi Patil", eid: "E1", v: 0, J: [{ p: "ZT5", sid: "g", h: 4, al: 1 }] }, { mac: "M-7", k: 0, n: "Ravi Patil", eid: "E1", v: 1, J: [{ p: "ZT6", sid: "h", h: 4, al: 1 }] }] } };
 r = mjobPick(grind, E, "2026-12-13", 9 * 60, () => "", NONE);
 assert.deepEqual(r.vis.map((v) => v.mac), ["Surface grinder 1"]); assert.equal(r.vis[0].why, "shift"); assert.deepEqual(r.lock.map((v) => v.mac), ["M-7"], "v:1 from the ERP = VMC even without VMC in the name");
-assert.ok(app.includes('v:isV(m)?1:0,J})'), "the ERP copy marks VMC slots");
+assert.ok(app.includes('v:isV(m)?1:0,J,...au})'), "the ERP copy marks VMC slots");
 // HOD board "Operators at work" (owner 2026-12-17)
 assert.ok(app.includes("${off?\"\":opjAtwHTML(d,k,SH,ent.map(x=>x[0]),OP)}"), "strip on the HOD board machines section");
 assert.ok(app.includes("const id=`w|${d}|${k}|${eid}`"), "mark record id = date + shift + employee");
