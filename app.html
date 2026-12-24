@@ -13362,7 +13362,7 @@ function pplHodOwn(){if(!me)return[];const g=DGEN+"|"+me.name+"|"+me.role+"|"+(m
   const role=isRole("Department head","HOD","Checker"),main=(M.hods||[]).some(h=>h&&key(h.hod)===key(me.name));if(role)add(me.dept);
   (M.depts||[]).forEach(d=>{if(d&&d.hod&&sameName(d.hod,me.name))add(d.name)});
   if(!S.length&&(role||main)){const C=new Map(),t=today();emps.forEach(e=>{if(e.dol&&e.dol<t||!e.dept||!sameName(e.rep,me.name))return;const k=pplK(e.dept);C.set(k,[e.dept,((C.get(k)||[])[1]||0)+1])});const b=[...C.values()].sort((a,b)=>b[1]-a[1])[0];if(b)add(b[0])}
-  if(S.some(d=>/vmc|machin/i.test(d)))add("CAM");pplHodOwn.g=g;pplHodOwn.v=S;return S}
+  if(S.some(d=>/vmc|machin/i.test(d)))add("CAM");/* bench work (drilling people) is a sub-group of Tool Room (owner 2026-12-22): the Tool Room HOD sees it too */if(S.some(d=>/tool/i.test(d)))add(PPL_DRILL);pplHodOwn.g=g;pplHodOwn.v=S;return S}
 /* who sees only their own departments on the HOD board, Running now and People: an HOD who is not the planner (Plan create), Admin or Director.
    A HOD with only "Plan edit" (e.g. Tool Room) used to count as the planner and saw every department. */
 const pplHodOnly=()=>!!me&&!isRole("Admin","Director")&&!pplHas("ppl.create")&&pplHodOwn().length>0;
@@ -15410,7 +15410,7 @@ function pplHodHTML(){PPL_PICK.clear();if(!pplHodOk())return`<div class="empty">
 function pplHodMacHTML(dep,d,k){const T=pplSet(),SH=T.shifts,O=pplOffK(),r1=x=>Math.round(x*10)/10,wk=pplMon(d),off=pplIsOff(d,O),dn=["Sun","Mon","Tue","Wed","Thu","Fri","Sat"][new Date(d+"T00:00:00Z").getUTCDay()];
   const hd=`<div class="row" style="gap:8px;flex-wrap:wrap"><h3 class="sec" style="margin:0">1. ${esc(dep)} machines this shift</h3><button class="btn" type="button" data-hodd="-1">◀</button><b>${esc(dn)} ${esc(pplD(d))}</b><button class="btn" type="button" data-hodd="1">▶</button><button class="btn" type="button" data-hodd="0">Now</button><div class="dseg">${SH.map((x,n)=>`<button type="button" data-hodk="${n}" aria-pressed="${n===k}">${esc(x[0])} ${esc(x[1])}–${esc(x[2])}</button>`).join("")}</div></div>`;
   if(off)return`<div class="panel stack">${hd}<div class="empty">${O.h.has(d)?"Holiday":"Weekly off"}.</div></div>`;
-  const{days,by}=pplLoad(wk),i=days.indexOf(d),mine=m=>pplMacFind(m).some(x=>pplDeptIs(x.dept,dep)||pplDeptIs(x.type,dep)),ent=[...by.entries()].filter(([m])=>mine(m)).sort((a,b)=>a[0].localeCompare(b[0]));
+  const{days,by}=pplLoad(wk),i=days.indexOf(d),mine=m=>pplMacFind(m).some(x=>pplDeptIs(pplMlDN(x.dept),pplMlDN(dep))||pplDeptIs(x.type,dep)),ent=[...by.entries()].filter(([m])=>mine(m)).sort((a,b)=>a[0].localeCompare(b[0]));
   if(!ent.length)return`<div class="panel stack">${hd}<div class="note">No ${esc(dep)} machine in the machine master (Maintenance &gt; Machines: Department), or none has a planned job this week.</div></div>`;
   const OP=pplShOps([d],ent.map(x=>x[0]),SH,T),free=[],AA=pplAal(),OPL=pplHodOpPeople(dep);let nJ=0;
   const cards=ent.map(([m,o])=>{const{slots}=pplFillSlots((o.j&&o.j[i])||[],SH),sl=slots[k],L=sl?sl.L:[];if(!L.length){free.push(m);return""}const used=L.filter(x=>!x[2]).reduce((a,x)=>a+x[1],0);
@@ -15448,7 +15448,7 @@ function pplHodDepts(){if(pplHodOnly()||!(pplEd()||isRole("Director","Admin")))r
 function pplHodDeptHTML(no){const D=pplHodDepts();if(!D.length)return"";if(!D.some(d=>key(d)===key(pplHodDep)))pplHodDep=D[0];const dep=pplHodDep,t=today(),lim=pplAdd(t,14),T=pplSet();
   const L=[];pplLive().forEach(p=>(p.steps||[]).forEach(s=>{if(s.done||s.hold||!pplDeptIs(pplStepDept(s,T),dep))return;if(!(s.pe&&s.pe<t)&&!(s.ps&&s.ps<=lim))return;L.push({p,s})}));
   L.sort((a,b)=>(a.s.pri??999)-(b.s.pri??999)||String(a.s.ps||"").localeCompare(String(b.s.ps||""))||String(a.p.id).localeCompare(String(b.p.id)));
-  const PE=emps.filter(e=>!(e.dol&&e.dol<t)&&pplDeptIs(e.dept,dep)).map(e=>String(e.name).trim()),PL=PE.length?PE:pplPeople(curPlant);
+  const PE=pplDrillD(dep)?pplDrillPeople0(curPlant):emps.filter(e=>!(e.dol&&e.dol<t)&&pplDeptIs(e.dept,dep)).map(e=>String(e.name).trim()),PL=PE.length?PE:pplPeople(curPlant);
   const Pc=new Map();L.forEach(o=>{const w=String(o.s.who||"").trim();Pc.set(w,(Pc.get(w)||0)+1)});if(pplHod3P&&!Pc.has(pplHod3P))pplHod3P="";
   const LF=L.filter(o=>(!pplHod3P||String(o.s.who||"").trim()===pplHod3P)&&pplHodHit(pplHod3Q,o.p.id,o.s.plate,o.s.op,o.s.who,o.s.mac)),V=LF.slice(0,pplHodDAll?300:25),LI=new Map(L.map((o,i)=>[o,i]));
   const macO=(x,p)=>{const a=T.ops.find(o=>key(o[0])===key(x.op))||pplOpRow(T,x.op)||[];const ty=a[3]||"";if(!ty&&!x.mac)return null;return[...new Set(pplMacs(pplOpPl(x.op,p.plant),ty).concat(x.mac?[x.mac]:[]))]};
