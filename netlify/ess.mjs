@@ -121,6 +121,7 @@ export const pgOn = (e, k) => HRC.myPgOn(e, k);
 // record "plan-<plant>", see opjBuild in app.html); this picks the employee's slots. rec.sh = [[name,start,end]], rec.d = {date: [{mac,k,n,eid,J}]}.
 const hmMin = (t) => { const a = String(t || "").split(":"); return (+a[0] || 0) * 60 + (+a[1] || 0); };
 const dayN = (d) => Math.round(Date.parse(d + "T00:00:00Z") / 864e5);
+// L.off = the HOD set Auto next job "Off" on that machine: the shop PC too shows only allotted jobs and opens no next job.
 // shop = the department PC inside the company (owner 2026-12-24 "for shop pc, it should be auto alloted"): no At work gate (the PC is inside, so the
 // shift start or a punch-in opens every machine like non-VMC ones) and every job of the shift shows without Allot. MY ZT keeps both (phone can be at home).
 export function mjobPick(rec, e, nowD, nowM, inOf, atw, shop) {
@@ -132,7 +133,7 @@ export function mjobPick(rec, e, nowD, nowM, inOf, atw, shop) {
     const a = hmMin(sh[1]), b = hmMin(sh[2]), S = dayN(d) * 1440 + a, E = dayN(d) * 1440 + b + (b <= a ? 1440 : 0);
     const p = inOf ? String(inOf(d) || "") : "", pm = /^\d{1,2}[:.]\d{2}/.test(p) ? dayN(d) * 1440 + hmMin(p.replace(".", ":")) : null, punched = pm != null && pm >= S - 180 && pm <= E && pm <= now;
     // only what the HOD has allotted on the HOD board (owner 2026-12-14); urgent jobs always. na = jobs on the machine not allotted yet
-    const J0 = L.J || [], x = { date: d, sh: sh[0], s: sh[1], e: sh[2], night: b <= a, mac: L.mac, J: J0.filter((j) => j && (j.u || j.al || shop)), na: shop ? 0 : J0.filter((j) => j && !j.u && !j.al).length,
+    const J0 = L.J || [], x = { date: d, sh: sh[0], s: sh[1], e: sh[2], night: b <= a, mac: L.mac, J: J0.filter((j) => j && (j.u || j.al || (shop && !L.off))), na: shop && !L.off ? 0 : J0.filter((j) => j && !j.u && !j.al).length,
       // auto next job machine (HOD board tick): the machine's next jobs, opened by mjobFor once everything of the shift is done
       ...(L.au || (shop && L.nx) ? { au: 1, nx: (L.nx || []).filter((j) => j && j.sid) } : {}) };
     // VMC machines only (owner 2026-12-17 "for rest every machine they can see it live"): v from the ERP copy, else the machine name
