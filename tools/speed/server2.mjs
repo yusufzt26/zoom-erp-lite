@@ -23,8 +23,9 @@ http.createServer((q,s)=>{const u=new URL(q.url,"http://x");
  if(u.pathname==="/api/tally/ledger"&&u.searchParams.get("sum")){/* mock of Dashboard > Cash flow sums (same shape as api.mjs): receipts per customer from its invoices, payments per supplier from its GRNs */
    const f=u.searchParams.get("from")||"",t=u.searchParams.get("to")||"9",cut=u.searchParams.get("cut")||"",M=new Map(),put=(co,n,k,vt,dr,cr,pre)=>{const kk=[n,k,vt,pre].join("|"),o=M.get(kk)||M.set(kk,[co,n,k,vt,0,0,pre?1:0]).get(kk);o[4]+=dr;o[5]+=cr};
    D.records.forEach(r=>{const x=r.data||{},d=x.date||"";if(!d||d<f||d>t)return;const h=[...String(x.no||r.id)].reduce((a,c)=>a*31+c.charCodeAt(0)>>>0,7)%100000;
-     if(r.coll==="invoices"&&!x.cancelled)put("ZOOM TECHNOLOGIES",x.cust,"cust","Receipt",0,70000+h*0.9,d<cut);
-     if(r.coll==="grns")put("ZOOM TECHNOLOGIES",x.sup,"sup","Payment",42000+h*0.4,0,d<cut)});
+     if(r.coll==="invoices"&&!x.cancelled)put("ZOOM TECHNOLOGIES -(from 1-Apr-2020)",x.cust,"cust","Receipt",0,70000+h*0.9,d<cut);
+     if(r.coll==="grns")put("ZOOM TECHNOLOGIES -(from 1-Apr-2020)",x.sup,"sup","Payment",42000+h*0.4,0,d<cut)});
+   if(process.env.CFDEMO){put("ZOOM TECHNOLOGIES -(from 1-Apr-2020)","MSEDCL","sup","Payment",9*185000,0,false);put("RAY PRECICOMP- (from 1-Apr-2020","RAY CUSTOMER","cust","Receipt",0,5e7,false)}
    return send(s,{from:f,to:t,rows:[...M.values()],status:[{t:"ls",co:"ZOOM TECHNOLOGIES",from:"2025-04-01",to:t}]})}
  if(u.pathname.startsWith("/api/")){let b="";q.on("data",c=>b+=c);q.on("end",()=>send(s,{ok:true,rev:D.rev,records:[],results:[]}));return}
  let f=path.join(PUB,u.pathname==="/"?"index.html":u.pathname);if(!existsSync(f)){s.statusCode=404;return s.end()}
