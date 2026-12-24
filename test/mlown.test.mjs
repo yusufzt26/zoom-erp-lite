@@ -29,3 +29,6 @@ assert.equal(run({ name: "T", role: "Staff", dept: "Tool Room" }), ALL, "Tool Ro
 assert.equal(run({ name: "N", role: "Department head", dept: "Quality" }, [], ["Quality"]), ALL, "other HODs unchanged");
 assert.equal((app.match(/const ent=pplMlSee\(/g) || []).length, 4, "Week, Month, Day and the Daily machine plan use it");
 console.log("mlown ok");
+// Upload machine sheet only for the planner and Admin (owner 2026-12-24)
+assert.ok(app.includes("const pplMSTools=mn=>pplMlAll()?") && app.includes("async function pplMSIn(f){if(!pplMlAll())return;") && app.includes("function pplMSApply(B,C,o,file){if(!pplMlAll())return") && app.includes("if(!R||!pplMlAll())return;"), "machine sheet upload: planner + Admin only");
+console.log("machine sheet planner/admin ok");
