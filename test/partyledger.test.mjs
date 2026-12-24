@@ -80,6 +80,13 @@ const id = list.parties.find((p) => p.name === "A One Industries").id;
 const one = (await call(`tally/ledger?id=${id}&from=2026-04-01&to=2026-12-09`, { who: "Ravi", method: "GET" })).j;
 assert.equal(one.open, 1500); assert.equal(one.rows.length, 2); assert.equal(one.close, 1500);
 assert.equal((await call("tally/ledger?id=../x", { who: "Ravi", method: "GET" })).status, 404);
+// Dashboard > Cash flow: sums per party and voucher type, summed in the database; pre = before the cut date
+const sm = (await call("tally/ledger?sum=1&from=2026-04-01&to=2026-12-31&cut=2026-11-01", { who: "Ravi", method: "GET" })).j;
+const rc = sm.rows.find((x) => x[1] === "A One Industries" && x[3] === "Receipt"), sl = sm.rows.find((x) => x[1] === "A One Industries" && x[3] === "Sales");
+assert.deepEqual(rc && [rc[4], rc[5], rc[6]], [0, 1180, 0], "receipt = credit, after the cut"); assert.deepEqual(sl && [sl[4], sl[6]], [1180, 1], "sales before the cut, 2025 entry left out");
+assert.ok(!sm.rows.some((x) => !Array.isArray(x) || x.length !== 7) && Array.isArray(sm.status));
+assert.equal((await call("tally/ledger?sum=1", { who: "Store1", method: "GET" })).status, 403, "Store cannot see the sums");
+assert.ok(app.includes("tally/ledger?sum=1") && app.includes('data-dtab="cf"') && app.includes('const cfCan=()=>!!me&&isRole("Admin","Director")'), "Cash flow tab for Admin and Director");
 // a party removed from Tally goes on the next last part
 r = await call("tally/ledgers", { key, body: { ...part, parties: [part.parties[0]], last: true, keep: ["A One Industries"] } }); assert.equal(r.j.removed, 1);
 assert.equal((await call("tally/ledger", { who: "Ravi", method: "GET" })).j.parties.length, 1);
