@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#1d3346">
-<meta name="zt-build" content="cc310fa9fb47">
+<meta name="zt-build" content="4156ec9aa2fd">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/favicon.png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
@@ -15406,7 +15406,7 @@ function pplHodHTML(){PPL_PICK.clear();if(!pplHodOk())return`<div class="empty">
     ${off?"":opjAtwHTML(d,k,SH,ent.map(x=>x[0]),OP)}
     ${off?`<div class="empty">${O.h.has(d)?"Holiday":"Weekly off"}.</div>`:cards?`<div class="pplhg">${cards}</div>`:nHid?`<div class="note">Nothing matches the search.</div>`:`<div class="empty">No VMC jobs booked in this shift. Jobs need a machine, hours and dates in the plan (Stage 2).</div>`}
     ${free.length&&!off?`<div class="note">No job this shift: ${esc(free.join(", "))}</div>`:""}
-    <div class="note">📲 Allot shows a job to the machine's operator in MY ZT once you have marked them ✓ At work (or their punch-in has reached the ERP); nothing shows there until you allot it. ✓ Done asks for the actual run and setting hours, the machine used and the operator: they go to the plan, the job card Actual hrs and the Daily production log (VMC). ⇄ Move needs a reason; the planner sees every move on the Board.</div></div>`;
+    <div class="note">📲 Allot shows a job to the machine's operator in MY ZT once you have marked them ✓ At work (or their punch-in has reached the ERP); nothing shows there until you allot it. On the shop PC every job of the shift shows by itself, and the next job opens when the operator presses Done. ✓ Done asks for the actual run and setting hours, the machine used and the operator: they go to the plan, the job card Actual hrs and the Daily production log (VMC). ⇄ Move needs a reason; the planner sees every move on the Board.</div></div>`;
   /* sections 1-2 are the VMC + programming HOD's (VMC or CAM picked) */
   return top+sec1+sec2+pplHodDeptHTML(3)}
 /* machines of another department this shift (Tool Room, Grinding, Gun drilling …): the machine master's department / type must match. Read only here;
@@ -15517,16 +15517,18 @@ function opjBuild(pl){return withPlant(pl,()=>{const T=pplSet(),SH=T.shifts&&T.s
   const{days:days6,by}=pplLoad(d0,6),days=days6.slice(0,3),ent=[...by.entries()],OP=pplShOps(days,ent.map(x=>x[0]),SH,T),D={},VM=new Map(),AA=pplAal(),LKC=new Map(),FS=new Map(),isV=m=>VM.has(m)?VM.get(m):VM.set(m,(()=>{const f=pplMacFind(m);return f.length?f.every(x=>key(x.type)==="VMC"):/vmc/i.test(m)})()).get(m);
   /* auto next job: the machine's next open jobs after this shift (later shifts of the day, then the next working day; never later), each with the steps it still
      waits for (w); the server opens the first one whose w are all done once the operator has pressed Done on everything of the shift (mjobFor) */
+  const PM=new Map(plans.map(p=>[key(p.id),p]));
   const slotsOf=(m,o,i)=>{const q=m+"|"+i;if(!FS.has(q))FS.set(q,pplFillSlots((o.j&&o.j[i])||[],SH).slots);return FS.get(q)};
   const nxOf=(m,o,i,k,J)=>{const d=days6[i],ni=days6.indexOf(pplWdAdd(d,1)),seen=new Set(J.map(x=>x.sid)),R=[];
-    const take=L=>L.forEach(([j])=>{if(R.length>=3||j.urg||j.done||j.st||j.od||!j.sid||seen.has(j.sid))return;seen.add(j.sid);const{p,s}=pplStep(j.p,j.sid);if(!s)return;
-      if(!LKC.has(p.id))LKC.set(p.id,pplLinks(p,T));const S=new Map((p.steps||[]).map(y=>[y.id,y])),w=(LKC.get(p.id).L.get(s.id)||[]).filter(id=>{const y=S.get(id);return y&&!y.done&&!y.opDone}).map(String);
+    const take=L=>L.forEach(([j])=>{if(R.length>=3||j.urg||j.done||j.st||j.od||!j.sid||seen.has(j.sid))return;seen.add(j.sid);const p=PM.get(key(j.p));if(!p)return;if(!LKC.has(p.id))LKC.set(p.id,{L:pplLinks(p,T).L,S:new Map((p.steps||[]).map(y=>[y.id,y]))});const{S}=LKC.get(p.id),s=S.get(j.sid);if(!s)return;
+      const w=(LKC.get(p.id).L.get(s.id)||[]).filter(id=>{const y=S.get(id);return y&&!y.done&&!y.opDone}).map(String);
       R.push({p:String(j.p),pl:String(j.plate||""),op:String(j.op||""),h:r1(+s.hrs||j.h),sid:String(j.sid),...(j.prog?{prog:1}:{}),...(w.length?{w}:{})})});
     slotsOf(m,o,i).slice(k+1).forEach(sl=>take(sl.L));if(ni>=0)slotsOf(m,o,ni).forEach(sl=>take(sl.L));return R};
   days.forEach((d,i)=>{const L=[];if(!pplIsOff(d,O))ent.forEach(([m,o])=>{const slots=slotsOf(m,o,i);SH.forEach((sh,k)=>{const r=(OP.get(m)||[])[i]&&OP.get(m)[i][k];if(!r||!r.n)return;
       const w=pplWho(r.n,pl,EB),J=[],seen=new Map();((slots[k]&&slots[k].L)||[]).forEach(([j,h])=>{const id=j.urg?"u"+J.length:j.sid;if(seen.has(id)){seen.get(id).h=r1(seen.get(id).h+h);return}
         const x=j.urg?{u:1,pl:String(j.plate||""),h:r1(h)}:{p:String(j.p),pl:String(j.plate||""),op:String(j.op||""),h:r1(h),sid:String(j.sid)};if(j.prog)x.prog=1;if(j.al)x.al=1;seen.set(id,x);J.push(x)});
-      const au=AA[m]?{au:1,nx:nxOf(m,o,i,k,J)}:{};
+      /* next jobs go with every machine: the shop PC opens them on every machine (owner 2026-12-24 "for shop pc, it should be auto alloted"), MY ZT only on ticked ones */
+      const nx=nxOf(m,o,i,k,J).slice(0,AA[m]?3:2),au=AA[m]?{au:1,nx}:nx.length?{nx}:{};
       L.push({mac:m,k,n:r.n,eid:w.k==="ok"&&w.e&&w.e.id?String(w.e.id):"",v:isV(m)?1:0,J,...au})})});D[d]=L});
   return{id:"plan-"+pl,plant:pl,sh:SH.map(x=>[x[0],x[1],x[2]]),d:D}})}
 function opjRun(){try{if(!CLOUD||!me||!pplHodOk()||!plans.length)return;opjRun.day=today();opjApply();let ch=false;
@@ -15561,7 +15563,7 @@ function opjAtwHTML(d,k,SH,macs,OP){const sh=SH[k];if(!sh)return"";const W=opjWi
     const lab=`<b>${esc(o.n)}</b> <span class="note">${esc(o.m.join(", "))}</span>`;
     if(!eid)return`<span class="btn" style="opacity:.7;cursor:default" title="Not found in the Employee master, so MY ZT cannot show this person's jobs">${lab} · ⚠ not in Employee master</span>`;
     return`<button class="btn" type="button" data-opjatw="${esc(d)}|${k}|${esc(eid)}|${r?0:1}"${W.open?"":" disabled"} ${r?`style="background:var(--b-e3f4ea,#e3f4ea);color:var(--t-16794a,#16794a);border-color:var(--ok)" title="${esc("Marked by "+(r.by||"")+". Tap to take it back.")}"`:`title="Tap when you see this person inside the company: their jobs open in MY ZT"`}>${r?"✓":"○"} ${lab}${r?" · at work "+esc(tm(r.at)):""}</button>`}).join("");
-  return`<div class="stack" style="gap:6px;border:1px solid var(--line);border-radius:8px;padding:8px 10px"><div class="row" style="gap:8px;flex-wrap:wrap"><b>👷 Operators at work · ${esc(sh[0])}</b><span class="chip ${nOn===L.length?"pl-g":"pl-a"}">${nOn} of ${L.length}</span>${W.open&&todo.length>1?`<button class="btn primary" type="button" data-opjatw="${esc(d)}|${k}|${esc(todo.join(","))}|1">✓ All here (${todo.length})</button>`:""}<span class="note">${W.open?"Tap a name when you see the person inside the company. Their jobs open in MY ZT only after this, until the shift ends.":W.soon?"Marking opens 3 hours before this shift starts.":"This shift is over."}</span></div>
+  return`<div class="stack" style="gap:6px;border:1px solid var(--line);border-radius:8px;padding:8px 10px"><div class="row" style="gap:8px;flex-wrap:wrap"><b>👷 Operators at work · ${esc(sh[0])}</b><span class="chip ${nOn===L.length?"pl-g":"pl-a"}">${nOn} of ${L.length}</span>${W.open&&todo.length>1?`<button class="btn primary" type="button" data-opjatw="${esc(d)}|${k}|${esc(todo.join(","))}|1">✓ All here (${todo.length})</button>`:""}<span class="note">${W.open?"Tap a name when you see the person inside the company. Their jobs open in MY ZT only after this, until the shift ends. On the shop PC names open by themselves at the shift start.":W.soon?"Marking opens 3 hours before this shift starts.":"This shift is over."}</span></div>
     <div class="row" style="gap:6px;flex-wrap:wrap">${B}</div></div>`}
 function opjAtw([d,k,ids,on]){const sh=(pplSet().shifts||[])[+k];if(!sh||!opjWin(d,sh).open){toast("Marking is open from 3 hours before the shift until it ends");renderPpl();return}
   const at=new Date().toISOString();let n=0;String(ids).split(",").filter(Boolean).forEach(eid=>{const id=`w|${d}|${k}|${eid}`,i=opjs.findIndex(x=>x&&x.id===id);

@@ -50,6 +50,10 @@ assert.ok(app.includes("act:s.act,pr:pplPri(p),al:pplAlOk(s)||(AA[s.mac]?2:false
 // auto next job (owner 2026-12-23): the ticked machine's slot carries au + its next jobs; a Done the HOD sent back is not "said"
 r = mjobPick({ ...day, d: { "2026-12-13": [{ ...day.d["2026-12-13"][0], au: 1, nx: [{ p: "ZT9", sid: "n1", h: 4, w: ["x"] }, { p: "ZT9" }] }] } }, E, "2026-12-13", 9 * 60, () => "", HERE);
 assert.equal(r.vis[0].au, 1); assert.deepEqual(r.vis[0].nx.map((j) => j.sid), ["n1"]);
+// MY ZT: an unticked machine sends no next jobs; the shop PC (shop=true) takes them on every machine, opens VMC slots without the At work mark, shows every job
+const un = { ...day, d: { "2026-12-13": [{ ...day.d["2026-12-13"][0], v: 1, J: [{ p: "ZT3", sid: "c", h: 3 }], nx: [{ p: "ZT9", sid: "n1", h: 4 }] }] } };
+r = mjobPick(un, E, "2026-12-13", 9 * 60, () => "", () => null); assert.equal(r.vis.length, 0, "MY ZT: VMC locked without the mark"); assert.equal(r.lock[0].nx, undefined);
+r = mjobPick(un, E, "2026-12-13", 9 * 60, () => "", null, true); assert.equal(r.vis.length, 1, "shop PC: open at shift start"); assert.deepEqual(r.vis[0].J.map((j) => j.sid), ["c"], "not allotted, still shown"); assert.equal(r.vis[0].na, 0); assert.deepEqual(r.vis[0].nx.map((j) => j.sid), ["n1"]);
 assert.equal(mjobState({ st: "2026-12-13", opBack: "T1" }, { dn: { at: "T1" } }), "run", "sent back by the HOD = running again");
 assert.equal(mjobState({ st: "2026-12-13", opBack: "T1" }, { dn: { at: "T2" } }), "said", "pressed Done again after");
 assert.ok(app.includes("const fin=r&&r[0]===\"m\"?pplFinOf(s):null;if(fin){fixed(r,fin.d,fin.h);return}"), "a finished machine job takes only its actual hours in the queue");
