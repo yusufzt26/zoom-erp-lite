@@ -470,7 +470,7 @@ export function essApi(ctx) {
       if (p) (p.steps || []).forEach((s) => { if (s && s.done && s.doneBy !== "Sheet import" && /^ready for dispatch/i.test(s.op || "")) { const d = String(s.done).slice(0, 10); if (!act || d < act) act = d; } });
       if (!act && !hold) hold = "Ready for dispatch not ticked";
       if (act && (it.vc || act < a)) return; // owner 2026-12-18: ready before this Friday = last week's list only, not this week's
-      items.push({ no, day: it.day, act, hold, mine, add: !!it.add, cf: it.cf ? 1 : 0, rm: it.rm ? (it.rm.kind === "Customer hold" && it.rm.boss ? "ex" : "rm") : "" });
+      items.push({ no, day: it.day, act, hold, mine, add: !!it.add, cf: it.cf ? 1 : 0, pri: it.vc ? 0 : +it.pri || 0, rm: it.rm ? (it.rm.kind === "Customer hold" && it.rm.boss ? "ex" : "rm") : "" });
     });
     return items.length ? { a, b: w.b, lock: !!w.lock, items } : null;
   }
