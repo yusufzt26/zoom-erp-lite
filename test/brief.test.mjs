@@ -36,8 +36,8 @@ for (const t of ["Sales", "Purchases", "Payment received", "Payment made", "POs 
   assert.ok(app.includes(`,["${t}",`) || app.includes(`"${t}",`), "tile " + t);
 console.log("brief ok");
 // the Today tab can be hidden and shown again, per person
-assert.ok(app.includes('["day","📅","Today",!briefOff()&&homeSee("day")&&Object.keys(BRIEF_SEE).some(briefSees)]'));
-assert.ok(app.includes('if(!homeInit){homeInit=true;if((isBoss()||kfFor(me))&&!briefOff()&&homeSee("day"))homeTab="day"}'));
+assert.ok(app.includes('["day","📅","Today",!!hodSh()||!briefOff()&&homeSee("day")&&Object.keys(BRIEF_SEE).some(briefSees)]'));
+assert.ok(app.includes('if(!homeInit){homeInit=true;if((isBoss()||kfFor(me)||salSimple())&&!briefOff()&&homeSee("day"))homeTab="day"}'));
 assert.ok(app.includes("data-bhide") && app.includes("data-bshow"));
 // boxes and rows follow page rights
 const see = cut("const BRIEF_SEE=", "const BRIEF_ORDER=");

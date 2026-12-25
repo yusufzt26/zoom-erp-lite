@@ -95,7 +95,7 @@ assert.ok(app.includes("const mrCanSee=r=>mrSeesAll()||mrMine(r)||mrMyDept(r)||m
 // maintenance people add a missing machine from the picker
 assert.ok(app.includes('<option value="__new">+ Add a machine not in the list</option>') && app.includes("function macQuick(pl){if(!has(\"mnt.create\"))return null;"));
 // HR department, HODs, Admin and Director see all maintenance, both plants, with a Home summary
-assert.ok(app.includes('const mrSeesAll=()=>has("mnt.view")||has("mnt.edit")||(!!me&&isHrDept(me))||mntIsHod();') && app.includes('"Machines down (maintenance)"'));
+assert.ok(app.includes('const mrSeesAll=()=>!salSimple()&&(has("mnt.view")||has("mnt.edit")||(!!me&&isHrDept(me))||mntIsHod())&&!hodSh();') && app.includes('"Machines down (maintenance)"'));
 console.log("mnt ok");
 
 // HOD confirmation and closing (owner 2026-12-02): the HOD is asked alongside (never holds up maintenance); once Done the raiser closes it
