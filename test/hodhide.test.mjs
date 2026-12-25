@@ -36,7 +36,7 @@ r = run({ name: "SOHEB", role: "Sales", dept: "Sales" }, M, emps, ["proj.view"])
 assert.deepEqual(r, { mast: false, plog: false, chk: false }, "non-HOD unchanged");
 r = run({ name: "BOSS", role: "Director", dept: "Tool Room" }, M, emps);
 assert.deepEqual(r, { mast: false, plog: false, chk: false }, "Director keeps everything");
-assert.ok(line("const can=v=>").startsWith('const can=v=>(v==="mast"&&mastHodOff())||'), "Masters page closed for HODs");
+assert.ok(line("const can=v=>").startsWith('const can=v=>(SAL_OFF.includes(v)&&salSimple())||(v==="mast"&&mastHodOff())||'), "Masters page closed for HODs");
 assert.ok(line("const plogCan=").startsWith("const plogCan=()=>!!me&&!plogHodOff()&&("), "production log closed");
 assert.ok(app.includes('pplChkOff()?[]:[["chk","Data check"]]') && app.includes('.concat(ED&&!pplChkOff()?[["mast","Masters"]]:[])'), "planning tabs");
 assert.ok(app.includes('const wkdEd=()=>!!me&&(isRole("Admin","Director")||pplEd()&&!pplChkOff());'), "Week's dispatch view only");
