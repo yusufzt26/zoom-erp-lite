@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#1d3346">
-<meta name="zt-build" content="e3eb89632ed2">
+<meta name="zt-build" content="294f5247c399">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/favicon.png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
@@ -11528,6 +11528,12 @@ function pjCustSame(a,b){if(!String(a||"").trim()||!String(b||"").trim())return 
   const g=n=>String(((custByName(n)||{}).gstin)||"").trim().toUpperCase();const ga=g(a);return!!ga&&ga===g(b)}
 function pjSoIdx(){return idx("sorders:pjzt",sorders,A=>{const m=new Map();A.forEach(s=>{if(s.cancelled)return;soByJob(s).forEach(r=>{const J=gsJobs(r.job);J.forEach(z=>{const L=m.get(z)||[];let e=L.find(x=>x.s===s);if(!e)L.push(e={s,amt:0});e.amt+=r.amt/J.length;m.set(z,L)})});
   gsJobs(s.job).forEach(z=>{const L=m.get(z)||[];if(!L.some(x=>x.s===s)){L.push({s,amt:0});m.set(z,L)}})});return m})}
+/* Production % of a project (owner 2026-12-25 "why project showing 0 progress?"): people tick steps Done in the project plan, not in the old
+   job card operations (j.ops, empty on new projects), so the % is steps done ÷ all steps of the plan, the same count as Planning > Gantt.
+   Running step(s) are shown beside it. Projects with no plan steps keep the job card %. One pass over plans, kept per click (idx). */
+function pjPlanPct(){let P;try{P=plans}catch(e){return new Map()}return idx("plans:pjpct",P,A=>{const m=new Map();A.forEach(p=>{const S=p&&p.steps||[];if(!S.length)return;
+  const d=S.filter(s=>s.done).length,R=S.filter(s=>s.st&&!s.done).sort((a,b)=>String(a.pe||"9").localeCompare(String(b.pe||"9")));
+  m.set(key(p.id||p.no),{d,n:S.length,pc:Math.round(d*100/S.length),now:p.hold?"Plan on hold":R.length?pplStepName(R[0])+(R.length>1?` +${R.length-1}`:""):""})});return m})}
 function pjView(r){const j=r.j,pa=Object.assign({},j&&j.pa||{}),pb=Object.assign({},j&&j.pb||{}),m=r.gs;if(!pb.mode&&pa.mode)pb.mode=pa.mode;
   if(m){PA_F.forEach(([k])=>{if(pa[k]==null||pa[k]===""){const v=k==="proj"?m.desc:m[k];if(v!=null&&v!=="")pa[k]=v}});PB_M.concat(PB_SCOPE,[["mode"]]).forEach(([k])=>{if((pb[k]==null||pb[k]==="")&&m[k])pb[k]=m[k]});if(!pb.note&&m.note)pb.note=m.note;
     if(!pb.plan&&m.plan)pb.plan=m.plan;if(!pb.actual&&m.actual)pb.actual=m.actual}
@@ -11539,8 +11545,9 @@ function pjView(r){const j=r.j,pa=Object.assign({},j&&j.pa||{}),pb=Object.assign
   if(!so&&SOj.length){const m0=SOj.find(x=>pjCustSame(x.s.cust,cust));if(m0)so=m0.s.no;else soX={no:SOj[0].s.no,cust:SOj[0].s.cust,by:"zt"}}
   else if(so&&cust){const s1=(SOj.find(x=>String(x.s.no)===String(so))||{}).s||sorders.find(x=>String(x.no)===String(so));if(s1&&!pjCustSame(s1.cust,cust))soX={no:so,cust:s1.cust,by:"saved"}}
   {const L=SOj.filter(x=>String(x.s.no)===String(so));if(L.length){const s0=L[0].s;if(!(+pa.value)){const v=L.reduce((a,x)=>a+x.amt,0);if(v)pa.value=Math.round(v)}if(!pa.custPO&&s0.custPO)pa.custPO=s0.custPO;if(!pa.custPODate&&s0.custPODate)pa.custPODate=s0.custPODate;if(!pa.cdue&&s0.due)pa.cdue=s0.due}}
+  const PP=pjPlanPct().get(key(r.no))||null;
   const done=!!pb.actual||(j&&j.status==="Completed")||(!j&&m&&gsState(m).k==="disp")||(!j&&r.mp&&r.mp.status==="Closed");
-  return{no:r.no,cust,proj,so,soX,pa,pb,done,plant:(j&&j.plant)||(m?"P2":""),src:j?"":r.mp?"master":"sheet",pct:j?jobPct(j):done?100:0,now:j&&((j.ops||[]).find(o=>o.status==="Running")||{}).op||"",
+  return{no:r.no,cust,proj,so,soX,pa,pb,done,plant:(j&&j.plant)||(m?"P2":""),src:j?"":r.mp?"master":"sheet",pct:done?100:PP?PP.pc:j?jobPct(j):0,pst:PP?`${PP.d} of ${PP.n} plan steps done`:"",now:PP?PP.now:j&&((j.ops||[]).find(o=>o.status==="Running")||{}).op||"",
     nx:j&&((j.ops||[]).find(o=>o.status!=="Done")||{}).op||"",rep:j&&j.rep||"",st:j&&j.status||"",hold:j&&j.status==="On hold"?(j.hold||{}):null,rw:done?pjRwOpen(j):null,link:j&&j.link||""}}
 /* On hold by customer (owner 2026-12-08): Sales or Admin sets Part B status "On hold" with the hold date and reason (j.hold {from, why, by, at, prev});
    the project is not late, its open planning steps freeze (s.hold, p.hold) and count against nobody, Purchase is alerted (pj_hold);
@@ -11585,7 +11592,7 @@ function renderPj(){const P=$("#pjList");if(!P)return;const A=pjCan("a","view"),
   {const FL=[["open","Open"],["late","Late"],["soon","Due in 7 days"],...(A?[["nb","Dispatched, not billed"]]:[]),...(BS?[["ob","Over budget"]]:[]),["hold","On hold"],["rw","🔁 In rework"],...(A?[["sox","⚠ Other customer's SO"]]:[]),["disp","Dispatched"],["all","All"]].filter(([k])=>(k!=="hold"&&k!=="sox"&&k!=="rw")||cnt[k]||pjF===k),cur=FL.find(([k])=>k===pjF)||FL[0];
   $("#pjFil").innerHTML=sw+`<span class="am pjfm"><button type="button" class="btn am-tog" aria-haspopup="menu" aria-expanded="false" title="Which projects to show">${cur[1]} (${cnt[cur[0]]}) ▾</button><span class="am-menu" role="menu" aria-label="Show projects" hidden>${FL.map(([k,l])=>`<button class="btn" type="button" role="menuitem" data-pjf="${k}"${pjF===k?' aria-current="true" style="font-weight:700!important;color:var(--accent)!important"':""}>${pjF===k?"✓ ":""}${l} (${cnt[k]})</button>`).join("")}</span></span>`+
     (sheet?`<span class="note">${sheet} only in the Google Sheet so far${isRole("Admin")?` <button class="btn" type="button" id="btn-pj-gs">Bring them in now</button>`:""}</span>`:"");}
-  const prog=v=>v.src==="sheet"&&!v.done?`<span class="note">Not started in the ERP</span>`:`<span style="display:inline-block;width:44px;height:6px;background:var(--bg);border-radius:3px;vertical-align:middle"><span style="display:block;height:6px;width:${v.pct}%;background:var(--accent);border-radius:3px"></span></span> ${v.pct}%${v.now?` <span class="note">· ${esc(v.now)}</span>`:""}`;
+  const prog=v=>v.src==="sheet"&&!v.done?`<span class="note">Not started in the ERP</span>`:`<span${v.pst?` title="${esc(v.pst)}"`:""} style="display:inline-block;width:44px;height:6px;background:var(--bg);border-radius:3px;vertical-align:middle"><span style="display:block;height:6px;width:${v.pct}%;background:var(--accent);border-radius:3px"></span></span> ${v.pct}%${v.now?` <span class="note">· ${esc(v.now)}</span>`:""}`;
   const cols=[["Project No.","no"],...(CU?[["Customer · project"]]:[]),...(A?[["Sales order"],["Value ₹","num"]]:[]),...(BS?[["Budget used"]]:[]),["Class · size · kg"],[A?"Planned · customer date":"Planned dispatch"],...(B||A?[["Production"]]:[]),["Status"],["","act"]];
   P.innerHTML=(BS?budAlertHTML():"")+(L.length?ltT(cols,L.map(r=>{const v=r.v,pa=v.pa;return{a:` data-pjo="${esc(r.no)}" style="cursor:pointer${key(r.no)===key(pjHi)?";background:var(--sugg-bg)":""}"`,c:[`<b>${esc(r.no)}</b>${dlc(r.no)}${v.rep?`<br><span class="note">Repeat of ${esc(v.rep)}</span>`:""}${v.link?`<br><span class="note" title="Correction or new parts for an earlier project">For ${esc(v.link)}</span>`:""}${v.src==="sheet"?`<br><span class="chip sugg" title="Only in the Google Sheet so far">Sheet</span>`:""}`,...(CU?[`<b>${esc(v.cust||"-")}</b>${v.proj?` · ${esc(v.proj)}`:""}`]:[]),
     ...(A?[(v.so?esc(soLbl(v.so))+(pa.custPO?`<br><span class="note">PO ${esc(pa.custPO)}</span>`:""):`<span class="chip st-Back">No SO yet</span>`)+(v.soX?`<div class="note" style="color:var(--danger);white-space:normal;margin-top:3px" title="${esc(soLbl(v.soX.no))} is for ${esc(v.soX.cust)}, not ${esc(v.cust)}. ${v.soX.by==="zt"?"It names this ZT number by mistake, or the project has the wrong customer.":"The project was saved with another customer's order."} Correct the order's Job No. or the project's Sales order / Customer.">⚠ ${esc(soLbl(v.soX.no))} is for ${esc(String(v.soX.cust||"").split(/\s+/).slice(0,2).join(" "))}</div>`:""),pa.value?fmt0(pa.value):"-"]:[]),...(BS?[budChip(r.b)]:[]),
