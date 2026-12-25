@@ -7,8 +7,8 @@ const cut = (a, b) => { const i = app.indexOf(a), j = app.indexOf(b, i); assert.
 const one = a => { const i = app.indexOf(a); assert.ok(i > 0, "missing " + a); return app.slice(i, app.indexOf("\n", i)) };
 const code = one("function poCur(") + "\n" + one("function poPendAppr(") + "\n" + cut("const stWait=", "/* X=[{r,i}]") + "\n" + cut("const AGES=", "function ageBars(");
 const P = ["d10", "today", "inPlant", "reqs", "saved", "grns", "rgps", "fups", "deals", "sorders", "jobs", "jwins", "mreqs", "capa", "invoices", "has", "can", "canCheckReq", "canApproveReq", "REQ_DIRECT",
-  "pendToOrder", "hAt", "pendingLines", "soStatus", "jwOutPend", "jwSentUnbilled", "mrInMy", "mrOpen", "mrAmHod", "mrHodWait", "mrToClose", "pmDueList", "reqPOs", "invDue", "me", "capaInPl", "pdiQcRows", "pdiSalesRows", "pjCustOk"];
-const mk = o => new Function(...P, code + "return{clearItems,ageOf,ageIx,getMe:()=>me}")(...P.map(k => o[k]));
+  "pendToOrder", "hAt", "pendingLines", "soStatus", "jwOutPend", "jwSentUnbilled", "mrInMy", "mrOpen", "mrAmHod", "mrHodWait", "mrToClose", "pmDueList", "reqPOs", "invDue", "me", "capaInPl", "pdiQcRows", "pdiSalesRows", "pjCustOk", "salSimple"];
+const mk = o => new Function(...P, code + "return{clearItems,ageOf,ageIx,getMe:()=>me}")(...P.map(k => k === "salSimple" ? (o[k] || (() => false)) : o[k]));
 const day = n => { const d = new Date(); d.setDate(d.getDate() - n); return d.toISOString().slice(0, 10) };
 const base = rights => ({
   d10: s => String(s || "").slice(0, 10), today: () => new Date().toISOString().slice(0, 10), inPlant: () => true,
