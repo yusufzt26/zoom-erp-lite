@@ -47,7 +47,8 @@ console.log("pgmhide ok");
   assert.ok(!r.all && r.on && r.vmc && !r.sg && r.job && !r.gjob, "VMC HOD: VMC machines and jobs only");
   r = ml({ name: "SUNIL", role: "Department head" }, [], ["GRINDING"], macs, st); assert.ok(r.sg && !r.vmc && r.gjob && !r.job, "SG = Grinding");
   r = ml({ name: "DEEPU", role: "Department head" }, ["ppl.edit"], ["Tool Room"], macs, st); assert.ok(r.bench && !r.vmc && !r.all, "BENCH = Tool Room, ppl.edit is not planner");
-  assert.ok(app.includes("const pplLoadTools=()=>(pplMlAll()?"), "Urgent job + Fill machines only planner/Admin");
+  assert.ok(app.includes("const pplLoadTools=()=>(!pplMlAll()&&pplVmcHodMe()?`<button class=\"btn primary\" type=\"button\" id=\"ppl-urg\">⚡ Urgent job</button>`:\"\")+(pplMlAll()?"), "Fill machines only planner/Admin; Urgent job also the VMC HOD (owner 2026-12-25)");
+  assert.ok(app.includes(".filter(m=>!VH||pplMlMacOk(m)&&(!pl||pplMacFind(m,pl).length>0))"), "VMC HOD Urgent job: own machines only");
   assert.ok(app.includes("pplDgOk=pplMlOn()&&!pplOpV;") && app.includes("function pplDayHTML(){pplDgOk=pplMlOn();"), "drag gate");
   console.log("machine load view only ok");
 }
