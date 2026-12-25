@@ -175,3 +175,13 @@ console.log("wkd compact ok");
   assert.ok(ess.includes("if (!w || !w.cf) {") && my.includes("it.cf?'<span"), "MY ZT shows the carried ones too");
 }
 console.log("wkd carry ok");
+// owner 2026-12-25: Sales / Admin set a priority rank on the week's list, shown to all (strip, list, print, Excel, MY ZT)
+{
+  const ps = new Function(cut("const wkdPriSort=", "\n") + "return wkdPriSort")();
+  const o = ps([{ no: "A" }, { no: "B", pri: 2 }, { no: "C" }, { no: "D", pri: 1 }]).map((x) => x.it.no + x.i);
+  assert.deepEqual(o, ["D3", "B1", "A0", "C2"]); // ranked first, the rest as added, original index kept for the row buttons
+  assert.match(cut("const wkdPriOk=", "\n"), /isRole\("Admin","Director","Sales"\)/);
+  assert.match(cut("function wkdSetPri(", "\nfunction"), /R\.forEach\(\(x,i\)=>\{x\.pri=i\+1\}\)/); // ranks stay 1..N with no gaps
+  assert.match(app, /data-wkdpri=/); assert.match(app, /wkdPriB\(it\)\}\$\{ic\}/); // list box + strip chip mark
+  assert.match(ess, /pri: it\.vc \? 0 : \+it\.pri \|\| 0/); assert.match(my, /★\$\{\+it\.pri\}/); // MY ZT card
+}
