@@ -9,7 +9,7 @@ for (const [n, s] of [["app.html", app], ["public/index.html", pub]]) {
   assert.ok(s.includes('ocBox(grn,true)}') && s.includes('data-ocadd') && s.includes('grn.ocSt=ocNeedsOk(grn)?"Waiting":"Within limit"'), n + ": GRN form box and status on save");
   assert.ok(s.includes('g.ocSt==="Waiting"?`<div class="banner"') && s.includes('has("acct.book")&&g.ocSt!=="Waiting"?`<div class="row"><label class="f" style="flex:1 1 200px">Purchase voucher'), n + ": Accounts cannot book while charges wait");
   assert.ok(s.includes('kind:"Other charges on GRN"') && s.includes('["oc","🚚 GRN charges"]'), n + ": on To approve");
-  assert.ok(s.includes('{led:C.oth,amt:-oc}') && s.includes('rest=r2(bill-sub-oc-cg-sg-ig)'), n + ": Tally: own ledger and GST as input");
+  assert.ok(s.includes('{led:oth,amt:-oc}') && s.includes('rest=r2(bill-sub-oc-cg-sg-ig)'), n + ": Tally: freight ledger (or the supplier's purchase ledger) and GST as input");
   assert.ok(s.includes('if(ocOn(g))ocList(g).forEach(c=>{const a=+c.amt,rt=+c.tax||0,b=by[rt]'), n + ": GST purchase register");
   assert.ok(s.includes('row(docJobs(g)[0]).po+=ocCalc(g).sub'), n + ": project cost");
   assert.ok(s.includes('if(t.dataset.pk==="frt")') && s.includes('const PO_RV_KEYS=["frt","frtAmt","frtTax",') && s.includes('total:Math.round(sub+tax+fr+frt)'), n + ": PO freight choice, kept in revisions, fixed freight in PO total");

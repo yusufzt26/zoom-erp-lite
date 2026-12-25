@@ -2182,7 +2182,7 @@ document.addEventListener("click",async e=>{const b=e.target.closest("[data-ltx]
   const blob=new Blob([XLSX.write(wb,{bookType:"xlsx",type:"array"})],{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"});
   if(await deliver(blob,`${nm.replace(/[^A-Za-z0-9]+/g,"-")}-${today()}.xlsx`))toast(`Saved ${aoa.length-1} row${aoa.length===2?"":"s"} to Excel`)});
 /* Export to Excel on every other list (masters, reports, notes, challans, slips ...): a button is added above each list table or row list as it appears */
-const XL_SKIP='#pplPX,#pplMS,#pgWin,.pplvers,#gdRates,#rightsBox,#pjNewWin,#mntPop,#pmDue,#bioDevs,#bioUm,#view-po,#view-sreg,#view-preg,#view-est,[id$="Form"],[id$="-form"],.ltbar,.tablebox:has(#estBody,#poBody,#poTot,#reqBody,#grnBody,#dl-lines,#v-alloc),.finx,.edtb,.tablebox:has(table.pwon)';
+const XL_SKIP='#tlx-cfg,#pplPX,#pplMS,#pgWin,.pplvers,#gdRates,#rightsBox,#pjNewWin,#mntPop,#pmDue,#bioDevs,#bioUm,#view-po,#view-sreg,#view-preg,#view-est,[id$="Form"],[id$="-form"],.ltbar,.tablebox:has(#estBody,#poBody,#poTot,#reqBody,#grnBody,#dl-lines,#v-alloc),.finx,.edtb,.tablebox:has(table.pwon)';
 const xlTxt=h=>h?[...h.childNodes].filter(n=>!(n.classList&&n.classList.contains("xlbar"))).map(n=>n.textContent).join(""):"";/* a heading's own words, without an Export button sitting in it */
 const xlName=el=>(xlTxt((el.closest(".panel,section,.stack")||document).querySelector("h2.sec,h2,h3"))||"List").trim().replace(/\s+/g," ");
 function xlTargets(){const T=[];document.querySelectorAll(".tablebox:not(:has(table.lt))").forEach(b=>{const t=b.querySelector("table");if(t&&t.tBodies[0]&&t.tBodies[0].rows.length)T.push(b)});
@@ -17134,57 +17134,133 @@ function tlCmpHTML(q){const R=tlCompare(tlCmpK),bad=R.filter(r=>r.st!=="ok"),sho
    instead of adding a second one. The ERP also keeps a "sent to Tally" mark per document (tallyout) with a fingerprint of its amounts:
    documents already sent are not ticked again, and one edited after sending shows "Changed since sent".
    Documents dated before the start date (set once) are taken as already entered in Tally by hand and are not offered. */
-const TLX_DEF={fromS:"",fromP:"",vs:"Sales",vp:"Purchase",sl:"Sales",si:"Sales",cgo:"Output CGST",sgo:"Output SGST",igo:"Output IGST",pl:"Purchase",pi:"Purchase",cgi:"Input CGST",sgi:"Input SGST",igi:"Input IGST",rnd:"Round Off",oth:"Freight Inward"};
-const TLX_F=[["vs","Voucher type for sales"],["sl","Sales ledger (within Maharashtra)"],["si","Sales ledger (other states)"],["cgo","Output CGST ledger"],["sgo","Output SGST ledger"],["igo","Output IGST ledger"],["vp","Voucher type for purchases"],["pl","Purchase ledger (within Maharashtra)"],["pi","Purchase ledger (other states)"],["cgi","Input CGST ledger"],["sgi","Input SGST ledger"],["igi","Input IGST ledger"],["rnd","Round off ledger"],["oth","Ledger for the rest of a supplier bill above GRN value (freight, packing)"]];
+/* Names as they are in the company's Tally (ZOOM TECHNOLOGIES, Tally.ERP 9, checked on Accounts' own vouchers 25 Dec 2026):
+   sales = voucher type Sales, item invoice with stock item "Service Charges for Gundrilling" for Plant 1 job work, ledgers GST SALES / IGST SALES,
+   CGST @ 9 % (S), SGST @ 9 % (S), IGST @ 18 %, ROUND OFF, number Z1877/26-27; purchases = voucher type Purchase, number = supplier bill no.,
+   the supplier's own purchase ledger, CGST / SGST / IGST. Every name can be changed, for both plants or one plant ("name@P2").
+   {h} = half the GST rate, {r} = the GST rate, so 18% gives "CGST @ 9 % (S)". A name that is still empty is shown before the file is made. */
+const TLX_DEF={fromS:"",fromP:"",vs:"Sales",snum:"{inv}/{fy}",sview:"item",sl:"GST SALES",si:"IGST SALES",cgo:"CGST @ {h} % (S)",sgo:"SGST @ {h} % (S)",igo:"IGST @ {r} %",itj:"",its:"",
+  vp:"Purchase",pl:"",cgi:"CGST",sgi:"SGST",igi:"IGST",rnd:"ROUND OFF",oth:"","sl@P2":"GST SALES (Jadhavwadi)","itj@P1":"Service Charges for Gundrilling"};
+/* the ERP's first names (before the real Tally names were known): a saved value equal to one of these is taken as not set */
+const TLX_OLD={sl:"Sales",si:"Sales",cgo:"Output CGST",sgo:"Output SGST",igo:"Output IGST",pl:"Purchase",pi:"Purchase",cgi:"Input CGST",sgi:"Input SGST",igi:"Input IGST",rnd:"Round Off",oth:"Freight Inward"};
+const TLX_F=[["s","vs","Voucher type"],["s","snum","Voucher number","{inv} = invoice number as printed (Z1877), {fy} = year (26-27)"],["s","sview","Entry form"],
+  ["s","sl","Sales ledger (within Maharashtra)"],["s","si","Sales ledger (other states)"],["s","cgo","CGST ledger","{h} = half the GST rate (9 for 18%), {r} = the GST rate (18)"],["s","sgo","SGST ledger"],["s","igo","IGST ledger"],
+  ["s","itj","Stock item for job work invoices","as in Tally, e.g. Service Charges for Gundrilling"],["s","its","Stock item for other invoices","mould, plate or part sales"],["s","rnd","Round off ledger"],
+  ["p","vp","Voucher type"],["p","pl","Purchase ledger for a supplier with none","each supplier's own ledger is picked in the list below, or read from the Tally Purchase Register"],["p","cgi","CGST ledger"],["p","sgi","SGST ledger"],["p","igi","IGST ledger"],
+  ["p","oth","Ledger for freight / packing on the bill","empty = added to the supplier's purchase ledger"],["p","rnd","Round off ledger"]];
+const TLX_LBL=Object.fromEntries(TLX_F.map(f=>[f[1],f[2]]));
 let tlxKind="s",tlxFrom="",tlxTo="",tlxShow="send",tlxPick=null,tlxSet=false,tlxPlant=null;
 /* plant shown on Send to Tally: "" = both plants; starts on the plant picked at the top */
 const tlxPl=()=>{if(tlxPlant==null)tlxPlant=curPlant||"";return tlxPlant};
-const tlxCfg=()=>Object.assign({},TLX_DEF,tlMap().out||{});
+const tlxCfg=()=>{const o=Object.assign({},TLX_DEF);Object.entries(tlMap().out||{}).forEach(([k,v])=>{if(TLX_OLD[k]!=null&&v===TLX_OLD[k]&&TLX_DEF[k]!==v)return;o[k]=v});return o};
+/* a name for one plant: its own value if set, else the one for both plants */
+const tlxV=(C,k,pl)=>{const v=pl!=null?C[k+"@"+pl]:null;return String(v!=null&&String(v).trim()!==""?v:C[k]??"").trim()};
+const tlxR=n=>String(+(+n).toFixed(2));
+const tlxT=(s,rt)=>String(s||"").replace(/\{h\}/g,tlxR(rt/2)).replace(/\{r\}/g,tlxR(rt));
 const tlxMarks=()=>store.get("tallyout",{})||{};
 const tlxHash=o=>{const s=JSON.stringify(o);let h=5381;for(let i=0;i<s.length;i++)h=(h*33+s.charCodeAt(i))|0;return(h>>>0).toString(36)};
+/* Tally Purchase Register (Excel from Tally: Display > Account Books > Purchase Register, columnar): which purchase ledger each supplier is booked to,
+   and which supplier bills are already in Tally. Kept in tallymap.preg as {at,by,from,to,p:{party:{"*":{ledger:n},"18":{...}}},b:["PARTY#BILLKEY",...]} */
+const TLX_TAX=/^(C|S|I|U)GST\b|^ROUND\s*OFF$|^IGST|^CGST|^SGST/i;
+const tlxReg=()=>tlMap().preg||null;
+const TLXR=new WeakMap(),TLXR0={};
+const tlxRegIdx=()=>{const r=tlxReg()||TLXR0;let v=TLXR.get(r);if(!v){const P=new Map();Object.keys(r.p||{}).forEach(n=>P.set(key(n),n));v={P,B:new Set(r.b||[]),r};TLXR.set(r,v)}return v};
+function tlxRegRead(rows){let h=-1;for(let i=0;i<Math.min(rows.length,15);i++){const r=rows[i].map(c=>String(c).trim().toLowerCase());if(r.includes("date")&&r.some(c=>/voucher no/.test(c))&&r.includes("particulars")){h=i;break}}
+  if(h<0)return null;const H=rows[h].map(c=>String(c).trim()),ci=re=>H.findIndex(c=>re.test(c)),cD=ci(/^date$/i),cP=ci(/^particulars$/i),cS=ci(/^supplier$/i),cT=ci(/^voucher type$/i),cN=ci(/^voucher no/i),cG=ci(/^gross total$/i);
+  if(cD<0||cP<0||cN<0)return null;const first=Math.max(cG,cN,cT,cS,ci(/addl\.? cost/i),ci(/cst no/i),ci(/pan no/i))+1;
+  const P={},B=new Set();let from="",to="",n=0;
+  for(const r of rows.slice(h+1)){const d=r[cD];let ds="";if(d instanceof Date&&!isNaN(d))ds=new Date(d.getTime()-d.getTimezoneOffset()*60000).toISOString().slice(0,10);else if(typeof d==="number"&&d>30000)ds=new Date(Date.UTC(1899,11,30)+d*864e5).toISOString().slice(0,10);
+    const party=String((cS>=0&&r[cS])||r[cP]||"").trim();if(!ds||!party)continue;n++;if(!from||ds<from)from=ds;if(!to||ds>to)to=ds;
+    const no=String(r[cN]??"").trim();if(no)B.add(key(party)+"#"+tlBillKey(no));
+    let base=0,tax=0;const L=[];for(let i=first;i<H.length;i++){const a=+r[i]||0;if(!a||!H[i])continue;if(TLX_TAX.test(H[i])){if(!/round/i.test(H[i]))tax+=a}else{base+=a;L.push(H[i])}}
+    const rt=base?String(Math.round(tax/base*100)):"0",o=P[party]||(P[party]={});L.forEach(l=>{["*",rt].forEach(k=>{const c=o[k]||(o[k]={});c[l]=(c[l]||0)+1})})}
+  return n?{p:P,b:[...B],from,to,n}:null}
+/* the purchase ledger of a supplier: picked by a person (tallymap.pled), else the one it is booked to in the Tally Purchase Register, else the general one */
+function tlxPurLed(C,sup,party,rates,pl){const m=tlMap(),set=(m.pled||{})[key(sup)];if(set)return{led:set,src:"set"};
+  const R=tlxReg();if(R&&R.p){const P=R.p[party]||R.p[tlxRegIdx().P.get(key(party))];if(P){const rt=rates.length===1?String(rates[0]):null,c=(rt&&P[rt])||P["*"];
+    if(c){const E=Object.entries(c).sort((a,b)=>b[1]-a[1]);if(E.length===1||E[0][1]>=3*E[1][1])return{led:E[0][0],src:"reg"};return{led:"",src:"many",why:"Booked to more than one ledger in Tally: "+E.slice(0,4).map(e=>e[0]).join(", ")+". Pick one."}}}}
+  const d=tlxV(C,"pl",pl);return d?{led:d,src:"def"}:{led:"",src:"none"}}
 /* the Tally ledger name of an ERP customer or supplier: linked by a person, or the Tally ledger with the same name (ok=null when no Tally data yet) */
 function tlxParty(kind,name){const m=tlMap();for(const[n,e]of Object.entries(m.led))if(e&&e.party&&key(e.party)===key(name)&&(!e.kind||e.kind===kind))return{n,ok:true};
-  const L=tlAll().filter(x=>x&&x.t==="l");if(!L.length)return{n:name,ok:null};const l=L.find(x=>x.kind===kind&&key(x.name)===key(name))||L.find(x=>key(x.name)===key(name));return l?{n:l.name,ok:true}:{n:name,ok:false}}
-/* one voucher: lines amt < 0 = debit, > 0 = credit (Tally's own sign), they add up to zero */
-function tlxDocs(kind,from,to){const C=tlxCfg(),M=tlxMarks(),B=tlAll().filter(x=>x&&x.t==="b"),start=kind==="s"?C.fromS:C.fromP;const out=[];
-  const inT=(k,no)=>!!no&&B.some(b=>b.kind===k&&tlBillKey(b.bill)===tlBillKey(no));
-  const fin=d=>{d.lines=d.lines.filter(l=>Math.abs(l.amt)>=0.005).map(l=>({led:l.led,amt:r2(l.amt),bill:l.bill}));const bal=r2(d.lines.reduce((a,l)=>a+l.amt,0));if(Math.abs(bal)>=0.005){const r=d.lines.find(l=>l.led===C.rnd);if(r)r.amt=r2(r.amt-bal);else d.lines.push({led:C.rnd,amt:-bal})}
-    d.h=tlxHash([d.date,d.no,d.party,d.ref,d.lines]);const s=M[d.id];d.mark=s||null;d.st=!s?(inT(d.pk,d.bill)?"intally":"new"):s.h!==d.h&&!s.man?"changed":s.man?"manual":"sent";out.push(d)};
-  if(kind==="s")invoices.filter(v=>!v.cancelled&&!v.old&&v.date&&(!start||v.date>=start)&&(!from||v.date>=from)&&(!to||v.date<=to)).forEach(v=>{const k=invCalc(v),c=custByName(v.cust)||{},p=tlxParty("cust",v.cust),no=invNo(v);
-    fin({id:"inv:"+invKey(v),remote:"ZTERP-INV-"+invKey(v),kind:"s",pk:"cust",vtype:C.vs,no,date:v.date,party:p.n,pok:p.ok,erp:v.cust,gstin:c.gstin||"",pos:STATES[stOf(c)]||"",ref:v.custPO||"",bill:no,plant:v.plant||"P1",
-      narr:["ZT-ERP",plantName(v.plant),v.so?"SO "+soLbl(v.so):"",invJob(v)?"Job "+invJob(v):"",v.custPO?"Cust PO "+v.custPO:""].filter(Boolean).join(" · "),ass:k.ass,tax:r2(k.cg+k.sg+k.ig),total:k.grand,
-      lines:[{led:p.n,amt:-k.grand,bill:no},{led:k.intra?C.sl:C.si,amt:k.ass},{led:C.cgo,amt:k.cg},{led:C.sgo,amt:k.sg},{led:C.igo,amt:k.ig},{led:C.rnd,amt:k.rnd}]})});
-  else grns.filter(g=>g.status!=="With accounts"&&!g.old).forEach(g=>{const d0=g.invDate||g.date;if(!d0||(start&&d0<start)||(from&&d0<from)||(to&&d0>to))return;
-    const s=suppliers.find(x=>key(x.name)===key(g.sup))||{},intra=stOf(s)==="27",p=tlxParty("sup",g.sup);let sub=0,cg=0,sg=0,ig=0;
-    g.lines.forEach(l=>{const a=((+l.recv||0)-(+l.rej||0))*lineNet(l),t=a*(+l.tax||0)/100;sub+=a;if(intra){cg+=t/2;sg+=t/2}else ig+=t});
-    let oc=0;if(ocOn(g))ocList(g).forEach(c=>{const a=+c.amt,t=a*(+c.tax||0)/100;oc+=a;if(intra){cg+=t/2;sg+=t/2}else ig+=t});/* other charges: own ledger, their GST as input credit */
-    sub=r2(sub);oc=r2(oc);cg=r2(cg);sg=r2(sg);ig=r2(ig);const bill=r2(grnBill(g)),rest=r2(bill-sub-oc-cg-sg-ig),bno=g.inv||("GRN "+g.no);
-    fin({id:"grn:"+g.no,remote:"ZTERP-GRN-"+g.no,kind:"p",pk:"sup",vtype:C.vp,no:g.voucher||("GRN-"+g.no),date:d0,party:p.n,pok:p.ok,erp:g.sup,gstin:s.gstin||"",pos:"Maharashtra",ref:g.inv||"",refDate:g.invDate||"",bill:bno,plant:g.plant||"P1",
-      narr:["ZT-ERP",plantName(g.plant),"GRN "+g.no,g.poNo?"PO "+g.poNo:"",ocOn(g)?ocList(g).map(c=>c.k).join(", "):"",g.billWhy||""].filter(Boolean).join(" · "),ass:r2(sub+oc),tax:r2(cg+sg+ig),total:bill,
-      lines:[{led:p.n,amt:bill,bill:bno},{led:intra?C.pl:C.pi,amt:-sub},{led:C.oth,amt:-oc},{led:C.cgi,amt:-cg},{led:C.sgi,amt:-sg},{led:C.igi,amt:-ig},{led:Math.abs(rest)<1?C.rnd:C.oth,amt:-rest}]})});
-  const pl=tlxPl();return out.filter(d=>!pl||d.plant===pl).sort((a,b)=>a.date.localeCompare(b.date)||String(a.no).localeCompare(String(b.no),undefined,{numeric:true}))}
-/* Tally XML import file (Gateway of Tally > Import > Transactions); works in TallyPrime and Tally.ERP 9 */
+  const L=idx("tally:tlxl",tlAll(),A=>{const k=new Map(),a=new Map();A.forEach(x=>{if(!x||x.t!=="l")return;const q=key(x.name);if(!a.has(q))a.set(q,x);if(x.kind&&!k.has(x.kind+"|"+q))k.set(x.kind+"|"+q,x)});return{k,a}});
+  const l=L.k.get(kind+"|"+key(name))||L.a.get(key(name));if(l)return{n:l.name,ok:true};
+  if(kind==="sup"){const r=tlxRegIdx().P.get(key(name));if(r)return{n:r,ok:true}}
+  return{n:name,ok:L.a.size||(kind==="sup"&&tlxReg())?false:null}}
+/* "on CORE PLATE (606)": the first line of an invoice line, the way Accounts types the item description */
+const tlxDesc=s=>String(s||"").split("\n")[0].replace(/^\s*job\s*work\s*:\s*processing\s+/i,"").trim().slice(0,200);
+/* purchase narration in capitals like Accounts: PURCHASE OF ... / LABOUR CHARGES FOR ... */
+function tlxNarr(led,descs){const S=[];descs.forEach(d=>{const s=String(d||"").split(/ \/ |·|\n/)[0].replace(/\s+/g," ").trim().toUpperCase();if(s&&!S.includes(s))S.push(s)});
+  return((/labou?r/i.test(led)?"LABOUR CHARGES FOR ":"PURCHASE OF ")+S.slice(0,3).join(", ")+(S.length>3?" ETC":"")).slice(0,200)}
+/* one voucher: lines amt < 0 = debit, > 0 = credit (Tally's own sign), they add up to zero. d.miss = Tally names still empty for it */
+function tlxDocs(kind,from,to){const C=tlxCfg(),M=tlxMarks(),start=kind==="s"?C.fromS:C.fromP,pl0=tlxPl(),out=[];
+  const TB=idx("tally:tlxb",tlAll(),A=>{const s=new Set();A.forEach(b=>{if(b&&b.t==="b")s.add(b.kind+"|"+tlBillKey(b.bill))});return s}),RB=tlxRegIdx().B;
+  const inT=(d)=>!!d.bill&&(TB.has(d.pk+"|"+tlBillKey(d.bill))||(d.kind==="p"&&RB.has(key(d.party)+"#"+tlBillKey(d.bill))));
+  const fin=d=>{const rnd=tlxV(C,"rnd",d.plant);d.lines=d.lines.filter(l=>Math.abs(l.amt)>=0.005).map(l=>Object.assign({},l,{amt:r2(l.amt)}));const bal=r2(d.lines.reduce((a,l)=>a+l.amt,0));if(Math.abs(bal)>=0.005){const r=d.lines.find(l=>l.rnd);if(r)r.amt=r2(r.amt-bal);else d.lines.push({led:rnd,amt:-bal,rnd:1})}
+    d.miss=[...new Set(d.miss)];d.h=tlxHash([d.date,d.erpNo,d.erp,d.total,d.ass,d.tax]);const ids=d.ids||[d.id],S=ids.map(i=>M[i]).filter(Boolean),s=S.length===ids.length?S[0]:null;d.mark=s;
+    d.st=!s?(inT(d)?"intally":"new"):S.some(x=>x.h!==d.h&&!x.man)?"changed":s.man?"manual":"sent";out.push(d)};
+  if(kind==="s")invoices.filter(v=>!v.cancelled&&!v.old&&v.date&&(!start||v.date>=start)&&(!from||v.date>=from)&&(!to||v.date<=to)&&(!pl0||(v.plant||"P1")===pl0)).forEach(v=>{const k=invCalc(v),c=custByName(v.cust)||{},p=tlxParty("cust",v.cust),pl=v.plant||"P1",miss=[];
+    const need=(f,rt)=>{const s=tlxT(tlxV(C,f,pl),rt);if(!s)miss.push(TLX_LBL[f]);return s};
+    const fy=String(v.fy||""),pno=invNo(v),nf=tlxV(C,"snum",pl)||"{inv}",no=nf.includes("{fy}")&&pno.endsWith("/"+fy)?pno:nf.replace(/\{inv\}/g,pno).replace(/\{fy\}/g,fy);
+    const item=tlxV(C,"sview",pl)!=="acct",sled=need(k.intra?"sl":"si"),it=item?need(v.jw?"itj":"its"):"",vt=need("vs"),rn=tlxV(C,"rnd",pl);if(Math.abs(k.rnd)>=0.005&&!rn)miss.push(TLX_LBL.rnd);
+    const tax=[];k.groups.forEach(g=>{if(k.intra){tax.push({led:need("cgo",g.rt),amt:g.c},{led:need("sgo",g.rt),amt:g.s})}else tax.push({led:need("igo",g.rt),amt:g.i})});
+    fin({id:"inv:"+invKey(v),remote:"ZTERP-INV-"+invKey(v),kind:"s",pk:"cust",vtype:vt,no,erpNo:pno,date:v.date,party:p.n,pok:p.ok,erp:v.cust,gstin:c.gstin||"",pos:STATES[stOf(c)]||"",ref:no,refDate:v.date,bill:no,plant:pl,miss,
+      narr:item?"":["ZT-ERP",plantName(v.plant),v.so?"SO "+soLbl(v.so):"",invJob(v)?"Job "+invJob(v):"",v.custPO?"Cust PO "+v.custPO:""].filter(Boolean).join(" · "),ass:k.ass,tax:r2(k.cg+k.sg+k.ig),total:k.grand,
+      items:item?k.L.filter(r=>Math.abs(r.a)>=0.005).map(r=>{const q=+r.l.qty||1;return{item:it,desc:tlxDesc(r.l.desc),qty:q,unit:uqc(r.l.unit)||"NOS",rate:r2(r.a/q),amt:r2(r.a),led:sled}}):null,
+      lines:[{led:p.n,amt:-k.grand,bill:no},{led:sled,amt:k.ass,sale:1},...tax,{led:rn,amt:k.rnd,rnd:1}]})});
+  else{const SUP=idx("suppliers:tlxk",suppliers,A=>{const m=new Map();A.forEach(s=>{const q=key(s.name);if(!m.has(q))m.set(q,s)});return m}),G=new Map();
+    grns.filter(g=>g.status!=="With accounts"&&!g.old).forEach(g=>{const d0=g.invDate||g.date,pl=g.plant||"P1";if(!d0||(start&&d0<start)||(from&&d0<from)||(to&&d0>to)||(pl0&&pl!==pl0))return;
+      const s=SUP.get(key(g.sup))||{},intra=stOf(s)==="27";let sub=0,cg=0,sg=0,ig=0;const rates=new Set();
+      g.lines.forEach(l=>{const a=((+l.recv||0)-(+l.rej||0))*lineNet(l),t=a*(+l.tax||0)/100;if(a)rates.add(+l.tax||0);sub+=a;if(intra){cg+=t/2;sg+=t/2}else ig+=t});
+      let oc=0;if(ocOn(g))ocList(g).forEach(c=>{const a=+c.amt,t=a*(+c.tax||0)/100;oc+=a;if(intra){cg+=t/2;sg+=t/2}else ig+=t});/* other charges: their GST as input credit */
+      /* GRNs of one supplier bill become one voucher (Tally has the bill once) */
+      const gk=g.inv?key(g.sup)+"|"+tlBillKey(g.inv)+"|"+pl:"grn|"+g.no,o=G.get(gk);
+      if(o){o.ids.push("grn:"+g.no);o.nos.push(g.no);o.sub+=sub;o.oc+=oc;o.cg+=cg;o.sg+=sg;o.ig+=ig;o.bill+=+grnBill(g)||0;rates.forEach(r=>o.rates.add(r));o.descs.push(...g.lines.map(l=>l.desc));if(g.poNo&&!o.pos.includes(g.poNo))o.pos.push(g.poNo);o.ock.push(...(ocOn(g)?ocList(g).map(c=>c.k):[]));return}
+      G.set(gk,{g,s,intra,pl,d0,ids:["grn:"+g.no],nos:[g.no],sub,oc,cg,sg,ig,bill:+grnBill(g)||0,rates,descs:g.lines.map(l=>l.desc),pos:g.poNo?[g.poNo]:[],ock:ocOn(g)?ocList(g).map(c=>c.k):[]})});
+    G.forEach(o=>{/* the voucher keeps the id of the bill's first GRN, whatever order the GRNs come in */const cmp=(a,b)=>String(a).localeCompare(String(b),undefined,{numeric:true});o.nos.sort(cmp);o.ids=o.nos.map(n=>"grn:"+n);const g0=o.g,g=Object.assign({},g0,{no:o.nos[0]}),pl=o.pl,p=tlxParty("sup",g.sup),miss=[],need=f=>{const v=tlxV(C,f,pl);if(!v)miss.push(TLX_LBL[f]);return v};
+      const sub=r2(o.sub),oc=r2(o.oc),cg=r2(o.cg),sg=r2(o.sg),ig=r2(o.ig),bill=r2(o.bill),rest=r2(bill-sub-oc-cg-sg-ig),bno=g.inv||("GRN "+g.no);
+      const PL=tlxPurLed(C,g.sup,p.n,[...o.rates],pl);if(!PL.led)miss.push("Purchase ledger of "+g.sup);
+      const oth=tlxV(C,"oth",pl)||PL.led,rn=tlxV(C,"rnd",pl),vt=need("vp");if(Math.abs(rest)>=0.005&&Math.abs(rest)<1&&!rn)miss.push(TLX_LBL.rnd);
+      const tx=[[cg,"cgi"],[sg,"sgi"],[ig,"igi"]].filter(([a])=>Math.abs(a)>=0.005).map(([a,f])=>({led:tlxT(need(f),o.rates.size===1?[...o.rates][0]:18),amt:-a}));
+      fin({id:"grn:"+g.no,ids:o.ids,nos:o.nos,remote:"ZTERP-GRN-"+g.no,kind:"p",pk:"sup",vtype:vt,no:g.inv||("GRN-"+g.no),erpNo:o.nos.join(","),date:o.d0,party:p.n,pok:p.ok,erp:g.sup,gstin:o.s.gstin||"",pos:STATES[stOf(o.s)]||"Maharashtra",ref:g.inv||"",refDate:g.invDate||"",bill:bno,plant:pl,miss,
+        pled:PL,narr:tlxNarr(PL.led,o.descs),ass:r2(sub+oc),tax:r2(cg+sg+ig),total:bill,
+        lines:[{led:p.n,amt:bill,bill:bno},{led:PL.led,amt:-sub},{led:oth,amt:-oc},...tx,Math.abs(rest)<1?{led:rn,amt:-rest,rnd:1}:{led:oth,amt:-rest}]})})}
+  return out.sort((a,b)=>a.date.localeCompare(b.date)||String(a.no).localeCompare(String(b.no),undefined,{numeric:true}))}
+/* Tally XML import file (Gateway of Tally > Import of Data > Vouchers); works in Tally.ERP 9 and TallyPrime.
+   Sales with items: Invoice Voucher View, one stock item line per invoice line (description, qty, rate) like Accounts types them. The rest: Accounting Voucher View. */
 function tlxXML(V){const x=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&apos;"}[c])).replace(/[^\x09\x0a\x0d\x20-\x7e]/g,c=>"&#"+c.charCodeAt(0)+";");
-  const d8=s=>String(s||"").replace(/-/g,""),am=n=>(Math.round(n*100)/100).toFixed(2),t=(k,v)=>v===""||v==null?"":`<${k}>${x(v)}</${k}>`;
-  const vch=v=>`<TALLYMESSAGE xmlns:UDF="TallyUDF"><VOUCHER REMOTEID="${x(v.remote)}" VCHTYPE="${x(v.vtype)}" ACTION="Create" OBJVIEW="Accounting Voucher View">`+
-    t("DATE",d8(v.date))+t("EFFECTIVEDATE",d8(v.date))+t("VOUCHERTYPENAME",v.vtype)+t("VOUCHERNUMBER",v.no)+t("REFERENCE",v.ref)+t("REFERENCEDATE",d8(v.refDate))+t("PARTYLEDGERNAME",v.party)+t("PARTYNAME",v.party)+t("PARTYGSTIN",v.gstin)+t("PLACEOFSUPPLY",v.pos)+t("NARRATION",v.narr)+
-    `<PERSISTEDVIEW>Accounting Voucher View</PERSISTEDVIEW><ISINVOICE>No</ISINVOICE>`+
-    v.lines.map(l=>`<ALLLEDGERENTRIES.LIST>${t("LEDGERNAME",l.led)}<ISDEEMEDPOSITIVE>${l.amt<0?"Yes":"No"}</ISDEEMEDPOSITIVE>${l.bill?"<ISPARTYLEDGER>Yes</ISPARTYLEDGER>":""}<AMOUNT>${am(l.amt)}</AMOUNT>${l.bill?`<BILLALLOCATIONS.LIST>${t("NAME",l.bill)}<BILLTYPE>New Ref</BILLTYPE><AMOUNT>${am(l.amt)}</AMOUNT></BILLALLOCATIONS.LIST>`:""}</ALLLEDGERENTRIES.LIST>`).join("")+
-    `</VOUCHER></TALLYMESSAGE>`;
+  const d8=s=>String(s||"").replace(/-/g,""),am=n=>(Math.round(n*100)/100).toFixed(2),t=(k,v)=>v===""||v==null?"":`<${k}>${x(v)}</${k}>`,qt=(q,u)=>` ${tlxR(q)} ${x(u)}`;
+  const bill=l=>l.bill?`<BILLALLOCATIONS.LIST>${t("NAME",l.bill)}<BILLTYPE>New Ref</BILLTYPE><AMOUNT>${am(l.amt)}</AMOUNT></BILLALLOCATIONS.LIST>`:"";
+  const vch=v=>{const iv=!!(v.items&&v.items.length),view=iv?"Invoice Voucher View":"Accounting Voucher View",LT=iv?"LEDGERENTRIES.LIST":"ALLLEDGERENTRIES.LIST";
+    return`<TALLYMESSAGE xmlns:UDF="TallyUDF"><VOUCHER REMOTEID="${x(v.remote)}" VCHTYPE="${x(v.vtype)}" ACTION="Create" OBJVIEW="${view}">`+
+    t("DATE",d8(v.date))+t("EFFECTIVEDATE",d8(v.date))+t("VOUCHERTYPENAME",v.vtype)+t("VOUCHERNUMBER",v.no)+t("REFERENCE",v.ref)+t("REFERENCEDATE",d8(v.refDate))+t("PARTYLEDGERNAME",v.party)+t("PARTYNAME",v.party)+(iv?t("BASICBUYERNAME",v.party):"")+t("PARTYGSTIN",v.gstin)+t("PLACEOFSUPPLY",v.pos)+(iv?t("STATENAME",v.pos):"")+t("NARRATION",v.narr)+
+    `<PERSISTEDVIEW>${view}</PERSISTEDVIEW><ISINVOICE>${iv?"Yes":"No"}</ISINVOICE>`+
+    v.lines.filter(l=>!(iv&&l.sale)).map((l,i)=>`<${LT}>${t("LEDGERNAME",l.led)}<ISDEEMEDPOSITIVE>${l.amt<0?"Yes":"No"}</ISDEEMEDPOSITIVE>${l.bill?"<ISPARTYLEDGER>Yes</ISPARTYLEDGER>":iv?"<ISPARTYLEDGER>No</ISPARTYLEDGER>":""}<AMOUNT>${am(l.amt)}</AMOUNT>${bill(l)}</${LT}>`+
+      (iv&&i===0?v.items.map(it=>`<ALLINVENTORYENTRIES.LIST>${t("STOCKITEMNAME",it.item)}${it.desc?`<BASICUSERDESCRIPTION.LIST TYPE="String">${t("BASICUSERDESCRIPTION",it.desc)}</BASICUSERDESCRIPTION.LIST>`:""}<ISDEEMEDPOSITIVE>No</ISDEEMEDPOSITIVE><RATE>${am(it.rate)}/${x(it.unit)}</RATE><AMOUNT>${am(it.amt)}</AMOUNT><ACTUALQTY>${qt(it.qty,it.unit)}</ACTUALQTY><BILLEDQTY>${qt(it.qty,it.unit)}</BILLEDQTY>`+
+        `<BATCHALLOCATIONS.LIST><GODOWNNAME>Main Location</GODOWNNAME><BATCHNAME>Primary Batch</BATCHNAME><AMOUNT>${am(it.amt)}</AMOUNT><ACTUALQTY>${qt(it.qty,it.unit)}</ACTUALQTY><BILLEDQTY>${qt(it.qty,it.unit)}</BILLEDQTY></BATCHALLOCATIONS.LIST>`+
+        `<ACCOUNTINGALLOCATIONS.LIST>${t("LEDGERNAME",it.led)}<ISDEEMEDPOSITIVE>No</ISDEEMEDPOSITIVE><AMOUNT>${am(it.amt)}</AMOUNT></ACCOUNTINGALLOCATIONS.LIST></ALLINVENTORYENTRIES.LIST>`).join(""):"")).join("")+
+    `</VOUCHER></TALLYMESSAGE>`};
   return`<?xml version="1.0" encoding="UTF-8"?>\n<ENVELOPE><HEADER><TALLYREQUEST>Import Data</TALLYREQUEST></HEADER><BODY><IMPORTDATA><REQUESTDESC><REPORTNAME>Vouchers</REPORTNAME></REQUESTDESC><REQUESTDATA>\n${V.map(vch).join("\n")}\n</REQUESTDATA></IMPORTDATA></BODY></ENVELOPE>\n`}
 const TLX_ST={new:`<span class="chip st-Draft">Not sent</span>`,changed:`<span class="chip st-Back">Changed since sent</span>`,intally:`<span class="chip sugg">Bill already in Tally</span>`,sent:"",manual:""};
+/* Tally names box: one row per name, a column for both plants and one per plant (empty = same as both plants) */
+function tlxCfgHTML(C,ed,start){const S=tlxKind,P=plants(),m=tlMap(),dis=ed?"":" disabled",R=tlxReg();
+  const inp=(k,ph)=>k.startsWith("sview")?`<select data-tlxs="${k}"${dis}>${ph?`<option value="">Same as both plants</option>`:""}${[["item","Item invoice (stock item, qty, rate)"],["acct","Accounting voucher (ledgers only)"]].map(([v,l])=>`<option value="${v}"${(m.out||{})[k]===v||(!ph&&C[k]===v)?" selected":""}>${l}</option>`).join("")}</select>`
+    :`<input data-tlxs="${k}" value="${esc((m.out||{})[k]!=null?(m.out||{})[k]:ph?(TLX_DEF[k]||""):C[k])}"${ph?` placeholder="${esc(ph)}"`:""}${dis}>`;
+  const rows=TLX_F.filter(f=>f[0]===S).map(([,k,l,h])=>{const both=tlxV(C,k);return`<tr><td><b>${esc(l)}</b>${h?`<div class="note" style="margin:0">${esc(h)}</div>`:""}</td><td${!both&&k!=="pl"&&k!=="oth"?' style="background:var(--b-fdecea,#fdecea)"':""}>${inp(k,"")}</td>${P.length>1?P.map(p=>`<td>${inp(k+"@"+p.id,both?"Same: "+both:"Same as both plants")}</td>`).join(""):""}</tr>`}).join("");
+  const reg=S==="p"?`<div class="row" style="gap:8px;flex-wrap:wrap;align-items:center;margin-top:6px">${ed?`<button class="btn" type="button" id="tlx-regb">📥 Read Tally Purchase Register (Excel)</button><input type="file" id="tlx-reg" accept=".xls,.xlsx" hidden>`:""}
+      <span class="note" style="margin:0">${R?`Read ${R.n} bills of ${Object.keys(R.p||{}).length} suppliers, ${esc(dmy(R.from))} to ${esc(dmy(R.to))} (${esc(R.by||"")}, ${esc(dmy(R.at))}). Each supplier gets the purchase ledger it is booked to most, and bills already in the register show as <b>Bill already in Tally</b>.`:`In Tally: Display &gt; Account Books &gt; Purchase Register, Alt+F1 (detailed) &gt; Export to Excel. The ERP learns each supplier's purchase ledger from it and which bills are already in Tally.`}</span></div>`:"";
+  return`<details class="panel stack"${!start||tlxSet?" open":""} id="tlx-cfg"><summary><b>Tally names and start dates</b>${start?` <span class="note">${S==="s"?"Sales":"Purchases"} from ${esc(dmy(start))}</span>`:` <span class="chip st-Back">Set a start date first</span>`}</summary>
+    <div class="note">Start date: ${S==="s"?"invoices":"bills"} dated before it are taken as already entered in Tally by hand and are never offered. Names must be exactly as in Tally, letter for letter (Tally rejects a voucher whose ledger, stock item or voucher type does not exist). Party ledgers come from <b>Linked ledgers</b>, or the Tally ledger with the same name.</div>
+    <div class="grid-fields"><label class="f">Sales from (invoice date)<input type="date" data-tlxs="fromS" value="${esc(C.fromS)}"${dis}></label><label class="f">Purchases from (supplier bill date)<input type="date" data-tlxs="fromP" value="${esc(C.fromP)}"${dis}></label></div>
+    <div class="tablebox"><table class="mt" style="min-width:${P.length>1?760:420}px"><thead><tr><th>${S==="s"?"Sales invoices":"Purchase bills"}</th><th>Both plants</th>${P.length>1?P.map(p=>`<th>${esc(p.name||p.id)} only</th>`).join(""):""}</tr></thead><tbody>${rows}</tbody></table></div>${reg}</details>`}
 function tlxHTML(q){const C=tlxCfg(),ed=tlEdit(),start=tlxKind==="s"?C.fromS:C.fromP;if(!tlxFrom){tlxFrom=start&&start>today().slice(0,8)+"01"?start:today().slice(0,8)+"01";tlxTo=today()}
-  const A=start?tlxDocs(tlxKind,tlxFrom,tlxTo):[],R=A.filter(d=>(tlxShow==="all"||d.st==="new"||d.st==="changed")&&(!q||key([d.no,d.erp,d.party,d.ref,d.bill].join(" ")).includes(q)));
+  const A=start?tlxDocs(tlxKind,tlxFrom,tlxTo):[],R=A.filter(d=>(tlxShow==="all"||d.st==="new"||d.st==="changed")&&(!q||key([d.no,d.erp,d.erpNo,d.party,d.ref,d.bill].join(" ")).includes(q)));
   if(!tlxPick)tlxPick=new Set(R.filter(d=>d.st==="new"||d.st==="changed").map(d=>d.id));
-  const pick=R.filter(d=>tlxPick.has(d.id)),bad=pick.filter(d=>d.pok===false),cnt={};A.forEach(d=>cnt[d.st]=(cnt[d.st]||0)+1);
+  const pick=R.filter(d=>tlxPick.has(d.id)),bad=pick.filter(d=>d.pok===false),gap=pick.filter(d=>d.miss.length),cnt={};A.forEach(d=>cnt[d.st]=(cnt[d.st]||0)+1);
   const sentW=d=>d.mark?`<span class="chip calc">${d.mark.man?"Marked in Tally":"Sent"}</span> <span class="note">${esc(dmy(d.mark.at))} · ${esc(d.mark.by||"")}</span>`:"";
-  const how=`<div class="note"><b>How it works.</b> Tick the ${tlxKind==="s"?"invoices":"bills"}, press <b>Make Tally file</b>, and import the file in Tally: <b>TallyPrime</b>: Gateway of Tally &gt; <b>Import</b> (Alt+O) &gt; <b>Transactions</b>, give the file's path, press Enter. <b>Tally.ERP 9</b>: Gateway of Tally &gt; Import of Data &gt; Vouchers.
-    <b>No double entries:</b> every voucher carries its own fixed ERP id, so importing the same ${tlxKind==="s"?"invoice":"bill"} again updates that voucher in Tally instead of adding a second one; the ERP also marks what was sent and does not tick it again.${tlxKind==="s"?" In Tally, set the Sales voucher type's numbering to <b>Manual</b> with <b>Prevent duplicates = Yes</b>, so the ERP invoice numbers are kept and a number can never be used twice.":""}</div>
-    <div class="banner" style="display:block;border-color:var(--warn);border-left-width:4px"><b>Save the file in a folder with no spaces in its path</b>, such as <b>C:\\TallyImport</b> (make the folder once; the Save box remembers it). In Tally type <b>C:\\TallyImport\\</b> and the file name. Tally.ERP 9 cannot open a path with a space, such as E:\\ACCOUNTS USER DATA\\Downloads: it shows <b>File not found</b> with <b>%20</b> in the path.</div>`;
-  const cfg=`<details class="panel stack"${!start||tlxSet?" open":""} id="tlx-cfg"><summary><b>Tally names and start dates</b>${start?` <span class="note">${tlxKind==="s"?"Sales":"Purchases"} from ${esc(dmy(start))}</span>`:` <span class="chip st-Back">Set a start date first</span>`}</summary>
-    <div class="note">Start date: ${tlxKind==="s"?"invoices":"bills"} dated before it are taken as already entered in Tally by hand and are never offered. Ledger and voucher type names must be exactly as in Tally (Tally rejects a voucher whose ledger does not exist). Party ledgers come from <b>Linked ledgers</b>, or the Tally ledger with the same name.</div>
-    <div class="grid-fields"><label class="f">Sales from (invoice date)<input type="date" data-tlxs="fromS" value="${esc(C.fromS)}"${ed?"":" disabled"}></label><label class="f">Purchases from (supplier bill date)<input type="date" data-tlxs="fromP" value="${esc(C.fromP)}"${ed?"":" disabled"}></label>
-    ${TLX_F.map(([k,l])=>`<label class="f">${esc(l)}<input data-tlxs="${k}" value="${esc(C[k])}"${ed?"":" disabled"}></label>`).join("")}</div></details>`;
+  const how=`<div class="note"><b>How it works.</b> Tick the ${tlxKind==="s"?"invoices":"bills"}, press <b>Make Tally file</b>, and import the file in Tally: <b>Tally.ERP 9</b>: Gateway of Tally &gt; Import of Data &gt; Vouchers. <b>TallyPrime</b>: Gateway of Tally &gt; <b>Import</b> (Alt+O) &gt; <b>Transactions</b>.
+    <b>No double entries:</b> every voucher carries its own fixed ERP id, so importing the same ${tlxKind==="s"?"invoice":"bill"} again updates that voucher in Tally instead of adding a second one; the ERP also marks what was sent and does not tick it again.${tlxKind==="s"?" The voucher number is the invoice number with the year, like Accounts types it (Z1877/26-27).":" The voucher number is the supplier's bill number; GRNs of one bill become one voucher."}</div>
+    <div class="banner" style="display:block;border-color:var(--warn);border-left-width:4px"><b>Save the file in a folder with no spaces in its path</b>, such as <b>C:\\TallyImport</b>, on the PC where Tally runs (make the folder once; the Save box remembers it). In Tally type <b>C:\\TallyImport\\</b> and the file name. Tally.ERP 9 cannot open a path with a space, such as E:\\ACCOUNTS USER DATA\\Downloads: it shows <b>File not found</b> with <b>%20</b> in the path.</div>`;
+  const cfg=tlxCfgHTML(C,ed,start);
   const bar=`<div class="row" style="gap:8px;flex-wrap:wrap;align-items:center"><span class="dseg" role="group" aria-label="Documents"><button type="button" data-tlxk="s" aria-pressed="${tlxKind==="s"}">Sales invoices</button><button type="button" data-tlxk="p" aria-pressed="${tlxKind==="p"}">Purchase bills (booked GRNs)</button></span>
     <label class="f" style="flex-direction:row;align-items:center;gap:6px">From<input type="date" id="tlx-from" value="${esc(tlxFrom)}" style="width:auto"></label><label class="f" style="flex-direction:row;align-items:center;gap:6px">To<input type="date" id="tlx-to" value="${esc(tlxTo)}" style="width:auto"></label>
     ${plants().length>1?`<label class="f" style="flex-direction:row;align-items:center;gap:6px">Plant<select id="tlx-pl" style="width:auto">${[["","Both plants"],...plants().map(p=>[p.id,p.name||p.id])].map(([id,l])=>`<option value="${esc(id)}"${tlxPl()===id?" selected":""}>${esc(l)}</option>`).join("")}</select></label>`:""}
@@ -17192,15 +17268,24 @@ function tlxHTML(q){const C=tlxCfg(),ed=tlEdit(),start=tlxKind==="s"?C.fromS:C.f
   if(!start)return how+cfg+`<div class="empty">Set the ${tlxKind==="s"?"sales":"purchases"} start date above (the first ${tlxKind==="s"?"invoice date":"bill date"} that is not yet in Tally).</div>`;
   const MK=tlxMarks(),CX=tlxKind==="s"?invoices.filter(v=>v.cancelled&&MK["inv:"+invKey(v)]):[];
   const cxw=CX.length?`<div class="banner back" style="display:flex;flex-direction:column;gap:6px"><b>Cancelled after it was sent to Tally: ${CX.map(v=>esc(invNo(v))).join(", ")}</b><span>Cancel (or delete) ${CX.length>1?"these vouchers":"this voucher"} in Tally by hand: in TallyPrime open the voucher and press Alt+X (Cancel). Then press Done.</span>${ed?`<div class="row" style="gap:8px;flex-wrap:wrap">${CX.map(v=>`<button class="btn" type="button" data-tlxcx="${esc("inv:"+invKey(v))}">Done: ${esc(invNo(v))} cancelled in Tally</button>`).join("")}</div>`:""}</div>`:"";
-  const tbl=R.length?`<div class="tablebox"><table class="mt" style="min-width:980px"><thead><tr><th><input type="checkbox" id="tlx-all" style="width:18px;height:18px"${pick.length&&pick.length===R.length?" checked":""}${ed?"":" disabled"} aria-label="Tick all"></th><th>${tlxKind==="s"?"Invoice":"Voucher"}</th><th>Date</th><th>${tlxKind==="s"?"Customer":"Supplier"}</th><th>Tally ledger</th>${tlxKind==="p"?"<th>Supplier bill</th>":""}<th>Plant</th><th class="num">Taxable</th><th class="num">GST</th><th class="num">Total</th><th>Status</th></tr></thead><tbody>${R.map(d=>`<tr><td><input type="checkbox" data-tlxp="${esc(d.id)}" style="width:18px;height:18px"${tlxPick.has(d.id)?" checked":""}${ed?"":" disabled"} aria-label="Tick ${esc(d.no)}"></td><td><b>${esc(d.no)}</b></td><td>${dmy(d.date)}</td><td>${esc(d.erp)}</td><td>${d.pok===false?`${esc(d.party)} <span class="chip st-Back" title="No Tally ledger with this name. Create it in Tally, or link it on Linked ledgers.">Not in Tally</span>`:esc(d.party)}</td>${tlxKind==="p"?`<td>${esc(d.ref||"-")}${d.refDate?" · "+dmy(d.refDate):""}</td>`:""}<td>${esc(plantName(d.plant))}</td><td class="num">${fmt(d.ass)}</td><td class="num">${fmt(d.tax)}</td><td class="num"><b>${fmt(d.total)}</b></td><td>${TLX_ST[d.st]}${sentW(d)}</td></tr>`).join("")}</tbody></table></div>`
+  /* names still empty, before the file is made (not found out in Tally) */
+  const GM=new Map();gap.forEach(d=>d.miss.forEach(n=>GM.set(n,(GM.get(n)||0)+1)));
+  const gapw=GM.size?`<div class="banner back" style="display:flex;flex-direction:column;gap:4px"><b>Tally names missing for ${gap.length} ticked ${tlxKind==="s"?"invoice":"bill"}${gap.length>1?"s":""}. They are left out of the file until the name is filled in.</b><span>${[...GM].slice(0,12).map(([n,c])=>`${esc(n)} (${c})`).join(" · ")}${GM.size>12?" …":""}</span><span class="note" style="margin:0">${tlxKind==="s"?"Fill them in <b>Tally names</b> above, exactly as in Tally.":"Pick each supplier's purchase ledger in the list below, or read the Tally Purchase Register above."}</span></div>`:"";
+  const LEDS=tlxKind==="p"?[...new Set([...Object.values((tlxReg()||{}).p||{}).flatMap(o=>Object.keys(o["*"]||{})),...Object.values(tlMap().pled||{})])].sort():[];
+  const pledW=d=>{const P=d.pled||{},t=P.src==="set"?"Picked by you":P.src==="reg"?"From the Tally Purchase Register":P.src==="def"?"General purchase ledger":P.why||"Not known yet";
+    return`<input data-tlxpled="${esc(d.erp)}" list="tlx-pleds" value="${esc(P.led||"")}" placeholder="${P.src==="many"?"Pick: more than one":"Purchase ledger in Tally"}" title="${esc(t)}" style="min-width:200px${P.led?"":";border-color:var(--danger)"}"${ed?"":" disabled"}>${P.src==="many"?`<div class="note" style="margin:0;color:var(--danger)">${esc(P.why)}</div>`:""}`};
+  const R2=R.slice(0,200);
+  const tbl=R.length?`<div class="tablebox"><table class="mt" style="min-width:${tlxKind==="p"?1180:980}px"><thead><tr><th><input type="checkbox" id="tlx-all" style="width:18px;height:18px"${pick.length&&pick.length===R.length?" checked":""}${ed?"":" disabled"} aria-label="Tick all"></th><th>${tlxKind==="s"?"Tally voucher no.":"Supplier bill (Tally no.)"}</th><th>Date</th><th>${tlxKind==="s"?"Customer":"Supplier"}</th><th>Tally ledger</th>${tlxKind==="p"?"<th>Purchase ledger</th><th>GRN</th>":""}<th>Plant</th><th class="num">Taxable</th><th class="num">GST</th><th class="num">Total</th><th>Status</th></tr></thead><tbody>${R2.map(d=>`<tr><td><input type="checkbox" data-tlxp="${esc(d.id)}" style="width:18px;height:18px"${tlxPick.has(d.id)?" checked":""}${ed?"":" disabled"} aria-label="Tick ${esc(d.no)}"></td><td><b>${esc(d.no)}</b>${d.kind==="s"&&d.erpNo!==d.no?`<div class="note" style="margin:0">ERP ${esc(d.erpNo)}</div>`:""}</td><td>${dmy(d.date)}</td><td>${esc(d.erp)}</td><td>${d.pok===false?`${esc(d.party)} <span class="chip st-Back" title="No Tally ledger with this name. Create it in Tally, or link it on Linked ledgers.">Not in Tally</span>`:esc(d.party)}</td>${tlxKind==="p"?`<td>${pledW(d)}</td><td>${esc(d.nos.join(", "))}</td>`:""}<td>${esc(plantName(d.plant))}</td><td class="num">${fmt(d.ass)}</td><td class="num">${fmt(d.tax)}</td><td class="num"><b>${fmt(d.total)}</b></td><td>${TLX_ST[d.st]}${sentW(d)}${d.miss.length?` <span class="chip st-Back" title="${esc(d.miss.join(", "))}">Tally name missing</span>`:""}</td></tr>`).join("")}</tbody></table></div>${LEDS.length?`<datalist id="tlx-pleds">${LEDS.map(l=>`<option value="${esc(l)}">`).join("")}</datalist>`:""}${R.length>R2.length?`<div class="note">Showing the first ${R2.length} of ${R.length}. Make the file for these, or pick shorter dates or search.</div>`:""}`
     :`<div class="empty">${q?"Nothing matches.":tlxShow==="send"?`Nothing left to send for these dates. Everything is in Tally.`:`No ${tlxKind==="s"?"invoices":"booked bills"} in these dates.`}</div>`;
-  const act=ed?`<div class="row" style="gap:8px;flex-wrap:wrap;align-items:center"><button class="btn primary" type="button" id="tlx-make"${pick.length?"":" disabled"}>Make Tally file (${pick.length})</button><button class="btn" type="button" id="tlx-man"${pick.length?"":" disabled"}>Mark ticked as already in Tally</button><button class="btn" type="button" id="tlx-unmark"${pick.some(d=>d.mark)?"":" disabled"}>Clear sent mark</button>
+  const ok=pick.filter(d=>d.pok!==false&&!d.miss.length).length;
+  const act=ed?`<div class="row" style="gap:8px;flex-wrap:wrap;align-items:center"><button class="btn primary" type="button" id="tlx-make"${ok?"":" disabled"}>Make Tally file (${ok})</button><button class="btn" type="button" id="tlx-man"${pick.length?"":" disabled"}>Mark ticked as already in Tally</button><button class="btn" type="button" id="tlx-unmark"${pick.some(d=>d.mark)?"":" disabled"}>Clear sent mark</button>
     ${bad.length?`<span class="note" style="color:var(--danger)">${bad.length} ticked ${bad.length>1?"parties have":"party has"} no Tally ledger yet: ${bad.length>1?"they are":"it is"} left out of the file until the ledger exists in Tally (or is linked on Linked ledgers).</span>`:""}${tlAll().some(x=>x&&x.t==="l")?"":`<span class="note">Tally ledger names are not checked until Tally sync is connected.</span>`}</div>`:`<div class="note">Only accounts can make the Tally file.</div>`;
-  return how+cfg+cxw+bar+act+tbl}
-async function tlxMake(){const T=tlxDocs(tlxKind,tlxFrom,tlxTo).filter(d=>tlxPick&&tlxPick.has(d.id)),A=T.filter(d=>d.pok!==false),skip=T.length-A.length;if(!A.length){toast(skip?"The ticked parties have no Tally ledger yet. Create the ledgers in Tally first.":"Tick at least one");return}
+  return how+cfg+cxw+bar+gapw+act+tbl}
+async function tlxMake(){const T=tlxDocs(tlxKind,tlxFrom,tlxTo).filter(d=>tlxPick&&tlxPick.has(d.id)),A=T.filter(d=>d.pok!==false&&!d.miss.length),skip=T.length-A.length;
+  if(!A.length){toast(T.length?"The ticked documents still miss a Tally name or party ledger. Fill them in first.":"Tick at least one");renderTally();return}
   const fn=`Tally-${tlxKind==="s"?"sales":"purchases"}${tlxPl()?"-"+plantName(tlxPl()).replace(/[^A-Za-z0-9]+/g,"-"):""}-${tlxFrom}-to-${tlxTo}.xml`;
-  if(!await tlxSave(new Blob([tlxXML(A)],{type:"application/xml"}),fn))return;
-  const M=Object.assign({},tlxMarks()),at=today();A.forEach(d=>M[d.id]={at,by:me?me.name:"",h:d.h,no:d.no,file:fn});store.set("tallyout",M);tlxPick=null;toast(`Saved ${fn}: ${A.length} voucher${A.length>1?"s":""}. In Tally type its full path, e.g. ${TLX_DIR}\\${fn}${skip?` ${skip} left out: no Tally ledger yet.`:""}`);renderTally()}
+  if(!await tlxSave(new Blob([tlxXML(A)],{type:"application/xml"}),fn)){renderTally();return}
+  const M=Object.assign({},tlxMarks()),at=today();A.forEach(d=>(d.ids||[d.id]).forEach(i=>M[i]={at,by:me?me.name:"",h:d.h,no:d.no,file:fn}));store.set("tallyout",M);tlxPick=null;toast(`Saved ${fn}: ${A.length} voucher${A.length>1?"s":""}. In Tally type its full path, e.g. ${TLX_DIR}\\${fn}${skip?` ${skip} left out: a Tally name or ledger is missing.`:""}`);renderTally()}
 /* Tally.ERP 9 cannot open a file whose path has a space (it shows "File not found" with %20), and Downloads folders often have one.
    So the Tally file is saved with a Save as box that remembers its own folder (Chrome/Edge), and the steps say to use C:\TallyImport. */
 const TLX_DIR="C:\\TallyImport";
@@ -17208,7 +17293,7 @@ async function tlxSave(blob,fn){if(!inFrame&&window.showSaveFilePicker){let h;tr
     if(h){try{const w=await h.createWritable();await w.write(blob);await w.close();return true}catch(e){toast("Could not save the file: "+(e&&e.message||e));return false}}}
   return deliver(blob,fn)}
 function tlxMark(on){const A=tlxDocs(tlxKind,tlxFrom,tlxTo).filter(d=>tlxPick&&tlxPick.has(d.id));if(!A.length){toast("Tick at least one");return}
-  const M=Object.assign({},tlxMarks()),at=today();A.forEach(d=>{if(on)M[d.id]={at,by:me?me.name:"",h:d.h,no:d.no,man:true};else delete M[d.id]});store.set("tallyout",M);tlxPick=null;
+  const M=Object.assign({},tlxMarks()),at=today();A.forEach(d=>(d.ids||[d.id]).forEach(i=>{if(on)M[i]={at,by:me?me.name:"",h:d.h,no:d.no,man:true};else delete M[i]}));store.set("tallyout",M);tlxPick=null;
   toast(on?`${A.length} marked as already in Tally`:`Sent mark cleared on ${A.length}`);renderTally()}
 function renderTally(){const P=$("#tallyPanel");if(!P)return;const D=tlData(),S=D.S,m=tlMap(),ed=tlEdit(),adm=tlAdmin();
   const pl=plants(),plOpt=v=>[["","Both plants: split bill by bill (Z / J numbers, supplier bills by GRN, the rest by party)"],...pl.map(p=>[p.id,p.name||p.id])].map(([id,l])=>`<option value="${id}"${(v||"")===id?" selected":""}>${esc(l)}</option>`).join("");
@@ -17268,6 +17353,7 @@ $("#tallyPanel").addEventListener("click",async e=>{const t=e.target.closest("bu
   if(t.dataset.tlxk){tlxKind=t.dataset.tlxk;tlxPick=null;tlxFrom="";renderTally();return}
   if(t.dataset.tlxv){tlxShow=t.dataset.tlxv;tlxPick=null;renderTally();return}
   if(t.dataset&&t.dataset.tlxcx&&tlEdit()){const M=Object.assign({},tlxMarks());delete M[t.dataset.tlxcx];store.set("tallyout",M);toast("Removed from the list");renderTally();return}
+  if(t.id==="tlx-regb"&&tlEdit()){const f=$("#tlx-reg");if(f)f.click();return}
   if(t.id==="tlx-make"&&tlEdit()){t.disabled=true;await tlxMake();return}
   if(t.id==="tlx-man"&&tlEdit()){if(!confirm("Mark the ticked documents as already entered in Tally? They will not be offered again."))return;tlxMark(true);return}
   if(t.id==="tlx-unmark"&&tlEdit()){if(!confirm("Clear the sent mark on the ticked documents? They will be offered again. Importing one again updates the same voucher in Tally, it does not add a second one."))return;tlxMark(false);return}
@@ -17287,12 +17373,19 @@ $("#tallyPanel").addEventListener("click",async e=>{const t=e.target.closest("bu
   if(t.id==="tl-copy"){const ta=$("#tl-code");try{await navigator.clipboard.writeText(ta.value);toast("Setup code copied")}catch(err){ta.select();document.execCommand("copy");toast("Setup code copied")}return}
   if(t.id==="tl-knew"&&CLOUD&&tlAdmin()){t.disabled=true;try{const j=await api("tally/key",{method:"POST",body:{action:"new",label:($("#tl-klabel")||{}).value||""}});tlNewKey=j.secret;tlKeys=j.keys;tlKeyErr="";toast("Sync key made. Copy the setup code now.")}catch(err){tlKeyErr=err.message}renderTally();return}
   if(t.dataset.tlrv&&CLOUD&&tlAdmin()){if(!confirm("Stop this sync key? The program using it stops sending Tally data until it gets a new key."))return;try{const j=await api("tally/key",{method:"POST",body:{action:"revoke",id:+t.dataset.tlrv}});tlKeys=j.keys;tlNewKey="";toast("Key stopped")}catch(err){tlKeyErr=err.message}renderTally();return}});
-$("#tallyPanel").addEventListener("change",e=>{const t=e.target;
+$("#tallyPanel").addEventListener("change",async e=>{const t=e.target;
   if(t.id==="tlx-from"||t.id==="tlx-to"){if(t.id==="tlx-from")tlxFrom=t.value;else tlxTo=t.value;tlxPick=null;renderTally();return}
   if(t.id==="tlx-pl"){tlxPlant=t.value;tlxPick=null;renderTally();return}
   if(t.dataset.tlxp!=null&&tlEdit()){tlxPick=tlxPick||new Set();if(t.checked)tlxPick.add(t.dataset.tlxp);else tlxPick.delete(t.dataset.tlxp);renderTally();return}
   if(t.id==="tlx-all"&&tlEdit()){const C=tlxCfg(),q=key(tlQ),R=tlxDocs(tlxKind,tlxFrom,tlxTo).filter(d=>(tlxShow==="all"||d.st==="new"||d.st==="changed")&&(!q||key([d.no,d.erp,d.party,d.ref,d.bill].join(" ")).includes(q)));tlxPick=new Set(t.checked?R.map(d=>d.id):[]);renderTally();return}
-  if(t.dataset.tlxs&&tlEdit()){const m=tlMap();m.out=Object.assign({},m.out||{},{[t.dataset.tlxs]:t.value.trim()});if(!m.out[t.dataset.tlxs]&&!/^from/.test(t.dataset.tlxs))delete m.out[t.dataset.tlxs];saveTlMap(m);tlxSet=true;tlxPick=null;if(/^from/.test(t.dataset.tlxs))tlxFrom="";renderTally();return}
+  if(t.dataset.tlxs&&tlEdit()){const m=tlMap(),k=t.dataset.tlxs;m.out=Object.assign({},m.out||{},{[k]:t.value.trim()});if(!m.out[k]&&!/^from/.test(k)&&!(k.includes("@")&&TLX_DEF[k]))delete m.out[k];saveTlMap(m);tlxSet=true;tlxPick=null;if(/^from/.test(t.dataset.tlxs))tlxFrom="";renderTally();return}
+  if(t.dataset.tlxpled!=null&&tlEdit()){const m=tlMap(),k=key(t.dataset.tlxpled),v=t.value.trim();m.pled=Object.assign({},m.pled||{});if(v)m.pled[k]=v;else delete m.pled[k];saveTlMap(m);toast(v?`${t.dataset.tlxpled}: purchase ledger ${v}`:`${t.dataset.tlxpled}: ledger cleared`);renderTally();return}
+  if(t.id==="tlx-reg"&&tlEdit()){const f=t.files&&t.files[0];t.value="";if(!f)return;if(!window.XLSX){toast("Excel tools did not load. Check the connection and reload.");return}
+    let R=null;try{const wb=XLSX.read(await f.arrayBuffer(),{type:"array",cellDates:true});R=tlxRegRead(XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{header:1,defval:""}))}catch(err){R=null}
+    if(!R){toast("This is not a Tally Purchase Register (columnar). Export it from Tally: Purchase Register, Alt+F1, Export to Excel.");return}
+    const m=tlMap(),o=m.preg;if(o&&o.p){/* add to what was read before (another month) */Object.entries(o.p).forEach(([n,P])=>{const T=R.p[n]||(R.p[n]={});Object.entries(P).forEach(([rt,c])=>{const D=T[rt]||(T[rt]={});Object.entries(c).forEach(([l,v])=>D[l]=(D[l]||0)+v)})});
+      R.b=[...new Set([...(o.b||[]),...R.b])];R.n+=o.n||0;if(o.from&&o.from<R.from)R.from=o.from;if(o.to&&o.to>R.to)R.to=o.to}
+    m.preg=Object.assign(R,{at:today(),by:me?me.name:""});saveTlMap(m);tlxPick=null;toast(`Tally Purchase Register read: ${Object.keys(R.p).length} suppliers, ${R.b.length} bills`);renderTally();return}
   if(!tlEdit())return;
   if(t.dataset.tlco!=null){const m=tlMap();if(t.value)m.co[t.dataset.tlco]=t.value;else delete m.co[t.dataset.tlco];saveTlMap(m);tlData.c=null;renderTally();return}
   if(t.id==="tl-use"){const m=tlMap();m.use=t.checked;saveTlMap(m);toast(t.checked?"Home and Dashboard now use Tally for To collect / To pay":"Home and Dashboard use ERP figures again");renderTally()}});
