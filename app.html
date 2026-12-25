@@ -13693,7 +13693,7 @@ function wkdPeriod(A,B,t){const o={n:0,ok:0,bad:[]};wkds.forEach(r=>{if(!r||!r.l
    ended after the committed day, or had Data-check gaps) > the FIRST step that ran over its planned end (dates as saved at the lock):
    Purchase / vendor (outside work, purchase steps, steel / material / BOP) or that step's department. The Director / Admin may correct a
    wrong finding (it.cfix); it is shown exactly like an ERP finding, with no name (owner: "it should not be displayed that admin or director changed it"). */
-const WKD_CK={cu:["👤","Customer","cu"],pl:["📅","Planning mistake","pl"],pv:["🚚","Purchase / vendor","out"],dep:["🏭","","dep"],nf:["❔","Not found","cu"]};
+const WKD_CK={cu:["👤","Customer","cu"],pl:["📅","Planning mistake","pl"],pv:["🚚","Purchase / vendor","out"],dep:["🏭","","dep"],nf:["❔","Not found","cu"],ot:["📝","Other","cu"]};
 const wkdCkL=c=>c.k==="dep"?(c.dept||"Department"):WKD_CK[c.k][1];
 const wkdCkChip=c=>`<span class="wkdz ${WKD_CK[c.k][2]}">${WKD_CK[c.k][0]} ${esc(wkdCkL(c))}</span>`;
 const wkdCkKey=c=>c.k==="dep"?"dep:"+(c.dept||""):c.k;
@@ -13717,7 +13717,27 @@ function wkdCause0(it,r,t){const st=wkdSt(it,t);if(st!=="late"&&st!=="rm")return
   if(!L.length)return R(hasP?{k:"nf",why:"no step ran over its plan; the dispatch itself was late"}:{k:"pl",why:"no plan was made for this project"});
   const x=L[0],s=x.s,pv=!!s.out||/purchase/i.test(s.dept||"")||/steel|material|bop|receiv|pre-?machining/i.test(s.op||"");
   return R({k:pv?"pv":"dep",dept:pv?"":(s.dept||"Department"),step:pplStepName(s),who:s.who||"",over:x.over,why:`${pplStepName(s)}${s.who?" · "+s.who:""}: planned ${dmy(x.pe)}, ${x.done?"done "+dmy(x.done):"not done"} (+${x.over} d)`})}
-function wkdCause(it,r,t){const g=DGEN+"|"+t;if(wkdCause.g!==g){wkdCause.g=g;wkdCause.m=new Map()}const k=r.id+"|"+key(it.no)+"|"+(it.cfix?wkdCkKey(it.cfix):"");if(!wkdCause.m.has(k))wkdCause.m.set(k,wkdCause0(it,r,t));return wkdCause.m.get(k)}
+function wkdCause(it,r,t){const g=DGEN+"|"+t;if(wkdCause.g!==g){wkdCause.g=g;wkdCause.m=new Map()}const k=r.id+"|"+key(it.no)+"|"+(it.cfix?wkdCkKey(it.cfix)+"|"+(it.cfix.at||""):"");if(!wkdCause.m.has(k))wkdCause.m.set(k,wkdCause0(it,r,t));return wkdCause.m.get(k)}
+/* owner 2026-12-25 "make it editable by Admin, but it should be seen as ERP finding": Admin / Director write the cause on any row
+   (Due, Planned, carried ones too) in their own words; shown exactly like the ERP's finding, no name. A row that is not late shows it
+   but it is not counted in Why missed until the row is late. */
+function wkdCauseV(it,r,t,miss){const c=miss?wkdCause(it,r,t):null;return c||(it.cfix?Object.assign({},it.cfix):null)}
+function wkdCzOpen(no){if(!wkdBoss())return;const a=wkdWk||wkdA(today()),fnd=()=>{const r=wkdRec(a);return r&&(r.items||[]).find(x=>key(x.no)===key(no))};
+  if(!fnd())wkdCarryIn(a);const it0=fnd();if(!it0)return;const t=today(),r0=wkdRec(a),s=wkdSt(it0,t),cur=wkdCauseV(it0,r0,t,s==="late"||s==="rm"),P=wkdPj(no);
+  const O=wkdFixOpts().concat([["ot","📝 Other (as written below)"]]),sel=cur?wkdCkKey(cur):"ot";
+  const d=document.createElement("div");d.className="modal zask";d.setAttribute("role","dialog");d.setAttribute("aria-modal","true");
+  d.innerHTML=`<div class="zask-box" style="max-width:460px"><div class="zask-q">✎ ${esc(P.no)}: cause</div><div class="note" style="margin:4px 0 10px">Shown to everyone as the ERP finding, with no name.${cur&&!it0.cfix?" ERP found: "+esc(wkdCkL(cur)+(cur.why?" · "+cur.why:"")):""}</div>
+    <label class="f">Cause<select data-wkdczk>${O.map(([v,l])=>`<option value="${esc(v)}"${v===sel?" selected":""}>${esc(l)}</option>`).join("")}</select></label>
+    <label class="f">What happened<input type="text" data-wkdczw maxlength="200" value="${esc(it0.cfix?it0.cfix.why||"":"")}" placeholder="${esc(cur&&cur.why||"e.g. customer asked to hold, waiting for steel")}"></label>
+    <div class="zask-b">${it0.cfix?'<button type="button" class="btn" data-wkdczx>Back to the ERP finding</button><span style="flex:1"></span>':""}<button type="button" class="btn" data-zno>Cancel</button><button type="button" class="btn primary" data-zyes>Save</button></div></div>`;
+  document.body.appendChild(d);const w=d.querySelector("[data-wkdczw]");setTimeout(()=>w.focus(),30);
+  const save=()=>{const it=fnd(),r=wkdRec(a);if(!it||!r){d.remove();return}const k=d.querySelector("[data-wkdczk]").value,why=w.value.trim();
+    if(k==="ot"&&!why){toast("Write what happened");w.focus();return}
+    it.cfix=Object.assign(k.startsWith("dep:")?{k:"dep",dept:k.slice(4)}:{k},{why,at:new Date().toISOString()});wkdLog(r,`${it.no}: cause written`);d.remove();saveWkd();wkdRedraw()};
+  w.onkeydown=e=>{if(e.key==="Enter"){e.preventDefault();save()}if(e.key==="Escape")d.remove()};
+  d.onclick=e=>{const x=e.target;if(x===d||x.hasAttribute("data-zno")){d.remove();return}
+    if(x.hasAttribute("data-wkdczx")){const it=fnd(),r=wkdRec(a);if(it&&r){delete it.cfix;wkdLog(r,it.no+": finding put back");saveWkd();wkdRedraw()}d.remove();return}
+    if(x.hasAttribute("data-zyes"))save()}}
 /* missed projects of locked weeks with their cause: [{wk, r, it, c}] */
 function wkdMisses(weeks,t){const L=[];weeks.forEach(wa=>{const r=wkdRec(wa);if(!r||!r.lock)return;(r.items||[]).forEach(it=>{if(!wkdInPl(it)||(it.add&&wkdSt(it,t)!=="ok"))return;const c=wkdCause(it,r,t);if(c)L.push({wk:wa,r,it,c})})});return L}
 function wkdLog(r,what){r.log=(r.log||[]).concat([{by:me.name,at:new Date().toISOString(),what}]).slice(-200)}
@@ -13769,7 +13789,7 @@ function wkdHTML(){const t=today(),a=wkdWk||wkdA(t),b=pplAdd(a,6),r=wkdView(a),E
   let vn=0;const npv=L.filter(it=>wkdSt(it,t)==="pv").length;const rows=L.map((it,i)=>{const P=wkdPj(it.no),s=wkdSt(it,t);if(s==="pv")return"";vn++;const st=WKD_ST[s],miss=s==="late"||s==="rm";
     return`<tr><td>${vn}</td><td><b>${esc(P.no)}</b>${P.plant&&plants().length>1?` <span class="note">${esc(P.plant)}</span>`:""}${it.add?' <span class="chip">Extra</span>':""}${it.cf?` <span class="chip wkdcf" title="${esc(wkdCfT(it))}">↪ From last week${it.was?" · was "+esc(wkdDD(it.was)):""}</span>`:""}</td><td>${ED&&(!lk||wkdBoss())&&!it.rm?dsel(it,i):esc(wkdDL(it.day))}</td><td>${P.plan?esc(dmy(P.plan)):"–"}</td><td class="wkdhs" title="${esc(P.act?"":P.hold||"")}">${P.act?"–":esc(P.hold||"–")}${P.mine&&!P.act?" <b>(you)</b>":""}</td><td>${P.act?esc(dmy(P.act)):"–"}</td>
       <td><span class="wkds ${wkdCol(s,P)}">${s==="late"&&P.act?"Ready, "+pplDiff(P.act,it.day)+" d late":esc(st[0])}</span>${it.rm?` <span class="note" title="${esc((it.rm.kind||"")+(it.rm.why?": "+it.rm.why:"")+" · "+it.rm.by)}">${esc(it.rm.kind||"")}</span>`:""}</td>
-      <td>${(()=>{const c=miss?wkdCause(it,r,t):null;if(!c)return"";const why=(c.why||"")+(lk?"":" (list not locked yet: not counted)");return`<div class="wkdcz">${wkdCkChip(c)}${wkdBoss()?`<select data-wkdfix="${i}" aria-label="Correct the finding" title="Correct the finding" class="wkdfx"><option value="">✎</option>${wkdFixOpts().map(([v,l])=>`<option value="${esc(v)}"${it.cfix&&wkdCkKey(it.cfix)===v?" selected":""}>${esc(l)}</option>`).join("")}${it.cfix?'<option value="-">Back to the first finding</option>':""}</select>`:""} <span class="note" title="${esc(why)}">${esc(why)}</span></div>`})()}</td>
+      <td>${(()=>{const c=wkdCauseV(it,r,t,miss),B=wkdBoss()?`<button type="button" class="btn wkdib" data-wkdcz="${esc(it.no)}" title="Write or correct the cause" aria-label="Write the cause for ${esc(P.no)}">✎</button>`:"";if(!c)return B?`<div class="wkdcz">${B}</div>`:"";const why=(c.why||"")+(miss&&!lk?" (list not locked yet: not counted)":"");return`<div class="wkdcz">${wkdCkChip(c)}${B} <span class="note" title="${esc(why)}">${esc(why)}</span></div>`})()}</td>
       <td><div class="wkdact">${wkdDtOk()&&pplRec(it.no)?`<button class="btn wkdib" type="button" data-wkddt="${esc(it.no)}" title="Admin: correct Ready for dispatch / Dispatched / Delivered dates (forgotten tick)" aria-label="Correct dispatch dates">📅</button>`:""}${miss&&pplRec(it.no)?`<button class="btn wkdib" type="button" data-wkdst="${esc(it.no)}" aria-expanded="${wkdOpen===it.no}" title="Steps planned vs done" aria-label="Steps">☰</button>`:""}${ED&&!it.rm&&!P.act?`<button class="btn wkdib" type="button" data-wkdrm="${i}" title="${lk?"Take off the list (needs a reason)":"Remove"}" aria-label="${lk?"Take off":"Remove"}">×</button>`:""}</div></td></tr>${wkdOpen===it.no&&miss?`<tr class="wkdsub"><td></td><td colspan="8">${wkdStepsHTML(it,r,t)}</td></tr>`:""}`}).join("");
   const tbl=vn?`<div class="tablebox"><table class="mt wkdtb"><thead><tr><th>#</th><th>Project</th><th>Day</th><th>Part B plan</th><th>Holding step</th><th>Ready on</th><th>Result</th><th>Cause (ERP finding)</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>`:"";const pvN=npv?`<div class="note">${npv} project${npv===1?"":"s"} ready before ${esc(wkdDL(a))} (${esc(L.filter(it=>wkdSt(it,t)==="pv").map(it=>wkdPj(it.no).no).join(", "))}): on last week's list, not this one.</div>`:"";
   /* projects to add: open projects whose Part B planned dispatch is on or before the week's Thursday (late ones too), or any open project found by number */
@@ -13837,7 +13857,7 @@ function wkdDtOpen(no){const p=pplRec(no);if(!p||!wkdDtOk())return;const S=WKD_D
       saveWkd()}
     if(!(r&&rdv&&rdv<r.a))toast("Saved");wkdRedraw()}}
 function wkdXl(){const t=today(),a=wkdWk||wkdA(t),r=wkdRec(a);if(!r)return;const rows=[["Week",`${a} to ${r.b}`],[],["#","Project No.","Committed day","Extra","Part B planned dispatch","Holding step","Ready on","Result","Cause (ERP finding)","Details","Taken off","Carried from last week"]];
-  let xn=0;(r.items||[]).forEach(it=>{if(wkdSt(it,t)==="pv")return;const P=wkdPj(it.no);rows.push([++xn,P.no,it.day,it.add?"Extra":"",P.plan,P.act?"":P.hold,P.act,WKD_ST[wkdSt(it,t)][0],...(c=>c?[wkdCkL(c),c.why||""]:["",""])(r.lock?wkdCause(it,r,t):null),it.rm?(it.rm.kind+(it.rm.why?": "+it.rm.why:"")):"",it.cf?"Yes, first committed "+(it.was||""):""])});
+  let xn=0;(r.items||[]).forEach(it=>{if(wkdSt(it,t)==="pv")return;const P=wkdPj(it.no);rows.push([++xn,P.no,it.day,it.add?"Extra":"",P.plan,P.act?"":P.hold,P.act,WKD_ST[wkdSt(it,t)][0],...(c=>c?[wkdCkL(c),c.why||""]:["",""])(r.lock?wkdCauseV(it,r,t,true):null),it.rm?(it.rm.kind+(it.rm.why?": "+it.rm.why:"")):"",it.cf?"Yes, first committed "+(it.was||""):""])});
   const ws=XLSX.utils.aoa_to_sheet(rows),wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,"Week's dispatch");XLSX.writeFile(wb,`Weeks-dispatch-${a}.xlsx`)}
 function wkdPrint(){const t=today(),a=wkdWk||wkdA(t),r=wkdRec(a);if(!r)return;const w=window.open("","_blank");if(!w)return;
   w.document.write(`<!DOCTYPE html><title>Week's dispatch ${esc(a)}</title><style>body{font:13px Arial;margin:18px}table{border-collapse:collapse;width:100%}th,td{border:1px solid #999;padding:6px;text-align:left}</style><h2>Week's dispatch: ${esc(wkdDL(a))} to ${esc(wkdDL(r.b))}</h2><p>${r.lock?"Locked by "+esc(r.lock.by)+" on "+esc(dmy(r.lock.at.slice(0,10))):"Not locked"}</p><table><tr><th>#</th><th>Project No.</th><th>Committed day</th><th>Holding step</th><th>Result</th><th>Remarks</th></tr>${(r.items||[]).filter(it=>wkdSt(it,t)!=="pv").map((it,i)=>{const P=wkdPj(it.no);return`<tr><td>${i+1}</td><td>${esc(P.no)}${it.add?" (Extra)":""}</td><td>${esc(wkdDL(it.day))}</td><td>${esc(P.act?"":P.hold)}</td><td>${esc(WKD_ST[wkdSt(it,t)][0])}</td><td style="width:30%"></td></tr>`}).join("")}</table>`);w.document.close();w.print()}
@@ -13853,6 +13873,7 @@ document.addEventListener("click",e=>{const x=e.target.closest&&e.target.closest
   try{if(mn)localStorage.setItem(wkdMinK(),"1");else localStorage.removeItem(wkdMinK())}catch(e){}
   if(!mn)wkdAuto=false;if(!W)return;const top=W.getBoundingClientRect().top;W.innerHTML=wkdStripHTML();if(!mn&&top<0)W.scrollIntoView({block:"start"})});
 document.addEventListener("click",e=>{const x=e.target.closest&&e.target.closest("[data-wkddt]");if(x){wkdDtOpen(x.dataset.wkddt)}});
+document.addEventListener("click",e=>{const x=e.target.closest&&e.target.closest("[data-wkdcz]");if(x)wkdCzOpen(x.dataset.wkdcz)});
 document.addEventListener("click",e=>{const x=e.target.closest("[data-wkdst],[data-wkdgo],[data-wkdw],[data-wkdlock],[data-wkdunlock],[data-wkdrm],[data-wkdaddgo],[data-wkdxl],[data-wkdpr]");if(!x||!me)return;
   if(x.dataset.wkdgo){wkdWk="";pplTab="wkd";show("ppl");window.scrollTo(0,0);return}
   if(x.dataset.wkdw!=null){const n=+x.dataset.wkdw;wkdWk=n?pplAdd(wkdWk||wkdA(today()),n):"";renderPpl();return}
@@ -13869,9 +13890,7 @@ document.addEventListener("click",e=>{const x=e.target.closest("[data-wkdst],[da
     const kind=prompt(`Take ${it.no} off the locked list. Type the reason. Start it with "Customer hold" if the customer asked to wait${wkdBoss()?"":" (only the Director's customer hold is not counted as missed)"}.`,"");if(kind==null||!kind.trim())return;
     const ch=/^customer hold/i.test(kind.trim());it.rm={by:me.name,at:new Date().toISOString(),kind:ch?"Customer hold":"Other",why:kind.trim().replace(/^customer hold\W*/i,""),boss:wkdBoss()};wkdLog(r,"Took off "+it.no+": "+kind.trim());saveWkd();wkdRedraw()}});
 document.addEventListener("change",e=>{const x=e.target;if(!x.closest||!x.closest("#view-ppl")||!me||!wkdEd())return;if(x.dataset&&x.dataset.wkdaddd){const c=x.closest(".wkda").querySelector("[data-wkdadd]");if(c)c.checked=true;return}const a=wkdWk||wkdA(today()),r=wkdRec(a);
-  if(x.dataset.wkdday!=null&&r){const it=r.items[+x.dataset.wkdday];if(!it||(r.lock&&!wkdBoss()))return;const was=it.day;it.day=x.value;if(r.lock)wkdLog(r,`${it.no}: day changed ${was} → ${it.day}`);saveWkd();wkdRedraw()}
-  if(x.dataset.wkdfix!=null&&r&&wkdBoss()){const it=r.items[+x.dataset.wkdfix];if(!it||!x.value)return;const v=x.value;
-    if(v==="-"){delete it.cfix;wkdLog(r,it.no+": finding put back")}else{const was=wkdCkL(wkdCause(it,r,today())||{k:"nf"});it.cfix=v.startsWith("dep:")?{k:"dep",dept:v.slice(4),why:"",at:new Date().toISOString()}:{k:v,why:"",at:new Date().toISOString()};wkdLog(r,`${it.no}: finding ${was} corrected`)}saveWkd();wkdRedraw()}});
+  if(x.dataset.wkdday!=null&&r){const it=r.items[+x.dataset.wkdday];if(!it||(r.lock&&!wkdBoss()))return;const was=it.day;it.day=x.value;if(r.lock)wkdLog(r,`${it.no}: day changed ${was} → ${it.day}`);saveWkd();wkdRedraw()}});
 document.addEventListener("input",e=>{if(e.target&&e.target.id==="wkdQ"){wkdAddQ=e.target.value;clearTimeout(wkdHTML.tq);wkdHTML.tq=setTimeout(()=>{renderPpl();const q=$("#wkdQ");if(q){q.focus();q.setSelectionRange(q.value.length,q.value.length)}},250)}});
 /* Owner's Project Plan sheet, shipped with the app (owner 2026-12-08 "pre upload data of the sheet ... with next deploy"): public/ppl-sheet.json
    = Stage 1 names of every project in the sheet + Stage 2 steps of the projects with dates from 15 Oct 2026. Only projects still OPEN in the
