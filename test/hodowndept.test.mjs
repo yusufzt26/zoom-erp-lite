@@ -12,7 +12,7 @@ assert.ok(app.includes('const pplHodOnly=()=>!!me&&!isRole("Admin","Director")&&
 const DEP = body("function pplHodDepts(){", "\nfunction pplHodDeptHTML(");
 assert.ok(DEP.startsWith('function pplHodDepts(){if(pplHodOnly()||') && DEP.includes("pplHodDepts.g===g"), "HOD: own only; planner/Admin/Director: all, cached");
 const H = body("function pplHodHTML(){", "\n/* programmer on");
-assert.ok(H.includes("return top+pplHodMacHTML(pplHodDep,d,k)+pplHodDeptHTML(2);") && H.includes("return top+sec1+sec2+pplHodDeptHTML(3)}"), "VMC sections only when VMC/CAM is picked; other depts get their own machines");
+assert.ok(H.includes("{const mh=pplHodMacHTML(pplHodDep,d,k);return top+mh+pplHodDeptHTML(mh?2:1)}") && H.includes("return top+sec1+sec2+pplHodDeptHTML(3)}"), "VMC sections only when VMC/CAM is picked; other depts get their own machines");
 assert.ok(body("function pplHodMacHTML(dep,d,k){", "\nfunction ").includes("pplDeptIs(pplMlDN(x.dept),pplMlDN(dep))"), "machines by machine master department (short names BENCH / SG / QA too)");
 assert.ok(body("function pplHodOwn(){", "\n/* who sees only").includes("add(PPL_DRILL)"), "Tool Room HOD also sees bench work (Drilling)");
 assert.ok(app.includes("pplHodPickSel") || app.includes('data-hoded="${id}|who"') && app.includes('data-hoded="${id}|mac"'), "HOD still changes person and machine");

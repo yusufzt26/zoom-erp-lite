@@ -19,8 +19,8 @@ assert.equal(run({ name: "X", role: "Staff", dept: "CAM" }, ["users.edit"]), fal
 assert.ok(app.includes('const PGM_OFF=["mast","pjd","prod"]'), "Masters, Projects dashboard, Production pages closed");
 assert.ok(app.includes('(PGM_OFF.includes(v)&&pgmOnly())'), "can() uses it");
 assert.ok(app.includes('["pur","🛒","Purchase",!pgmOnly()&&'), "Home Purchase tab off");
-assert.ok(app.includes('if(homeSee("prod")&&!pgmOnly())'), "Production this week tile off");
-assert.ok(app.includes('if(has("page.prod")&&!pgmOnly())'), "Jobs in progress card off");
+assert.ok(app.includes('if(homeSee("prod")&&!pgmOnly()&&!salSimple()&&!hodSh())'), "Production this week tile off");
+assert.ok(app.includes('if(has("page.prod")&&!pgmOnly()&&!salSimple())'), "Jobs in progress card off");
 assert.ok(app.includes('P.hidden=pgmOnly()||'), "Weekly backup box off");
 assert.ok(app.includes('if(pgmOnly())for(let i=T.length-1;i>=0;i--)if(PGM_PPL_OFF.includes(T[i][0]))T.splice(i,1)'), "planning tabs cut");
 assert.ok(app.includes('&&!(pgmOnly()&&k!=="cam")'), "production log: CAM programming only");

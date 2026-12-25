@@ -60,7 +60,7 @@ assert.ok(app.includes('>Shop PC</option></select><button class="btn primary" ty
 assert.ok(app.includes('"Director","Admin",SHOP_PC];'), "Edit user jobs");
 assert.ok(app.includes('if(j.floor){try{localStorage.setItem("zfl:token",j.token);localStorage.removeItem("zpo:token")}catch(e){}location.replace("/floor");return}'));
 assert.ok(app.includes('s.stBy=(a.n||"")+(a.via?" (on "+a.via+")":"")'), "HOD sees the PC it was pressed on");
-assert.ok(app.includes('data-pplm="done" data-pp="${esc(p.id)}" data-ps="${esc(s.id)}" title="Confirm the step is finished">✓ Done</button>'), "HOD confirms a stopped plan step");
+assert.ok(app.includes('data-hoddone="${id}" title="Confirm the step is finished (saved with your name)">✓ Done</button>') && app.includes('if(ok)pplMark(pid,sid,"done")'), "HOD confirms a stopped plan step");
 // server: the login reaches only floor/*
 assert.ok(api.includes('if (isShopPc(u)) { if (path.startsWith("floor/")) return await ESS().shop(u, path, m, req, url);'));
 assert.ok(api.includes('return json({ error: "This is a shop PC login: open the shop floor page", floor: true }, 403); } }'));

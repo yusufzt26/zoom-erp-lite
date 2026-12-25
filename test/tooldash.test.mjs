@@ -20,7 +20,7 @@ assert.ok(!tl({ name: "C", role: "Staff", dept: "CAM", rights: ["v2", "v3", "db1
 assert.ok(tl({ name: "X", role: "Staff", dept: "Design", rights: ["v2", "v3", "db1", "db2", "db3", "dbtool.view"] }), "a tick for anyone works");
 assert.ok(app.includes('"v2","v3","db1","db2","db3",') && app.includes("u.prDb2=1;u.prDb3=1;"), "saving marks db3 / prDb3");
 // the screen
-assert.ok(app.includes('const toolSee=()=>!!me&&has("dbtool.view");') && app.includes('data-dtab="tool"') && app.includes("otdSee()||toolSee()))"), "tab + page open on the tick");
+assert.ok(app.includes('const toolSee=()=>!!me&&has("dbtool.view")&&hodSh()!=="gr";') && app.includes('data-dtab="tool"') && app.includes("otdSee()||toolSee()))"), "tab + page open on the tick");
 assert.ok(app.includes('function toolData(){const g=DGEN+"|"+today()+"|"+(curPlant||"");'), "speed: worked out once per data change");
 assert.ok(app.includes('ptLike(poLineCat(p,pl))==="Tools & cutters"'), "tools = bought under Tools & cutters");
 assert.ok(app.includes('const LI=limN("tliss",50),LS=limN("tlst",50);') && app.includes('ltT([["Item"],["Issued to"]'), "speed: first 50 rows, Show all");

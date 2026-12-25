@@ -62,7 +62,7 @@ assert.ok(app.includes('data-wkdmin="1"') && app.includes('data-wkdmin="0"') && 
   const cc = app.slice(app.indexOf("const WKD_CK="), app.indexOf("function wkdLog("));
   const plans = {}, pj = {}, st = {};
   const F2 = new Function("wkdSt", "wkdPj", "pplRec", "pplDiff", "dmy", "pplStepName", "DGEN", "key", "wkdInPl", "wkdRec", "esc", "pplFore", "pplIssues", "today",
-    cc + "return{wkdCause0,wkdSteps,wkdCkL,wkdCkChip}")((it) => st[it.no] || "late", (no) => pj[no] || { no, act: "" }, (no) => plans[no] || null, pplDiff, (d) => d,
+    cc + "return{wkdCause0,wkdSteps,wkdCkL,wkdCkChip,wkdCauseV}")((it) => st[it.no] || "late", (no) => pj[no] || { no, act: "" }, (no) => plans[no] || null, pplDiff, (d) => d,
     (s) => s.plate ? s.op + " · " + s.plate : s.op, 1, (x) => String(x).toLowerCase(), () => true, () => null, (x) => String(x), () => ({}), () => [], () => t);
   const r = { id: "2026-12-04", a: "2026-12-04", lock: { at: "2026-12-04T05:00:00Z" } };
   plans.A = { steps: [{ id: "s1", op: "Raw steel received", dept: "Purchase", pe: "2026-11-20", done: "2026-11-20" }, { id: "s2", op: "Final grinding", plate: "Core", dept: "Grinding", who: "Vijay", pe: "2026-12-05", done: "2026-12-08" }, { id: "s3", op: "Bench work", dept: "Tool Room", pe: "2026-12-06", done: "2026-12-09" }] };
@@ -80,6 +80,13 @@ assert.ok(app.includes('data-wkdmin="1"') && app.includes('data-wkdmin="0"') && 
   const fx = F2.wkdCause0({ no: "A", day: "2026-12-07", cfix: { k: "dep", dept: "VMC", by: "Boss", why: "" } }, r, t);
   assert.equal(fx.k, "dep"); assert.equal(fx.dept, "VMC"); assert.ok(!F2.wkdCkChip(fx).includes("Boss"), "a correction shows like an ERP finding, no name");
   st.E = "ok"; assert.equal(F2.wkdCause0({ no: "E", day: "2026-12-07" }, r, t), null, "only missed projects get a cause");
+  // owner 2026-12-25 "make it editable by Admin, but it should be seen as ERP finding": cause written on any row (Due too), shown like the ERP's, no name
+  st.G = "due"; assert.equal(F2.wkdCauseV({ no: "G", day: "2026-12-07" }, r, t, false), null, "a Due row has no cause until one is written");
+  const gw = F2.wkdCauseV({ no: "G", day: "2026-12-07", cfix: { k: "ot", why: "customer asked to hold", at: "x" } }, r, t, false);
+  assert.equal(gw.why, "customer asked to hold"); assert.ok(F2.wkdCkChip(gw).includes("Other") && !F2.wkdCkChip(gw).includes("Boss"));
+  assert.equal(F2.wkdCauseV({ no: "A", day: "2026-12-07", cfix: { k: "pl", why: "typed", at: "y" } }, r, t, true).why, "typed", "on a late row the written cause wins");
+  assert.ok(!app.includes("data-wkdfix=") && app.includes('const wkdBoss=()=>isRole("Admin","Director")') && /wkdBoss\(\)\?`<button type="button" class="btn wkdib" data-wkdcz=/.test(app), "✎ on every row, Admin/Director only");
+  assert.ok(/function wkdCzOpen\(no\)\{if\(!wkdBoss\(\)\)return;/.test(app) && app.includes("wkdCarryIn(a)"), "carried rows are written before saving a cause");
   assert.ok(!/it\.cfix\.by|cfix\.by/.test(app.slice(app.indexOf("function wkdHTML"), app.indexOf("function wkdXl("))), "who corrected is never shown");
 }
 console.log("wkd cause ok");
@@ -120,7 +127,7 @@ assert.match(my, /dd=d=>dw\(d\)\+" "\+d\.slice\(8,10\)/);
 console.log("wkd live fix ok");
 // owner 2026-12-13: "after the lock" in the Cause column read as a wrong result: finding shown before the lock too (marked not counted), Correct for Admin/Director
 assert.doesNotMatch(app, /<span class="note">after the lock<\/span>/);
-assert.match(app, /const c=miss\?wkdCause\(it,r,t\):null;if\(!c\)return"";/); assert.match(app, /\(list not locked yet: not counted\)/);
+assert.match(app, /const c=wkdCauseV\(it,r,t,miss\)/); assert.match(app, /\(list not locked yet: not counted\)/);
 console.log("wkd cause before lock ok");
 assert.match(app, /if\(!L\.length&&hasP&&!P\.act\)\{const rs=\(pplRec\(it\.no\)\.steps\|\|\[\]\)\.find\(x=>WKD_RDY\.test/, "Ready not ticked -> that step's department");
 console.log("wkd ready cause ok");
