@@ -11520,9 +11520,14 @@ function pjSoIdx(){return idx("sorders:pjzt",sorders,A=>{const m=new Map();A.for
 /* Production % of a project (owner 2026-12-25 "why project showing 0 progress?"): people tick steps Done in the project plan, not in the old
    job card operations (j.ops, empty on new projects), so the % is steps done ÷ all steps of the plan, the same count as Planning > Gantt.
    Running step(s) are shown beside it. Projects with no plan steps keep the job card %. One pass over plans, kept per click (idx). */
+const PJ_SYS=/^\s*(sheet import|excel upload)?\s*$/i;
 function pjPlanPct(){let P;try{P=plans}catch(e){return new Map()}return idx("plans:pjpct",P,A=>{const m=new Map();A.forEach(p=>{const S=p&&p.steps||[];if(!S.length)return;
   const d=S.filter(s=>s.done).length,R=S.filter(s=>s.st&&!s.done).sort((a,b)=>String(a.pe||"9").localeCompare(String(b.pe||"9")));
-  m.set(key(p.id||p.no),{d,n:S.length,pc:Math.round(d*100/S.length),now:p.hold?"Plan on hold":R.length?pplStepName(R[0])+(R.length>1?` +${R.length-1}`:""):""})});return m})}
+  /* first dispatch from the plan (owner 2026-12-25 "Yes": an EMPTY Part B Actual dispatch follows the plan's Dispatched tick, Delivered to customer when
+     Dispatched was not ticked). Only ticks by a person (not sheet import / Excel upload), only the first round (rework round steps carry s.rw).
+     Worked out each time, never saved: undo or correct the tick and the date follows; a typed Actual dispatch always wins. */
+  const dd=re=>S.filter(s=>!s.rw&&s.done&&re.test(String(s.op||"").trim())&&!PJ_SYS.test(s.doneBy||"")).map(s=>String(s.done).slice(0,10)).sort()[0]||"",disp=dd(/^dispatched$/i)||dd(/^delivered/i);
+  m.set(key(p.id||p.no),{d,n:S.length,pc:Math.round(d*100/S.length),disp,now:p.hold?"Plan on hold":R.length?pplStepName(R[0])+(R.length>1?` +${R.length-1}`:""):""})});return m})}
 function pjView(r){const j=r.j,pa=Object.assign({},j&&j.pa||{}),pb=Object.assign({},j&&j.pb||{}),m=r.gs;if(!pb.mode&&pa.mode)pb.mode=pa.mode;
   if(m){PA_F.forEach(([k])=>{if(pa[k]==null||pa[k]===""){const v=k==="proj"?m.desc:m[k];if(v!=null&&v!=="")pa[k]=v}});PB_M.concat(PB_SCOPE,[["mode"]]).forEach(([k])=>{if((pb[k]==null||pb[k]==="")&&m[k])pb[k]=m[k]});if(!pb.note&&m.note)pb.note=m.note;
     if(!pb.plan&&m.plan)pb.plan=m.plan;if(!pb.actual&&m.actual)pb.actual=m.actual}
@@ -11534,9 +11539,9 @@ function pjView(r){const j=r.j,pa=Object.assign({},j&&j.pa||{}),pb=Object.assign
   if(!so&&SOj.length){const m0=SOj.find(x=>pjCustSame(x.s.cust,cust));if(m0)so=m0.s.no;else soX={no:SOj[0].s.no,cust:SOj[0].s.cust,by:"zt"}}
   else if(so&&cust){const s1=(SOj.find(x=>String(x.s.no)===String(so))||{}).s||sorders.find(x=>String(x.no)===String(so));if(s1&&!pjCustSame(s1.cust,cust))soX={no:so,cust:s1.cust,by:"saved"}}
   {const L=SOj.filter(x=>String(x.s.no)===String(so));if(L.length){const s0=L[0].s;if(!(+pa.value)){const v=L.reduce((a,x)=>a+x.amt,0);if(v)pa.value=Math.round(v)}if(!pa.custPO&&s0.custPO)pa.custPO=s0.custPO;if(!pa.custPODate&&s0.custPODate)pa.custPODate=s0.custPODate;if(!pa.cdue&&s0.due)pa.cdue=s0.due}}
-  const PP=pjPlanPct().get(key(r.no))||null;
+  const PP=pjPlanPct().get(key(r.no))||null;if(!pb.actual&&PP&&PP.disp){pb.actual=PP.disp;pb.actAuto=1}
   const done=!!pb.actual||(j&&j.status==="Completed")||(!j&&m&&gsState(m).k==="disp")||(!j&&r.mp&&r.mp.status==="Closed");
-  return{no:r.no,cust,proj,so,soX,pa,pb,done,plant:(j&&j.plant)||(m?"P2":""),src:j?"":r.mp?"master":"sheet",pct:done?100:PP?PP.pc:j?jobPct(j):0,pst:PP?`${PP.d} of ${PP.n} plan steps done`:"",now:PP?PP.now:j&&((j.ops||[]).find(o=>o.status==="Running")||{}).op||"",
+  return{no:r.no,cust,proj,so,soX,pa,pb,done,plant:(j&&j.plant)||(m?"P2":""),src:j?"":r.mp?"master":"sheet",pct:done?100:PP?PP.pc:j?jobPct(j):0,pst:PP?`${PP.d} of ${PP.n} plan steps done`:"",now:done?"":PP?PP.now:j&&((j.ops||[]).find(o=>o.status==="Running")||{}).op||"",
     nx:j&&((j.ops||[]).find(o=>o.status!=="Done")||{}).op||"",rep:j&&j.rep||"",st:j&&j.status||"",hold:j&&j.status==="On hold"?(j.hold||{}):null,rw:done?pjRwOpen(j):null,link:j&&j.link||""}}
 /* On hold by customer (owner 2026-12-08): Sales or Admin sets Part B status "On hold" with the hold date and reason (j.hold {from, why, by, at, prev});
    the project is not late, its open planning steps freeze (s.hold, p.hold) and count against nobody, Purchase is alerted (pj_hold);
@@ -11760,7 +11765,7 @@ function pjWin(j,mode){$("#pjWin")&&$("#pjWin").remove();/* simplified (owner 20
   const partB=B?`<div class="panel stack" style="border-top:4px solid var(--s3,#1baf7a)"><div class="row"><span class="chip" style="background:var(--s3,#1baf7a);color:#fff">Part B</span><h3 class="rg" style="margin:0">Production</h3><span style="flex:1"></span>${exists?`<button class="btn" type="button" id="pj-job">Open job card</button>`:""}</div>
     ${A?"":`<div class="note" style="border:1px dashed var(--line);border-radius:6px;padding:8px">${sum||"No sales details yet."}</div>`}
     <div class="mpgrid">${pjIn("pb-plan","plan",pb.plan,PB_F[1],bRO)}
-    <label class="f">Status<select id="pb-st" data-k="status"${bRO?" disabled":""}>${JOB_ST.map(x=>`<option value="${x}"${x===j.status?" selected":""}>${x==="On hold"?"On hold by customer":x}</option>`).join("")}</select></label>${pjIn("pb-actual","actual",pb.actual,PB_F[2],bRO)}${pjIn("pb-mode","mode",pb.mode,PB_F[3],bRO)}
+    <label class="f">Status<select id="pb-st" data-k="status"${bRO?" disabled":""}>${JOB_ST.map(x=>`<option value="${x}"${x===j.status?" selected":""}>${x==="On hold"?"On hold by customer":x}</option>`).join("")}</select></label>${pjIn("pb-actual","actual",pb.actual,PB_F[2],bRO)}${!pb.actual&&exists?(()=>{const q=pjPlanPct().get(key(j.no));return q&&q.disp?`<div class="note" id="pb-actauto" style="align-self:end;white-space:normal">🚚 Plan: Dispatched ticked ${esc(dmy(q.disp))}. The list uses this date while the box is empty; a date typed here wins.</div>`:""})():""}${pjIn("pb-mode","mode",pb.mode,PB_F[3],bRO)}
     ${j.status==="On hold"?pjHoldBox(j,bRO):""}
     <div class="pjh">Mould</div>${PB_M.map(t=>pjIn("pb-"+t[0],t[0],pb[t[0]],t,bRO)).join("")}
     <div class="pjh">Scope</div>${PB_SCOPE.map(t=>pjIn("pb-"+t[0],t[0],pb[t[0]],t,bRO,"Yes / No / …")).join("")}
