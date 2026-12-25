@@ -34,8 +34,9 @@ has('<div id="salSteps"></div>', "month-end steps box on Salary");
 has("function renderSalSteps(R,by)", "steps code");
 has("Do this next", "next step marked");
 // 8. Copy as new
-for (const k of ["data-pocopy", "data-rcopy", "data-sdcopy", "function poCopy(", "function reqCopy(", "function sdCopy("]) has(k, k);
-has('CP_PO=["desc","item"', "PO copy takes only the line fields");
+for (const k of ["data-rcopy", "data-sdcopy", "function reqCopy(", "function sdCopy("]) has(k, k);
+// owner 2026-12-25: no Copy as new on purchase orders or tax invoices
+for (const k of ["data-pocopy", "function poCopy(", "Copy as new PO", "Copy as new ${t===\"so\"?\"order\":\"invoice\"}"]) assert.ok(!app.includes(k), "removed: " + k);
 // 9. search box
 has('id="gsQ"', "search box in the header");
 has("function gfFind(q)", "search code");
