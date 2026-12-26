@@ -34,15 +34,16 @@ has('<div id="salSteps"></div>', "month-end steps box on Salary");
 has("function renderSalSteps(R,by)", "steps code");
 has("Do this next", "next step marked");
 // 8. Copy as new
-for (const k of ["data-pocopy", "data-rcopy", "data-sdcopy", "function poCopy(", "function reqCopy(", "function sdCopy("]) has(k, k);
-has('CP_PO=["desc","item"', "PO copy takes only the line fields");
+// owner 2026-12-25: no Copy as new anywhere (PO, tax invoice, sales order, purchase request)
+for (const k of ["data-pocopy", "data-rcopy", "data-sdcopy", "function poCopy(", "function reqCopy(", "function sdCopy(", "Copy as new"]) assert.ok(!app.includes(k), "removed: " + k);
+assert.ok(!help.includes('id: "copy-doc"'), "copy help answer removed");
 // 9. search box
 has('id="gsQ"', "search box in the header");
 has("function gfFind(q)", "search code");
 has('(e.ctrlKey||e.metaKey)&&(e.key==="k"||e.key==="K")', "Ctrl+K opens search");
 assert.equal((app.match(/function gsPick\(/g) || []).length, 1, "Google Sheet gsPick is not overwritten");
 // help answers follow the new names
-for (const id of ['id: "to-approve"', 'id: "search-all"', 'id: "copy-doc"', 'id: "salary-month-end"']) assert.ok(help.includes(id), id);
+for (const id of ['id: "to-approve"', 'id: "search-all"', 'id: "salary-month-end"']) assert.ok(help.includes(id), id);
 assert.ok(!/Open Pre-estimate|Open PO approvals|Open PO list/.test(help), "help buttons use the new names");
 // Home "What do you want to enter today?" box removed (owner 2026-12-07: not required)
 assert.ok(!app.includes('id="homeEnt"') && !app.includes("function entOpen(") && !app.includes("renderEnt") && !app.includes("What do you want to enter"), "Home enter box removed");
