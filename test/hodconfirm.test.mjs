@@ -13,7 +13,7 @@ assert.match(app, /if\(s\.opDone\)OD\.push\(\{p,s\}\)/);
 assert.match(app, /const od=\/prog\|cam\|vmc\|machin\/i\.test\(dep\)\?"":pplHodOdHTML\(OD\)/);
 assert.ok(!/if\(s\.opDone&&!s\.done\)OD\.push/.test(app), "no unfiltered strip left");
 // department work keeps a step the operator said done even when its plan dates are far off or empty
-assert.match(app, /if\(!s\.opDone&&!\(s\.pe&&s\.pe<t\)&&!\(s\.ps&&s\.ps<=lim\)\)return/);
+assert.match(app, /if\(!s\.opDone&&!s\.gt&&!\(s\.pe&&s\.pe<t\)&&!\(s\.ps&&s\.ps<=lim\)\)return/);
 
 // shop PC: a step with no plan date is not "due" (ZT2444 child part plate had no dates: '' <= tomorrow was true)
 assert.match(ess, /OR \(coalesce\(s->>'ps',''\)<>'' AND s->>'ps'<=\$2\)/);
