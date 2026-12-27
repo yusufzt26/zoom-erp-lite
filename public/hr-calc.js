@@ -394,6 +394,24 @@
      Only the final time counts. Pay: hrset.otPay 1 = single rate (default, owner 2026-12-02), 2 = double rate, 0 = hours shown only;
      hour rate = one day's pay ÷ the employee's shift hours. */
   function otSpan(f, t) { f = toMin(f); t = toMin(t); if (f == null || t == null) return null; if (t <= f) t += 1440; return [f, t]; }
+  /* overtime inside the person's own shift on a working day (owner 2026-12-27: MY ZT and the server refuse it). A weekly off or holiday
+     is open all day. Shift of that date (group rotation / change for dates / own / designation / usual), a night shift runs past midnight.
+     null = fine (also when no shift times can be read); else { s, e, inside: minutes inside the shift, free: ["17:30–20:00", ...] } */
+  function otInShift(a, emp, set, hols) {
+    if (!a || !a.from) return null; emp = emp || {}; var S = forEmp(set, emp), d = a.from;
+    if (isOff(d, S, hols, emp.plant)) return null;
+    var w = otSpan(a.tFrom, a.tTo); if (!w) return null;
+    var P = shiftPlan(emp, S, addDays(d, -1), addDays(d, 1)), sh = P[d], s0 = toMin(sh && sh.s), e0 = toMin(sh && sh.e); if (s0 == null || e0 == null || s0 === e0) return null;
+    // that day's shift, plus the day before's (a night shift still running in the morning) and the next day's (overtime running into it), when those are working days
+    var B = []; [[-1, -1440], [0, 0], [1, 1440]].forEach(function (z) { var dd = addDays(d, z[0]), x = P[dd], s = toMin(x && x.s), e = toMin(x && x.e);
+      if (s == null || e == null || s === e || (z[0] && isOff(dd, S, hols, emp.plant))) return; if (e < s) e += 1440; B.push([s + z[1], e + z[1]]); });
+    var n = 0, parts = [[w[0], w[1]]];
+    B.forEach(function (q) { n += Math.max(0, Math.min(w[1], q[1]) - Math.max(w[0], q[0]));
+      var nx = []; parts.forEach(function (p) { if (p[1] <= q[0] || p[0] >= q[1]) nx.push(p); else { if (q[0] > p[0]) nx.push([p[0], q[0]]); if (q[1] < p[1]) nx.push([q[1], p[1]]); } }); parts = nx; });
+    if (!n) return null;
+    return { s: sh.s, e: sh.e, inside: n, free: parts.filter(function (p) { return p[1] - p[0] >= 15; }).map(function (p) { return hm(p[0] % 1440) + "–" + hm(p[1] % 1440); }) };
+  }
+  function otShiftMsg(x) { return x ? "Your shift that day is " + x.s + "–" + x.e + ". Overtime is only the time before or after your shift" + (x.free.length ? ": you can apply for " + x.free.join(" and ") + "." : ".") : ""; }
   function otApplied(a) { var w = otSpan(a && a.tFrom, a && a.tTo); return w ? w[1] - w[0] : 0; }
   /* applied against the punch on that day. R: month() of that employee for the month of a.from.
      actual = time worked outside the shift (before the start and after the end; the whole day on a weekly off or holiday);
@@ -647,7 +665,7 @@
   var KIND_LABEL = { leave: "Leave", short: "Short leave", gate: "Gate pass" };
   var H = { DEF: DEF, LEAVE_TYPES: LEAVE_TYPES, ST_LABEL: ST_LABEL, KIND_LABEL: KIND_LABEL, settings: settings, forEmp: forEmp, ownRules: ownRules, OWN: OWN, addMon: addMon, advPlan: advPlan, advDue: advDue, slip: slip, oldSlip: oldSlip, coBal: coBal, coDayMins: coDayMins, otRateOf: otRateOf, slipDoc: slipDoc, words: words, kzWaiting: kzWaiting, KZ_CATS: KZ_CATS, shiftOf: shiftOf, pkey: pkey, dur: dur, dim: dim, dow: dow, days: days, addDays: addDays, toMin: toMin, hm: hm, code: code, leaveDays: leaveDays, isOff: isOff, woOn: woOn, month: month, balance: balance, waitingOn: waitingOn, approve: approve, callDue: callDue, needCall: needCall };
   G.HRC = H;
-  H.otCheck = otCheck; H.shiftPlan = shiftPlan; H.shiftOn = shiftOn; H.shiftById = shiftById; H.groupOf = groupOf; H.hasPlan = hasPlan; H.pairPunches = pairPunches; H.nightOf = nightOf; H.ampm = function (t) { var m = toMin(t); if (m == null) return ""; var h = Math.floor(m / 60), r = m % 60; return (h % 12 || 12) + ":" + pad(r) + (h < 12 ? " AM" : " PM"); }; H.otApplied = otApplied; H.wbOn = wbOn; H.otMonth = otMonth; H.KIND_LABEL.ot = "Overtime";
+  H.otCheck = otCheck; H.otInShift = otInShift; H.otShiftMsg = otShiftMsg; H.isOff = isOff; H.shiftPlan = shiftPlan; H.shiftOn = shiftOn; H.shiftById = shiftById; H.groupOf = groupOf; H.hasPlan = hasPlan; H.pairPunches = pairPunches; H.nightOf = nightOf; H.ampm = function (t) { var m = toMin(t); if (m == null) return ""; var h = Math.floor(m / 60), r = m % 60; return (h % 12 || 12) + ":" + pad(r) + (h < 12 ? " AM" : " PM"); }; H.otApplied = otApplied; H.wbOn = wbOn; H.otMonth = otMonth; H.KIND_LABEL.ot = "Overtime";
 })(typeof window !== "undefined" ? window : globalThis);
 
 (function (G) {

@@ -807,6 +807,9 @@ export function essApi(ctx) {
       const md = await mastersDoc(); const a = r.app;
       if (a.kind === "leave") { const set = (await one("hrset", "_")) || {}; const H = await q("SELECT data->>'date' AS d FROM records WHERE coll='hols' AND NOT deleted AND (coalesce(data->>'plant','')='' OR data->>'plant'=$1)", [a.plant]); a.days = leaveDaysSrv(a.from, a.to, a.half, HRC.forEmp(set, e), new Set(H.map((x) => x.d)), a.plant); if (!a.days) return json({ error: "Those days are all weekly offs or holidays" }, 400);
         if (a.type === "CO") { const why = coShort(coFor(e, set, (await q(CO_SQL, [String(e.id)])).map((x) => x.data)), a.days); if (why) return json({ error: why }, 400); } }
+      // overtime only before or after the own shift on a working day (owner 2026-12-27); weekly off / holiday open all day (HRC.otInShift)
+      if (a.kind === "ot") { const set = (await one("hrset", "_")) || {}, H = await q("SELECT data->>'date' AS d FROM records WHERE coll='hols' AND NOT deleted AND (coalesce(data->>'plant','')='' OR data->>'plant'=$1)", [a.plant]);
+        const x = HRC.otInShift(a, e, set, new Set(H.map((y) => y.d))); if (x) return json({ error: HRC.otShiftMsg(x) }, 400); }
       const clash = await q("SELECT data FROM records WHERE coll='leaves' AND NOT deleted AND data->>'eid'=$1 AND data->>'kind'=$2 AND data->>'status' IN ('Pending','Approved') AND data->>'from'<=$4 AND coalesce(data->>'to',data->>'from')>=$3", [a.eid, a.kind, a.from, a.to]);
       if (clash.length && a.kind === "leave") return json({ error: `You already have leave LV-${clash[0].data.no} on those days` }, 409);
       if (clash.length && a.kind === "ot") return json({ error: `You already applied for overtime on that day (LV-${clash[0].data.no}). Cancel it first to change the times.` }, 409);
