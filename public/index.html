@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#1d3346">
-<meta name="zt-build" content="2e8a64bac452">
+<meta name="zt-build" content="68399998a55a">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/favicon.png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
@@ -7047,8 +7047,13 @@ const POUT_BY={"":"Weightage",prod:"Production",vmc:"VMC hours",cam:"CAM hours"}
 const poutOnSlip=(e,m)=>{const pl=e.plant||"P1",S=poutSetRec(pl);if(!S||!S.live||(S.from&&m<S.from))return null;const r=poutRec(pl,m);if(!r||!r.ok||!r.ok.per)return null;return r.ok.per[e.id]||{a:0}};
 const poutAdj=(e,m,adj)=>{const q=poutOnSlip(e,m);if(!q)return adj;const o=Object.assign({},adj||{});o.payout=Math.max(0,Math.round(+q.a||0));return o};
 /* log operator name -> employee of that plant (name or other names on the Employee master) */
-function plogNames(pl){const by=new Map();emps.filter(e=>(e.plant||"P1")===pl).forEach(e=>[e.name,...String(e.alias||"").split(",")].forEach(n=>{const k=key(n);if(k&&!by.has(k))by.set(k,e.id)}));return by}
-const plogWho=pl=>{const by=plogNames(pl);return x=>x.op&&empById(x.op)?x.op:by.get(key(x.opn))||""};
+/* a name goes to the working record first (owner 2026-12-27: Maruti Bhosale rejoined as 332, but his production lines went to his old "Left" record E011,
+   so his payout estimate in MY ZT stayed empty); a Left record gets a name only when no working record has it */
+function plogNames(pl){const by=new Map(),L=emps.filter(e=>(e.plant||"P1")===pl),add=e=>[e.name,...String(e.alias||"").split(",")].forEach(n=>{const k=key(n);if(k&&!by.has(k))by.set(k,e.id)});
+  L.filter(e=>(e.status||"Active")!=="Left").forEach(add);L.filter(e=>(e.status||"Active")==="Left").forEach(add);return by}
+/* x = a log line, d = its day: a line saved on a Left record for a day after that person left goes to the working record of the same name */
+const plogWho=pl=>{const by=plogNames(pl),E=new Map(emps.map(e=>[e.id,e]));return(x,d)=>{const o=x.op&&E.get(x.op);if(!o)return by.get(key(x.opn))||"";
+  if((o.status||"Active")==="Left"&&(!o.dol||!d||String(d.date||"")>o.dol)){const n=by.get(key(o.name))||by.get(key(x.opn));if(n&&n!==o.id&&(E.get(n).status||"Active")!=="Left")return n}return x.op}};
 /* VMC machines of a plant (machine master, type VMC, not scrapped), and the master machine a production log line's machine text means.
    The log is typed by hand ("KAFO", "Kafo", "BFW Pro 1", "Chakra") while the master says "KAFO BMC 2015", "BFW BMV PRO 1", "BFW CHACKRA":
    same code or name (case, spaces and dots ignored), one inside the other, all words found, or one letter off in a long word. Only a single match counts. */
@@ -7411,8 +7416,8 @@ function renderPlog(){const B=$("#plogBody");if(!B)return;const H=HC();if(!H||!H
     <datalist id="plogOps">${names.map(n=>`<option value="${esc(n)}">`).join("")}</datalist>
     <div class="row">${ed?open?`<button class="btn" type="button" id="pl-add">+ Add line</button><span style="flex:1"></span><button class="btn primary" type="button" id="pl-save">Save day</button><button class="btn" type="button" id="pl-x">Cancel</button>`:`<button class="btn primary" type="button" id="pl-ed">${rec?"Change this day":"Enter this day"}</button>`:""}${rec&&!open?`<span class="note">Saved by ${esc(rec.by||"")}${rec.file?" from "+esc(rec.file):""}</span>`:""}</div>`;
   const m=plogDay.slice(0,7),who=plogWho(pl),SC=H.plogScores(plogs.filter(x=>x.kind===k),m,pl,who,md),tot=Object.values(SC.by).reduce((a,o)=>a+o[k],0);
-  const GK={};if(k==="gd")plogs.filter(x=>x.kind==="gd"&&(x.plant||"P1")===pl&&String(x.date||"").slice(0,7)===m).forEach(d=>(d.rows||[]).forEach(x=>{const id=who(x);if(!id)return;const q=H.plogKpi(x),g=GK[id]||(GK[id]={rej:0,oee:0,dt:0,n:0});g.rej+=+x.rej||0;g.oee+=q.oee;g.dt+=q.dt;g.n++}));
-  const EF={};plogs.filter(x=>x.kind===k&&(x.plant||"P1")===pl&&String(x.date||"").slice(0,7)===m).forEach(d=>(d.rows||[]).forEach(x=>{const id=who(x);if(!id||!plogHas(k,x))return;const g=EF[id]||(EF[id]={s:0,n:0,h:0,sh:new Set()});if(k==="gd"){g.s+=H.plogKpi(x).oee/100;g.n++}else{g.h+=plogHrs(k,x);g.sh.add(k==="cam"?d.date:d.date+"|"+(x.sh||"Day"))}}));
+  const GK={};if(k==="gd")plogs.filter(x=>x.kind==="gd"&&(x.plant||"P1")===pl&&String(x.date||"").slice(0,7)===m).forEach(d=>(d.rows||[]).forEach(x=>{const id=who(x,d);if(!id)return;const q=H.plogKpi(x),g=GK[id]||(GK[id]={rej:0,oee:0,dt:0,n:0});g.rej+=+x.rej||0;g.oee+=q.oee;g.dt+=q.dt;g.n++}));
+  const EF={};plogs.filter(x=>x.kind===k&&(x.plant||"P1")===pl&&String(x.date||"").slice(0,7)===m).forEach(d=>(d.rows||[]).forEach(x=>{const id=who(x,d);if(!id||!plogHas(k,x))return;const g=EF[id]||(EF[id]={s:0,n:0,h:0,sh:new Set()});if(k==="gd"){g.s+=H.plogKpi(x).oee/100;g.n++}else{g.h+=plogHrs(k,x);g.sh.add(k==="cam"?d.date:d.date+"|"+(x.sh||"Day"))}}));
   const effOf=id=>{const g=EF[id];return!g?null:k==="gd"?(g.n?g.s/g.n:null):(g.sh.size?g.h/(PLOG_EFF[k]*g.sh.size):null)};
   const list=Object.entries(SC.by).map(([id,o])=>[empById(id),o]).filter(x=>x[0]).sort((a,b)=>b[1][k]-a[1][k]),bad=Object.entries(SC.bad);
   const camOver=k!=="cam"?"":(I=>{const L=[];I.used.forEach((u,q)=>{if(!Object.keys(u.day).some(d=>d.slice(0,7)===m))return;const[mk,n]=[q.slice(0,q.indexOf("|")),q.slice(q.indexOf("|")+1)],pn=I.planned(mk,n);if(pn>0&&u.h>pn+1e-9)L.push(`${esc(mk)} ${esc(n)}: ${Math.round(u.h*100)/100} h written, ${pn} h planned (over by ${Math.round((u.h-pn)*100)/100} h)`)});return L.length?`<div class="note" style="color:var(--danger,#b42318);margin-top:8px"><b>Program hours over the plan</b> (VMC roughing + finishing hours of the plate in Project planning):<br>${L.slice(0,30).join("<br>")}${L.length>30?`<br>… ${L.length-30} more`:""}</div>`:""})(plogCamIdx(pl));
@@ -19810,7 +19815,7 @@ function qdData(MS){const t=today(),ck=[DGEN,curPlant||"",MS.join(","),t].join("
   /* gun drilling log: Rejection ₹ of each line goes to the operator's department */
   const ED=new Map(emps.map(e=>[e.id,e.dept||""])),W={};
   plogs.forEach(x=>{if(x.kind!=="gd")return;const pl=x.plant||"P1";if(curPlant&&pl!==curPlant||!inP(x.date))return;const who=W[pl]||(W[pl]=plogWho(pl)),i=mi.get(bk(x.date));
-    (x.rows||[]).forEach(r=>{const v=+r.rej||0;if(!v)return;const id=who(r);const o=g(id?ED.get(id):"");o.rjRs+=v;if(i!=null)o.mRs[i]+=v})});
+    (x.rows||[]).forEach(r=>{const v=+r.rej||0;if(!v)return;const id=who(r,x);const o=g(id?ED.get(id):"");o.rjRs+=v;if(i!=null)o.mRs[i]+=v})});
   const v=[...D.values()];v.forEach(o=>o.L.sort((a,b)=>String(b.date||"").localeCompare(String(a.date||""))||(+b.no||0)-(+a.no||0)));
   IDX["*qd"]={k:ck,v};return v}
 /* one person's department: every department name that is the same department (QC = Quality, Tool room = Toolroom, CAM = Programming…) */

@@ -749,7 +749,7 @@
   function plogScores(days, m, plant, who, macDod) {
     var sc = {}, bad = {}, bp = {}, n = 0; /* bp: points of lines with no name or a name not on the Employee master, by kind */
     (days || []).forEach(function (d) { if (!d || String(d.date || "").slice(0, 7) !== m || (d.plant || "P1") !== (plant || "P1")) return;
-      (d.rows || []).forEach(function (x) { var id = who ? who(x) : x.op, pt = plogPts(d.kind, x, macDod ? macDod(x.mac) : 0); n++;
+      (d.rows || []).forEach(function (x) { var id = who ? who(x, d) : x.op, pt = plogPts(d.kind, x, macDod ? macDod(x.mac) : 0); n++;
         if (!id) { var k = String(x.opn || "(no name)"); bad[k] = (bad[k] || 0) + 1; bp[d.kind] = (bp[d.kind] || 0) + pt; return; }
         var o = sc[id] || (sc[id] = { gd: 0, vmc: 0, cam: 0, rows: 0 }); o[d.kind] += pt; o.rows++; }); });
     return { by: sc, bad: bad, bp: bp, rows: n };
