@@ -206,6 +206,7 @@
      leaves: this employee's applications (any status; only Approved count)  hols: holiday dates  sal: { type: "Monthly"|"Daily", rate }
      upto: last date to count (today); later days are "coming"
      now: the time now ("HH:MM") on upto, to know if someone on a day shift may still come for the group's night shift */
+  var NOOUT_FROM = "2026-12-01";
   function month(m, o) {
     o = o || {}; var set = settings(forEmp(o.set, o.emp)), emp = o.emp || {}, rec = (o.rec && o.rec.d) || {}, hols = o.hols || [], upto = o.upto || "9999-12-31";
     /* the payroll workbook cuts a weekly off or holiday between two absent days (sandwich); from hrset.wbFrom the ERP does the same (owner 2026-12-05,
@@ -229,8 +230,9 @@
       var x = { date: d, st: "", pres: 0, paidLv: 0, unpaid: 0, off: false, late: 0, lv: "", note: "", in: r && r.in || "", out: r && r.out || "" };
       /* an uploaded day (eSSL report) that says A but has an in punch and no out punch: the person came in, the machine just has no
          out punch yet (eSSL marks a single punch absent for some employees). Counted present, marked "No out punch" for HR (owner 2026-12-27).
-         HR's own hand entry of A is kept as it is. */
-      if (st === "A" && r && r.src === "import" && toMin(r.in) != null && toMin(r.out) == null) { st = "P"; x.noOut = 1; }
+         HR's own hand entry of A is kept as it is. Only from December 2026 (the first month not yet paid when this came in), so months
+         already paid, released or used for payout keep their figures. */
+      if (st === "A" && d >= NOOUT_FROM && r && r.src === "import" && toMin(r.in) != null && toMin(r.out) == null) { st = "P"; x.noOut = 1; }
       var ds = PL && PL[d], shift = ds ? toMin(ds.s) : shift0, shEnd = ds ? toMin(ds.e) : shEnd0;
       if (ds) { x.sh = ds; if (r && r.nx) x.nx = 1; }
       if ((emp.doj && d < emp.doj) || (emp.dol && d > emp.dol)) { x.st = "NA"; x.note = "Not on the rolls"; out.push(x); return; }

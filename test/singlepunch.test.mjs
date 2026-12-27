@@ -17,6 +17,9 @@ assert.equal(day(22).st, "A"); assert.ok(!day(22).noOut);
 assert.equal(day(23).st, "A", "HR's own A stays");
 assert.equal(day(24).st, "A", "A with both punches stays");
 assert.equal(day(25).st, "P"); assert.ok(!day(25).noOut);
+// months before December 2026 (already paid) keep the file's A
+const N = H.month("2026-11", { emp: { code: "138" }, rec: { d: { "20": { st: "A", in: "07:46", out: "", src: "import" } } }, hols: [], upto: "2026-11-30" });
+assert.equal(N.days[19].st, "A"); assert.ok(!N.days[19].noOut);
 // the ERP day box and grid show it; the Claude connector says the same
 const app = readFileSync(new URL("../app.html", import.meta.url), "utf8");
 assert.ok(/cx\.noOut\?`<div class="note"[^`]*No out punch/.test(app), "day box note");
