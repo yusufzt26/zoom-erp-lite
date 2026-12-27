@@ -207,6 +207,7 @@
      upto: last date to count (today); later days are "coming"
      now: the time now ("HH:MM") on upto, to know if someone on a day shift may still come for the group's night shift */
   var NOOUT_FROM = "2026-12-01";
+  var LVOFF_FROM = "2026-12-01";
   function month(m, o) {
     o = o || {}; var set = settings(forEmp(o.set, o.emp)), emp = o.emp || {}, rec = (o.rec && o.rec.d) || {}, hols = o.hols || [], upto = o.upto || "9999-12-31";
     /* the payroll workbook cuts a weekly off or holiday between two absent days (sandwich); from hrset.wbFrom the ERP does the same (owner 2026-12-05,
@@ -239,6 +240,10 @@
       if (!off) sum.workDays++;
       var lv = null, sh = null, gp = null;
       L.forEach(function (a) { if (a.kind === "ot" || !covers(a, d)) return; if (a.kind === "short") sh = a; else if (a.kind === "gate") gp = a; else lv = a; });
+      /* a weekly off or holiday inside a leave stays an off day (owner 2026-12-27 "weekly off displayed correctly"): leave days are
+         counted without off days (leaveDays), so the grid showed L on the Thursday and unpaid leave cut it from pay. From December 2026 only,
+         so months already paid keep their figures. HR's own leave code typed on the day still counts as leave. */
+      if (lv && off && d >= LVOFF_FROM && !(r && PAID_LEAVE[code(r.st)]) && !(r && code(r.st) === "LWP")) { lv = null; x.lvOff = 1; }
       if (sh) sum.short++;
       if (gp) sum.gate++;
       if (d > upto) { x.st = "coming"; x.off = off; if (!off) sum.coming++; out.push(x); return; }
