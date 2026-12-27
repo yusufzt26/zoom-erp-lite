@@ -1621,7 +1621,7 @@ document.getElementById("rep-tabs").onclick=e=>{const b=e.target.closest("[data-
 </section>
 <section id="view-pay" class="stack" hidden>
   <div class="panel stack" id="salForm" hidden></div>
-  <div class="panel stack"><div class="row"><h2 class="sec">Salary: full, earned and lost</h2><input type="month" id="sal-mon" aria-label="Month" style="width:auto"><input id="sal-q" placeholder="Search code, name" style="max-width:200px"><span style="flex:1"></span><button class="btn" type="button" id="btn-sal-slips">🖨️ Print all slips</button><button class="btn" type="button" id="btn-sal-rules">PF / ESIC / PT rules</button><button class="btn" type="button" id="btn-sal-imp">Import salaries</button><button class="btn" type="button" id="btn-sal-tpl">Template</button><button class="btn" type="button" id="btn-sal-old" title="Salary actually paid in old months, from your old records">Import old salary paid</button></div>
+  <div class="panel stack"><div class="row"><h2 class="sec">Salary: full, earned and lost</h2><input type="month" id="sal-mon" aria-label="Month" style="width:auto"><input id="sal-q" placeholder="Search code, name" style="max-width:200px"><span style="flex:1"></span><button class="btn" type="button" id="btn-sal-slips">🖨️ Print all slips</button><button class="btn" type="button" id="btn-sal-xl" title="One row per employee with day marks, earnings, deductions, employer cost, UAN and bank: for HR to check and for the PF consultant">📊 Salary sheet (Excel)</button><button class="btn" type="button" id="btn-sal-rules">PF / ESIC / PT rules</button><button class="btn" type="button" id="btn-sal-imp">Import salaries</button><button class="btn" type="button" id="btn-sal-tpl">Template</button><button class="btn" type="button" id="btn-sal-old" title="Salary actually paid in old months, from your old records">Import old salary paid</button></div>
     <div class="kpis" id="salKpi"></div>
     <div id="salSteps"></div>
     <div id="salReady"></div>
@@ -7073,6 +7073,7 @@ function renderSalForm(){const F=$("#salForm");if(!F)return;F.hidden=!salF;if(!s
 $("#salList").addEventListener("click",ev=>{const id=ev.target.dataset.salset;if(id){salF={id};renderSalForm();$("#salForm").scrollIntoView({block:"nearest"})}
   const aj=ev.target.closest("[data-saladj]");if(aj){salF={adj:aj.dataset.saladj};renderSalForm();$("#salForm").scrollIntoView({block:"nearest"});return}
   const sl=ev.target.dataset.salslip;if(sl){const e=empById(sl);if(e)slipPrint([e],salMon)}});
+$("#btn-sal-xl").onclick=()=>salSheetXl();
 $("#btn-sal-slips").onclick=()=>{const L=emps.filter(inPlant).filter(e=>empWorkingIn(e,salMon)&&(salFor(e,salMon)||((salRec(e)||{}).paid||{})[salMon])).sort((a,b)=>String(a.code||"").localeCompare(String(b.code||""),undefined,{numeric:true}));if(!L.length){toast("No salaries set for this month");return}slipPrint(L,salMon)};
 $("#btn-sal-rules").onclick=()=>{salF={rules:1};renderSalForm();$("#salForm").scrollIntoView({block:"nearest"})};
 $("#sal-mon").onchange=e=>{if(/^\d{4}-\d{2}$/.test(e.target.value)){salMon=e.target.value;renderSal()}};$("#sal-q").addEventListener("input",()=>renderSal());
@@ -7841,6 +7842,54 @@ const poutStateOf=(e,m)=>{const pl=e.plant||"P1";return HC().poutState(poutSetRe
 const slipCtx=(e,m)=>({emp:e,trainee:HC().isTrainee(e),canYes:HC().canYes(e),pstate:poutStateOf(e,m),final:!!HC().payDtOf(hrSet(),e.plant||"P1",m)});
 function slipPrint(list,m){const w=window.open("","_blank");if(!w){toast("Allow pop-ups to print");return}const H=HC();
   w.document.write(H.slipDoc(list.map(e=>({sl:empSlip(e,m),emp:e,plant:plantInfo(e.plant||"P1"),payDt:H.payDtOf(hrSet(),e.plant||"P1",m)})).filter(x=>x.sl),{co:"Zoom Technologies",print:true}));w.document.close()}
+/* HR > Salary > 📊 Salary sheet (Excel) (owner 2026-12-27, for the PF consultant and for HR to check the calculation): one row per employee for the month,
+   the same columns in the same order as the old Google-sheet salary register (day marks 1..31, day totals, earnings, deductions, employer cost, UAN / bank / PAN).
+   Money comes from empSlip (the payslip), days from empMonth (the attendance grid), so the sheet, the slip and MY ZT always agree. Only on the Salary page (sal.view / sal.edit). */
+const SALX_DAY=x=>{if(!x)return"";const s=x.st;if(s==="P"&&x.off)return(x.shifts===2?"2":"")+(x.hol?"HP":"WP");if(s==="H")return"HO";if(s==="NM"||s==="coming")return"";return s||""};
+function salSheetRows(L,m){const H=HC(),set=H.settings(hrSet()),nd=H.dim(m),D=H.days(m),r0=v=>Math.round(+v||0);
+  const pick=(A,re)=>(A||[]).filter(x=>re.test(x[0])).reduce((t,x)=>t+r0(x[1]),0);
+  return L.map((e,i)=>{const sl=empSlip(e,m);if(!sl)return null;const R=empMonth(e,m),S=(R&&R.sum)||{},dm={};(R&&R.days||[]).forEach(x=>dm[x.date]=x);
+    const cd=D.map(d=>SALX_DAY(dm[d])),n=k=>cd.filter(c=>c===k).length,na=n("NA"),coming=(R&&R.days||[]).filter(x=>x.st==="coming").length;
+    const payD=sl.reg?+sl.days.payable||0:Math.max(0,nd-na-(S.absent||0)-(S.lwp||0)-(S.half||0)/2-(S.lateCutDays||0)-coming);
+    const sp=x=>{x=r0(x);const b=r0(x*set.basicPct/100),h=r0(x*set.hraPct/100);return[b,h,x-b-h]},base=sl.base||sp(sl.full),earn0=sl.earn||sp(sl.pay),earn=earn0,lww=pick(sl.adds,/^Leave With Wages/),pout=pick(sl.adds,/^Payout/),ot=sl.ot?r0(sl.ot.amt):0,kz=(sl.extra||[]).reduce((t,x)=>t+r0(x[1]),0);
+    const pf=pick(sl.ded,/^PF/),esi=pick(sl.ded,/^ESIC/),bonusFull=r0(set.bonus);
+    /* employer cost as in the old sheet: PF (pfEr %) of earned basic up to the ceiling, ESIC (esiEr %) of gross rounded up, gratuity (gratPct %) of earned basic, bonus for the days paid */
+    const pfEr=pf?r0(Math.min(earn[0],set.pfErCeil||Infinity)*set.pfEr/100):0,esiEr=esi?Math.ceil(sl.gross*set.esiEr/100):0,grat=r0(earn[0]*set.gratPct/100),bonus=nd?r0(bonusFull*Math.min(payD,nd)/nd):0;
+    const ctc=sl.gross+pfEr+esiEr+grat+bonus,full=r0(sl.full),bF=base[0];
+    const fLww=set.lwwDays?r0(full/nd*set.lwwDays):0,fPf=pf?r0(Math.min(bF,set.pfErCeil||Infinity)*set.pfEr/100):0,fEsi=esi?Math.ceil(full*set.esiEr/100):0,fGr=r0(bF*set.gratPct/100),fTot=full+fLww+fPf+fEsi+fGr+bonusFull;
+    const o={"Sr No":i+1,"Month":monName(m),"Empl No":e.code||"","Employee Name":e.name||"","Gender":e.gender||"","Category":e.etype||"","Plant":e.plant||"","Department":e.dept||"","DOB":dmy(e.dob||""),"DOJ":dmy(e.doj||"")};
+    D.forEach((d,k)=>o[dmy(d).slice(0,5)]=cd[k]);
+    Object.assign(o,{"Total P":n("P"),"Total WO":n("WO"),"Total WO for Slip":n("WO")+n("WP")+n("2WP"),"Total HO for Slips":n("HO")+n("HP")+n("2HP"),"Total A (LOP)":n("A")+n("LWP"),"Total L":n("L"),"Total HD":n("HD"),"Total HO":n("HO"),
+      "Total WP":n("WP"),"Total HP":n("HP"),"Total 2WP":n("2WP"),"Total 2HP":n("2HP"),"Late cut (days)":S.lateCutDays||0,"Total Days":nd,"Total Pay Days":payD,"Total Days for Payout":S.workDays||0,"Actual Days for Payout":(S.present||0)+(S.half||0)/2+(S.offShifts||0),
+      "Gross Payable Salary":sl.type==="Daily"?`${sl.rate} / day`:full,"Basic/ Stipend":base[0],"HRA":base[1],"Duty Allowance":base[2],"Actual Basic":earn[0],"Actual HRA":earn[1],"Actual Duty Allowance":earn[2],"Leave With Wages":lww,
+      "Monthly Actual Gross Pay":earn[0]+earn[1]+earn[2]+lww,"OT Amount":ot,"Payout":pout,"Any other Addition 1":pick(sl.adds,/Addition 1/),"Any Other Addition 2":pick(sl.adds,/Addition 2/),"Kaizen rewards":kz,"Total Gross Earnings":sl.gross,
+      "PT Deduction":pick(sl.ded,/^Professional tax/),"PF Deduction":pf,"ESI Deduction":esi,"Canteen":pick(sl.ded,/^Canteen/),"Advance (Loan)":pick(sl.ded,/advance/i),"TDS (if any)":pick(sl.ded,/^TDS/),"Any other Deduction 1":pick(sl.ded,/Deduction 1/),
+      "Any Other Deduction 2":pick(sl.ded,/Deduction 2|^Other deductions|^Deductions$/),"Total Deductions":sl.dedSum,"Net Pay":sl.net,"PF Employer":pfEr,"ESI Employer":esiEr,"Gratuity":grat,"Bonus":bonus,"CTC":ctc,"CTC for Payout":ctc-pout,"Fixed CTC":r0(sl.ctc),
+      "UAN Number":e.uan||"","ESI Number":e.esic||"","Account Number":e.bank||"","IFSC Code":e.ifsc||"","PAN Number":e.pan||"","Loan Balance":r0(sl.advLeft),"Annual CTC":fTot*12,
+      "LWW (full month)":fLww,"PF (full month)":fPf,"ESI (full month)":fEsi,"Gratuity (full month)":fGr,"Bonus (full month)":bonusFull,"Total CTC":fTot,
+      "To check":[sl.reg?"From salary paid upload":"",...(sl.miss||[]).map(x=>x[1])].filter(Boolean).join("; ")});
+    return o}).filter(Boolean)}
+async function salSheetXl(){if(!window.XLSX){toast("Excel tools did not load. Check the connection and reload.");return}
+  const m=salMon,L=emps.filter(inPlant).filter(e=>empWorkingIn(e,m)&&(salFor(e,m)||((salRec(e)||{}).paid||{})[m])).sort((a,b)=>String(a.code||"").localeCompare(String(b.code||""),undefined,{numeric:true}));
+  if(!L.length){toast("No salaries set for this month");return}
+  const rows=salSheetRows(L,m);if(!rows.length){toast("No salaries worked out for this month");return}
+  const hd=Object.keys(rows[0]),money=hd.slice(hd.indexOf("Basic/ Stipend"),hd.indexOf("Fixed CTC")+1).concat(["Loan Balance","Annual CTC","LWW (full month)","PF (full month)","ESI (full month)","Gratuity (full month)","Bonus (full month)","Total CTC"]);
+  const tot={"Employee Name":`Total (${rows.length})`};money.forEach(h=>tot[h]=rows.reduce((t,r)=>t+(typeof r[h]==="number"?r[h]:0),0));
+  const ws=XLSX.utils.json_to_sheet(rows.concat([tot]),{header:hd});ws["!cols"]=hd.map(h=>({wch:/^\d\d\/\d\d$/.test(h)?4:Math.min(28,Math.max(7,h.length+1))}));ws["!freeze"]={xSplit:4,ySplit:1};
+  const s=HC().settings(hrSet()),how=[["How this sheet is worked out (same figures as the payslip and MY ZT)"],[""],
+    ["Day marks","P present · HD half day · A absent (incl. sandwich rule) · L paid leave · LWP unpaid leave · WO weekly off · HO holiday · WP / HP worked on weekly off / holiday · 2WP / 2HP two shifts · NA not on the rolls · blank not marked yet"],
+    ["Total Pay Days","Days in month − not on rolls − A − LWP − HD ÷ 2 − late cut days (days still to come are not paid)"],
+    ["Total / Actual Days for Payout","Working days of the month / P + HD ÷ 2 + shifts worked on off days (as on HR > Payout)"],
+    ["Basic / HRA / Duty",`${s.basicPct}% / ${s.hraPct}% / the rest of the salary; Actual = the same split of the earned pay`],
+    ["Leave With Wages",`Earned pay ÷ days in month × ${s.lwwDays}`],
+    ["PF Deduction",`${s.pfRate}% of earned basic up to ₹${s.pfCeil} (only when PF is ticked; trainees none)`],
+    ["ESI Deduction",`${s.esicRate}% of gross earnings when the salary is up to ₹${s.esicLimit}`],
+    ["PT","Slab: men above ₹10,000 ₹200 (₹7,501–10,000 ₹175), women above ₹25,000 ₹200, February ₹300"],
+    ["PF Employer",`${s.pfEr}% of earned basic up to ₹${s.pfErCeil}`],["ESI Employer",`${s.esiEr}% of gross earnings, rounded up`],["Gratuity",`${s.gratPct}% of earned basic`],["Bonus",`₹${s.bonus} a month × pay days ÷ days in month`],
+    ["CTC","Total Gross Earnings + PF Employer + ESI Employer + Gratuity + Bonus; CTC for Payout = CTC − Payout"],["Fixed CTC","As on the payslip: imported Fixed CTC, else worked out"],
+    ["Full month columns","Same rules on the full monthly salary; Annual CTC = Total CTC × 12"],["To check","What the payslip still marks as missing or not final (UAN, PAN, days not marked, overtime not final, payout, canteen)"]];
+  const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,"Salary sheet");const wh=XLSX.utils.aoa_to_sheet(how);wh["!cols"]=[{wch:28},{wch:120}];XLSX.utils.book_append_sheet(wb,wh,"How worked out");
+  XLSX.writeFile(wb,`Salary-sheet-${curPlant?plantName(curPlant)+"-":""}${m}.xlsx`);toast(`Salary sheet: ${rows.length} employees, ${monName(m)}. Keep this file private.`)}
 
 /* ---------- Maintenance: machine master (collection "macs") and maintenance requests (collection "mreqs") ----------
    Anyone signed in can report a breakdown or a problem. The maintenance team (right mnt.edit) gets a pop-up, a count on the menu,
