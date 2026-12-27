@@ -226,12 +226,14 @@ export async function callTool(q, name, a = {}, ctx = {}) {
     const lvOf = new Map(lv.map((x) => [String(x.data.eid), x.data]));
     const day = dt.slice(8, 10), WORD = { P: "Present", A: "Absent", HD: "Half day", L: "Leave", LWP: "Leave without pay", WO: "Weekly off", H: "Holiday", CL: "Casual leave", SL: "Sick leave", EL: "Earned leave", CO: "Comp off" };
     const rows = emps.map((e) => { const r = att.get(String(e.id)) || att.get(String(e.code)); const x = r && r.d && r.d[day]; const l = lvOf.get(String(e.id));
-      /* an uploaded A with an in punch and no out punch counts present, as on the ERP attendance page (HRC.month, owner 2026-12-27) */
-      const noOut = !!(dt >= "2026-12-01" && x && x.st === "A" && x.src === "import" && x.in && !x.out), st = noOut ? "P" : x && x.st ? x.st : "";
-      return { name: e.name, code: e.code || "", dept: e.dept || "", plant: e.plant || "", mark: st ? (WORD[st] || st) + (noOut ? " (no out punch)" : "") : "No mark", in: (x && x.in) || "", out: (x && x.out) || "",
+      /* missed punch (owner 2026-12-27, as HRC.month): only an in or only an out punch on a finished day = Absent. Without the shifts here,
+         a day counts as finished from the day before yesterday (IST); HR's hand entry stays */
+      const done = dt >= "2026-12-01" && dt <= new Date(Date.now() + 5.5 * 36e5 - 2 * 864e5).toISOString().slice(0, 10);
+      const miss = done && x && (x.src === "import" || x.src === "bio") && ["P", "HD", "A", ""].includes(x.st || "") && !x.in !== !x.out ? (x.in ? "out" : "in") : "", st = miss ? "A" : x && x.st ? x.st : "";
+      return { name: e.name, code: e.code || "", dept: e.dept || "", plant: e.plant || "", mark: st ? (WORD[st] || st) + (miss ? ` (missed ${miss} punch)` : "") : "No mark", in: (x && x.in) || "", out: (x && x.out) || "",
         leave: l ? `${l.type || "L"} ${l.status || ""}${l.days ? " (" + l.days + " d)" : ""}`.trim() : "" }; });
     const cnt = {}; rows.forEach((x) => { cnt[x.mark] = (cnt[x.mark] || 0) + 1; });
-    const show = a.show === "all" ? rows : rows.filter((x) => ["Absent", "No mark", "Leave without pay"].includes(x.mark) || x.leave || /leave/i.test(x.mark));
+    const show = a.show === "all" ? rows : rows.filter((x) => ["Absent", "No mark", "Leave without pay"].includes(x.mark) || /^Absent /.test(x.mark) || x.leave || /leave/i.test(x.mark));
     return { date: dt, employees: rows.length, counts: cnt, rows: show.sort((x, y) => (x.plant + x.dept + x.name).localeCompare(y.plant + y.dept + y.name)),
       note: "'No mark' = nothing entered or punched yet for that day. Leave column = a leave application covering the day (any status)." };
   }
