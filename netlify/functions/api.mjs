@@ -964,9 +964,14 @@ export default async (req, context) => {
         }
         // a users list with no Admin would lock everyone out of Users & rights: keep the person saving it as Admin
         if (coll === "masters" && admin && !c.deleted && c.data && typeof c.data === "object" && !anyAdmin(c.data)) c.data = withAdmin(c.data, me);
+        // a new numbered document: written only if no live record has that number. One statement, so two people saving the same
+        // number at the same moment cannot both pass a check and the second overwrite the first (request 436, 2026-12-26)
         if (c.isNew) {
-          const ex = await q("SELECT rev FROM records WHERE coll=$1 AND id=$2 AND NOT deleted", [coll, id]);
-          if (ex[0]) { results.push({ coll, id, conflict: true }); continue; }
+          const r = await q(HIST(`INSERT INTO records(coll,id,data,deleted,rev,created_rev,updated_by) VALUES($1,$2,$3,$4,nextval('rev_seq'),currval('rev_seq'),$5)
+          ON CONFLICT (coll,id) DO UPDATE SET data=EXCLUDED.data,deleted=EXCLUDED.deleted,rev=EXCLUDED.rev,updated_at=NOW(),updated_by=EXCLUDED.updated_by WHERE records.deleted`),
+            [coll, id, c.deleted ? null : JSON.stringify(c.data ?? null), !!c.deleted, me]);
+          if (!r[0]) { results.push({ coll, id, conflict: true }); continue; }
+          results.push({ coll, id, rev: Number(r[0].rev), created_rev: Number(r[0].created_rev) }); continue;
         }
         const r = await q(HIST(`INSERT INTO records(coll,id,data,deleted,rev,created_rev,updated_by) VALUES($1,$2,$3,$4,nextval('rev_seq'),currval('rev_seq'),$5)
           ON CONFLICT (coll,id) DO UPDATE SET data=EXCLUDED.data,deleted=EXCLUDED.deleted,rev=EXCLUDED.rev,updated_at=NOW(),updated_by=EXCLUDED.updated_by`),
