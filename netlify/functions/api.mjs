@@ -29,7 +29,7 @@ const COLLS = new Set(["reqs", "saved", "grns", "pays", "rgps", "slips", "delete
 // mrimg: maintenance request photos, the same way (/api/mrimg); written only through /api/mrimg and the phone app, never through sync.
 const PRIVATE = { sal: { view: "sal.view", edit: "sal.edit", msg: "Only HR or the Admin can change salaries" }, adv: { view: "adv.view", edit: "adv.edit", hod: true, msg: "Only HR, the Admin or the employee's HOD can change a salary advance" }, fb: { view: "fb.view", edit: "fb.edit", msg: "Only HR, the Director or the Admin can see feedback" },
   // payout: HR of the plant, the Director and the Admin see it; only the Director (and the Admin) change or approve it (owner 2026-12-03).
-  // Its settings (live switch) also HR of the plant: poutSetOK (owner 2026-12-05)
+  // Its settings (Rules, live switch, Show to employees) too: HR of both plants only views them (owner 2026-12-27), poutSetOK
   pout: { view: "sal.view", edit: "pout.none", dir: true, msg: "Only the Director can change or approve the payout" } };
 // HR records (employees, cash book, attendance, leave, salary, advances, kaizen, feedback, notices, holidays): only the Admin may delete them
 // Daily production log: entry is a user right per log (gundrill / VMC / CAM) and per plant (owner 2026-12-03: "we can assign it to any user", "diffrent for both plant").
@@ -42,12 +42,13 @@ export function plogWriteOK(u, rec, id) {
   const parts = String(id || "").split("|"), k = (rec && rec.kind) || parts[0], pl = (rec && rec.plant) || parts[1] || "P1", r = PLOG_R[k];
   return [r && r + ".create", r && r + ".edit", "prod.create", "prod.edit", "sal.edit"].filter(Boolean).some((x) => hrHasIn(u, x, pl));
 }
-// payout settings (record "set-<plant>": the live switch, the month it starts, the MY ZT estimate and the rule figures): the Director, the Admin or HR of
-// that plant (salary edit right there) may change them, no one else (owner 2026-12-05: "ONLY DIRECTOR OR HR, OR ADMIN"). Month figures and approvals stay Director / Admin.
+// payout settings (record "set-<plant>": the live switch, the month it starts, the MY ZT estimate, the rule figures, fixed expenses): only the Director or the Admin
+// may change them. HR of both plants only views them (owner 2026-12-27: "PAYOUT DETAILS SHOULD BE ONLY VIEW FOR BOTH PLANT HR, EVEN IN THE RULES PAGE";
+// until then HR of the plant could, owner 2026-12-05). Month figures and approvals were always Director / Admin.
 export function poutSetOK(u, c) {
   if (!u || !c || c.deleted) return false; const m = /^set-(.+)$/.exec(String(c.id || "")); if (!m) return false;
   if (c.data && c.data.plant && c.data.plant !== m[1]) return false;
-  return u.role === "Admin" || u.role === "Director" || hrHasIn(u, "sal.edit", m[1]);
+  return u.role === "Admin" || u.role === "Director";
 }
 const PLOG_MSG = "You do not have the right to enter this production log in this plant";
 const HR_NODEL = new Set(["cash", "emps", "att", "leaves", "lvbal", "hols", "hrset", "sal", "adv", "kz", "fb", "ntc", "pcr", "pout"]);
