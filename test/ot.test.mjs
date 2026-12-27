@@ -79,7 +79,7 @@ assert.ok(app.includes("store.set(\"hrset\",Object.assign({},hrSet(),{otPay:v"))
 const otP = (v) => { const m = app.match(/const otParse=(v=>\{[^\n]*?\});\n/); return eval(m[1])(v); };
 assert.deepEqual(["1:40", "01:40", "1.40", "1.5", "90m", "0", "", "abc", "1:75"].map(otP), [100, 100, 100, 90, 90, 0, null, null, null]);
 assert.ok(my.includes('const KL={leave:"Leave",short:"Short leave",gate:"Gate pass",ot:"Overtime"}'));
-assert.ok(my.includes('if(a.kind==="ot")return trail(') && my.includes('["HR checked punch"') && my.includes("Final overtime:"));
+assert.ok(my.includes('if(a.kind==="ot"){const dl=a.status==="Deleted";return trail(') && my.includes('["HR checked punch"') && my.includes("Final overtime:"));
 
 if (!process.env.ZPO_DB_URL) { console.log("ot: pure parts ok; API skipped (set ZPO_DB_URL to a test database)"); process.exit(0); }
 // ---------- through the API: apply in MY ZT, HOD approves in the ERP, HR is told, HR saves the final time ----------
