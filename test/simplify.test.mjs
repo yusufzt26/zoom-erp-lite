@@ -23,7 +23,7 @@ has("poQFok(s)&&lfOk(", "PO list filters by the picked tab");
 // 4. To approve
 has('MNAV[0][1].push(["todo","✅","To approve"])', "To approve in the menu under Home");
 has("function todoItems()", "one list of approvals");
-for (const k of ['k:"req"', 'k:"po"', 'k:"lv"', 'k:"adv"', 'k:"pcr"', 'k:"mnt"', 'k:"kz"', 'k:"qc"']) has(k, "To approve includes " + k);
+for (const k of ['k:"req"', 'k:"po"', 'leave:"lv",short:"sl",gate:"gp",ot:"ot"', 'k:"ot"', 'k:"adv"', 'k:"pcr"', 'k:"mnt"', 'k:"kz"', 'k:"qc"']) has(k, "To approve includes " + k);
 has("cnt.todo=todoItems().length", "red count on To approve");
 // 6. Home quick buttons for HR, QC and Maintenance
 has('["mnt","🛠️","Report breakdown","Machine stopped or a problem","mr"]', "Report breakdown quick button");

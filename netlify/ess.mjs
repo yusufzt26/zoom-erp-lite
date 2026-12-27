@@ -260,6 +260,18 @@ export function mjobHold(s, a) {
 export const holdWhy = (v) => { const w = String(v || "").replace(/\s+/g, " ").trim().slice(0, 200); return w.length >= 3 ? w : ""; };
 // an operator's Done the HOD sent back (s.opBack = that Done's time) does not count: the job is running again
 const dnOk = (s, a) => !!(a && a.dn) && !(s && s.opBack && s.opBack === a.dn.at);
+// the first earlier step of the same plate that is still open in the plan, "" when none (owner 2026-12-27: ZT2444 Assembly was started on the
+// Tool Room shop PC while every earlier step of the plate was open). Plate steps follow the plan's order; Bench work starts after gun drilling
+// OR VMC finishing, whichever is done first (owner 2026-12-22). Only a warning: the person can still start after saying yes.
+export function stepWait(S, s) {
+  if (!s || s.g !== "op" || !ukey(s.plate) || !Array.isArray(S)) return "";
+  const pl = ukey(s.plate), P = S.filter((x) => x && x.g === "op" && ukey(x.plate) === pl), i = P.findIndex((x) => String(x.id) === String(s.id)); if (i < 1) return "";
+  const dn = (x) => !!x.done && x.done !== "false", B0 = P.slice(0, i), orOne = (x) => /gun\s*drill|vmc\s*finish/i.test(String(x.op || ""));
+  let B = B0.filter((x) => !dn(x));
+  // with one of the two done, the other and its programming (Finishing programming feeds VMC finishing) are not waited for (ZT2407 bench, 2026-12-27)
+  if (/^\s*bench\s*work/i.test(String(s.op || "")) && B0.some((x) => orOne(x) && dn(x))) B = B.filter((x) => !orOne(x) && !/finish\w*\s*program/i.test(String(x.op || "")));
+  return B.length ? String(B[0].op || "an earlier step") : "";
+}
 export function mjobState(s, a) { if (s && s.done) return "done"; if ((s && s.opDone) || dnOk(s, a)) return "said"; if ((s && s.st) || (a && a.st)) return "run"; return ""; }
 
 export const PG_OFF = "This is turned off for you in MY ZT. Speak to HR.";
@@ -504,12 +516,20 @@ export function essApi(ctx) {
         const [PS, AS] = await Promise.all([
           q(`SELECT r.id AS p, s FROM records r, jsonb_array_elements(CASE WHEN jsonb_typeof(r.data->'steps')='array' THEN r.data->'steps' ELSE '[]'::jsonb END) s
             WHERE r.coll='plans' AND NOT r.deleted AND coalesce(r.data->>'plant','P1')=$1 AND coalesce(r.data->>'shut','') IN ('','false') AND s->>'mac'=ANY($2)
-              AND coalesce(s->>'st','')>=$3 AND coalesce(s->>'done','') IN ('','false') AND coalesce(s->>'hold','') IN ('','false') AND s->'opDone' IS NULL`, [pl, macs, wk]),
+              AND (coalesce(s->>'st','')>=$3 OR jsonb_typeof(s->'gt')='object') AND coalesce(s->>'done','') IN ('','false') AND coalesce(s->>'hold','') IN ('','false') AND s->'opDone' IS NULL`, [pl, macs, wk]),
           q("SELECT data FROM records WHERE coll='opj' AND NOT deleted AND id LIKE 'a|%' AND data->>'mac'=ANY($1) AND data->>'date'>=$2", [macs, wk]),
         ]);
-        const C = PS.filter((r) => r.s && r.s.id).map((r) => ({ p: String(r.p), pl: String(r.s.plate || ""), op: String(r.s.op || ""), h: +r.s.hrs || 0, sid: String(r.s.id), mac: String(r.s.mac) }))
+        // 📌 given for today by the HOD (s.gt, owner 2026-12-27 "same thing for machine load plan"): on the card of its machine whatever its planned day,
+        // after the running jobs, in the HOD's order; stays until done or taken back. Not started yet = not a carried job.
+        const G = PS.filter((r) => r.s && r.s.id && !r.s.st && r.s.gt && typeof r.s.gt === "object").sort((a, b) => (a.s.pri ?? 999) - (b.s.pri ?? 999) || String(a.s.ps || "").localeCompare(String(b.s.ps || "")));
+        const C = PS.filter((r) => r.s && r.s.id && r.s.st).map((r) => ({ p: String(r.p), pl: String(r.s.plate || ""), op: String(r.s.op || ""), h: +r.s.hrs || 0, sid: String(r.s.id), mac: String(r.s.mac) }))
           .concat(AS.map((r) => r.data).filter((a) => a && a.sid && a.st && !a.dn).map((a) => ({ p: String(a.p), pl: String(a.pl || ""), op: String(a.op || ""), h: +a.h || 0, sid: String(a.sid), mac: String(a.mac) })));
         C.forEach((j) => { if (have.has(j.sid)) return; have.add(j.sid); const v = R.vis.find((x) => x.mac === j.mac); if (v) v.J.unshift({ ...j, kept: 1, carry: 1 }); });
+        const gi = new Map();
+        G.forEach(({ p, s }) => { const sid = String(s.id), v = R.vis.find((x) => x.mac === String(s.mac)); if (!v) return;
+          const run = (j) => j.carry || j.kept, at = gi.has(v) ? gi.get(v) : v.J.filter(run).length;
+          if (have.has(sid)) { const k = v.J.findIndex((j) => j.sid === sid); if (k < 0) return; const [j] = v.J.splice(k, 1); j.gt = String(s.gt.by || "HOD"); v.J.splice(Math.min(at, v.J.length), 0, j); gi.set(v, at + 1); return; }
+          have.add(sid); v.J.splice(Math.min(at, v.J.length), 0, { p: String(p), pl: String(s.plate || ""), op: String(s.op || ""), h: +s.hrs || 0, sid, gt: String(s.gt.by || "HOD") }); gi.set(v, at + 1); });
       }
     }
     const sids = [], pids = new Set(); R.vis.forEach((v) => v.J.forEach((j) => { if (j.sid) { sids.push(j.sid); pids.add(String(j.p).toUpperCase()); } }));
@@ -589,16 +609,22 @@ export function essApi(ctx) {
     const g = G.get(String(e.id)); if (!g.ok) return { error: g.why };
     return { e, E };
   }
-  // plan steps with the person's name (tool room, drilling, QC, grinding, CAM...): open, not on hold, late or due by tomorrow, or already started
+  // plan steps with the person's name (tool room, drilling, QC, grinding, CAM...): open, not on hold, late or due by tomorrow, already started,
+  // or given for today by the HOD (s.gt, 📌 Give today on the HOD board, owner 2026-12-27: ZT2407 bench work planned 3 Jan was put at priority 4-11
+  // for SANDIP SONWANE but did not show). In the HOD's order (s.pri), started first. The planned dates are not changed.
   async function shopSteps(e, E, skip) {
     const t = todayIST(), lim = new Date(Date.parse(t + "T00:00:00Z") + 864e5).toISOString().slice(0, 10), pl = e.plant || "P1";
     const R = await q(`SELECT r.id AS p, s FROM records r, jsonb_array_elements(CASE WHEN jsonb_typeof(r.data->'steps')='array' THEN r.data->'steps' ELSE '[]'::jsonb END) s
       WHERE r.coll='plans' AND NOT r.deleted AND coalesce(r.data->>'plant','P1')=$1 AND coalesce(r.data->>'shut','') IN ('','false') AND coalesce(s->>'who','')<>''
-        AND coalesce(s->>'done','') IN ('','false') AND coalesce(s->>'hold','') IN ('','false') AND (coalesce(s->>'st','')<>'' OR coalesce(s->>'ps','')<=$2)`, [pl, lim]);
+        AND coalesce(s->>'done','') IN ('','false') AND coalesce(s->>'hold','') IN ('','false') AND (coalesce(s->>'st','')<>'' OR jsonb_typeof(s->'gt')='object' OR (coalesce(s->>'ps','')<>'' AND s->>'ps'<=$2))`, [pl, lim]);
     const L = R.filter((r) => r.s && r.s.id && !skip.has(String(r.s.id)) && whoIs(r.s.who, e, E)).map((r) => ({ p: String(r.p), sid: String(r.s.id), pl: String(r.s.plate || ""), op: String(r.s.op || ""), mac: String(r.s.mac || ""), h: +r.s.hrs || 0, ps: r.s.ps || "", pe: r.s.pe || "", s: r.s }))
       .sort((a, b) => String(a.s.st ? "0" : "1").localeCompare(b.s.st ? "0" : "1") || (a.s.pri ?? 999) - (b.s.pri ?? 999) || String(a.ps).localeCompare(String(b.ps))).slice(0, 40);
     const AC = L.length ? new Map((await q("SELECT data FROM records WHERE coll='opj' AND NOT deleted AND id=ANY($1)", [L.map((x) => "a|" + x.sid)])).map((r) => [String(r.data.sid), r.data])) : new Map();
-    return L.map(({ s, ...x }) => { const a = AC.get(x.sid), st = mjobState(s, a), hold = st === "run" ? mjobHold(s, a) : null; return { ...x, st, ...(hold ? { hold } : {}), late: !!(x.pe && x.pe < t), act: st === "said" ? (a && a.dn && a.dn.act) || (s.opDone && s.opDone.act) || "" : "" }; });
+    // the plate's earlier steps (only the fields stepWait needs), to warn before a step is started while they are still open (owner 2026-12-27, ZT2444)
+    const SP = L.length ? new Map((await q(`SELECT r.id AS p, jsonb_agg(jsonb_build_object('id',x.s->'id','op',x.s->'op','plate',x.s->'plate','g',x.s->'g','done',x.s->'done') ORDER BY x.o) AS ss
+        FROM records r, jsonb_array_elements(CASE WHEN jsonb_typeof(r.data->'steps')='array' THEN r.data->'steps' ELSE '[]'::jsonb END) WITH ORDINALITY x(s,o)
+        WHERE r.coll='plans' AND NOT r.deleted AND r.id=ANY($1) GROUP BY r.id`, [[...new Set(L.map((x) => x.p))]])).map((r) => [String(r.p), r.ss || []])) : new Map();
+    return L.map(({ s, ...x }) => { const a = AC.get(x.sid), st = mjobState(s, a), hold = st === "run" ? mjobHold(s, a) : null, wait = st ? "" : stepWait(SP.get(x.p), s); return { ...x, st, ...(hold ? { hold } : {}), ...(wait ? { wait } : {}), ...(s.gt && typeof s.gt === "object" ? { gt: String(s.gt.by || "HOD") } : {}), late: !!(x.pe && x.pe < t), act: st === "said" ? (a && a.dn && a.dn.act) || (s.opDone && s.opDone.act) || "" : "" }; });
   }
   // the department's figures for the graphs under the names (floorDash), read once a minute per plant + department; the own page reuses them
   async function shopDash(u, E0) {
@@ -658,6 +684,7 @@ export function essApi(ctx) {
       if (!job) return json({ error: "This job is not yours in this shift any more. Tap Refresh." }, 400);
       if (job.st === "done") return json({ error: "Your HOD has already marked this job done." }, 400);
       if (act === "start" && job.st && !job.hold) return json({ error: "Already started." }, 400);
+      if (act === "start" && job.wait && !b.anyway) return json({ error: `${job.wait} of this plate is not done yet in the plan. Ask your HOD before you start.`, wait: job.wait }, 409);
       if (act === "hold" && (job.st !== "run" || job.hold)) return json({ error: job.hold ? "Already on hold." : "Start the job first." }, 400);
       await opjPut(e, job, slot, act, b, `${u.name} for ${label(e)}`, u.name);
       FLOOR_C.delete((u.plant || "P1") + "|" + ukey(u.dept)); // the graphs show the press at once on this PC
@@ -666,6 +693,14 @@ export function essApi(ctx) {
     return json({ error: "Not found" }, 404);
   }
 
+  // the missed punch of one employee on date d ("in" / "out", "" if none), as HRC.month works it out with the shifts and the time now
+  async function missOn(e, d) {
+    if (!d || d > todayIST()) return ""; const m = d.slice(0, 7), n = HRC.addMon(m, 1);
+    const [set, rec, nx] = await Promise.all([one("hrset", "_"), Promise.all([one("att", attId(e.code, m)), one("bio", attId(e.code, m))]).then(([a, b]) => HRC.withBio(a, b)),
+      Promise.all([one("att", attId(e.code, n)), one("bio", attId(e.code, n))]).then(([a, b]) => HRC.withBio(a, b))]);
+    const R = HRC.month(m, { emp: e, rec, next: nx, hols: [], set: set || {}, upto: todayIST(), now: nowHMIST() }), x = R && R.days[+d.slice(8) - 1];
+    return (x && x.miss) || "";
+  }
   async function me(e, m) {
     const md = await mastersDoc(); const y = m.slice(0, 4);
     const [set, att, lv, bal, hols, sal, macs, mr, adv, kz, gadv, ntc, stp, cp, attNext, pset, prec, pest] = await Promise.all([
@@ -772,9 +807,14 @@ export function essApi(ctx) {
       const md = await mastersDoc(); const a = r.app;
       if (a.kind === "leave") { const set = (await one("hrset", "_")) || {}; const H = await q("SELECT data->>'date' AS d FROM records WHERE coll='hols' AND NOT deleted AND (coalesce(data->>'plant','')='' OR data->>'plant'=$1)", [a.plant]); a.days = leaveDaysSrv(a.from, a.to, a.half, HRC.forEmp(set, e), new Set(H.map((x) => x.d)), a.plant); if (!a.days) return json({ error: "Those days are all weekly offs or holidays" }, 400);
         if (a.type === "CO") { const why = coShort(coFor(e, set, (await q(CO_SQL, [String(e.id)])).map((x) => x.data)), a.days); if (why) return json({ error: why }, 400); } }
+      // overtime only before or after the own shift on a working day (owner 2026-12-27); weekly off / holiday open all day (HRC.otInShift)
+      if (a.kind === "ot") { const set = (await one("hrset", "_")) || {}, H = await q("SELECT data->>'date' AS d FROM records WHERE coll='hols' AND NOT deleted AND (coalesce(data->>'plant','')='' OR data->>'plant'=$1)", [a.plant]);
+        const x = HRC.otInShift(a, e, set, new Set(H.map((y) => y.d))); if (x) return json({ error: HRC.otShiftMsg(x) }, 400); }
       const clash = await q("SELECT data FROM records WHERE coll='leaves' AND NOT deleted AND data->>'eid'=$1 AND data->>'kind'=$2 AND data->>'status' IN ('Pending','Approved') AND data->>'from'<=$4 AND coalesce(data->>'to',data->>'from')>=$3", [a.eid, a.kind, a.from, a.to]);
       if (clash.length && a.kind === "leave") return json({ error: `You already have leave LV-${clash[0].data.no} on those days` }, 409);
       if (clash.length && a.kind === "ot") return json({ error: `You already applied for overtime on that day (LV-${clash[0].data.no}). Cancel it first to change the times.` }, 409);
+      // missed punch (owner 2026-12-27): no overtime for a day with only an in or only an out punch, until HR corrects the day
+      if (a.kind === "ot") { const mp = await missOn(e, a.from); if (mp) return json({ error: missMsg(mp, a.from) }, 400); }
       const at = new Date().toISOString();
       Object.assign(a, { hod: hodFor(md, e), status: "Pending", at, by: "self", hodOk: null, hrOk: null, log: [{ st: "Applied", by, at }] });
       // leave for today or tomorrow (owner 2026-12-11): the employee must call the HOD first; the HOD ticks "Spoke on call" to approve
@@ -1177,5 +1217,7 @@ export function leaveDaysSrv(from, to, half, set, hols, plant) {
   return n;
 }
 // India time, for "today" and "down since"
+export const nowHMIST = () => new Date(Date.now() + 330 * 60000).toISOString().slice(11, 16);
+export const missMsg = (mp, d) => `Missed ${mp} punch on ${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(0, 4)}: overtime cannot be applied for that day. Go to HR to correct the ${mp} time first, then apply.`;
 export const todayIST = () => new Date(Date.now() + 330 * 60000).toISOString().slice(0, 10);
 const istLocal = () => new Date(Date.now() + 330 * 60000).toISOString().slice(0, 16);
