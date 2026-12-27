@@ -227,6 +227,10 @@
     D.forEach(function (d) {
       var r = rec[d.slice(8)] || null, st = r ? code(r.st) || (r.in ? "P" : "") : "", off = isOff(d, set, hols, emp.plant), hol = isHol(d, hols);
       var x = { date: d, st: "", pres: 0, paidLv: 0, unpaid: 0, off: false, late: 0, lv: "", note: "", in: r && r.in || "", out: r && r.out || "" };
+      /* an uploaded day (eSSL report) that says A but has an in punch and no out punch: the person came in, the machine just has no
+         out punch yet (eSSL marks a single punch absent for some employees). Counted present, marked "No out punch" for HR (owner 2026-12-27).
+         HR's own hand entry of A is kept as it is. */
+      if (st === "A" && r && r.src === "import" && toMin(r.in) != null && toMin(r.out) == null) { st = "P"; x.noOut = 1; }
       var ds = PL && PL[d], shift = ds ? toMin(ds.s) : shift0, shEnd = ds ? toMin(ds.e) : shEnd0;
       if (ds) { x.sh = ds; if (r && r.nx) x.nx = 1; }
       if ((emp.doj && d < emp.doj) || (emp.dol && d > emp.dol)) { x.st = "NA"; x.note = "Not on the rolls"; out.push(x); return; }
