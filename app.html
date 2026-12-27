@@ -8,6 +8,8 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
 <style>
+table.advtbl tr.advtot td{border-bottom:2px solid var(--line);background:var(--bg);vertical-align:top}
+
 /* number boxes: type the number, no up/down arrows */
 input[type=number]{-moz-appearance:textfield;appearance:textfield}
 /* maintenance request photo: small on the request, click for full size */
@@ -7656,7 +7658,7 @@ function advDo(a,ok,note){const at=new Date().toISOString(),as=advAs(a);if(!as.l
   else{a.status="Rejected";a.note=note||"";a.log=(a.log||[]).concat([{st:"Rejected by "+as.join(" and "),by:me.name,at,note:note||""}]);toast(`ADV-${a.no} rejected`)}
   saveAdv();renderSadv();renderBadges()}
 function renderSadv(lq){const B=$("#advBody");if(!B)return;const H=HC();if(!H){B.innerHTML=`<div class="empty">Reload the page.</div>`;return}
-  const hr=has("adv.edit")||isRole("Admin"),acc=advAccAny(),aq=a=>lqHit("adv","ADV-"+a.no,a.name,a.emp,a.dept,a.hod,a.reason,a.status,a.amt,dmy(String(a.at||"").slice(0,10))),mine=advToMe().filter(aq),pay=advToPay().filter(aq),run=advs.filter(a=>a.status==="Paid"&&advLeft(a)>0&&advSees(a)&&aq(a));
+  const hr=has("adv.edit")||isRole("Admin"),acc=advAccAny(),aq=a=>lqHit("adv","ADV-"+a.no,a.name,a.emp,a.dept,a.hod,a.reason,a.status,a.amt,dmy(String(a.at||"").slice(0,10))),mine=advToMe().filter(aq),pay=advToPay().filter(aq),runA=advs.filter(a=>a.status==="Paid"&&advLeft(a)>0&&advSees(a)),run=runA.filter(aq);
   const tabs=[["me",`To approve${mine.length?` (${mine.length})`:""}`],["pay",`To pay${pay.length?` (${pay.length})`:""}`],["run","Being recovered"],["all","All advances"]].filter(([k])=>(k!=="pay"||acc)&&(k!=="me"||hr||isRole("Director")||advs.some(advHod)));
   if(!tabs.some(x=>x[0]===advTab))advTab=tabs[0][0];
   $("#advTabs").innerHTML=tabs.map(([k,l])=>`<button type="button" data-advt="${k}" aria-pressed="${k===advTab}">${esc(l)}</button>`).join("");$("#btn-adv-new").hidden=!hr;
@@ -7671,9 +7673,14 @@ function renderSadv(lq){const B=$("#advBody");if(!B)return;const H=HC();if(!H){B
   const row=a=>{const e=empById(a.eid);return`<tr><td style="white-space:nowrap"><b>ADV-${esc(a.no)}</b><div class="note">${dmy(String(a.at||"").slice(0,10))}</div></td><td>${e?empPic(e,34):""}</td><td><b>${esc(a.name||"")}</b> <span class="note">${esc(a.emp||"")}</span><div class="note">${esc(a.dept||"")}${a.hod?" · HOD "+esc(a.hod):""}</div></td>
     <td class="num"><b>${inr0(a.amt)}</b><div class="note">${esc(a.months)} month${+a.months===1?"":"s"}</div>${advLimOf(a.eid)?`<div class="note">Eligibility ${inr0(advLimOf(a.eid))}</div>`:""}</td><td>${esc(a.reason||"")}${a.by&&a.by!=="self"?`<div class="note">Entered by ${esc(a.by)}</div>`:""}${a.status==="Paid"?`<div class="note">${plan(a)}</div>`:""}</td>
     <td>${advGcell(a)}</td><td>${chip(a)}${a.hodOk?`<div class="note">HOD ✓ ${esc(a.hodOk.by)}</div>`:""}${a.hrOk?`<div class="note">HR ✓ ${esc(a.hrOk.by)}</div>`:""}${a.admOk?`<div class="note">Final ✓ ${esc(a.admOk.by)}</div>`:""}${a.paidOn?`<div class="note">Paid ${dmy(a.paidOn)}${a.mode?" · "+esc(a.mode):""}${a.paidBy?" · "+esc(a.paidBy):""}</div>`:""}${a.note?`<div class="note">${esc(a.note)}</div>`:""}</td><td style="white-space:nowrap">${acts(a)}</td></tr>`};
-  const tbl=L=>L.length?`<div class="tablebox"><table class="mt" style="min-width:0"><thead><tr><th>No.</th><th></th><th>Employee</th><th class="num">Amount</th><th>Reason and recovery</th><th>🤝 Guarantor</th><th>Status</th><th></th></tr></thead><tbody>${L.map(row).join("")}</tbody></table></div>`:"";
+  /* Total row at the top of the list (owner 2026-12-27): total of the whole tab, and after a search the total of the rows found; rejected / cancelled not counted */
+  const tot=L=>{let n=0,amt=0,paid=0,left=0,x=0;L.forEach(a=>{if(a.status==="Rejected"||a.status==="Cancelled"){x++;return}n++;amt+=+a.amt||0;if(a.paidOn||a.status==="Paid"||a.status==="Closed"){paid+=+a.amt||0;if(a.status==="Paid")left+=advLeft(a)}});return{n,amt,paid,left,x}};
+  const foot=(L,A)=>{const f=tot(L),g=tot(A),q=lqOn("adv")&&L.length<A.length,sh=L.length>300?`<div class="note">Newest 300 on screen; the total counts all ${L.length}</div>`:"";
+    const money=t=>`${t.paid?`Paid ${inr0(t.paid)} · `:""}<b>${inr0(t.left)} left to recover</b>`;
+    return`<tbody class="advtotb"><tr class="advtot"><td><b>${q?"Total found":"Total"}</b></td><td></td><td class="note">${f.n} advance${f.n===1?"":"s"}${f.x?`<div>${f.x} rejected / cancelled not counted</div>`:""}${sh}</td><td class="num"><b>${inr0(f.amt)}</b></td><td>${money(f)}</td><td></td><td></td><td></td></tr>${q?`<tr class="advtot advall"><td><b>Total, all</b></td><td></td><td class="note">${g.n} advance${g.n===1?"":"s"} in this tab</td><td class="num"><b>${inr0(g.amt)}</b></td><td>${money(g)}</td><td></td><td></td><td></td></tr>`:""}</tbody>`};
+  const tbl=(L,A)=>L.length?`<div class="tablebox"><table class="mt advtbl" style="min-width:0"><thead><tr><th>No.</th><th></th><th>Employee</th><th class="num">Amount</th><th>Reason and recovery</th><th>🤝 Guarantor</th><th>Status</th><th></th></tr></thead>${foot(L,A||L)}<tbody>${L.slice(0,300).map(row).join("")}</tbody></table></div>`:"";
   const by=(x,y)=>String(y.at||"").localeCompare(String(x.at||""));
-  B.innerHTML=advTab==="me"?tbl(mine.sort(by))||`<div class="empty">Nothing waiting for you. 👍</div>`:advTab==="pay"?tbl(pay.sort(by))||`<div class="empty">No approved advances to pay.</div>`:advTab==="run"?tbl(run.sort(by))||`<div class="empty">No advances being recovered.</div>`:tbl(T.filter(aq).sort(by).slice(0,300))||`<div class="empty">${lqOn("adv")?"No advance matches the search.":"No advances yet. Employees ask from the MY ZT app on their phone."}</div>`;
+  B.innerHTML=advTab==="me"?tbl(mine.sort(by),advToMe())||`<div class="empty">Nothing waiting for you. 👍</div>`:advTab==="pay"?tbl(pay.sort(by),advToPay())||`<div class="empty">No approved advances to pay.</div>`:advTab==="run"?tbl(run.sort(by),runA)||`<div class="empty">No advances being recovered.</div>`:tbl(T.filter(aq).sort(by),T)||`<div class="empty">${lqOn("adv")?"No advance matches the search.":"No advances yet. Employees ask from the MY ZT app on their phone."}</div>`;
   if(!lq)renderAdvForm()}
 LQR.adv=()=>renderSadv(1);
 function renderAdvForm(){const F=$("#advForm");if(!F)return;F.hidden=!advPay&&!advF;
