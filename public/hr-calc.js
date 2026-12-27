@@ -28,7 +28,7 @@
        a rule not set for them follows the company rules (forEmp). */
 (function (G) {
   "use strict";
-  var DEF = { shift: "09:00", end: "17:30", otMin: 30, hours: null, wbFrom: "2026-12", otDiv: 26, otSingle: 30000, otSingleBy: { P1: 0 }, otWo: 1.5, otHol: 1, pfRate: 12, pfCeil: 25000, pfErCeil: 25000, pfBasic: 50, esicRate: 0.75, esicLimit: 21000, ptOn: false, basicPct: 50, hraPct: 20, lwwDays: 1, pfEr: 13, esiEr: 3.25, gratPct: 2.404, bonus: 1250, grace: 5, wo: [0], lateCut: 3, shortFree: 2, halfHrs: 0, sandwich: 0 };
+  var DEF = { missFrom: "2026-12-01", shift: "09:00", end: "17:30", otMin: 30, hours: null, wbFrom: "2026-12", otDiv: 26, otSingle: 30000, otSingleBy: { P1: 0 }, otWo: 1.5, otHol: 1, pfRate: 12, pfCeil: 25000, pfErCeil: 25000, pfBasic: 50, esicRate: 0.75, esicLimit: 21000, ptOn: false, basicPct: 50, hraPct: 20, lwwDays: 1, pfEr: 13, esiEr: 3.25, gratPct: 2.404, bonus: 1250, grace: 5, wo: [0], lateCut: 3, shortFree: 2, halfHrs: 0, sandwich: 0 };
   var PAID_LEAVE = { L: 1, CL: 1, SL: 1, EL: 1, PL: 1, ML: 1, CO: 1 };
   var LEAVE_TYPES = [["CL", "Casual leave"], ["SL", "Sick leave"], ["EL", "Earned / privilege leave"], ["LWP", "Leave without pay"], ["CO", "Comp off"]];
   var pad = function (n) { return String(n).padStart(2, "0"); };
@@ -67,6 +67,7 @@
   function dim(m) { var p = String(m).split("-"); return new Date(Date.UTC(+p[0], +p[1], 0)).getUTCDate(); }
   function dow(d) { return new Date(d + "T00:00:00Z").getUTCDay(); }
   function addDays(d, n) { var x = new Date(d + "T00:00:00Z"); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); }
+  function days2(a, b) { return Math.round((Date.parse(b + "T00:00:00Z") - Date.parse(a + "T00:00:00Z")) / 864e5); }
   function days(m) { var n = dim(m), a = []; for (var i = 1; i <= n; i++) a.push(m + "-" + pad(i)); return a; }
   function toMin(t) { var m = /^(\d{1,2})[:.](\d{2})/.exec(String(t || "").trim()); return m ? +m[1] * 60 + +m[2] : null; }
   function hm(min) { return pad(Math.floor(min / 60)) + ":" + pad(min % 60); }
@@ -223,12 +224,17 @@
     var NG = null; if (PL && g0 && Array.isArray(g0.steps)) g0.steps.some(function (id) { var z = shiftById(set, id); if (z && nightOf(z.s, z.e)) { NG = z; return true; } return false; });
     var nowMin = /^\d{1,2}:\d{2}$/.test(o.now || "") ? toMin(o.now) : null;
     var sum = { sandwich: 0, present: 0, half: 0, absent: 0, leave: 0, lwp: 0, late: 0, lateExcused: 0, lateSoft: 0, awi: 0, lateMin: 0, otMin: 0, otDays: 0, wo: 0, hol: 0, notMarked: 0, coming: 0, workDays: 0, short: 0, gate: 0, lateCutDays: 0, offShifts: 0 };
-    var shift0 = shift, shEnd0 = shEnd;
+    var shift0 = shift, shEnd0 = shEnd, MF = /^\d{4}-\d{2}-\d{2}$/.test(set.missFrom || "") ? set.missFrom : "9999-12-31";
+    // a shift of date d is still running at "now" on upto (an hour after its end is allowed for the out punch); no time known: today, and last night's shift, run
+    var running = function (d, s0, e0) {
+      if (d > upto) return true; var night = s0 != null && e0 != null && e0 <= s0, back = days2(d, upto); if (back > 1 || (back === 1 && !night)) return false;
+      if (nowMin == null) return true; var end = (e0 == null ? 1440 : e0) + (night ? 1440 : 0) + 60; return back * 1440 + nowMin < end;
+    };
     D.forEach(function (d) {
       var r = rec[d.slice(8)] || null, st = r ? code(r.st) || (r.in ? "P" : "") : "", off = isOff(d, set, hols, emp.plant), hol = isHol(d, hols);
       var x = { date: d, st: "", pres: 0, paidLv: 0, unpaid: 0, off: false, late: 0, lv: "", note: "", in: r && r.in || "", out: r && r.out || "" };
       var ds = PL && PL[d], shift = ds ? toMin(ds.s) : shift0, shEnd = ds ? toMin(ds.e) : shEnd0;
-      if (ds) { x.sh = ds; if (r && r.nx) x.nx = 1; }
+      if (ds) x.sh = ds; if (r && r.nx) x.nx = 1;
       if ((emp.doj && d < emp.doj) || (emp.dol && d > emp.dol)) { x.st = "NA"; x.note = "Not on the rolls"; out.push(x); return; }
       if (!off) sum.workDays++;
       var lv = null, sh = null, gp = null;
@@ -236,6 +242,19 @@
       if (sh) sum.short++;
       if (gp) sum.gate++;
       if (d > upto) { x.st = "coming"; x.off = off; if (!off) sum.coming++; out.push(x); return; }
+      /* missed punch (owner 2026-12-27): a finished day from the machine or an uploaded file with only an in punch or only an out punch is
+         absent, whatever the file says; the employee goes to HR, whose hand entry then wins. A shift still running (today, or last
+         night's shift until it ends) is not a missed punch. From set.missFrom (DEF.missFrom) on, so months already paid keep their figures. */
+      if (d >= MF && r && (r.src === "import" || r.src === "bio") && (st === "P" || st === "HD" || st === "A")) {
+        var hi = toMin(x.in) != null, ho = toMin(x.out) != null;
+        // an evening in punch last night with no out yet: the morning's punch may not be in (upload, machine) before 12:00 today
+        var eve = hi && !ho && toMin(x.in) >= 960 && days2(d, upto) === 1 && (nowMin == null || nowMin < 720);
+        /* an evening in punch whose out may be the next date's first punch (by 12:00, at most 16 hours later; the report put it there
+           and that day's shift plan did not pair it): not taken as missed, shown to HR to check */
+        var nd = addDays(d, 1), nr = nd.slice(0, 7) === m ? rec[nd.slice(8)] : o.next && o.next.d && o.next.d[nd.slice(8)], np = nr ? toMin(nr.in) : null;
+        if (hi && !ho && toMin(x.in) >= 960 && np != null && np <= 720 && np + 1440 - toMin(x.in) <= 960) { x.chk = nr.in; sum.chk = (sum.chk || 0) + 1; eve = true; if (st === "A") st = "P"; }
+        if (hi !== ho && !eve && !running(d, shift, shEnd)) { st = "A"; x.miss = hi ? "out" : "in"; sum.miss = (sum.miss || 0) + 1; }
+      }
       // attendance as marked
       if (st === "P" || st === "OD") x.pres = 1;
       else if (st === "HD") x.pres = 0.5;
@@ -265,7 +284,8 @@
       if (st === "A" && !lv) absent = 1;
       x.abs = absent;
       // absent without information: a full day absent and no leave application for it
-      if (st === "A" && !lv && !ASK.some(function (a) { return a.kind !== "ot" && d >= a.from && d <= (a.to || a.from); })) { x.awi = 1; sum.awi++; x.note = "Absent without information"; }
+      if (x.miss && !lv) x.note = "Missed " + x.miss + " punch: absent until HR corrects the day";
+      if (st === "A" && !lv && !x.miss && !ASK.some(function (a) { return a.kind !== "ot" && d >= a.from && d <= (a.to || a.from); })) { x.awi = 1; sum.awi++; x.note = "Absent without information"; }
       x.st = lv ? (x.unpaid ? "LWP" : "L") : st === "A" ? "A" : st === "HD" ? "HD" : x.paidLv ? "L" : x.unpaid ? "LWP" : x.pres >= 1 ? "P" : x.pres > 0 ? "HD" : "A";
       sum.present += x.pres >= 1 ? 1 : 0; sum.half += x.pres > 0 && x.pres < 1 ? 1 : 0; sum.absent += x.pres > 0 && x.pres < 1 && !x.paidLv && !x.unpaid ? 0 : absent; sum.leave += x.paidLv; sum.lwp += x.unpaid;
       // late mark
@@ -379,7 +399,7 @@
     if (!x || x.st === "NA" || x.st === "coming") { o.why = x && x.st === "coming" ? "This day has not come yet" : "No attendance for this day yet"; return o; }
     var tin = toMin(x.in), tout = toMin(x.out);
     if (tin == null && tout == null) { o.why = "No punch on this day"; return o; }
-    if (tin == null || tout == null) { o.why = tin == null ? "No in punch" : "No out punch"; return o; }
+    if (tin == null || tout == null) { o.why = (tin == null ? "No in punch" : "No out punch") + (x.miss ? ": not paid until HR corrects the day" : ""); o.miss = x.miss || ""; return o; }
     if (tout < tin) tout += 1440;
     var ex = [];
     if (x.off) ex.push([tin, tout]);
@@ -401,6 +421,9 @@
   function otMonth(m, leaves, money, SH, set, emp, days) {
     var L = (leaves || []).filter(function (a) { return a && a.kind === "ot" && a.status === "Approved" && String(a.from || "").slice(0, 7) === m; });
     var F = L.filter(function (a) { return a.fin && +a.fin.mins >= 0; });
+    /* a day with a missed in or out punch (owner 2026-12-27): its overtime is held, not paid or added to comp off, until HR corrects the day */
+    var MS = {}; (days || []).forEach(function (x) { if (x && x.miss) MS[x.date] = x.miss; });
+    var held = L.filter(function (a) { return MS[a.from]; }); F = F.filter(function (a) { return !MS[a.from]; });
     // comp-off overtime (a.fin.co, stamped by HR when the employee is on "Comp off only") goes to the comp-off balance, not into pay
     var co = F.filter(function (a) { return a.fin.co; }).reduce(function (t, a) { return t + Math.round(+a.fin.mins); }, 0);
     F = F.filter(function (a) { return !a.fin.co; }); var mins = F.reduce(function (t, a) { return t + Math.round(+a.fin.mins); }, 0);
@@ -423,7 +446,7 @@
       var x2 = F.filter(function (a) { return a.fin.x2; }).reduce(function (t, a) { return t + Math.round(+a.fin.mins); }, 0);
       amt = Math.round((rate ? (mins - x2) / 60 * hour * rate : 0) + x2 / 60 * hour * 2);
     }
-    return { n: L.length, done: F.length, wait: L.length - F.length - L.filter(function (a) { return a.fin && a.fin.co; }).length, mins: mins, coMins: co, rate: rate, hour: Math.round(hour * 100) / 100, amt: amt, wb: wb, split: split };
+    return { n: L.length, done: F.length, held: held.length, wait: L.length - F.length - held.length - L.filter(function (a) { return a.fin && a.fin.co && !MS[a.from]; }).length, mins: mins, coMins: co, rate: rate, hour: Math.round(hour * 100) / 100, amt: amt, wb: wb, split: split };
   }
   /* ---------- comp off (owner 2026-12-05) ----------
      Employees on "Comp off only" (Employee master: emp.otm = "co") are not paid for extra hours. Their overtime is applied and approved as usual
