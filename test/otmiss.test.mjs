@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import "../public/hr-calc.js";
 const app = readFileSync(new URL("../app.html", import.meta.url), "utf8");
-assert.ok(app.includes("const OT_MISS=/^No (out|in) punch$|^No punch on this day$/;"), "rows with a missing punch are found");
+assert.ok(app.includes("const OT_MISS=/^No (out|in) punch(:|$)|^No punch on this day$/;"), "rows with a missing punch are found");
 assert.ok(app.includes('${mine&&OT_MISS.test(c.why||"")?otMissBox(a,c):""}'), "missing-punch box in the row, only for who may fix it");
 assert.ok(app.includes('data-otmiss="${no}"') && app.includes('data-otatt="${no}" checked'), "Use this time + also put on attendance");
 assert.ok(app.includes("if(ms&&!n){toast(") && app.includes("miss:{in:ms.in||\"\",out:ms.out||\"\"}"), "note needed, typed time kept on fin.miss");

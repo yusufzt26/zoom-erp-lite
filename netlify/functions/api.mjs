@@ -29,7 +29,7 @@ const COLLS = new Set(["reqs", "saved", "grns", "pays", "rgps", "slips", "delete
 // mrimg: maintenance request photos, the same way (/api/mrimg); written only through /api/mrimg and the phone app, never through sync.
 const PRIVATE = { sal: { view: "sal.view", edit: "sal.edit", msg: "Only HR or the Admin can change salaries" }, adv: { view: "adv.view", edit: "adv.edit", hod: true, msg: "Only HR, the Admin or the employee's HOD can change a salary advance" }, fb: { view: "fb.view", edit: "fb.edit", msg: "Only HR, the Director or the Admin can see feedback" },
   // payout: HR of the plant, the Director and the Admin see it; only the Director (and the Admin) change or approve it (owner 2026-12-03).
-  // Its settings (live switch) also HR of the plant: poutSetOK (owner 2026-12-05)
+  // Its settings (Rules, live switch, Show to employees) too: HR of both plants only views them (owner 2026-12-27), poutSetOK
   pout: { view: "sal.view", edit: "pout.none", dir: true, msg: "Only the Director can change or approve the payout" } };
 // HR records (employees, cash book, attendance, leave, salary, advances, kaizen, feedback, notices, holidays): only the Admin may delete them
 // Daily production log: entry is a user right per log (gundrill / VMC / CAM) and per plant (owner 2026-12-03: "we can assign it to any user", "diffrent for both plant").
@@ -42,12 +42,13 @@ export function plogWriteOK(u, rec, id) {
   const parts = String(id || "").split("|"), k = (rec && rec.kind) || parts[0], pl = (rec && rec.plant) || parts[1] || "P1", r = PLOG_R[k];
   return [r && r + ".create", r && r + ".edit", "prod.create", "prod.edit", "sal.edit"].filter(Boolean).some((x) => hrHasIn(u, x, pl));
 }
-// payout settings (record "set-<plant>": the live switch, the month it starts, the MY ZT estimate and the rule figures): the Director, the Admin or HR of
-// that plant (salary edit right there) may change them, no one else (owner 2026-12-05: "ONLY DIRECTOR OR HR, OR ADMIN"). Month figures and approvals stay Director / Admin.
+// payout settings (record "set-<plant>": the live switch, the month it starts, the MY ZT estimate, the rule figures, fixed expenses): only the Director or the Admin
+// may change them. HR of both plants only views them (owner 2026-12-27: "PAYOUT DETAILS SHOULD BE ONLY VIEW FOR BOTH PLANT HR, EVEN IN THE RULES PAGE";
+// until then HR of the plant could, owner 2026-12-05). Month figures and approvals were always Director / Admin.
 export function poutSetOK(u, c) {
   if (!u || !c || c.deleted) return false; const m = /^set-(.+)$/.exec(String(c.id || "")); if (!m) return false;
   if (c.data && c.data.plant && c.data.plant !== m[1]) return false;
-  return u.role === "Admin" || u.role === "Director" || hrHasIn(u, "sal.edit", m[1]);
+  return u.role === "Admin" || u.role === "Director";
 }
 const PLOG_MSG = "You do not have the right to enter this production log in this plant";
 const HR_NODEL = new Set(["cash", "emps", "att", "leaves", "lvbal", "hols", "hrset", "sal", "adv", "kz", "fb", "ntc", "pcr", "pout"]);
@@ -56,6 +57,22 @@ export const cashIsOpen = (d) => !!d && d.st === "Open";
 const canonJSON = (v) => Array.isArray(v) ? "[" + v.map(canonJSON).join(",") + "]" : v && typeof v === "object" ? "{" + Object.keys(v).sort().filter((k) => v[k] !== undefined).map((k) => JSON.stringify(k) + ":" + canonJSON(v[k])).join(",") + "}" : JSON.stringify(v ?? null);
 export const sameJSON = (a, b) => canonJSON(a) === canonJSON(b);
 const CASH_LOCK_MSG = "This cash entry is closed. Only the Admin can change or reopen it";
+// overtime (leaves kind "ot", owner 2026-12-27): only HR (lv.edit in its plant), the Admin or the Director may correct its date, times, reason or final time,
+// or delete it (status "Deleted", kept with who/when/why); nobody may once that month's salary slips are released (hrset.payDt["P1|YYYY-MM"])
+const OT_FIX = ["from", "to", "tFrom", "tTo", "mins", "reason", "fin", "eid"];
+const OT_FIX_MSG = "Only HR or the Admin can correct or delete an overtime";
+const OT_PAID_MSG = "Salary for that month is already paid (slips released): this overtime can no longer be changed";
+export const otPaid = (set, plant, m) => { const v = set && set.payDt && set.payDt[(plant || "P1") + "|" + m]; return /^\d{4}-\d{2}-\d{2}$/.test(v || ""); };
+/* why this overtime save is refused, or "" (o = stored record or null, n = the record sent, u = the user's profile, boss = Admin or Director) */
+export function otRefuse(o, n, set, u, boss, hasIn) {
+  if (!n || !(n.kind === "ot" || (o && o.kind === "ot"))) return "";
+  const ch = !o || OT_FIX.some((k) => !sameJSON(o[k] ?? null, n[k] ?? null)) || (n.status === "Deleted" && o.status !== "Deleted") || (o.status === "Deleted" && n.status !== "Deleted");
+  if (!ch) return "";
+  const pl = (o && o.plant) || n.plant || "P1";
+  if ([o && o.from, n.from].filter(Boolean).some((d) => otPaid(set, pl, String(d).slice(0, 7)))) return OT_PAID_MSG;
+  if (o && !boss && !hasIn(u, "lv.edit", pl)) return OT_FIX_MSG;
+  return "";
+}
 // machine parameter files (Maintenance > Machines > ⚙ Parameters) may also be a PDF or an Excel / CSV file, up to about 3 MB, kept in mrimg like breakdown photos
 const pdfOk = (v) => typeof v === "string" && /^data:(application\/pdf|application\/vnd\.openxmlformats-officedocument\.spreadsheetml\.sheet|application\/vnd\.ms-excel(\.sheet\.macroEnabled\.12)?|text\/csv);base64,[A-Za-z0-9+/=]+$/.test(v) && v.length <= 4100000;
 // bump to make every browser reload all data once instead of using its copy on the device
@@ -931,7 +948,14 @@ export default async (req, context) => {
         if (ids.length) (await q("SELECT id,data FROM records WHERE coll='cash' AND id=ANY($1) AND NOT deleted", [ids])).forEach((x) => {
           if (!cashIsOpen(x.data)) for (const c of list) if (c && c.coll === "cash" && String(c.id) === x.id && !sameJSON(c.data, x.data)) cashLock.add(x.id); }); }
       const cashBlocked = (c) => !!c && c.coll === "cash" && cashLock.has(String(c.id));
-      const reqDelBlocked = (c) => (hrDelBlocked(c) || cashBlocked(c) || !admin && c.coll === "reqs" && c.deleted && !reqDelOK.has(String(c.id))) || (!admin && (!!PRIVATE[c.coll] || c.coll === "plog") && !privOK.has(c.coll + "\u0001" + c.id));
+      const otLock = new Map();
+      { const L = list.filter((c) => c && c.coll === "leaves" && c.id && !c.deleted && c.data && typeof c.data === "object");
+        if (L.length) { const ex = new Map((await q("SELECT id,data FROM records WHERE coll='leaves' AND id=ANY($1) AND NOT deleted", [L.map((c) => String(c.id))])).map((x) => [x.id, x.data]));
+          if (L.some((c) => c.data.kind === "ot" || (ex.get(String(c.id)) || {}).kind === "ot")) {
+            const set = ((await q("SELECT data FROM records WHERE coll='hrset' AND id='_' AND NOT deleted"))[0] || {}).data || {}, u = await profile(me), boss = admin || !!(u && u.role === "Director");
+            for (const c of L) { const why = otRefuse(ex.get(String(c.id)) || null, c.data, set, u, boss, hrHasIn); if (why) otLock.set(String(c.id), why); } } } }
+      const otBlocked = (c) => !!c && c.coll === "leaves" && otLock.has(String(c.id));
+      const reqDelBlocked = (c) => (hrDelBlocked(c) || cashBlocked(c) || otBlocked(c) || !admin && c.coll === "reqs" && c.deleted && !reqDelOK.has(String(c.id))) || (!admin && (!!PRIVATE[c.coll] || c.coll === "plog") && !privOK.has(c.coll + "\u0001" + c.id));
       const plain = list.filter((c) => COLLS.has(String(c.coll || "")) && c.id && String(c.id).length <= 200 && !c.isNew && c.coll !== "masters" && !reqDelBlocked(c));
       // Telegram alerts: note the status of requests and POs before this save, to see what changed
       // (a plan without its undo copies and log: the plan alerts look at steps / ho / nrd only, and those two are most of a plan's size)
@@ -954,6 +978,7 @@ export default async (req, context) => {
         if (!COLLS.has(coll) || !id || id.length > 200) { results.push({ coll, id, error: "bad" }); continue; }
         if (hrDelBlocked(c)) { results.push({ coll, id, error: "Only the Admin can delete HR records" }); continue; }
         if (cashBlocked(c)) { results.push({ coll, id, error: CASH_LOCK_MSG }); continue; }
+        if (otBlocked(c)) { results.push({ coll, id, error: otLock.get(id) }); continue; }
         if ((PRIVATE[coll] || coll === "plog") && reqDelBlocked(c)) { results.push({ coll, id, error: coll === "plog" ? PLOG_MSG : PRIVATE[coll].msg }); continue; }
         if (reqDelBlocked(c)) { results.push({ coll, id, error: "Only the requester or department head (before a PO is made) or the admin can delete a purchase request" }); continue; }
         if (coll === "masters" && !admin) {

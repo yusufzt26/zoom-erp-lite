@@ -46,7 +46,7 @@ r = mjobPick(day, E, "2026-12-13", 9 * 60, () => "", HERE); assert.deepEqual(r.v
 r = mjobPick({ ...day, d: { "2026-12-13": [{ ...day.d["2026-12-13"][0], J: [{ p: "ZT3", sid: "c", h: 3 }, { u: 1, pl: "urgent", h: 1 }] }] } }, E, "2026-12-13", 9 * 60, () => "", HERE);
 assert.equal(r.vis[0].J.length, 1); assert.ok(r.vis[0].J[0].u, "urgent jobs show without allotting"); assert.equal(r.vis[0].na, 1);
 assert.ok(app.includes("const pplAlOk=s=>!!(s&&s.allot&&s.allot.mac&&s.allot.mac===s.mac)"), "moved to another machine = not allotted");
-assert.ok(app.includes("act:s.act,pr:pplPri(p),al:pplAlOk(s)||(pplAalOn(AA,s.mac)?2:false),od:s.opDone?1:0})") && app.includes("if(j.al)x.al=1;"), "allot flag (or the machine's Auto next job tick) goes into the MY ZT copy");
+assert.ok(app.includes("act:s.act,pr:pplPri(p),al:pplAlOk(s)||(pplAalOn(AA,s.mac)?2:false),od:s.opDone?1:0,") && app.includes("if(j.al)x.al=1;"), "allot flag (or the machine's Auto next job tick) goes into the MY ZT copy");
 // auto next job (owner 2026-12-23): the ticked machine's slot carries au + its next jobs; a Done the HOD sent back is not "said"
 r = mjobPick({ ...day, d: { "2026-12-13": [{ ...day.d["2026-12-13"][0], au: 1, nx: [{ p: "ZT9", sid: "n1", h: 4, w: ["x"] }, { p: "ZT9" }] }] } }, E, "2026-12-13", 9 * 60, () => "", HERE);
 assert.equal(r.vis[0].au, 1); assert.deepEqual(r.vis[0].nx.map((j) => j.sid), ["n1"]);

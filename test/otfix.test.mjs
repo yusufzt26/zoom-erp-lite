@@ -1,0 +1,31 @@
+// node test/otfix.test.mjs : HR / Admin correct or delete an overtime (owner 2026-12-27); never after that month's salary slips are released
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { otRefuse, otPaid } from "../netlify/functions/api.mjs";
+const app = readFileSync(new URL("../app.html", import.meta.url), "utf8"), my = readFileSync(new URL("../public/my.html", import.meta.url), "utf8");
+assert.ok(app.includes("pdt=otPaidOn(a),mine=otCanFix(a)&&!pdt"), "nothing to type or press once the month is paid");
+assert.ok(app.includes('data-otfix="${esc(a.no)}"') && app.includes('data-otdel="${esc(a.no)}"'), "Correct + Delete buttons in the row, only for HR / Admin (mine)");
+assert.ok(app.includes("🔒 Salary paid ${dmy(pdt)}"), "paid month shows a lock");
+assert.ok(app.includes('a.del={by:me.name,at,note:String(why).trim(),was:a.status};a.status="Deleted"'), "delete keeps the record with who / when / why");
+assert.ok(app.includes("a.corr={by:me.name,at,note:why,was:{from:a.from,tFrom:a.tFrom,tTo:a.tTo,reason:a.reason||\"\"}}"), "correction keeps what it was");
+assert.ok(app.includes("await zAskWhy(`Delete overtime LV-"), "delete asks first, with a reason");
+assert.ok(my.includes("🗑 Deleted by HR (") && my.includes("✏ Corrected by HR (") && my.includes(".st.Deleted{"), "employee sees it in MY ZT");
+// server
+const hasIn = (u, r, pl) => !!(u && u.r && u.r.includes(r + "@" + pl));
+const HR = { r: ["lv.edit@P2"] }, HOD = { r: [] }, set = { payDt: { "P2|2026-11": "2026-12-07" } };
+const o = { kind: "ot", no: 5, plant: "P2", eid: "E1", from: "2026-12-10", tFrom: "18:00", tTo: "20:00", reason: "urgent mould", status: "Approved" };
+assert.equal(otPaid(set, "P2", "2026-11"), true); assert.equal(otPaid(set, "P1", "2026-11"), false);
+assert.equal(otRefuse(o, { ...o, tTo: "21:00" }, set, HR, false, hasIn), "", "HR corrects the time");
+assert.match(otRefuse(o, { ...o, tTo: "21:00" }, set, HOD, false, hasIn), /Only HR or the Admin/, "others may not");
+assert.equal(otRefuse(o, { ...o, tTo: "21:00" }, set, HOD, true, hasIn), "", "Admin / Director may");
+assert.match(otRefuse(o, { ...o, status: "Deleted", del: { by: "x" } }, set, HOD, false, hasIn), /Only HR or the Admin/, "delete only HR / Admin");
+assert.equal(otRefuse(o, { ...o, status: "Deleted" }, set, HR, false, hasIn), "", "HR deletes");
+assert.equal(otRefuse(o, { ...o, hodOk: { by: "HOD" } }, set, HOD, false, hasIn), "", "HOD approval still goes through");
+assert.equal(otRefuse(o, { ...o, fin: { mins: 120 } }, set, HR, false, hasIn), "", "HR final time");
+assert.match(otRefuse(o, { ...o, fin: { mins: 120 } }, set, HOD, false, hasIn), /Only HR/, "final time only HR");
+const p = { ...o, from: "2026-11-20" };
+assert.match(otRefuse(p, { ...p, tTo: "21:00" }, set, HR, true, hasIn), /already paid/, "paid month: nobody");
+assert.match(otRefuse(o, { ...o, from: "2026-11-20" }, set, HR, false, hasIn), /already paid/, "cannot move into a paid month");
+assert.match(otRefuse(null, { ...p }, set, HR, false, hasIn), /already paid/, "no new overtime in a paid month");
+assert.equal(otRefuse({ kind: "leave" }, { kind: "leave", from: "2026-11-02" }, set, HOD, false, hasIn), "", "leave not touched");
+console.log("otfix ok");

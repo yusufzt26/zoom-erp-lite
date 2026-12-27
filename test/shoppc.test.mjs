@@ -137,6 +137,12 @@ assert.equal((await call("VMC-PC", "floor/names")).j.people[1].ok, true);
 r = await call("TOOL-PC", "floor/names"); assert.deepEqual(r.j.people.map((p) => [p.name, p.ok]), [["Durgesh Yadav", true], ["Ranjan Kumar", true]]);
 r = await call("TOOL-PC", "floor/jobs?eid=E5"); assert.deepEqual(r.j.steps.map((s) => s.sid), ["t1"]); assert.equal(r.j.steps[0].h, 8); assert.equal(r.j.mjob, null);
 assert.deepEqual((await call("TOOL-PC", "floor/jobs?eid=E6")).j.steps, [], "Ranjan's step starts in 2099");
+// 📌 Give today on the HOD board (s.gt, owner 2026-12-27 ZT2407): shows whatever the planned date, in the HOD's order (s.pri); the planned date is kept
+await put("plans", "ZT7", { id: "ZT7", plant: "P1", steps: [{ id: "r1", op: "Bench work", plate: "TOP", dept: "Tool room", who: "Ranjan Kumar", ps: "2099-01-03", pri: 20, gt: { d: D, by: "DEEPU" } },
+  { id: "r2", op: "Bench work", plate: "CORE", dept: "Tool room", who: "Ranjan Kumar", ps: "2099-01-08", pri: 10, gt: { d: D, by: "DEEPU" } }, { id: "r3", op: "Bench work", plate: "BOTTOM", dept: "Tool room", who: "Ranjan Kumar", ps: "2099-01-03", pri: 0 }] });
+r = await call("TOOL-PC", "floor/jobs?eid=E6"); assert.deepEqual(r.j.steps.map((s) => s.sid), ["r2", "r1"], "given steps only, HOD's order"); assert.equal(r.j.steps[0].gt, "DEEPU"); assert.equal(r.j.steps[0].ps, "2099-01-08");
+assert.equal((await call("TOOL-PC", "floor/act", { eid: "E6", sid: "r2", act: "start" })).s, 200, "a given step can be started");
+await put("plans", "ZT7", { id: "ZT7", plant: "P1", steps: [] });
 assert.equal((await call("TOOL-PC", "floor/act", { eid: "E5", sid: "t1", act: "start" })).s, 200);
 a = (await sql("SELECT data FROM records WHERE coll='opj' AND id='a|t1'"))[0].data; assert.equal(a.p, "ZT1"); assert.equal(a.via, "TOOL-PC"); assert.equal(a.op, "Fitting");
 assert.equal((await call("TOOL-PC", "floor/jobs?eid=E5")).j.steps[0].st, "run");
@@ -198,6 +204,11 @@ c7 = await v7(); assert.deepEqual(c7.J.map((j) => [j.sid, j.st]).sort(), [["s11"
 // the shop PC opens next jobs on every machine (owner 2026-12-24), still one at a time: s11 + s12 are running on VMC 7, so s13 waits
 await put("opj", "plan-P1", { id: "plan-P1", plant: "P1", sh: [["Day", "00:00", "23:59"]], d: { [D]: [{ mac: "VMC 7", k: 0, n: "Ravi Patil", eid: "E1", v: 1, J: [], nx: [{ p: "ZT4", sid: "s13" }] }] } });
 assert.ok(!(await v7()).J.some((j) => j.sid === "s13"), "busy machine: nothing more opens");
+// 📌 a machine step given for today (planned 2099) shows on its machine's card after the running jobs; one not given does not
+await put("plans", "ZT6", { id: "ZT6", plant: "P1", steps: [{ id: "g1", op: "VMC finishing", plate: "CORE", mac: "VMC 7", hrs: "3", ps: "2099-01-05", pri: 5, gt: { d: D, by: "VMC HOD" } },
+  { id: "g2", op: "VMC roughing", plate: "CORE", mac: "VMC 7", hrs: "3", ps: "2099-01-04" }, { id: "g3", op: "VMC roughing", plate: "CORE", mac: "VMC 9", hrs: "3", ps: "2099-01-04", gt: { d: D, by: "VMC HOD" } }] });
+c7 = await v7(); assert.deepEqual(c7.J.map((j) => j.sid).slice(-1), ["g1"]); assert.equal(c7.J.find((j) => j.sid === "g1").gt, "VMC HOD"); assert.ok(!c7.J.some((j) => j.sid === "g2" || j.sid === "g3"));
+assert.ok(c7.J.findIndex((j) => j.sid === "g1") >= c7.J.filter((j) => j.st === "run").length, "after the running jobs");
 // logout works for the shop PC; the token is gone after
 assert.equal((await call("TOOL-PC", "logout", {})).s, 200); assert.equal((await call("TOOL-PC", "floor/names")).s, 401);
 await db.end();

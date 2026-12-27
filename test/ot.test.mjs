@@ -79,7 +79,7 @@ assert.ok(app.includes("store.set(\"hrset\",Object.assign({},hrSet(),{otPay:v"))
 const otP = (v) => { const m = app.match(/const otParse=(v=>\{[^\n]*?\});\n/); return eval(m[1])(v); };
 assert.deepEqual(["1:40", "01:40", "1.40", "1.5", "90m", "0", "", "abc", "1:75"].map(otP), [100, 100, 100, 90, 90, 0, null, null, null]);
 assert.ok(my.includes('const KL={leave:"Leave",short:"Short leave",gate:"Gate pass",ot:"Overtime"}'));
-assert.ok(my.includes('if(a.kind==="ot")return trail(') && my.includes('["HR checked punch"') && my.includes("Final overtime:"));
+assert.ok(my.includes('if(a.kind==="ot"){const dl=a.status==="Deleted";return trail(') && my.includes('["HR checked punch"') && my.includes("Final overtime:"));
 
 if (!process.env.ZPO_DB_URL) { console.log("ot: pure parts ok; API skipped (set ZPO_DB_URL to a test database)"); process.exit(0); }
 // ---------- through the API: apply in MY ZT, HOD approves in the ERP, HR is told, HR saves the final time ----------
@@ -104,6 +104,10 @@ for (const n of ["Yusuf", "Priya", "Asha", "Singh"]) assert.equal((await call(to
 const pin = (await call(tok.Priya, "esslogins", { action: "make", ids: ["e1"] })).j.made[0].pin;
 const t1 = (await call("", "ess/login", { id: "E001", pin })).j.token;
 const day = todayIST();
+// inside the own shift on a working day: refused, with the shift and the part allowed (owner 2026-12-27)
+{ let wd = day; while (new Date(wd + "T00:00:00Z").getUTCDay() === 0) wd = new Date(Date.parse(wd + "T00:00:00Z") + 864e5).toISOString().slice(0, 10);
+  const x = await call(t1, "ess/apply", { kind: "ot", from: wd, tFrom: "16:00", tTo: "20:00", reason: "Urgent mould trial" });
+  assert.equal(x.status, 400); assert.match(x.j.error, /^Your shift that day is \d\d:\d\d–\d\d:\d\d\. Overtime is only the time before or after your shift: you can apply for /); }
 pushed.length = 0; let r = await call(t1, "ess/apply", { kind: "ot", from: day, tFrom: "17:30", tTo: "20:00", reason: "Urgent mould trial" });
 assert.equal(r.status, 200); assert.equal(r.j.app.kind, "ot"); assert.equal(r.j.app.mins, 150); assert.equal(r.j.app.hod, "Singh"); assert.equal(r.j.app.status, "Pending");
 assert.deepEqual(pushed.map((x) => x.to).sort(), ["Priya", "Singh", "Yusuf"], "HOD, HR of the plant (told) and Admin");
