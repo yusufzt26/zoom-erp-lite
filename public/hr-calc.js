@@ -355,7 +355,7 @@
       if (sal.type === "Daily") full = earned + lost + pend + comingAmt;
       money = { type: sal.type, rate: sal.rate, perDay: per, full: full, offRoll: na, earned: earned, lost: lost, notMarked: pend, coming: comingAmt, willGet: full - lost, cut: cut };
     }
-    return { month: m, days: out, sum: sum, money: money, set: set, shift: SH, co: emp.otm === "co", ot: otMonth(m, o.leaves, money, SH, set, emp, out) };
+    return { month: m, days: out, sum: sum, money: money, set: set, shift: SH, co: anyCo(emp), ot: otMonth(m, o.leaves, money, SH, set, emp, out) };
   }
   /* leave balance for a year: opening (lvbal record) less approved leave taken in that year; pending shown apart */
   function balance(year, open, leaves, set, hols, plant) {
@@ -440,6 +440,14 @@
   /* the payroll workbook's overtime rule (owner 2026-12-05, used from hrset.wbFrom, default Dec 2026, for employees without their own rate):
      hour = monthly salary ÷ 26 ÷ shift hours (a day wage counts as 26 days); salary above ₹30,000: single rate for every hour;
      up to ₹30,000: a normal day ×1, hours on a weekly off ×1.5; holiday hours single (hrset.otHol 1: owner 2026-12-05, as actually paid; the sheet never marks HO) */
+  /* the Employee master has three boxes for extra hours (owner 2026-12-27): emp.otm regular day, emp.otmWo weekly off, emp.otmHol holiday work.
+     Each "" company rate / "1" / "1.5" / "2" own rate / "co" comp off. A weekly off or holiday box never set follows the regular-day box (records before the split). */
+  function otKind(x) { return x && (x.st === "H" || x.hol) ? "hol" : x && (x.st === "WO" || x.off) ? "wo" : "n"; }
+  function otmOf(emp, k) { if (!emp) return ""; var v = k === "wo" ? emp.otmWo : k === "hol" ? emp.otmHol : undefined; if (v == null) v = emp.otm; return v == null ? "" : String(v); }
+  function otOwn(v) { return v !== "" && v !== "co" && isFinite(+v) && +v > 0 ? +v : 0; }
+  /* comp off for extra hours on that day (any of the three boxes on "co") */
+  function otCoOn(emp, x) { return otmOf(emp, otKind(x)) === "co"; }
+  function anyCo(emp) { return ["n", "wo", "hol"].some(function (k) { return otmOf(emp, k) === "co"; }); }
   function wbOn(set, m) { return !!(set && /^\d{4}-\d{2}$/.test(set.wbFrom || "") && m >= set.wbFrom); }
   function otMonth(m, leaves, money, SH, set, emp, days) {
     var L = (leaves || []).filter(function (a) { return a && a.kind === "ot" && a.status === "Approved" && String(a.from || "").slice(0, 7) === m; });
@@ -451,24 +459,31 @@
     var co = F.filter(function (a) { return a.fin.co; }).reduce(function (t, a) { return t + Math.round(+a.fin.mins); }, 0);
     F = F.filter(function (a) { return !a.fin.co; }); var mins = F.reduce(function (t, a) { return t + Math.round(+a.fin.mins); }, 0);
     var rate = otRateOf(set, emp), sp = otSpan(SH && SH.s, SH && SH.e), hrs = sp ? (sp[1] - sp[0]) / 60 : 8;
-    var hour = money && hrs > 0 ? money.perDay / hrs : 0, own = !!(emp && emp.otm && emp.otm !== "co" && +emp.otm > 0), wb = wbOn(set, m) && !own && !!money && (set.otPay == null || set.otPay === "" || set.otPay === "wb"), amt = 0, split = null;
-    if (wb) {
+    var hour = money && hrs > 0 ? money.perDay / hrs : 0, coWb = set.otPay == null || set.otPay === "" || set.otPay === "wb", wbRule = wbOn(set, m) && !!money && coWb;
+    var coRate = coWb ? 1 : Math.max(0, +set.otPay || 0), single = false, dmap = {}, used = false, amt = 0;
+    /* from hrset.wbFrom the hour is the workbook's for every rate (owner 2026-12-09): monthly salary ÷ 26 ÷ shift hours, whole rupees;
+       before it, one day's pay ÷ shift hours */
+    if (wbOn(set, m) && money && set.otDiv > 0 && hrs > 0) {
+      var mon = money.type === "Daily" ? money.rate * set.otDiv : money.rate;
+      hour = Math.round(mon / set.otDiv / hrs); /* the workbook rounds the hour rate to whole rupees */
       /* Plant 1's sheet pays weekly off hours 1.5x at every salary; Plant 2's pays single above ₹30,000 (hrset.otSingleBy per plant, 0 = no limit) */
       var pl = (emp && emp.plant) || "P1", cap = set.otSingleBy && typeof set.otSingleBy === "object" && set.otSingleBy[pl] != null && set.otSingleBy[pl] !== "" ? Math.max(0, +set.otSingleBy[pl] || 0) : set.otSingle;
-      var mon = money.type === "Daily" ? money.rate * set.otDiv : money.rate, single = cap > 0 && mon > cap, dmap = {};
-      hour = set.otDiv > 0 && hrs > 0 ? Math.round(mon / set.otDiv / hrs) : 0; /* the workbook rounds the hour rate to whole rupees */ rate = 1; split = { n: 0, wo: 0, hol: 0, single: single };
-      (days || []).forEach(function (x) { dmap[x.date] = x; });
-      split.x2 = 0;
-      F.forEach(function (a) { var x = dmap[a.from] || {}, k = a.fin.x2 ? "x2" : single ? "n" : x.st === "H" || x.hol ? "hol" : x.st === "WO" || x.off ? "wo" : "n"; split[k] += Math.round(+a.fin.mins); });
-      amt = Math.round(hour * (split.n + split.wo * (single ? 1 : set.otWo) + split.hol * (single ? 1 : set.otHol) + split.x2 * 2) / 60);
-    } else {
-      /* from hrset.wbFrom the hour is the workbook's for every rate (owner 2026-12-09): monthly salary ÷ 26 ÷ shift hours, whole rupees,
-         also for an employee's own rate (Employee master) or another company rate; before it, one day's pay ÷ shift hours */
-      if (wbOn(set, m) && money && set.otDiv > 0 && hrs > 0) hour = Math.round((money.type === "Daily" ? money.rate * set.otDiv : money.rate) / set.otDiv / hrs);
-      /* HR's "Pay double (emergency)" on one overtime (a.fin.x2, owner 2026-12-05) pays that entry at double rate, whatever the usual rate */
-      var x2 = F.filter(function (a) { return a.fin.x2; }).reduce(function (t, a) { return t + Math.round(+a.fin.mins); }, 0);
-      amt = Math.round((rate ? (mins - x2) / 60 * hour * rate : 0) + x2 / 60 * hour * 2);
+      single = wbRule && cap > 0 && mon > cap;
     }
+    (days || []).forEach(function (x) { dmap[x.date] = x; });
+    var split = { n: 0, wo: 0, hol: 0, x2: 0, single: single };
+    /* each overtime is paid by its own day's box on the Employee master (owner 2026-12-27: regular day / weekly off / holiday, otmOf);
+       "Company rate" there = the company rule (workbook: weekly off x otWo, holiday x otHol, single above the salary limit) or hrset.otPay;
+       HR's "Pay double (emergency)" (a.fin.x2, owner 2026-12-05) pays that entry at double rate, whatever the usual rate */
+    F.forEach(function (a) {
+      var k = otKind(dmap[a.from]), own = otOwn(otmOf(emp, k)), mn = Math.round(+a.fin.mins), x;
+      if (a.fin.x2) { split.x2 += mn; x = 2; }
+      else { split[k] += mn; if (own) x = own; else { used = true; x = wbRule ? (single ? 1 : k === "wo" ? set.otWo : k === "hol" ? set.otHol : 1) : coRate; } }
+      amt += hour * mn / 60 * x;
+    });
+    amt = Math.round(amt);
+    var wb = wbRule && (F.length ? used : !otOwn(otmOf(emp, "n")));
+    if (!wb) rate = otOwn(otmOf(emp, "n")) || coRate;
     return { n: L.length, done: F.length, held: held.length, wait: L.length - F.length - held.length - L.filter(function (a) { return a.fin && a.fin.co && !MS[a.from]; }).length, mins: mins, coMins: co, rate: rate, hour: Math.round(hour * 100) / 100, amt: amt, wb: wb, split: split };
   }
   /* ---------- comp off (owner 2026-12-05) ----------
@@ -663,7 +678,7 @@
   var KZ_CATS = ["Safety", "Quality", "Productivity", "Cost saving", "5S / workplace", "Machine / tool", "Other"];
   var ST_LABEL = { P: "Present", HD: "Half day", A: "Absent", L: "Leave", LWP: "Unpaid leave", WO: "Weekly off", H: "Holiday", NM: "Not marked", NA: "Not on rolls", coming: "" };
   var KIND_LABEL = { leave: "Leave", short: "Short leave", gate: "Gate pass" };
-  var H = { DEF: DEF, LEAVE_TYPES: LEAVE_TYPES, ST_LABEL: ST_LABEL, KIND_LABEL: KIND_LABEL, settings: settings, forEmp: forEmp, ownRules: ownRules, OWN: OWN, addMon: addMon, advPlan: advPlan, advDue: advDue, slip: slip, oldSlip: oldSlip, coBal: coBal, coDayMins: coDayMins, otRateOf: otRateOf, slipDoc: slipDoc, words: words, kzWaiting: kzWaiting, KZ_CATS: KZ_CATS, shiftOf: shiftOf, pkey: pkey, dur: dur, dim: dim, dow: dow, days: days, addDays: addDays, toMin: toMin, hm: hm, code: code, leaveDays: leaveDays, isOff: isOff, woOn: woOn, month: month, balance: balance, waitingOn: waitingOn, approve: approve, callDue: callDue, needCall: needCall };
+  var H = { DEF: DEF, LEAVE_TYPES: LEAVE_TYPES, ST_LABEL: ST_LABEL, KIND_LABEL: KIND_LABEL, settings: settings, forEmp: forEmp, ownRules: ownRules, OWN: OWN, addMon: addMon, advPlan: advPlan, advDue: advDue, slip: slip, oldSlip: oldSlip, coBal: coBal, coDayMins: coDayMins, otRateOf: otRateOf, otKind: otKind, otmOf: otmOf, otOwn: otOwn, otCoOn: otCoOn, anyCo: anyCo, slipDoc: slipDoc, words: words, kzWaiting: kzWaiting, KZ_CATS: KZ_CATS, shiftOf: shiftOf, pkey: pkey, dur: dur, dim: dim, dow: dow, days: days, addDays: addDays, toMin: toMin, hm: hm, code: code, leaveDays: leaveDays, isOff: isOff, woOn: woOn, month: month, balance: balance, waitingOn: waitingOn, approve: approve, callDue: callDue, needCall: needCall };
   G.HRC = H;
   H.otCheck = otCheck; H.otInShift = otInShift; H.otShiftMsg = otShiftMsg; H.isOff = isOff; H.shiftPlan = shiftPlan; H.shiftOn = shiftOn; H.shiftById = shiftById; H.groupOf = groupOf; H.hasPlan = hasPlan; H.pairPunches = pairPunches; H.nightOf = nightOf; H.ampm = function (t) { var m = toMin(t); if (m == null) return ""; var h = Math.floor(m / 60), r = m % 60; return (h % 12 || 12) + ":" + pad(r) + (h < 12 ? " AM" : " PM"); }; H.otApplied = otApplied; H.wbOn = wbOn; H.otMonth = otMonth; H.KIND_LABEL.ot = "Overtime";
 })(typeof window !== "undefined" ? window : globalThis);

@@ -14,7 +14,7 @@ export const KINDS = ["leave", "short", "gate", "ot"];
 export const LV_TYPES = ["CL", "SL", "EL", "LWP", "CO"];
 // comp off (owner 2026-12-05): balance from the employee's final overtime marked comp off, less comp off taken or waiting (HRC.coBal)
 export const CO_SQL = "SELECT data FROM records WHERE coll='leaves' AND NOT deleted AND data->>'eid'=$1 AND (data->>'kind'='ot' OR data->>'type'='CO')";
-export function coFor(e, set, rows) { const b = HRC.coBal(rows, e, HRC.forEmp(set || {}, e)); return e && (e.otm === "co" || b.earned || b.used || b.pend) ? b : null; }
+export function coFor(e, set, rows) { const b = HRC.coBal(rows, e, HRC.forEmp(set || {}, e)); return e && (HRC.anyCo(e) || b.earned || b.used || b.pend) ? b : null; }
 // a comp-off application must fit in the balance left after comp off already waiting
 export function coShort(b, days) { if (!b) return "Comp off is only for employees who get comp off for extra hours. Speak to HR."; const need = (+days || 0) * b.day; return need > b.left - b.pend ? `Not enough comp-off balance: ${HRC.dur(Math.max(0, b.left - b.pend)) || "none"} left, this needs ${HRC.dur(need)}` : ""; }
 const ESS_DAYS = 90;
@@ -730,7 +730,7 @@ export function essApi(ctx) {
     if (pa && !pa.a) delete adj.payout;
     const pl = e.plant || "P1";
     return {
-      emp: { id: e.id, code: e.code, name: e.name, dept: e.dept, desig: e.desig, plant: pl, photo: e.photo || "", doj: e.doj || "", dol: e.dol || "", shift: e.shift || "", shiftEnd: e.shiftEnd || "", rules: e.rules || null, otm: e.otm || "", sgrp: e.sgrp || "", etype: e.etype || "", uan: e.uan || "", esic: e.esic || "", pan: e.pan || "" },
+      emp: { id: e.id, code: e.code, name: e.name, dept: e.dept, desig: e.desig, plant: pl, photo: e.photo || "", doj: e.doj || "", dol: e.dol || "", shift: e.shift || "", shiftEnd: e.shiftEnd || "", rules: e.rules || null, otm: e.otm || "", otmWo: e.otmWo == null ? null : e.otmWo, otmHol: e.otmHol == null ? null : e.otmHol, sgrp: e.sgrp || "", etype: e.etype || "", uan: e.uan || "", esic: e.esic || "", pan: e.pan || "" },
       hod: hodFor(md, e), hodTel: hodFor(md, e) ? hodTel(await q("SELECT data->>'name' AS name, data->>'mobile' AS mobile, data->>'status' AS status FROM records WHERE coll='emps' AND NOT deleted AND coalesce(data->>'mobile','')<>''"), hodFor(md, e)) : "", plantName: ((md?.plants || []).find((p) => p && p.id === pl) || {}).name || "", plantAddr: (() => { const p = (md?.plants || []).find((x) => x && x.id === pl) || {}; return [p.addr1, p.addr2, [p.loc, p.pin].filter(Boolean).join(" ")].filter(Boolean).join(", "); })(),
       month: m, today: todayIST(), set: set || {}, att: att || null, attNext: attNext || null, leaves: lv.map((x) => x.data), bal: bal || null,
       hols: hols.map((x) => x.data).filter((h) => h && (!h.plant || h.plant === pl)).sort((a, b) => String(a.date).localeCompare(String(b.date))),
