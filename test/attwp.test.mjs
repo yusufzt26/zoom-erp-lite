@@ -27,4 +27,15 @@ assert.ok(readFileSync(new URL("../public/my.html", import.meta.url), "utf8").in
 const th = /const ATT_TOT_TH=`([^`]+)`/.exec(app)[1].replace(/<div class="note">min<\/div>/g, " min").replace(/<[^>]+>/g, "|").split("|").filter(Boolean);
 assert.deepEqual(th, ["Present", "Absent", "WO", "PH", "Late min", "Extra min", "Leave", "?"]);
 assert.ok(app.includes("table.att>:is(thead,tbody)>tr>:is(th,td)+:is(th,td){border-left:1px solid var(--grid)}"), "column lines");
+// a weekly off inside an approved leave stays WO (leave days are counted without offs); half-day leave shows ½L (2026-12-27 live check)
+{
+  const lv = [{ kind: "leave", type: "L", from: "2026-12-12", to: "2026-12-14", status: "Approved" }, { kind: "leave", type: "L", from: "2026-12-16", to: "2026-12-16", half: "second", status: "Approved" }];
+  const R2 = H.month("2026-12", { emp: { code: "2" }, rec: { d: { "16": { st: "P", in: "08:30", out: "13:00" } } }, leaves: lv, hols: [], upto: "2026-12-27" });
+  assert.equal(attChar(R2.days[12]), "WO", "Sunday 13 Dec inside the leave stays WO"); assert.equal(attChar(R2.days[11]), "L");
+  assert.equal(attChar(R2.days[15]), "½L");
+  const N = H.month("2026-11", { emp: { code: "2" }, rec: null, leaves: [{ kind: "leave", type: "LWP", from: "2026-11-14", to: "2026-11-16", status: "Approved" }], hols: [], upto: "2026-11-30" });
+  assert.equal(N.days[14].st, "LWP", "November (paid) keeps its figures");
+}
+// Absent total counts the absent half of a half day, so each row adds up to the days of the month
+assert.ok(app.includes("const ab=(D||[]).reduce((t,x)=>t+(x.abs||0),0)"));
 console.log("attwp ok");
