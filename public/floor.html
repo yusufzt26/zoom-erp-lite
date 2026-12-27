@@ -114,7 +114,7 @@ const hh=x=>String(Math.round((+x||0)*10)/10),dmy=d=>d?(+d.slice(8))+"/"+(+d.sli
 function jobH(j,mach){if(j.u)return`<div class="job"><div class="grow"><div class="t">⚡ Urgent job ${esc(j.pl)}</div><div class="muted">${hh(j.h)} h · ask your HOD what to do</div></div></div>`;
   const s=j.hold&&j.st==="run"?["On hold: "+esc(j.hold.why),"var(--warn-bg)","var(--warn)"]:ST[j.st],form=OPEN===j.sid&&!["done","said"].includes(j.st),ho=HOLD===j.sid&&j.st==="run"&&!j.hold;
   return`<div class="job${j.st==="run"?" run":""}${j.st==="done"?" dn":""}"><div class="grow"><div class="t">${[j.p,j.pl,j.op].filter(Boolean).map(esc).join(" · ")}</div>
-    <div class="muted">${mach?(j.nx?"⏩ next job, moved up · "+hh(j.h)+" h":j.kept?"started earlier"+(j.by?" by "+esc(j.by):"")+(j.mac&&j.mac!==mach.mac?" on "+esc(j.mac):""):hh(j.h)+" h this shift")+(j.prog?" · program ready":""):(j.mac?esc(j.mac)+" · ":"")+(j.ps?"planned "+esc(dmy(j.ps))+(j.pe&&j.pe!==j.ps?"–"+esc(dmy(j.pe)):""):"")+(j.late?' · <b style="color:var(--bad)">late</b>':"")}</div>
+    <div class="muted">${mach?(j.nx?"⏩ next job, moved up · "+hh(j.h)+" h":j.kept?"started earlier"+(j.by?" by "+esc(j.by):"")+(j.mac&&j.mac!==mach.mac?" on "+esc(j.mac):""):hh(j.h)+" h this shift")+(j.prog?" · program ready":""):(j.mac?esc(j.mac)+" · ":"")+(j.ps?"planned "+esc(dmy(j.ps))+(j.pe&&j.pe!==j.ps?"–"+esc(dmy(j.pe)):""):"")+(j.late?' · <b style="color:var(--bad)">late</b>':"")}</div>${j.wait?`<div class="muted" style="color:var(--warn)">⏳ Waits for ${esc(j.wait)} (not done yet)</div>`:""}
     ${s?`<span class="st" style="background:${s[1]};color:${s[2]}">${s[0]}${j.act?" · "+esc(j.act)+" h":""}</span>`:""}</div>
     ${ho?`<div class="form"><label style="flex:1">Reason for hold (needed)<input id="f-why" style="width:100%;box-sizing:border-box" placeholder="e.g. waiting for cutter, machine breakdown, power cut"></label>
       <button class="btn" type="button" data-x="1">Cancel</button><button class="btn pri" type="button" data-hd="${esc(j.sid)}">Hold</button></div>`
@@ -141,7 +141,9 @@ const sRedo=()=>{const b=$("#slist");if(b&&J)b.innerHTML=sList(J.steps||[])};
 document.addEventListener("input",e=>{const t=e.target;if(t.id==="nq"){idle(false);NQ=t.value;nFind();return}
   if(t.id==="fq"){idle(true);SF.q=t.value;sRedo()}});
 document.addEventListener("change",e=>{const t=e.target;if(t.dataset&&t.dataset.sf){idle(true);SF[t.dataset.sf]=t.value;draw()}});
-async function act(sid,a){const b={eid:ME.id,sid,act:a};if(a==="done"){const r=$("#f-run"),s=$("#f-set");if(r)b.run=r.value;if(s)b.set=s.value}
+async function act(sid,a){const b={eid:ME.id,sid,act:a};
+  /* an earlier step of the plate is still open in the plan (owner 2026-12-27, ZT2444): ask first; the server refuses without the yes */
+  const w=a==="start"&&((J&&J.steps)||[]).find(x=>x.sid===sid&&x.wait);if(w){if(!confirm(`${w.wait} of ${w.pl||"this plate"} is not done yet in the plan.\n\nStart ${w.op} anyway? Ask your HOD if you are not sure.`))return;b.anyway=1}if(a==="done"){const r=$("#f-run"),s=$("#f-set");if(r)b.run=r.value;if(s)b.set=s.value}
   if(a==="hold"){const w=(($("#f-why")||{}).value||"").trim();if(w.length<3){toast("Write the reason for the hold");const x=$("#f-why");if(x)x.focus();return}b.why=w}
   document.querySelectorAll("#main button").forEach(x=>x.disabled=true);
   try{await api("floor/act",b);toast(a==="start"?`Started. Saved for ${ME.name}.`:a==="hold"?`On hold. ${ME.name}'s HOD can see the reason.`:`Stopped as finished. ${ME.name}'s HOD will check it.`);OPEN="";HOLD="";J=await api("floor/jobs?eid="+encodeURIComponent(ME.id));draw()}
