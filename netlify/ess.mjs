@@ -268,7 +268,8 @@ export function stepWait(S, s) {
   const pl = ukey(s.plate), P = S.filter((x) => x && x.g === "op" && ukey(x.plate) === pl), i = P.findIndex((x) => String(x.id) === String(s.id)); if (i < 1) return "";
   const dn = (x) => !!x.done && x.done !== "false", B0 = P.slice(0, i), orOne = (x) => /gun\s*drill|vmc\s*finish/i.test(String(x.op || ""));
   let B = B0.filter((x) => !dn(x));
-  if (/^\s*bench\s*work/i.test(String(s.op || "")) && B0.some((x) => orOne(x) && dn(x))) B = B.filter((x) => !orOne(x));
+  // with one of the two done, the other and its programming (Finishing programming feeds VMC finishing) are not waited for (ZT2407 bench, 2026-12-27)
+  if (/^\s*bench\s*work/i.test(String(s.op || "")) && B0.some((x) => orOne(x) && dn(x))) B = B.filter((x) => !orOne(x) && !/finish\w*\s*program/i.test(String(x.op || "")));
   return B.length ? String(B[0].op || "an earlier step") : "";
 }
 export function mjobState(s, a) { if (s && s.done) return "done"; if ((s && s.opDone) || dnOk(s, a)) return "said"; if ((s && s.st) || (a && a.st)) return "run"; return ""; }
@@ -515,12 +516,20 @@ export function essApi(ctx) {
         const [PS, AS] = await Promise.all([
           q(`SELECT r.id AS p, s FROM records r, jsonb_array_elements(CASE WHEN jsonb_typeof(r.data->'steps')='array' THEN r.data->'steps' ELSE '[]'::jsonb END) s
             WHERE r.coll='plans' AND NOT r.deleted AND coalesce(r.data->>'plant','P1')=$1 AND coalesce(r.data->>'shut','') IN ('','false') AND s->>'mac'=ANY($2)
-              AND coalesce(s->>'st','')>=$3 AND coalesce(s->>'done','') IN ('','false') AND coalesce(s->>'hold','') IN ('','false') AND s->'opDone' IS NULL`, [pl, macs, wk]),
+              AND (coalesce(s->>'st','')>=$3 OR jsonb_typeof(s->'gt')='object') AND coalesce(s->>'done','') IN ('','false') AND coalesce(s->>'hold','') IN ('','false') AND s->'opDone' IS NULL`, [pl, macs, wk]),
           q("SELECT data FROM records WHERE coll='opj' AND NOT deleted AND id LIKE 'a|%' AND data->>'mac'=ANY($1) AND data->>'date'>=$2", [macs, wk]),
         ]);
-        const C = PS.filter((r) => r.s && r.s.id).map((r) => ({ p: String(r.p), pl: String(r.s.plate || ""), op: String(r.s.op || ""), h: +r.s.hrs || 0, sid: String(r.s.id), mac: String(r.s.mac) }))
+        // 📌 given for today by the HOD (s.gt, owner 2026-12-27 "same thing for machine load plan"): on the card of its machine whatever its planned day,
+        // after the running jobs, in the HOD's order; stays until done or taken back. Not started yet = not a carried job.
+        const G = PS.filter((r) => r.s && r.s.id && !r.s.st && r.s.gt && typeof r.s.gt === "object").sort((a, b) => (a.s.pri ?? 999) - (b.s.pri ?? 999) || String(a.s.ps || "").localeCompare(String(b.s.ps || "")));
+        const C = PS.filter((r) => r.s && r.s.id && r.s.st).map((r) => ({ p: String(r.p), pl: String(r.s.plate || ""), op: String(r.s.op || ""), h: +r.s.hrs || 0, sid: String(r.s.id), mac: String(r.s.mac) }))
           .concat(AS.map((r) => r.data).filter((a) => a && a.sid && a.st && !a.dn).map((a) => ({ p: String(a.p), pl: String(a.pl || ""), op: String(a.op || ""), h: +a.h || 0, sid: String(a.sid), mac: String(a.mac) })));
         C.forEach((j) => { if (have.has(j.sid)) return; have.add(j.sid); const v = R.vis.find((x) => x.mac === j.mac); if (v) v.J.unshift({ ...j, kept: 1, carry: 1 }); });
+        const gi = new Map();
+        G.forEach(({ p, s }) => { const sid = String(s.id), v = R.vis.find((x) => x.mac === String(s.mac)); if (!v) return;
+          const run = (j) => j.carry || j.kept, at = gi.has(v) ? gi.get(v) : v.J.filter(run).length;
+          if (have.has(sid)) { const k = v.J.findIndex((j) => j.sid === sid); if (k < 0) return; const [j] = v.J.splice(k, 1); j.gt = String(s.gt.by || "HOD"); v.J.splice(Math.min(at, v.J.length), 0, j); gi.set(v, at + 1); return; }
+          have.add(sid); v.J.splice(Math.min(at, v.J.length), 0, { p: String(p), pl: String(s.plate || ""), op: String(s.op || ""), h: +s.hrs || 0, sid, gt: String(s.gt.by || "HOD") }); gi.set(v, at + 1); });
       }
     }
     const sids = [], pids = new Set(); R.vis.forEach((v) => v.J.forEach((j) => { if (j.sid) { sids.push(j.sid); pids.add(String(j.p).toUpperCase()); } }));
@@ -600,12 +609,14 @@ export function essApi(ctx) {
     const g = G.get(String(e.id)); if (!g.ok) return { error: g.why };
     return { e, E };
   }
-  // plan steps with the person's name (tool room, drilling, QC, grinding, CAM...): open, not on hold, late or due by tomorrow, or already started
+  // plan steps with the person's name (tool room, drilling, QC, grinding, CAM...): open, not on hold, late or due by tomorrow, already started,
+  // or given for today by the HOD (s.gt, 📌 Give today on the HOD board, owner 2026-12-27: ZT2407 bench work planned 3 Jan was put at priority 4-11
+  // for SANDIP SONWANE but did not show). In the HOD's order (s.pri), started first. The planned dates are not changed.
   async function shopSteps(e, E, skip) {
     const t = todayIST(), lim = new Date(Date.parse(t + "T00:00:00Z") + 864e5).toISOString().slice(0, 10), pl = e.plant || "P1";
     const R = await q(`SELECT r.id AS p, s FROM records r, jsonb_array_elements(CASE WHEN jsonb_typeof(r.data->'steps')='array' THEN r.data->'steps' ELSE '[]'::jsonb END) s
       WHERE r.coll='plans' AND NOT r.deleted AND coalesce(r.data->>'plant','P1')=$1 AND coalesce(r.data->>'shut','') IN ('','false') AND coalesce(s->>'who','')<>''
-        AND coalesce(s->>'done','') IN ('','false') AND coalesce(s->>'hold','') IN ('','false') AND (coalesce(s->>'st','')<>'' OR (coalesce(s->>'ps','')<>'' AND s->>'ps'<=$2))`, [pl, lim]);
+        AND coalesce(s->>'done','') IN ('','false') AND coalesce(s->>'hold','') IN ('','false') AND (coalesce(s->>'st','')<>'' OR jsonb_typeof(s->'gt')='object' OR (coalesce(s->>'ps','')<>'' AND s->>'ps'<=$2))`, [pl, lim]);
     const L = R.filter((r) => r.s && r.s.id && !skip.has(String(r.s.id)) && whoIs(r.s.who, e, E)).map((r) => ({ p: String(r.p), sid: String(r.s.id), pl: String(r.s.plate || ""), op: String(r.s.op || ""), mac: String(r.s.mac || ""), h: +r.s.hrs || 0, ps: r.s.ps || "", pe: r.s.pe || "", s: r.s }))
       .sort((a, b) => String(a.s.st ? "0" : "1").localeCompare(b.s.st ? "0" : "1") || (a.s.pri ?? 999) - (b.s.pri ?? 999) || String(a.ps).localeCompare(String(b.ps))).slice(0, 40);
     const AC = L.length ? new Map((await q("SELECT data FROM records WHERE coll='opj' AND NOT deleted AND id=ANY($1)", [L.map((x) => "a|" + x.sid)])).map((r) => [String(r.data.sid), r.data])) : new Map();
@@ -613,7 +624,7 @@ export function essApi(ctx) {
     const SP = L.length ? new Map((await q(`SELECT r.id AS p, jsonb_agg(jsonb_build_object('id',x.s->'id','op',x.s->'op','plate',x.s->'plate','g',x.s->'g','done',x.s->'done') ORDER BY x.o) AS ss
         FROM records r, jsonb_array_elements(CASE WHEN jsonb_typeof(r.data->'steps')='array' THEN r.data->'steps' ELSE '[]'::jsonb END) WITH ORDINALITY x(s,o)
         WHERE r.coll='plans' AND NOT r.deleted AND r.id=ANY($1) GROUP BY r.id`, [[...new Set(L.map((x) => x.p))]])).map((r) => [String(r.p), r.ss || []])) : new Map();
-    return L.map(({ s, ...x }) => { const a = AC.get(x.sid), st = mjobState(s, a), hold = st === "run" ? mjobHold(s, a) : null, wait = st ? "" : stepWait(SP.get(x.p), s); return { ...x, st, ...(hold ? { hold } : {}), ...(wait ? { wait } : {}), late: !!(x.pe && x.pe < t), act: st === "said" ? (a && a.dn && a.dn.act) || (s.opDone && s.opDone.act) || "" : "" }; });
+    return L.map(({ s, ...x }) => { const a = AC.get(x.sid), st = mjobState(s, a), hold = st === "run" ? mjobHold(s, a) : null, wait = st ? "" : stepWait(SP.get(x.p), s); return { ...x, st, ...(hold ? { hold } : {}), ...(wait ? { wait } : {}), ...(s.gt && typeof s.gt === "object" ? { gt: String(s.gt.by || "HOD") } : {}), late: !!(x.pe && x.pe < t), act: st === "said" ? (a && a.dn && a.dn.act) || (s.opDone && s.opDone.act) || "" : "" }; });
   }
   // the department's figures for the graphs under the names (floorDash), read once a minute per plant + department; the own page reuses them
   async function shopDash(u, E0) {
