@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#1d3346">
-<meta name="zt-build" content="74dd77349fc2">
+<meta name="zt-build" content="a4ec4c1ab831">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/favicon.png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
@@ -6200,6 +6200,8 @@ const lvAs=a=>{if(!me||!a||a.status!=="Pending")return[];const H=HC();const w=H?
 const lvToMe=()=>lvs.filter(a=>lvAs(a).length&&(inPlant(a)||lvHodOf(a)));
 const gateToday=()=>lvs.filter(a=>a.kind==="gate"&&a.status==="Approved"&&a.from===today()&&inPlant(a)&&(hasIn("gate.view",a.plant)||hasIn("lv.view",a.plant)||lvHodOf(a)));
 const KINDL={leave:"Leave",short:"Short leave",gate:"Gate pass",ot:"Overtime"};
+/* which approval tab a leave record belongs to (Leave page + To approve page): comp off and anything else count as leave */
+const lvK=a=>a&&(a.kind==="ot"||a.kind==="gate"||a.kind==="short")?a.kind:"leave";
 /* comp off (owner 2026-12-05): employee on "Comp off only" (emp.otm "co"); their final overtime builds a balance (HRC.coBal), comp off taken uses it */
 const empCo=e=>!!e&&e.otm==="co";
 const coBalOf=e=>{const H=HC();return H&&H.coBal?H.coBal(lvs.filter(a=>a.eid===e.id),e,H.forEmp(hrSet(),e)):null};
@@ -6725,7 +6727,9 @@ async function holImport(f){try{const rows=await hrRead(f);let i=rows.findIndex(
 $("#hr-file").onchange=e=>{const f=e.target.files[0];e.target.value="";if(!f)return;const k=hrFileKind;if(k==="att")attImport(f);else if(k==="lvbal")lvbImport(f);else if(k==="sal")salImport(f);else if(k==="salpaid")salPaidImport(f);else if(k==="hols")holImport(f)};
 
 /* ---------- Leave & gate pass (view "lv") ---------- */
-let lvTab="me",lvYear=today().slice(0,4),lvF=null;
+let lvTab="me",lvYear=today().slice(0,4),lvF=null,lvTabSet=false;
+/* a tab picked by hand (or opened from a link) stays; otherwise an empty Leave tab moves to the first tab with something waiting */
+$("#lvTabs").addEventListener("click",ev=>{if(ev.target.closest("[data-lvt]"))lvTabSet=true},true);
 /* leave for today or tomorrow applied from MY ZT (a.call, owner 2026-12-11): the employee was told to call the HOD first; approving as HOD
    needs the "Spoke on call" tick, and the tick is kept on hodOk.call and in the log */
 const lvCallNeed=(a,as)=>{const H=HC();return!!(H&&H.needCall&&as&&as.includes("HOD")&&H.needCall(a))};
@@ -6745,8 +6749,13 @@ function lvDo(a,as,ok,note,called){const H=HC();if(!H||!a)return;
   else{a.status="Rejected";a.note=note||"";a.log=(a.log||[]).concat([{st:"Rejected",by:me.name,at,note:note||""}]);toast(`${KINDL[a.kind]} LV-${a.no} rejected`)}
   saveLv();renderLv();renderBadges()}
 function renderLv(){const B=$("#lvBody");if(!B)return;const H=HC();if(!H){B.innerHTML=`<div class="empty">Reload the page.</div>`;return}
-  const hr=has("lv.edit")||isRole("Admin"),gate=has("gate.edit")||isRole("Admin"),mine=lvToMe(),gt=gateToday();
-  const tabs=[["me",`To approve${mine.length?` (${mine.length})`:""}`],["gate",`Gate today${gt.filter(a=>!a.gIn).length?` (${gt.filter(a=>!a.gIn).length})`:""}`],["all","All applications"],["ot",`Overtime check${otWait().length?` (${otWait().length})`:""}`],["co","Comp off balance"],["bal","Leave balances"]].filter(([k])=>k==="ot"||k==="co"?otSees():k!=="bal"||has("lv.view")||hr);
+  const hr=has("lv.edit")||isRole("Admin"),gate=has("gate.edit")||isRole("Admin"),mineA=lvToMe(),gt=gateToday();
+  /* one tab per kind (owner 2026-12-27: leave and OT approvals were mixed; "separate tab for leave, gate pass, short leave, overtime"):
+     Leave (incl. comp off), Short leave, Gate pass (to approve + today at the gate), Overtime. Each shows what waits for this person. */
+  const mine=mineA.filter(a=>lvK(a)==="leave"),mineS=mineA.filter(a=>lvK(a)==="short"),mineG=mineA.filter(a=>lvK(a)==="gate"),mineO=mineA.filter(a=>lvK(a)==="ot"),otA=mineO.length||otSees()||lvAmHod();
+  const gOpen=gt.filter(a=>!a.gIn).length,cnt=(l,n)=>l+(n?` (${n})`:"");
+  if(lvTab==="me"&&!mine.length&&!lvTabSet){const f=[["short",mineS],["gate",mineG],["otap",mineO]].find(x=>x[1].length);if(f)lvTab=f[0]}lvTabSet=false;
+  const tabs=[["me",cnt("🌴 Leave",mine.length)],["short",cnt("⏰ Short leave",mineS.length)],["gate",cnt("🚪 Gate pass",mineG.length+gOpen)],["otap",cnt("⏱️ Overtime",mineO.length)],["all","All applications"],["ot",`Overtime check${otWait().length?` (${otWait().length})`:""}`],["co","Comp off balance"],["bal","Leave balances"]].filter(([k])=>k==="otap"?otA:k==="gate"?(gate||mineG.length||gt.length||hr||lvAmHod()):k==="ot"||k==="co"?otSees():k!=="bal"||has("lv.view")||hr);
   if(!tabs.some(x=>x[0]===lvTab))lvTab=tabs[0][0];
   $("#lvTabs").innerHTML=tabs.map(([k,l])=>`<button type="button" data-lvt="${k}" aria-pressed="${k===lvTab}">${esc(l)}</button>`).join("");$("#btn-lv-new").hidden=!hr;
   const row=(a,act)=>{const e=empById(a.eid);return`<tr><td style="white-space:nowrap"><b>LV-${esc(a.no)}</b><div class="note">${esc(KINDL[a.kind]||"")}</div></td><td>${e?empPic(e,34):""}</td><td><b>${esc(a.name||"")}</b> <span class="note">${esc(a.emp||"")}</span><div class="note">${esc(a.dept||"")}${a.hod?" · HOD "+esc(a.hod):""}</div></td><td>${lvWhat(a)}<div class="note">${esc(a.reason||"")}</div>${a.by&&a.by!=="self"?`<div class="note">Entered by ${esc(a.by)}</div>`:""}</td><td>${lvStChip(a)}${lvCallChip(a)}${a.hodOk?`<div class="note">HOD ✓ ${esc(a.hodOk.by)}${a.hodOk.call?" · spoke on call":""}</div>`:""}${a.hrOk?`<div class="note">HR ✓ ${esc(a.hrOk.by)}</div>`:""}${a.kind==="ot"&&a.status==="Approved"?`<div class="note">${a.fin?`Final ${HC().dur(a.fin.mins)||"0"} · HR ${esc(a.fin.by)}`:"HR to check against the punch"}</div>`:""}${a.note?`<div class="note">${esc(a.note)}</div>`:""}${a.gOut?`<div class="note">Out ${esc(a.gOut)}${a.gIn?" · in "+esc(a.gIn):""}</div>`:""}</td><td style="white-space:nowrap">${act||""}</td></tr>`};
@@ -6757,8 +6766,12 @@ function renderLv(){const B=$("#lvBody");if(!B)return;const H=HC();if(!H){B.inne
   LQ.lv=$("#lv-q").value||"";const lvq=a=>lqHit("lv","LV-"+a.no,a.name,a.emp,a.dept,a.type,a.reason,KINDL[a.kind],a.hod,a.status,dmy(a.from));
   if(lvTab==="ot"){otTab(B);lvQ(B);renderLvForm();return}
   if(lvTab==="co"){coTab(B,tbl);lvQ(B);renderLvForm();return}
-  if(lvTab==="me")B.innerHTML=apSum(mine,lvSteps)+tbl(apMineFirst(mine.filter(lvq).sort((a,b)=>String(a.from).localeCompare(String(b.from))),lvSteps))||`<div class="empty">Nothing waiting for you. 👍</div>`;
-  else if(lvTab==="gate")B.innerHTML=tbl(gt.concat(lvs.filter(a=>a.kind==="gate"&&a.status==="Pending"&&a.from===today()&&lvSees(a))).filter(lvq))||`<div class="empty">No gate passes for today.</div>`;
+  const apL=(L,none)=>apSum(L,lvSteps)+tbl(apMineFirst(L.filter(lvq).sort((a,b)=>String(a.from).localeCompare(String(b.from))),lvSteps))||`<div class="empty">${none}</div>`;
+  if(lvTab==="me")B.innerHTML=apL(mine,"No leave waiting for you. 👍");
+  else if(lvTab==="short")B.innerHTML=apL(mineS,"No short leave waiting for you. 👍");
+  else if(lvTab==="otap")B.innerHTML=apL(mineO,"No overtime waiting for you. 👍");
+  else if(lvTab==="gate"){const gs=new Set(mineG),T=gt.concat(lvs.filter(a=>a.kind==="gate"&&a.status==="Pending"&&a.from===today()&&lvSees(a)&&!gs.has(a))).filter(lvq);
+    B.innerHTML=(mineG.length?`<h3 class="sec" style="margin:0 0 6px">To approve (${mineG.length})</h3>`+apL(mineG,""):"")+`<h3 class="sec" style="margin:${mineG.length?"14px":"0"} 0 6px">Today at the gate</h3>`+(tbl(T)||`<div class="empty">No gate passes for today.</div>`)}
   else if(lvTab==="all"){const q=key($("#lv-q").value||""),st=$("#lv-st").value;const L=lvs.filter(lvSees).filter(a=>(!st||a.status===st)&&(!q||key([a.no,a.name,a.emp,a.dept,a.type,a.reason,KINDL[a.kind]].join(" ")).includes(q))).sort((a,b)=>String(b.from).localeCompare(String(a.from))||(+b.no-+a.no));B.innerHTML=tbl(L.slice(0,300))||`<div class="empty">No applications yet. Employees apply from the MY ZT app on their phone.</div>`}
   else{const ed=hr;const E=emps.filter(inPlant).filter(e=>(e.status||"Active")!=="Left").sort((a,b)=>String(a.code||"").localeCompare(String(b.code||""),undefined,{numeric:true}));
     B.innerHTML=`<div class="row"><label class="row" style="gap:6px">Year<input id="lv-year" type="number" value="${esc(lvYear)}" style="width:90px"></label><span style="flex:1"></span>${ed?`<button class="btn" type="button" data-imp2="lvbal">Import Excel</button><button class="btn" type="button" id="lv-btpl">Template</button>`:""}</div>
@@ -6999,7 +7012,7 @@ function renderSalSteps(R,by){const B=$("#salSteps");if(!B)return;if(!R||!R.leng
     ${open?`<ol class="sstep">${S.map(([ic,t,h,c,cl,go],i)=>`<li class="${!c?"ok":i===next?"next":""}"><span class="ssn" aria-hidden="true">${c?i+1:"✓"}</span><span class="sst"><b>${ic} ${esc(t)}${i===next?' <span class="chip sugg" style="margin-left:6px">Do this next</span>':""}</b><span class="note">${esc(h)}</span></span><span class="ssc">${c?`<b style="color:${go==="rel"&&!rel?"var(--muted)":"var(--t-8a4500,#8a4500)"}">${esc(cl)}</b>`:`<span style="color:var(--ok)">Done</span>`}</span>${c?`<button class="btn${i===next?" primary":""}" type="button" data-ssgo="${go}">Go</button>`:"<span></span>"}</li>`).join("")}</ol>`:""}</div>`;
   B.querySelector("[data-sstog]").onclick=()=>{salStepsOpen=!open;renderSalSteps(R,by)};
   B.querySelectorAll("[data-ssgo]").forEach(b=>b.onclick=()=>{const g=b.dataset.ssgo;
-    if(g==="att"){if(lvW&&!n("nomark")){lvTab="me";show("lv")}else{attMon=m;show("att")}return}
+    if(g==="att"){if(lvW&&!n("nomark")){lvTab="me";lvTabSet=true;show("lv")}else{attMon=m;show("att")}return}
     if(g==="ot"){if(Math.max(n("otwait"),otW)){lvTab="ot";show("lv")}else show("adv");return}
     if(g==="pout"){show("pout");return}
     if(g==="rel"||g==="ded"||g==="sal"){const k=g==="sal"?"nosal":g==="ded"?"nocan":"";if(k&&by[k]){salRdOpen=k;renderSalReady(R)}const x=$("#salReady");if(x)x.scrollIntoView({behavior:"smooth",block:"start"})}})}
@@ -9148,7 +9161,7 @@ function workItems(){
    if(C)add(C,"Maintenance done: check and close","Check the work, then close the request (or say Not fixed)","mnt",true)}
   if(has("mnt.edit")){const P=mreqs.filter(mrInMy).filter(mrOpen);add(P.filter(r=>r.type==="Breakdown").length,"Open breakdowns","Machines down: take up and repair","mnt",true);add(P.filter(r=>r.type!=="Breakdown"&&r.status==="Open").length,"Maintenance requests to take up","Problems reported, not taken up yet","mnt",true);add(pmDueList().filter(o=>o.left<=0).length,"PM due today or overdue","Preventive maintenance: tick Done when finished","mnt",true)}
   else{add(mreqs.filter(r=>mrMine(r)&&mrOpen(r)).length,"My maintenance requests","Reported to maintenance, not done yet","mnt");if(mrSeesAll()){const O=mreqs.filter(mntIn).filter(mrOpen);W.push({n:O.filter(r=>r.type==="Breakdown").length,t:"Machines down (maintenance)",d:"Open breakdowns, both plants",v:"mnt"});W.push({n:O.length,t:"Maintenance requests open",d:"Reported or being worked on",v:"mnt"});W.push({n:pmDueList().filter(o=>o.left<0).length,t:"PM overdue",d:"Preventive maintenance past its date",v:"mnt"})}}
-  if(lvCan()){const n=lvToMe().length;if(n||has("lv.edit"))add(n,"Leave and gate passes to approve","Employees' applications waiting for you","lv",true,()=>wkAge(lvToMe().map(a=>waitStart("leaves",a))));const o=otWait().length;if(o)add(o,"Overtime to check","Approved by HOD: check against the punch and enter the final time","lv",true)}
+  if(lvCan()){const LA=lvToMe();[["leave","Leave to approve","Leave applications waiting for you"],["short","Short leave to approve","Short leave applications waiting for you"],["gate","Gate passes to approve","Gate pass applications waiting for you"],["ot","Overtime to approve","Overtime applied by your people, waiting for you"]].forEach(([k,t,d],i)=>{const L=LA.filter(a=>lvK(a)===k);if(L.length||(!i&&has("lv.edit")))add(L.length,t,d,"lv",true,()=>wkAge(L.map(a=>waitStart("leaves",a))))});const o=otWait().length;if(o)add(o,"Overtime to check","Approved by HOD: check against the punch and enter the final time","lv",true)}
   if(typeof advToMe==="function"){if(advCan()){const n=advToMe().length;if(n)add(n,"Salary advances to approve","Employees' advance requests waiting for you","adv",true);const p=advToPay().length;if(p)add(p,"Salary advances to pay","Approved: pay the employee, then Pay and close","acct",true)}
     const k=kzToMe().length;if(k)add(k,"Kaizens to evaluate or approve","Employees' improvement ideas waiting for you","kz",true);if(fbCan()){const f=fbNew().length;if(f)add(f,"New anonymous feedback","Read and reply","fb",true)}}
   if(typeof pcrToMe==="function"){const a=pcrToMe().length;if(a)add(a,"Petty cash to approve","HR's petty cash requests waiting for you","hr",true);const p=pcrToPay().length;if(p)add(p,"Petty cash to give HR","Approved: give the cash and close","acct",true);
@@ -11523,9 +11536,9 @@ function todoItems(){if(!me)return[];const T=[],IP=A=>A.filter(inPlant),ds=x=>St
     open:()=>{po=poEdit(s0);store.set("po",po);show("po")}})});
   if(has("po.approve"))IP(ocWaitList()).forEach(g=>T.push({k:"oc",ic:"🚚",kind:"Other charges on GRN",no:"GRN "+g.no,who:esc(g.sup||""),what:esc(ocTxt(g))+`<br><span class="note">Not on PO ${esc(g.poNo)}${g.inv?" · invoice "+esc(g.inv):""} · item rates match the PO</span>`,amt:ocCalc(g).total,d:ds(g.createdAt||g.date),ws:String(g.createdAt||g.date||""),
     ok:()=>ocDecide(g,true),okT:"Approve charges",backT:"Not agreed",back:()=>ocDecide(g,false),open:()=>{acctSel=g.no;show(can("acct")?"acct":"grn")}}));
-  if(typeof lvToMe==="function"&&lvCan())lvToMe().forEach(a=>T.push({k:"lv",ic:a.kind==="ot"?"⏱️":a.kind==="gate"?"🚪":"🌴",kind:KINDL[a.kind]||"Leave",no:"LV-"+a.no,who:esc([a.name,a.dept].filter(Boolean).join(" · ")),what:lvWhat(a)+(a.reason?`<br><span class="note">${esc(a.reason)}</span>`:"")+(lvCallNeed(a,lvAs(a))?`<br><span class="chip st-Back">📞 Short notice: call before approving</span>`:""),d:ds(a.at||a.from),ws:waitStart("leaves",a),
-    wf:lvSteps(a),ok:()=>lvDo(a,lvAs(a),true),okT:lvOkT(a),backT:"Reject",back:()=>{const n=askWhy(`Reject ${KINDL[a.kind]} LV-${a.no} of ${a.name}? Reason (the employee sees it):`);if(n!=null)lvDo(a,[],false,n)},open:()=>show("lv")}));
-  if(typeof otWait==="function"&&lvCan())otWait().forEach(a=>T.push({k:"lv",ic:"⏱️",kind:"Overtime: final time",no:"LV-"+a.no,who:esc([a.name,a.dept].filter(Boolean).join(" · ")),what:lvWhat(a)+`<br><span class="note">Check against the punch and type the final time</span>`,d:ds(a.from),open:()=>show("lv")}));
+  if(typeof lvToMe==="function"&&lvCan())lvToMe().forEach(a=>T.push({k:{leave:"lv",short:"sl",gate:"gp",ot:"ot"}[lvK(a)],ic:a.kind==="ot"?"⏱️":a.kind==="gate"?"🚪":"🌴",kind:KINDL[a.kind]||"Leave",no:"LV-"+a.no,who:esc([a.name,a.dept].filter(Boolean).join(" · ")),what:lvWhat(a)+(a.reason?`<br><span class="note">${esc(a.reason)}</span>`:"")+(lvCallNeed(a,lvAs(a))?`<br><span class="chip st-Back">📞 Short notice: call before approving</span>`:""),d:ds(a.at||a.from),ws:waitStart("leaves",a),
+    wf:lvSteps(a),ok:()=>lvDo(a,lvAs(a),true),okT:lvOkT(a),backT:"Reject",back:()=>{const n=askWhy(`Reject ${KINDL[a.kind]} LV-${a.no} of ${a.name}? Reason (the employee sees it):`);if(n!=null)lvDo(a,[],false,n)},open:()=>{lvTab={leave:"me",short:"short",gate:"gate",ot:"otap"}[lvK(a)];lvTabSet=true;show("lv")}}));
+  if(typeof otWait==="function"&&lvCan())otWait().forEach(a=>T.push({k:"ot",ic:"⏱️",kind:"Overtime: final time",no:"LV-"+a.no,who:esc([a.name,a.dept].filter(Boolean).join(" · ")),what:lvWhat(a)+`<br><span class="note">Check against the punch and type the final time</span>`,d:ds(a.from),open:()=>{lvTab="ot";lvTabSet=true;show("lv")}}));
   if(typeof advToMe==="function"&&advCan())advToMe().forEach(a=>T.push({k:"adv",ic:"💸",kind:"Salary advance",no:"ADV-"+a.no,who:esc([a.name,a.dept].filter(Boolean).join(" · ")),what:`${a.months} month${a.months>1?"s":""} · ${esc(a.reason||"")}${a.gName?`<br><span class="note">Guarantor: ${esc(a.gName)}</span>`:""}`,amt:+a.amt||0,d:ds(a.at),ws:waitStart("adv",a),
     wf:advSteps(a),ok:()=>advDo(a,true),okT:apBtnT(advSteps(a),advAs(a)),backT:"Reject",back:()=>{const n=askWhy(`Reject ADV-${a.no} of ${a.name}? Reason (the employee sees it):`);if(n!=null)advDo(a,false,n)},open:()=>show("adv")}));
   if(typeof pcrToMe==="function")pcrToMe().forEach(x=>{const fk=d=>({target:{dataset:d,id:""}});T.push({k:"pcr",ic:"💵",kind:"Petty cash",no:"PC-"+x.no,who:esc(x.by||""),what:esc(x.purpose||""),amt:+x.amt||0,d:ds(x.date||x.at),ws:waitStart("pcr",x),wf:pcrSteps(x),
@@ -11535,7 +11548,7 @@ function todoItems(){if(!me)return[];const T=[],IP=A=>A.filter(inPlant),ds=x=>St
   if(typeof capa!=="undefined"&&has("qc.edit"))capa.filter(c=>capaInPl(c)&&c.status==="RCA given").forEach(c=>T.push({k:"qc",ic:"🔍",kind:"CAPA RCA",no:"CAPA-"+c.no,who:esc(c.cust||c.by||""),what:esc(c.prob||c.title||"")+`<br><span class="note">Correct the wording, then approve on the CAPA page</span>`,d:ds(c.rcaAt||c.at||c.date),open:()=>show("qc")}));
   return T.sort((a,b)=>waitHours(b.ws||b.d)-waitHours(a.ws||a.d))}
 function todoReq(r,ok,c){const keep=cur;cur=r;$("#q-comment").value=c||"";(ok?$("#btn-q-approve"):$("#btn-q-back")).onclick();$("#q-comment").value="";cur=keep&&keep!==r?keep:null}
-const TODO_K=[["","All"],["req","📝 Requests"],["po","🛒 POs"],["oc","🚚 GRN charges"],["lv","🌴 Leave and OT"],["adv","💸 Advances"],["pcr","💵 Petty cash"],["mnt","🛠️ Maintenance"],["kz","💡 Kaizen"],["qc","🔍 CAPA"]];
+const TODO_K=[["","All"],["req","📝 Requests"],["po","🛒 POs"],["oc","🚚 GRN charges"],["lv","🌴 Leave"],["sl","⏰ Short leave"],["gp","🚪 Gate pass"],["ot","⏱️ Overtime"],["adv","💸 Advances"],["pcr","💵 Petty cash"],["mnt","🛠️ Maintenance"],["kz","💡 Kaizen"],["qc","🔍 CAPA"]];
 function todoCan(){return!!me&&(isRole("Admin","Director")||has("po.approve")||has("req.check")||has("req.approve")||(typeof lvCan==="function"&&lvCan())||(typeof advCan==="function"&&advCan())||(typeof pcrBoss==="function"&&pcrBoss())||has("qc.edit")||(typeof lvAmHod==="function"&&lvAmHod())||todoItems().length>0)}
 let todoRows=[];
 function renderTodo(){const all=todoItems(),q=key($("#todo-q").value||"");if(todoK&&!all.some(t=>t.k===todoK))todoK="";
@@ -19281,7 +19294,7 @@ function clearItems0(){const U=me.name,t=today(),on=[],wait=[],pl=x=>inPlant(x);
     A(on,"POs sent back to me","saved",saved.filter(p=>pl(p)&&p.status==="Sent back"),p=>hAt(p,"Sent back")||p.date);
     A(on,"Draft POs not sent","saved",saved.filter(p=>pl(p)&&p.status==="Draft"),p=>p.date);
     A(on,"POs to send to vendor","saved",saved.filter(p=>pl(p)&&p.status==="Approved"&&!p.sentAt&&!p.closed&&!p.recv),p=>p.approvedAt||p.date)}
-  if(typeof lvToMe==="function"){A(on,"Leave and gate passes to approve","lv",lvToMe(),a=>String(a.at||a.from).slice(0,10));if(has("gate.edit"))A(on,"Gate passes to let out","lv",gateToday().filter(a=>!a.gOut),a=>a.from);A(on,"Overtime to check against the punch","lv",otWait(),a=>a.from)}
+  if(typeof lvToMe==="function"){{const LA=lvToMe();[["leave","Leave to approve"],["short","Short leave to approve"],["gate","Gate passes to approve"],["ot","Overtime to approve"]].forEach(([k,t])=>A(on,t,"lv",LA.filter(a=>lvK(a)===k),a=>String(a.at||a.from).slice(0,10)))}if(has("gate.edit"))A(on,"Gate passes to let out","lv",gateToday().filter(a=>!a.gOut),a=>a.from);A(on,"Overtime to check against the punch","lv",otWait(),a=>a.from)}
   if(typeof advToMe==="function"){A(on,"Salary advances to approve","adv",advToMe(),a=>String(a.at).slice(0,10));A(on,"Salary advances to pay","acct",advToPay(),a=>String((a.admOk||{}).at||a.at).slice(0,10));A(on,"Kaizens to evaluate or approve","kz",kzToMe(),k=>String(k.at).slice(0,10))}
   if(typeof pcrToMe==="function"){A(on,"Petty cash to approve","hr",pcrToMe(),x=>String(x.at).slice(0,10));A(on,"Petty cash to give HR","acct",pcrToPay(),x=>String((x.okBy||{}).at||x.at).slice(0,10))}
   if(has("po.approve"))A(on,"POs to approve","appr",saved.filter(p=>pl(p)&&poPendAppr(p)),p=>hAt(poCur(p),"Sent for approval")||hAt(poCur(p),`Revision ${poCur(p).rev} sent for approval`)||p.date);
