@@ -260,6 +260,17 @@ export function mjobHold(s, a) {
 export const holdWhy = (v) => { const w = String(v || "").replace(/\s+/g, " ").trim().slice(0, 200); return w.length >= 3 ? w : ""; };
 // an operator's Done the HOD sent back (s.opBack = that Done's time) does not count: the job is running again
 const dnOk = (s, a) => !!(a && a.dn) && !(s && s.opBack && s.opBack === a.dn.at);
+// the first earlier step of the same plate that is still open in the plan, "" when none (owner 2026-12-27: ZT2444 Assembly was started on the
+// Tool Room shop PC while every earlier step of the plate was open). Plate steps follow the plan's order; Bench work starts after gun drilling
+// OR VMC finishing, whichever is done first (owner 2026-12-22). Only a warning: the person can still start after saying yes.
+export function stepWait(S, s) {
+  if (!s || s.g !== "op" || !ukey(s.plate) || !Array.isArray(S)) return "";
+  const pl = ukey(s.plate), P = S.filter((x) => x && x.g === "op" && ukey(x.plate) === pl), i = P.findIndex((x) => String(x.id) === String(s.id)); if (i < 1) return "";
+  const dn = (x) => !!x.done && x.done !== "false", B0 = P.slice(0, i), orOne = (x) => /gun\s*drill|vmc\s*finish/i.test(String(x.op || ""));
+  let B = B0.filter((x) => !dn(x));
+  if (/^\s*bench\s*work/i.test(String(s.op || "")) && B0.some((x) => orOne(x) && dn(x))) B = B.filter((x) => !orOne(x));
+  return B.length ? String(B[0].op || "an earlier step") : "";
+}
 export function mjobState(s, a) { if (s && s.done) return "done"; if ((s && s.opDone) || dnOk(s, a)) return "said"; if ((s && s.st) || (a && a.st)) return "run"; return ""; }
 
 export const PG_OFF = "This is turned off for you in MY ZT. Speak to HR.";
@@ -594,11 +605,15 @@ export function essApi(ctx) {
     const t = todayIST(), lim = new Date(Date.parse(t + "T00:00:00Z") + 864e5).toISOString().slice(0, 10), pl = e.plant || "P1";
     const R = await q(`SELECT r.id AS p, s FROM records r, jsonb_array_elements(CASE WHEN jsonb_typeof(r.data->'steps')='array' THEN r.data->'steps' ELSE '[]'::jsonb END) s
       WHERE r.coll='plans' AND NOT r.deleted AND coalesce(r.data->>'plant','P1')=$1 AND coalesce(r.data->>'shut','') IN ('','false') AND coalesce(s->>'who','')<>''
-        AND coalesce(s->>'done','') IN ('','false') AND coalesce(s->>'hold','') IN ('','false') AND (coalesce(s->>'st','')<>'' OR coalesce(s->>'ps','')<=$2)`, [pl, lim]);
+        AND coalesce(s->>'done','') IN ('','false') AND coalesce(s->>'hold','') IN ('','false') AND (coalesce(s->>'st','')<>'' OR (coalesce(s->>'ps','')<>'' AND s->>'ps'<=$2))`, [pl, lim]);
     const L = R.filter((r) => r.s && r.s.id && !skip.has(String(r.s.id)) && whoIs(r.s.who, e, E)).map((r) => ({ p: String(r.p), sid: String(r.s.id), pl: String(r.s.plate || ""), op: String(r.s.op || ""), mac: String(r.s.mac || ""), h: +r.s.hrs || 0, ps: r.s.ps || "", pe: r.s.pe || "", s: r.s }))
       .sort((a, b) => String(a.s.st ? "0" : "1").localeCompare(b.s.st ? "0" : "1") || (a.s.pri ?? 999) - (b.s.pri ?? 999) || String(a.ps).localeCompare(String(b.ps))).slice(0, 40);
     const AC = L.length ? new Map((await q("SELECT data FROM records WHERE coll='opj' AND NOT deleted AND id=ANY($1)", [L.map((x) => "a|" + x.sid)])).map((r) => [String(r.data.sid), r.data])) : new Map();
-    return L.map(({ s, ...x }) => { const a = AC.get(x.sid), st = mjobState(s, a), hold = st === "run" ? mjobHold(s, a) : null; return { ...x, st, ...(hold ? { hold } : {}), late: !!(x.pe && x.pe < t), act: st === "said" ? (a && a.dn && a.dn.act) || (s.opDone && s.opDone.act) || "" : "" }; });
+    // the plate's earlier steps (only the fields stepWait needs), to warn before a step is started while they are still open (owner 2026-12-27, ZT2444)
+    const SP = L.length ? new Map((await q(`SELECT r.id AS p, jsonb_agg(jsonb_build_object('id',x.s->'id','op',x.s->'op','plate',x.s->'plate','g',x.s->'g','done',x.s->'done') ORDER BY x.o) AS ss
+        FROM records r, jsonb_array_elements(CASE WHEN jsonb_typeof(r.data->'steps')='array' THEN r.data->'steps' ELSE '[]'::jsonb END) WITH ORDINALITY x(s,o)
+        WHERE r.coll='plans' AND NOT r.deleted AND r.id=ANY($1) GROUP BY r.id`, [[...new Set(L.map((x) => x.p))]])).map((r) => [String(r.p), r.ss || []])) : new Map();
+    return L.map(({ s, ...x }) => { const a = AC.get(x.sid), st = mjobState(s, a), hold = st === "run" ? mjobHold(s, a) : null, wait = st ? "" : stepWait(SP.get(x.p), s); return { ...x, st, ...(hold ? { hold } : {}), ...(wait ? { wait } : {}), late: !!(x.pe && x.pe < t), act: st === "said" ? (a && a.dn && a.dn.act) || (s.opDone && s.opDone.act) || "" : "" }; });
   }
   // the department's figures for the graphs under the names (floorDash), read once a minute per plant + department; the own page reuses them
   async function shopDash(u, E0) {
@@ -658,6 +673,7 @@ export function essApi(ctx) {
       if (!job) return json({ error: "This job is not yours in this shift any more. Tap Refresh." }, 400);
       if (job.st === "done") return json({ error: "Your HOD has already marked this job done." }, 400);
       if (act === "start" && job.st && !job.hold) return json({ error: "Already started." }, 400);
+      if (act === "start" && job.wait && !b.anyway) return json({ error: `${job.wait} of this plate is not done yet in the plan. Ask your HOD before you start.`, wait: job.wait }, 409);
       if (act === "hold" && (job.st !== "run" || job.hold)) return json({ error: job.hold ? "Already on hold." : "Start the job first." }, 400);
       await opjPut(e, job, slot, act, b, `${u.name} for ${label(e)}`, u.name);
       FLOOR_C.delete((u.plant || "P1") + "|" + ukey(u.dept)); // the graphs show the press at once on this PC
