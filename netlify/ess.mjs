@@ -666,6 +666,14 @@ export function essApi(ctx) {
     return json({ error: "Not found" }, 404);
   }
 
+  // the missed punch of one employee on date d ("in" / "out", "" if none), as HRC.month works it out with the shifts and the time now
+  async function missOn(e, d) {
+    if (!d || d > todayIST()) return ""; const m = d.slice(0, 7), n = HRC.addMon(m, 1);
+    const [set, rec, nx] = await Promise.all([one("hrset", "_"), Promise.all([one("att", attId(e.code, m)), one("bio", attId(e.code, m))]).then(([a, b]) => HRC.withBio(a, b)),
+      Promise.all([one("att", attId(e.code, n)), one("bio", attId(e.code, n))]).then(([a, b]) => HRC.withBio(a, b))]);
+    const R = HRC.month(m, { emp: e, rec, next: nx, hols: [], set: set || {}, upto: todayIST(), now: nowHMIST() }), x = R && R.days[+d.slice(8) - 1];
+    return (x && x.miss) || "";
+  }
   async function me(e, m) {
     const md = await mastersDoc(); const y = m.slice(0, 4);
     const [set, att, lv, bal, hols, sal, macs, mr, adv, kz, gadv, ntc, stp, cp, attNext, pset, prec, pest] = await Promise.all([
@@ -775,6 +783,8 @@ export function essApi(ctx) {
       const clash = await q("SELECT data FROM records WHERE coll='leaves' AND NOT deleted AND data->>'eid'=$1 AND data->>'kind'=$2 AND data->>'status' IN ('Pending','Approved') AND data->>'from'<=$4 AND coalesce(data->>'to',data->>'from')>=$3", [a.eid, a.kind, a.from, a.to]);
       if (clash.length && a.kind === "leave") return json({ error: `You already have leave LV-${clash[0].data.no} on those days` }, 409);
       if (clash.length && a.kind === "ot") return json({ error: `You already applied for overtime on that day (LV-${clash[0].data.no}). Cancel it first to change the times.` }, 409);
+      // missed punch (owner 2026-12-27): no overtime for a day with only an in or only an out punch, until HR corrects the day
+      if (a.kind === "ot") { const mp = await missOn(e, a.from); if (mp) return json({ error: missMsg(mp, a.from) }, 400); }
       const at = new Date().toISOString();
       Object.assign(a, { hod: hodFor(md, e), status: "Pending", at, by: "self", hodOk: null, hrOk: null, log: [{ st: "Applied", by, at }] });
       // leave for today or tomorrow (owner 2026-12-11): the employee must call the HOD first; the HOD ticks "Spoke on call" to approve
@@ -1177,5 +1187,7 @@ export function leaveDaysSrv(from, to, half, set, hols, plant) {
   return n;
 }
 // India time, for "today" and "down since"
+export const nowHMIST = () => new Date(Date.now() + 330 * 60000).toISOString().slice(11, 16);
+export const missMsg = (mp, d) => `Missed ${mp} punch on ${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(0, 4)}: overtime cannot be applied for that day. Go to HR to correct the ${mp} time first, then apply.`;
 export const todayIST = () => new Date(Date.now() + 330 * 60000).toISOString().slice(0, 10);
 const istLocal = () => new Date(Date.now() + 330 * 60000).toISOString().slice(0, 16);
