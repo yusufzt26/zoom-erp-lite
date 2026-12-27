@@ -27,7 +27,7 @@ assert.equal(H.shiftOn(g, rs, "2026-12-10").id, "D"); assert.equal(H.shiftOn(g, 
 assert.ok(f("2026-12-10", "18:00", "21:00", g, rs), "day week: 18-20 inside the 08-20 shift");
 assert.equal(f("2026-12-15", "18:00", "20:00", g, rs), null, "night week: 18-20 is before the 20:00 night shift");
 assert.equal(H.otShiftMsg(f("2026-12-10", "16:00", "20:00")), "Your shift that day is 09:00–17:30. Overtime is only the time before or after your shift: you can apply for 17:30–20:00.");
-assert.ok(my.includes('if(kind==="ot"){const x=otIn();if(x){$("#ap-err").textContent=HRC.otShiftMsg(x);return}}'), "MY ZT stops it before sending");
+assert.ok(my.includes(`reason:$("#ap-why").value.trim()};if(kind==="ot"){const x=otIn();if(x){$("#ap-err").textContent=HRC.otShiftMsg(x);return}}`), "MY ZT stops it before sending");
 assert.ok(my.includes('el.textContent=n?(x?"⚠ "+HRC.otShiftMsg(x)'), "MY ZT says the shift and the part allowed while typing");
 assert.ok(ess.includes("const x = HRC.otInShift(a, e, set, new Set(H.map((y) => y.d))); if (x) return json({ error: HRC.otShiftMsg(x) }, 400);"), "server refuses it too");
 console.log("otshift ok");
