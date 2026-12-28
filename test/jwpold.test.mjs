@@ -36,3 +36,13 @@ assert.ok(cr.includes("await jwpAskX(") && cr.includes("LOST_WHY") && cr.include
 assert.ok(app.includes("jwpRfqOld(x.d)?`<button"), "Close only on old RFQs");
 assert.ok(!/Close (all|\$\{[^}]+\} shown)/.test(app.slice(app.indexOf("function jwpEnqHTML("), app.indexOf("let jwpV="))));
 console.log("ok");
+// ★ marks (owner 2026-12-28 "yes"): only marked rows close, one confirm, same rights, no mark-all / close-all
+{const s = app.slice(app.indexOf("const JWP_STAR=new Set();"), app.indexOf("async function jwpCloseRfq("));
+ assert.ok(s.includes("const jwpStarJ=r=>jwpClOk()&&jwpOld(r)&&!r.c.closedAt") && s.includes("const jwpStarQ=d=>jwpRfqOk()&&jwpRfqOld(d)"));
+ const cj = s.slice(s.indexOf("async function jwpStarCloseJobs("), s.indexOf("async function jwpStarCloseRfqs("));
+ assert.ok(cj.includes("if(!jwpClOk())") && cj.includes("await jwpAskX(") && cj.includes("c.jwpCl={") && cj.indexOf("c.jwpCl={") < cj.indexOf("jwClose(c,"), "marked jobs keep Reopen data");
+ const cq = s.slice(s.indexOf("async function jwpStarCloseRfqs("));
+ assert.ok(cq.includes("if(!jwpRfqOk())") && cq.includes("await jwpAskX(") && cq.includes("d.jwpCl={"));
+ assert.ok(!/mark all|select all|Mark all/i.test(s), "no mark-all button");
+ assert.ok(app.includes("${tabs}${jwpStarBar()}${jwpFlHTML(R,EQ,MS)}${body}") && app.includes("<td>${i+1}${jwpStarJ(r)}</td>") && app.includes("<td>${i+1}${jwpStarQ(x.d)}</td>"));}
+console.log("jwpold stars ok");
