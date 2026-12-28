@@ -21,19 +21,19 @@ assert.equal(day(23).st, "P", "HR's hand entry stays");
 assert.equal(day(24).st, "A"); assert.equal(day(24).miss, "in");
 assert.equal(day(25).st, "P"); assert.ok(!day(25).miss);
 assert.equal(day(26).st, "A"); assert.equal(day(26).miss, "out");
-assert.equal(day(28).st, "P", "today's shift still running"); assert.ok(!day(28).miss);
+assert.equal(day(28).st, "P", "today's shift: waits"); assert.equal(day(28).missWait, "out"); assert.ok(!day(28).miss);
 assert.equal(R.sum.miss, 4);
-// today after the shift end + 1 hour: missed
-R = H.month("2026-12", { emp: { code: "138" }, rec: { d }, hols: [], upto: "2026-12-28", now: "19:00" });
-assert.equal(R.days[27].st, "A"); assert.equal(R.days[27].miss, "out");
-// no time known (MY ZT server): today counts as running
-R = H.month("2026-12", { emp: { code: "138" }, rec: { d }, hols: [], upto: "2026-12-28" });
-assert.equal(R.days[27].st, "P");
-// night shift (20:00-08:00): last night's in punch is not missed until 09:00 today
-const n = { "27": { st: "P", in: "20:05", out: "", src: "import" } }, ne = { code: "9", shift: "20:00", shiftEnd: "08:00" };
+// 24 hours after the shift ends (17:30 default): 22 Dec turns absent on 23 Dec 17:30 (owner 2026-12-28, punches uploaded next morning)
+const d27 = { "22": { st: "A", in: "08:29", out: "", src: "import" } }, at = (now, upto = "2026-12-23") => H.month("2026-12", { emp: { code: "70" }, rec: { d: d27 }, hols: [], upto, now }).days[21];
+let x = at("09:18"); assert.equal(x.st, "P", "next morning: still waiting, the file's single-punch A too"); assert.equal(x.missWait, "out"); assert.equal(x.missAt, "17:30"); assert.equal(x.missDay, "2026-12-23");
+x = at("17:29"); assert.equal(x.st, "P"); x = at("17:31"); assert.equal(x.st, "A"); assert.equal(x.miss, "out");
+x = at(undefined); assert.equal(x.st, "P", "no time known: counted from the start of today");
+// night shift (20:00-08:00): last night's in punch waits until 08:00 the day after
+const n = { "22": { st: "P", in: "20:05", out: "", src: "import" } }, ne = { code: "9", shift: "20:00", shiftEnd: "08:00" };
 const set = { shift: "20:00", end: "08:00" };
-assert.equal(H.month("2026-12", { emp: ne, set, rec: { d: n }, hols: [], upto: "2026-12-28", now: "07:30" }).days[26].st, "P");
-assert.equal(H.month("2026-12", { emp: ne, set, rec: { d: n }, hols: [], upto: "2026-12-28", now: "12:30" }).days[26].miss, "out");
+assert.equal(H.month("2026-12", { emp: ne, set, rec: { d: n }, hols: [], upto: "2026-12-23", now: "12:30" }).days[21].st, "P");
+assert.equal(H.month("2026-12", { emp: ne, set, rec: { d: n }, hols: [], upto: "2026-12-24", now: "07:59" }).days[21].missWait, "out");
+assert.equal(H.month("2026-12", { emp: ne, set, rec: { d: n }, hols: [], upto: "2026-12-24", now: "08:01" }).days[21].miss, "out");
 // November (before missFrom) keeps the file as paid
 R = H.month("2026-11", { emp: { code: "138" }, rec: { d: { "20": { st: "P", in: "07:46", out: "", src: "import" } } }, hols: [], upto: "2026-11-30" });
 assert.equal(R.days[19].st, "P"); assert.ok(!R.days[19].miss);
@@ -50,8 +50,8 @@ console.log("singlepunch ok");
   const R3 = H.month("2026-12", { emp: { code: "330" }, rec: { d: { "14": { st: "P", in: "07:50", out: "", src: "import" }, "15": { st: "P", in: "07:51", out: "20:14", src: "import" } } }, hols: [], upto: "2026-12-20", now: "15:00" });
   assert.equal(R3.days[13].miss, "out"); assert.equal(R3.days[14].st, "P");
   // last night's evening in, this morning's upload not in yet: not missed before 12:00
-  const R4 = (now) => H.month("2026-12", { emp: { code: "9" }, rec: { d: { "26": { st: "P", in: "20:05", out: "", src: "import" } } }, hols: [], upto: "2026-12-27", now }).days[25];
-  assert.ok(!R4("10:00").miss); assert.equal(R4("13:00").miss, "out");
+  const R4 = (now, upto) => H.month("2026-12", { emp: { code: "9" }, rec: { d: { "26": { st: "P", in: "20:05", out: "", src: "import" } } }, hols: [], upto, now }).days[25];
+  assert.ok(!R4("13:00", "2026-12-27").miss); assert.equal(R4("18:00", "2026-12-27").miss, "out");
 }
 console.log("singlepunch night ok");
 // overtime on a missed-punch day: held, not paid; the server and MY ZT refuse new overtime for such a day
@@ -69,3 +69,10 @@ console.log("singlepunch night ok");
   assert.ok(app.includes('(x.miss?"Missed "+x.miss+" punch: absent until HR corrects the day · ":"")'));
 }
 console.log("singlepunch ot ok");
+// waiting missed punch is shown: ERP grid "?" + title, day box note, MY ZT amber P? (owner 2026-12-28)
+{
+  const app = readFileSync(new URL("../app.html", import.meta.url), "utf8"), my = readFileSync(new URL("../public/my.html", import.meta.url), "utf8");
+  assert.ok(app.includes('(24 hours after the shift) unless corrected · ":"")') && app.includes("No ${cx.missWait} punch yet.</b>"));
+  assert.ok(my.includes('esc(mw?"P?":c==="HD"?"½":c)') && my.includes("Absent after ${HRC.ampm(x.missAt)}"));
+}
+console.log("singlepunch wait ok");

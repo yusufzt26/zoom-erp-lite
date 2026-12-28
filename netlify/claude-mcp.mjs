@@ -27,7 +27,7 @@ export const MCP_COLLS = {
 // pw / pwd = the MY ZT password on employee records (found 2026-12-09); also any key, token, OTP or PIN, wherever it sits
 const DROP_KEY = /pass|^pwd?$|_pwd?$|hash|token|secret|otp|apikey|api_key|private|^key$|(^|_)(pin|mpin|sig|sign|signature|photo|img|image|logo|qr)$/i;
 // extra fields removed from employee records
-const EMP_DROP = /bank|acc(ount)?no|^acc$|ifsc|aadh?a?ar|^pan$|pan(no|num)|uan|esic|pf(no)?$|salary|basic|ctc|gross|wage|rate|hra|allow|deduct|advance|loan|dob|birth|blood|religion|caste|nominee|emergency|address|addr|^pin$|pincode|emerg|^otm$|^ot(rate|r)?$|^father|^spouse/i;
+const EMP_DROP = /bank|acc(ount)?no|^acc$|ifsc|aadh?a?ar|^pan$|pan(no|num)|uan|esic|pf(no)?$|salary|basic|ctc|gross|wage|rate|hra|allow|deduct|advance|loan|dob|birth|blood|religion|caste|nominee|emergency|address|addr|^pin$|pincode|emerg|^otm(wo|hol)?$|^ot(rate|r)?$|^father|^spouse/i;
 const MAX_STR = 1500;
 
 export function clean(v, coll, depth = 0) {

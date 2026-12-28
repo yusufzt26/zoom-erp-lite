@@ -14,7 +14,7 @@ export const KINDS = ["leave", "short", "gate", "ot"];
 export const LV_TYPES = ["CL", "SL", "EL", "LWP", "CO"];
 // comp off (owner 2026-12-05): balance from the employee's final overtime marked comp off, less comp off taken or waiting (HRC.coBal)
 export const CO_SQL = "SELECT data FROM records WHERE coll='leaves' AND NOT deleted AND data->>'eid'=$1 AND (data->>'kind'='ot' OR data->>'type'='CO')";
-export function coFor(e, set, rows) { const b = HRC.coBal(rows, e, HRC.forEmp(set || {}, e)); return e && (e.otm === "co" || b.earned || b.used || b.pend) ? b : null; }
+export function coFor(e, set, rows) { const b = HRC.coBal(rows, e, HRC.forEmp(set || {}, e)); return e && (HRC.anyCo(e) || b.earned || b.used || b.pend) ? b : null; }
 // a comp-off application must fit in the balance left after comp off already waiting
 export function coShort(b, days) { if (!b) return "Comp off is only for employees who get comp off for extra hours. Speak to HR."; const need = (+days || 0) * b.day; return need > b.left - b.pend ? `Not enough comp-off balance: ${HRC.dur(Math.max(0, b.left - b.pend)) || "none"} left, this needs ${HRC.dur(need)}` : ""; }
 const ESS_DAYS = 90;
@@ -145,6 +145,13 @@ export function mjobPick(rec, e, nowD, nowM, inOf, atw, shop) {
   }));
   return { vis, lock, next: vis.length || lock.length ? null : up.sort((x, y) => (x.date + x.s).localeCompare(y.date + y.s))[0] || null };
 }
+// Plant 1 job work job on a gun drill: sid "jw|<inward no.>|<line no.>" (opjBuild in app.html); its plan-step look-alike for mjobState / mjobHold
+export const jwSid = (sid) => { const m = /^jw\|(.+)\|(\d+)$/.exec(String(sid || "")); return m ? { no: m[1], i: +m[2] } : null; };
+export const jwStep = (jp) => ({ ...(jp.st ? { st: String(jp.st).slice(0, 10) } : {}), ...(jp.done ? { done: String(jp.done).slice(0, 10), act: jp.act || "" } : {}),
+  // the HOD took back a Done that came from MY ZT (Job work plan ↺): that press no longer counts
+  ...(!jp.done && jp.opDn ? { opBack: jp.opDn } : {}),
+  // Hold (owner 2026-12-28 "give hold option as we have given in plant 2"): the job's own hold, like a plan step's s.ph / s.phl
+  ...(jp.ph && typeof jp.ph === "object" ? { ph: jp.ph } : {}), ...(Array.isArray(jp.phl) ? { phl: jp.phl } : {}), jw: 1 });
 // a job's state for the phone: done by the HOD, said done by the operator, started, or not started
 // SHOP PC helpers (see shop() in essApi). The job "Shop PC" in Users & rights; department match like the ERP's pplDeptIs
 export const SHOP_ROLE = "Shop PC";
@@ -532,7 +539,7 @@ export function essApi(ctx) {
           have.add(sid); v.J.splice(Math.min(at, v.J.length), 0, { p: String(p), pl: String(s.plate || ""), op: String(s.op || ""), h: +s.hrs || 0, sid, gt: String(s.gt.by || "HOD") }); gi.set(v, at + 1); });
       }
     }
-    const sids = [], pids = new Set(); R.vis.forEach((v) => v.J.forEach((j) => { if (j.sid) { sids.push(j.sid); pids.add(String(j.p).toUpperCase()); } }));
+    const sids = [], pids = new Set(), jwn = new Set(); R.vis.forEach((v) => v.J.forEach((j) => { if (!j.sid) return; sids.push(j.sid); const w = jwSid(j.sid); if (w) jwn.add(w.no); else pids.add(String(j.p).toUpperCase()); }));
     // auto next job: the next jobs sent ahead and the steps they wait for are read with the rest
     R.vis.forEach((v) => (v.nx || []).forEach((j) => { sids.push(j.sid, ...(j.w || [])); pids.add(String(j.p).toUpperCase()); }));
     let SM = new Map(), AM = new Map();
@@ -542,6 +549,9 @@ export function essApi(ctx) {
         q("SELECT data FROM records WHERE coll='opj' AND NOT deleted AND id=ANY($1)", [sids.map((s) => "a|" + s)]),
       ]);
       P.forEach((r) => (r.steps || []).forEach((s) => { if (s && s.id) SM.set(String(s.id), s); }));
+      // Plant 1 job work jobs on the gun drills (owner 2026-12-28): their state is the job's own Start / Done in the Job work plan (l.jp.st / l.jp.done)
+      if (jwn.size) (await q("SELECT data FROM records WHERE coll='jwins' AND NOT deleted AND (id=ANY($1) OR data->>'no'=ANY($1))", [[...jwn]])).forEach(({ data: c }) => {
+        (c && Array.isArray(c.lines) ? c.lines : []).forEach((l, i) => { const jp = (l && l.jp) || {}; SM.set(`jw|${c.no}|${i}`, jwStep(jp)); }); });
       AM = new Map(AC.map((r) => [String(r.data.sid), r.data]));
       R.vis.forEach((v) => v.J.forEach((j) => { if (!j.sid) return; const s = SM.get(j.sid), a = AM.get(j.sid); j.st = mjobState(s, a); const hd = j.st === "run" ? mjobHold(s, a) : null; if (hd) j.hold = hd; else delete j.hold; if (!s) j.gone = 1; if (j.kept && j.st === "done") j.drop = 1;
         // carried from an earlier shift: only while it is still running (on hold counts); who started it, when it was someone else
@@ -722,7 +732,8 @@ export function essApi(ctx) {
       one("pout", "set-" + (e.plant || "P1")), one("pout", (e.plant || "P1") + "-" + m),
       one("pout", "est-" + (e.plant || "P1") + "-" + m),
     ]);
-    const [wkd, mjob] = await Promise.all([wkdFor(e).catch(() => null), mjobFor(e).catch((x) => { console.error("mjob", x && x.message); return null; })]);
+    // no Week's dispatch card for Plant 1 (Talawade) employees: it is Jadhavwadi's mould list, shown to Plant 1 only in the ERP (owner 2026-12-28 "ONLY FOR PEOPLE IN ERP, NOT IN MY ZT APP")
+    const [wkd, mjob] = await Promise.all([((e.plant || "P1") === "P1" ? Promise.resolve(null) : wkdFor(e)).catch(() => null), mjobFor(e).catch((x) => { console.error("mjob", x && x.message); return null; })]);
     const co = coFor(e, set, (await q(CO_SQL, [String(e.id)])).map((x) => x.data));
     const P = HRC.myPages(e), payOn = P.pay;
     // the approved payout is part of the pay, so it goes on the employee's slip even while their MY ZT Payout page (score, estimate) is off (owner 2026-12-06)
@@ -730,7 +741,7 @@ export function essApi(ctx) {
     if (pa && !pa.a) delete adj.payout;
     const pl = e.plant || "P1";
     return {
-      emp: { id: e.id, code: e.code, name: e.name, dept: e.dept, desig: e.desig, plant: pl, photo: e.photo || "", doj: e.doj || "", dol: e.dol || "", shift: e.shift || "", shiftEnd: e.shiftEnd || "", rules: e.rules || null, otm: e.otm || "", sgrp: e.sgrp || "", etype: e.etype || "", uan: e.uan || "", esic: e.esic || "", pan: e.pan || "" },
+      emp: { id: e.id, code: e.code, name: e.name, dept: e.dept, desig: e.desig, plant: pl, photo: e.photo || "", doj: e.doj || "", dol: e.dol || "", shift: e.shift || "", shiftEnd: e.shiftEnd || "", rules: e.rules || null, otm: e.otm || "", otmWo: e.otmWo == null ? null : e.otmWo, otmHol: e.otmHol == null ? null : e.otmHol, sgrp: e.sgrp || "", etype: e.etype || "", uan: e.uan || "", esic: e.esic || "", pan: e.pan || "" },
       hod: hodFor(md, e), hodTel: hodFor(md, e) ? hodTel(await q("SELECT data->>'name' AS name, data->>'mobile' AS mobile, data->>'status' AS status FROM records WHERE coll='emps' AND NOT deleted AND coalesce(data->>'mobile','')<>''"), hodFor(md, e)) : "", plantName: ((md?.plants || []).find((p) => p && p.id === pl) || {}).name || "", plantAddr: (() => { const p = (md?.plants || []).find((x) => x && x.id === pl) || {}; return [p.addr1, p.addr2, [p.loc, p.pin].filter(Boolean).join(" ")].filter(Boolean).join(", "); })(),
       month: m, today: todayIST(), set: set || {}, att: att || null, attNext: attNext || null, leaves: lv.map((x) => x.data), bal: bal || null,
       hols: hols.map((x) => x.data).filter((h) => h && (!h.plant || h.plant === pl)).sort((a, b) => String(a.date).localeCompare(String(b.date))),

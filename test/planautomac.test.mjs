@@ -13,8 +13,8 @@ const PK = body("function pplMacPick(p,s,v,busy,free){", "/* a machine's bed");
 assert.ok(PK.includes("st:free?pplFreeAt(free,n,s)") && PK.includes("String(a.st).localeCompare(String(b.st))||a.h-b.h"), "earliest free machine first");
 assert.ok(PK.indexOf("small?C.filter(c=>!c.big)") < PK.indexOf("C.sort("), "fit rules before the free-slot choice");
 // hand-picked machines: never changed by auto, flag cleared when a person sets the machine
-assert.ok(app.includes('if(el.dataset.sf==="mac"){const s=stepOf(el);if(s){s.mac=el.value;delete s.mA;') && app.includes('if(!s.out&&s.mac!==q("#pps-mac").value){s.mac=q("#pps-mac").value;delete s.mA}'), "hand pick clears auto flag");
-assert.ok(app.includes("else{y.mac=to;delete y.mA}") && app.includes("if(s.mac!==o.mac)delete s.mA;"), "reassign and HOD move are hand picks");
+assert.ok(app.includes('if(el.dataset.sf==="mac"){const s=stepOf(el);if(s&&pplXGok(p,s)){s.mac=el.value;delete s.mA;') && app.includes('if(!s.out&&s.mac!==q("#pps-mac").value&&pplXGok(p,s)){s.mac=q("#pps-mac").value;delete s.mA}'), "hand pick clears auto flag");
+assert.ok(app.includes("else if(pplXGok(c,y)){y.mac=to;delete y.mA}") && app.includes("if(s.mac!==o.mac)delete s.mA;"), "reassign and HOD move are hand picks");
 console.log("planautomac ok");
 // more auto fill (owner picked 1-4) and hours typed in the grid
 const more = () => {

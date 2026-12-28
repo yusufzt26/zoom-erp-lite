@@ -7,6 +7,6 @@ assert.ok(!app.includes('["prod","🏭","Production"]'), "Production not in the 
 assert.ok(app.includes('["plog","📓","Daily production log"]'), "Daily production log still in the menu");
 assert.ok(app.includes("#tab-prod{display:none!important}"), "old top tab hidden");
 assert.ok(app.includes('if(v==="prod")v=prodGo();'), "show('prod') goes elsewhere");
-assert.ok(app.includes('pplTab==="run"?jbRunHTML()'), "Running now tab in Project planning");
+assert.ok(app.includes('pplTab==="run"?(p1Ppl()?jwpRunHTML():jbRunHTML())'), "Running now tab in Project planning");
 assert.ok(!app.includes('data-jwjob="${esc(c.no)}">Job card'), "no Job card button on job work inward");
 console.log("noprod ok");
