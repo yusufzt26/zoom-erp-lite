@@ -88,6 +88,7 @@ assert.ok(app.includes("setTimeout(()=>{try{pplGunClear()}catch(e){console.error
 assert.ok(app.includes("${pplGunBackBox()}") && app.includes('if(t.id==="ppl-gunback"){pplGunBack();return}') && app.includes("s.mac=s.gc0.mac;if(s.gc0.mA)s.mA=1;delete s.gc0;"));
 console.log("gunxg ok");
 // Job work plan > By machine: the jobs after the first 15 open with a button and fold again (owner 2026-12-28 "NO OPTION TO SEE THIS 7 MORE")
-assert.ok(app.includes('${L.slice(0,JWP_MALL.has(n)?L.length:15).map(li).join("")}</ol>${L.length>15?`<button type="button" class="linkbtn note" data-jwpmall="${esc(n)}"'));
+assert.ok(app.includes('${L.slice(0,JWP_MALL.has(n)?L.length:15).map(li).join("")}</tbody></table></div>${L.length>15?`<button type="button" class="linkbtn note" data-jwpmall="${esc(n)}"'));
 assert.ok(app.includes('JWP_MALL.has(n)?JWP_MALL.delete(n):JWP_MALL.add(n);renderPpl()'));
 console.log("gunxg by machine ok");
+assert.ok(app.includes('<table class="mt jwpmq" style="min-width:760px"><thead><tr><th>#</th><th>Start → end</th>'), "By machine jobs in a grid table");
