@@ -10,7 +10,7 @@ assert.ok(src.length > 2000);
 const run = (jwins, macs, steps, M) => new Function("jwins", "macs", "steps", "M", `let DGEN=1,curPlant="P1";const me={name:"Raja N",role:"Department head",dept:"GUN DRILLING"};
   const today=()=>"2026-12-22",key=x=>String(x||"").toUpperCase().replace(/[^A-Z0-9]+/g," ").trim(),idx=(n,a,b)=>b(a),pplMacN=m=>m.name+" ("+m.code+")",
   pplMacFind=(n,pl)=>macs.filter(m=>pplMacN(m)===n||m.name===n),pplD=d=>d,pplDiff=(a,b)=>Math.round((Date.parse(a)-Date.parse(b))/864e5),pplW1=s=>key(String(s).split(" ")[0]),
-  jwOutPend=c=>c.lines.map((l,i)=>(+l.qty||0)-((c.sent||[])[i]||0)),p2Rows=()=>steps,isRole=()=>false,has=()=>false,pplEd=()=>false,pplSee=()=>false,p2Sales=()=>false,userPlant=()=>"P1",emps=[],deals=[],pplAdd=(iso,n)=>{const d=new Date(iso+"T00:00:00Z");d.setUTCDate(d.getUTCDate()+n);return d.toISOString().slice(0,10)},
+  jwOutPend=c=>c.lines.map((l,i)=>(+l.qty||0)-((c.sent||[])[i]||0)),p2Rows=()=>steps,isRole=()=>false,has=()=>false,pplEd=()=>false,pplSee=()=>false,p2Sales=()=>false,userPlant=()=>"P1",emps=[],deals=(globalThis.__D||[]),pplAdd=(iso,n)=>{const d=new Date(iso+"T00:00:00Z");d.setUTCDate(d.getUTCDate()+n);return d.toISOString().slice(0,10)},
   gdRate=(c,t)=>({rate:t==="Cooling holes"?2:t==="Counter"?50:0}),gdMinFor=()=>0;
   ${src};return{rows:jwpRows(),Q:jwpQueue(),min:jwpMin,stage:jwpStage,macs:jwpMacs(),st:jwpSt,jobMin:jwpJobMin,hrs:jwpHrs,valAuto:jwpValAuto,val:jwpVal,ed:jwpEd}`)(jwins, macs, steps, M);
 
@@ -128,8 +128,8 @@ assert.ok(app.includes("pplLoad(pplWk,7,false,1)") && app.includes("pplLoad(pplM
 assert.ok(app.includes('if(pid==="§JW"){jwpMoveWin(') && app.includes('data-jwpml="${esc(j.jw)}"'));
 console.log("jwplan machine load ok");
 // search + filters on every Plant 1 list, newest first (owner 2026-12-22)
-assert.ok(app.includes('const JWP_FT={enq:"c",data:"cgpd",prog:"cgpd",plan:"cgpd",pl:"cmogpd",mac:"cmopd",done:"cmo",sent:"c"};'));
-assert.ok(app.includes("function jwpFit(r,q,st,t){") && app.includes("${tabs}${jwpFlHTML(R,EQ,MS)}${body}") && app.includes("jwpMacHTML(Q,MS,ED,q,t)") && app.includes("jwpEnqHTML(pplQ,ph,jwpFl.c)"));
+assert.ok(app.includes('const JWP_FT={enq:"c",dat:"c",data:"cgpd",prog:"cgpd",plan:"cgpd",pl:"cmogpd",mac:"cmopd",done:"cmo",sent:"c"};'));
+assert.ok(app.includes("function jwpFit(r,q,st,t){") && app.includes("${tabs}${jwpFlHTML(R,EQ,MS)}${body}") && app.includes("jwpMacHTML(Q,MS,ED,q,t)") && app.includes("jwpEnqHTML(pplQ,ph,jwpFl.c,jwpV===\"dat\")"));
 assert.ok(app.includes('let jwpFl={c:"",m:"",o:"",g:"",p:"",d:""},jwpSo="new";') && app.includes("G.done.slice().sort((a,b)=>String(b.jp.done).localeCompare(String(a.jp.done))||nwd(a,b))"));
 assert.ok(app.includes('id="ppl-mlq"') && app.includes("function pplMLDim(B){"));
 {
@@ -165,3 +165,18 @@ console.log("jwplan filters ok");
 // Program ready asks the programmer (owner 2026-12-28), last name used first
 assert.ok(app.includes('if(a==="prog"&&!F.cam){jwpProgAsk(F.l.desc||"",jp.cam||jwpCamLast())'));
 console.log("jwplan status ok");
+
+// data received before quotation and material (owner 2026-12-28): the RFQ's data date carries to the inward line of the same customer + part
+{
+  globalThis.__D = [{ no: 1200, plant: "P1", stage: "Enquiry", date: "2026-12-20", cust: "A", jwData: "2026-12-19", jwDataAt: "2026-12-19T10:30", lines: [{ desc: "SHAFT", qty: 1 }] },
+    { no: 1201, plant: "P1", stage: "Enquiry", date: "2026-12-20", cust: "B", jwData: "2026-12-18", lines: [{ desc: "CORE", qty: 1 }] }];
+  const J = [{ no: "Z/9", plant: "P1", date: "2026-12-21", cust: "A", lines: [{ desc: "SHAFT", qty: 1 }, { desc: "OTHER", qty: 1 }] },
+    { no: "Z/10", plant: "P1", date: "2026-12-21", cust: "B", lines: [{ desc: "CORE", qty: 1, jp: { data: "2026-12-21" } }] }];
+  const o = run(J, macs, [], {});
+  assert.deepEqual(o.rows.map(x => [x.l.desc, x.jp.data || "", o.stage(x.jp)]), [["SHAFT", "2026-12-19", "prog"], ["OTHER", "", "data"], ["CORE", "2026-12-21", "prog"]]);
+  assert.equal(J[0].lines[0].jp, undefined); // worked out, nothing saved on the inward
+  delete globalThis.__D;
+}
+assert.ok(app.includes('${tb("dat","📂 Data received",eqd)}') && app.includes("function jwpDataNew(){") && app.includes('list="custnames"') && app.includes('type="datetime-local" data-jdn="at"'));
+assert.ok(app.includes("L=jwpEnq().filter(x=>!!x.d.jwData===!!dat&&"));
+console.log("jwplan data received ok");
