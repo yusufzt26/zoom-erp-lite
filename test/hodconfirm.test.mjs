@@ -8,7 +8,7 @@ const rd = (f) => readFileSync(new URL(f, import.meta.url), "utf8");
 const app = rd("../app.html"), ess = rd("../netlify/ess.mjs"), floor = rd("../public/floor.html");
 
 // the strip is filtered by the picked department, and other departments get it too
-assert.match(app, /if\(s\.opDone&&!s\.done&&pplDeptIs\(pplStepDept\(s,T\),pplHodDep\)\)OD\.push/);
+assert.match(app, /if\(s\.opDone&&!s\.done&&pplHodIn\(pplStepDept\(s,T\),pplHodDep\)\)OD\.push/);
 assert.match(app, /if\(s\.opDone\)OD\.push\(\{p,s\}\)/);
 assert.match(app, /const od=\/prog\|cam\|vmc\|machin\/i\.test\(dep\)\?"":pplHodOdHTML\(OD\)/);
 assert.ok(!/if\(s\.opDone&&!s\.done\)OD\.push/.test(app), "no unfiltered strip left");
