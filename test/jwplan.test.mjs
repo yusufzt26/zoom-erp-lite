@@ -50,10 +50,17 @@ assert.deepEqual(L.map(it => it.r ? it.r.l.desc : it.x.p.id), ["RUNNING", "CORE"
 for (let i = 1; i < L.length; i++) assert.ok(L[i].s >= L[i - 1].e - 1, "no overlap on one machine");
 // 20 machine hours a day by default: 4 h of work = 4.8 clock hours
 const core = L[1]; assert.equal(Math.round((core.e - core.s) / 36e5 * 10) / 10, 4.8);
-{const x = { jp: { mac: G1, hrs: 1, prog: "2026-12-01", due: "2026-12-20" } }; assert.equal(r.st(x, "2026-12-19", { at: new Map([[x, { e: Date.parse("2026-12-23T12:00:00") }]]) })[0], "Will be late 3 d");
+{const x = { jp: { mac: G1, hrs: 1, prog: "2026-12-01", due: "2026-12-20" } }; assert.equal(r.st(x, "2026-12-19", { at: new Map([[x, { e: Date.parse("2026-12-23T12:00:00") }]]) })[0], "Planned · will be late 3 d");
  assert.equal(r.st(x, "2026-12-19", { at: new Map([[x, { e: Date.parse("2026-12-19T12:00:00") }]]) })[0], "Planned");
- assert.equal(r.st({ jp: { data: "2026-12-01" } }, "2026-12-19", r.Q)[0], "Programming"); assert.equal(r.st({ jp: {} }, "2026-12-19", r.Q)[0], "Waiting for data");
- assert.equal(r.st({ jp: { mac: G1, hrs: 2 } }, "2026-12-19", { at: new Map() })[0], "Planned · program not ready");}
+ assert.equal(r.st({ jp: { data: "2026-12-01" } }, "2026-12-19", r.Q)[0], "Program pending"); assert.equal(r.st({ jp: {} }, "2026-12-19", r.Q)[0], "Waiting for data");
+ assert.equal(r.st({ jp: { mac: G1, hrs: 2 } }, "2026-12-19", { at: new Map() })[0], "Planned · waiting for data");}
+// the owner's status flow (2026-12-28): inward only -> Waiting for data, + data -> Program pending, + program -> Not yet planned, machine -> Planned,
+// Start -> Running, Done -> Completed · not invoiced; a program marked before data counts as data received
+{const Q0 = { at: new Map() }, st = jp => r.st({ jp, l: { qty: 1 } }, "2026-12-19", Q0)[0];
+ assert.equal(st({}), "Waiting for data"); assert.equal(st({ data: "d" }), "Program pending"); assert.equal(st({ data: "d", prog: "d" }), "Not yet planned");
+ assert.equal(st({ prog: "d" }), "Not yet planned"); assert.equal(st({ data: "d", prog: "d", mac: G1, hrs: 1 }), "Planned");
+ assert.equal(st({ data: "d", mac: G1, hrs: 1 }), "Planned · program pending"); assert.equal(st({ prog: "d", mac: G1, hrs: 1, st: "2026-12-19T08:00" }), "Running");
+ assert.equal(st({ prog: "d", mac: G1, hrs: 1, st: "x", done: "2026-12-19T09:00" }), "Completed · not invoiced");}
 // hours per day from the settings
 const r2 = run(jw, macs, p2, { jwpH: 24 }); const c2 = r2.Q.by.get(G1)[1]; assert.equal(Math.round((c2.e - c2.s) / 36e5), 4);
 
@@ -92,7 +99,7 @@ console.log("jwplan ok");
   assert.deepEqual(r.work(row), { s: 4204 });
   assert.deepEqual(r.work({ c: J[0], l: J[0].lines[0], jp: { w: { s: 10 } } }), { s: 10 });
 }
-assert.ok(app.includes('${tb("enq","📨 Enquiry",eqn)}'));
+assert.ok(app.includes('${tb("enq","📨 RFQ",eqn)}') && app.includes('${tb("sent","🚚 Dispatched",sn)}'));
 assert.ok(app.includes('const jwpEd=()=>!!me&&(isRole("Admin","Director")||jwpHod()||(p2Sales()&&(userPlant()===JWP_PL||!userPlant())));'));
 assert.ok(app.includes("function jwpShiftDoc(d,k){") && app.includes('data-jwpprint="1"'));
 assert.ok(app.includes("+l.rate||jwpBillRate(c,i)||jwRateFor(c.cust,l.process)")); // Send & bill takes the plan's value per piece
@@ -121,7 +128,7 @@ assert.ok(app.includes("pplLoad(pplWk,7,false,1)") && app.includes("pplLoad(pplM
 assert.ok(app.includes('if(pid==="§JW"){jwpMoveWin(') && app.includes('data-jwpml="${esc(j.jw)}"'));
 console.log("jwplan machine load ok");
 // search + filters on every Plant 1 list, newest first (owner 2026-12-22)
-assert.ok(app.includes('const JWP_FT={enq:"c",data:"cgpd",prog:"cgpd",plan:"cgpd",pl:"cmogpd",mac:"cmopd",done:"cmo"};'));
+assert.ok(app.includes('const JWP_FT={enq:"c",data:"cgpd",prog:"cgpd",plan:"cgpd",pl:"cmogpd",mac:"cmopd",done:"cmo",sent:"c"};'));
 assert.ok(app.includes("function jwpFit(r,q,st,t){") && app.includes("${tabs}${jwpFlHTML(R,EQ,MS)}${body}") && app.includes("jwpMacHTML(Q,MS,ED,q,t)") && app.includes("jwpEnqHTML(pplQ,ph,jwpFl.c)"));
 assert.ok(app.includes('let jwpFl={c:"",m:"",o:"",g:"",p:"",d:""},jwpSo="new";') && app.includes("G.done.slice().sort((a,b)=>String(b.jp.done).localeCompare(String(a.jp.done))||nwd(a,b))"));
 assert.ok(app.includes('id="ppl-mlq"') && app.includes("function pplMLDim(B){"));
@@ -140,3 +147,21 @@ assert.ok(app.includes('id="ppl-mlq"') && app.includes("function pplMLDim(B){"))
   assert.equal(fit("pl", { ...F0, p: "2", g: "SNEHAL", o: "RAM", c: "ACME" })(r, "", "", "2026-12-22"), true);
 }
 console.log("jwplan filters ok");
+
+// Dispatched (owner 2026-12-28): sent back on a challan with no invoice = Dispatched · invoicing pending; billed = Dispatched; own plant never billed
+{
+  const src4 = app.slice(app.indexOf("const jwpBilledQ="), app.indexOf("/* Enquiry stage (owner 2026-12-22"));
+  const f = new Function("jwins", "billed", `let DGEN=1;const JWP_PL="P1",today=()=>"2026-12-28",fmt0=n=>String(n),jwBill=(c,i)=>(billed[c.no]||[])[i]||0,jwInternal=c=>c.cust==="ZOOM TECH";${src4};return{rows:jwpSentRows(),st:jwpSentSt}`);
+  const J = [
+    { no: "Z/1", plant: "P1", date: "2026-12-01", cust: "A", lines: [{ desc: "CORE", qty: 2 }, { desc: "CAVITY", qty: 1 }], outs: [{ date: "2026-12-10", qty: [2, 0], sdc: "DC/5" }] },
+    { no: "Z/2", plant: "P1", date: "2026-12-02", cust: "B", lines: [{ desc: "PLATE", qty: 3 }], outs: [{ date: "2026-12-12", qty: [3] }] },
+    { no: "Z/3", plant: "P1", date: "2026-12-03", cust: "ZOOM TECH", lines: [{ desc: "P2 PART", qty: 1 }], outs: [{ date: "2026-12-11", qty: [1] }] },
+    { no: "Z/4", plant: "P2", date: "2026-12-03", cust: "C", lines: [{ desc: "OTHER PLANT", qty: 1 }], outs: [{ date: "2026-12-11", qty: [1] }] },
+  ];
+  const o = f(J, { "Z/2": [3] });
+  assert.deepEqual(o.rows.map(x => [x.l.desc, o.st(x)[0]]), [["PLATE", "Dispatched"], ["P2 PART", "Dispatched"], ["CORE", "Dispatched · invoicing pending"]]);
+  assert.equal(o.rows[2].un, 2); assert.ok(o.rows[2].sdc);
+}
+// Program ready asks the programmer (owner 2026-12-28), last name used first
+assert.ok(app.includes('if(a==="prog"&&!F.cam){jwpProgAsk(F.l.desc||"",jp.cam||jwpCamLast())'));
+console.log("jwplan status ok");
