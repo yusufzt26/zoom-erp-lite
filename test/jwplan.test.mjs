@@ -64,7 +64,7 @@ assert.ok(app.includes('const pplTab0=()=>curPlant===JWP_PL&&jwpSee()?"jwp":'));
 assert.ok(app.includes('id="btn-jwd-plan"') && app.includes('$("#btn-jwd-plan").onclick=()=>{pplTab="jwp";show("ppl")};'));
 assert.ok(/function jwpRows\(\)\{const g=DGEN\+"\|"\+today\(\);if\(jwpRows\.g===g/.test(app)); // worked out once per data change
 assert.ok(app.includes('const N0=ph?30:100,V=L.slice(0,limN("jwp"+jwpV,N0));'));
-assert.ok(app.includes("L.slice(0,15).map(li)"));
+assert.ok(app.includes("L.slice(0,JWP_MALL.has(n)?L.length:15).map(li)"));
 console.log("jwplan ok");
 
 // Enquiry stage (owner 2026-12-22 "jobs for which rfq received, but job is not in inwards, will be in enquiry stage only")
