@@ -61,9 +61,9 @@ assert.deepEqual([H.otRateOf({}, {}), H.otRateOf({ otPay: 2 }, {}), H.otRateOf({
 // from Dec 2026 the company rate is the payroll workbook rule (owner 2026-12-05): 31000 / 26 / 8.5 h = 140 an hour (whole rupees, as the workbook), above 30,000 so single: 2 h = 280
 
 // ---------- ERP and phone screens ----------
-assert.ok(app.includes('["otm","Extra working hours","otm"]') && app.includes('["1.5","Paid at 1.5x rate"],["2","Paid at double rate"],["co","Comp off only (not paid)"]'));
+assert.ok(app.includes('["otm","Extra hours: 1. Regular day","otm"],["otmWo","Extra hours: 2. Weekly off","otm"],["otmHol","Extra hours: 3. Holiday work","otm"]') && app.includes('["1.5","Paid at 1.5x rate"],["2","Paid at double rate"],["co","Comp off only (not paid)"]'));
 assert.ok(app.includes('const OT_RATES=[["wb","Payroll workbook rule"],[0,"Hours only, not paid"],[1,"Single rate"],[1.5,"1.5x rate"],[2,"Double rate"]];'));
-assert.ok(app.includes('const co=empCo(empById(a.eid))?1:0;a.fin={mins,co,'), "HR's final time is stamped comp off for comp-off employees");
+assert.ok(app.includes('const co=otCoA({...a,fin:null},R)?1:0;a.fin={mins,co,'), "HR's final time is stamped comp off for comp-off employees");
 assert.ok(app.includes('["co","Comp off balance"]') && app.includes("function coTab(B,tbl)"));
 assert.ok(app.includes('a.type==="CO"?"Comp off"'));
 assert.ok(app.includes("days on the rolls</div>"), "Salary page says when someone joined or left in the month");

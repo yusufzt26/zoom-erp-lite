@@ -10,7 +10,7 @@ assert.ok(src.length > 2000);
 const run = (jwins, macs, steps, M) => new Function("jwins", "macs", "steps", "M", `let DGEN=1,curPlant="P1";const me={name:"Raja N",role:"Department head",dept:"GUN DRILLING"};
   const today=()=>"2026-12-22",key=x=>String(x||"").toUpperCase().replace(/[^A-Z0-9]+/g," ").trim(),idx=(n,a,b)=>b(a),pplMacN=m=>m.name+" ("+m.code+")",
   pplMacFind=(n,pl)=>macs.filter(m=>pplMacN(m)===n||m.name===n),pplD=d=>d,pplDiff=(a,b)=>Math.round((Date.parse(a)-Date.parse(b))/864e5),pplW1=s=>key(String(s).split(" ")[0]),
-  jwOutPend=c=>c.lines.map((l,i)=>(+l.qty||0)-((c.sent||[])[i]||0)),p2Rows=()=>steps,isRole=()=>false,has=()=>false,pplEd=()=>false,pplSee=()=>false,p2Sales=()=>false,userPlant=()=>"P1",emps=[],deals=[],pplAdd=(iso,n)=>{const d=new Date(iso+"T00:00:00Z");d.setUTCDate(d.getUTCDate()+n);return d.toISOString().slice(0,10)},
+  jwOutPend=c=>c.lines.map((l,i)=>(+l.qty||0)-((c.sent||[])[i]||0)),p2Rows=()=>steps,isRole=()=>false,has=()=>false,pplEd=()=>false,pplSee=()=>false,p2Sales=()=>false,userPlant=()=>"P1",emps=[],deals=(globalThis.__D||[]),pplAdd=(iso,n)=>{const d=new Date(iso+"T00:00:00Z");d.setUTCDate(d.getUTCDate()+n);return d.toISOString().slice(0,10)},
   gdRate=(c,t)=>({rate:t==="Cooling holes"?2:t==="Counter"?50:0}),gdMinFor=()=>0;
   ${src};return{rows:jwpRows(),Q:jwpQueue(),min:jwpMin,stage:jwpStage,macs:jwpMacs(),st:jwpSt,jobMin:jwpJobMin,hrs:jwpHrs,valAuto:jwpValAuto,val:jwpVal,ed:jwpEd}`)(jwins, macs, steps, M);
 
@@ -29,12 +29,12 @@ const r = run(jw, macs, p2, {});
 // one job per Plant 1 inward line still with us; a line sent back and the other plant's inward are not jobs
 assert.deepEqual(r.rows.map(x => x.l.desc), ["SHAFT", "PLATE", "CORE", "BLOCK", "RUNNING"]);
 assert.deepEqual(r.rows.map(x => r.stage(x.jp)), ["pl", "data", "pl", "prog", "pl"]);
-// the owner's job sheet: 650 mm straight = 33 min
-assert.equal(r.min({ s: 650 }), 33);
-assert.equal(r.min({ s: 100, c: 2, set: 1 }), 5 + 10 + 30);
-// work content is per piece (owner 2026-12-22): SHAFT 650 mm x 2 pcs = 66 min, hours follow it until typed
-assert.equal(r.jobMin({ c: jw[0], l: jw[0].lines[0], jp: { w: { s: 650 } }, q: 2 }), 66);
-assert.equal(r.hrs({ c: jw[0], l: jw[0].lines[0], jp: { w: { s: 600 } }, q: 2 }), 1);
+// 40 mm a minute (owner 2026-12-28 "average speed of gun drilling is 40mm per minute"; was 650 mm = 33 min from the job sheet)
+assert.equal(r.min({ s: 650 }), 16);
+assert.equal(r.min({ s: 100, c: 2, set: 1 }), Math.round(2.5 + 10 + 30));
+// work content is per piece (owner 2026-12-22): SHAFT 650 mm x 2 pcs = 32 min at 40 mm/min (16 a piece), hours follow it until typed
+assert.equal(r.jobMin({ c: jw[0], l: jw[0].lines[0], jp: { w: { s: 650 } }, q: 2 }), 32);
+assert.equal(r.hrs({ c: jw[0], l: jw[0].lines[0], jp: { w: { s: 1200 } }, q: 2 }), 1);
 assert.equal(r.hrs({ c: jw[0], l: jw[0].lines[0], jp: { w: { s: 600 }, hrs: 3, hrsM: 1 }, q: 2 }), 3);
 // invoice value per piece: quoted rate, else work content x gun drilling rates, typed value wins
 assert.deepEqual(r.valAuto("A", { s: 650, c: 2 }, null), { v: 1400, src: "gun drilling rates" });
@@ -50,10 +50,17 @@ assert.deepEqual(L.map(it => it.r ? it.r.l.desc : it.x.p.id), ["RUNNING", "CORE"
 for (let i = 1; i < L.length; i++) assert.ok(L[i].s >= L[i - 1].e - 1, "no overlap on one machine");
 // 20 machine hours a day by default: 4 h of work = 4.8 clock hours
 const core = L[1]; assert.equal(Math.round((core.e - core.s) / 36e5 * 10) / 10, 4.8);
-{const x = { jp: { mac: G1, hrs: 1, prog: "2026-12-01", due: "2026-12-20" } }; assert.equal(r.st(x, "2026-12-19", { at: new Map([[x, { e: Date.parse("2026-12-23T12:00:00") }]]) })[0], "Will be late 3 d");
+{const x = { jp: { mac: G1, hrs: 1, prog: "2026-12-01", due: "2026-12-20" } }; assert.equal(r.st(x, "2026-12-19", { at: new Map([[x, { e: Date.parse("2026-12-23T12:00:00") }]]) })[0], "Planned · will be late 3 d");
  assert.equal(r.st(x, "2026-12-19", { at: new Map([[x, { e: Date.parse("2026-12-19T12:00:00") }]]) })[0], "Planned");
- assert.equal(r.st({ jp: { data: "2026-12-01" } }, "2026-12-19", r.Q)[0], "Programming"); assert.equal(r.st({ jp: {} }, "2026-12-19", r.Q)[0], "Waiting for data");
- assert.equal(r.st({ jp: { mac: G1, hrs: 2 } }, "2026-12-19", { at: new Map() })[0], "Planned · program not ready");}
+ assert.equal(r.st({ jp: { data: "2026-12-01" } }, "2026-12-19", r.Q)[0], "Program pending"); assert.equal(r.st({ jp: {} }, "2026-12-19", r.Q)[0], "Waiting for data");
+ assert.equal(r.st({ jp: { mac: G1, hrs: 2 } }, "2026-12-19", { at: new Map() })[0], "Planned · waiting for data");}
+// the owner's status flow (2026-12-28): inward only -> Waiting for data, + data -> Program pending, + program -> Not yet planned, machine -> Planned,
+// Start -> Running, Done -> Completed · not invoiced; a program marked before data counts as data received
+{const Q0 = { at: new Map() }, st = jp => r.st({ jp, l: { qty: 1 } }, "2026-12-19", Q0)[0];
+ assert.equal(st({}), "Waiting for data"); assert.equal(st({ data: "d" }), "Program pending"); assert.equal(st({ data: "d", prog: "d" }), "Not yet planned");
+ assert.equal(st({ prog: "d" }), "Not yet planned"); assert.equal(st({ data: "d", prog: "d", mac: G1, hrs: 1 }), "Planned");
+ assert.equal(st({ data: "d", mac: G1, hrs: 1 }), "Planned · program pending"); assert.equal(st({ prog: "d", mac: G1, hrs: 1, st: "2026-12-19T08:00" }), "Running");
+ assert.equal(st({ prog: "d", mac: G1, hrs: 1, st: "x", done: "2026-12-19T09:00" }), "Completed · not invoiced");}
 // hours per day from the settings
 const r2 = run(jw, macs, p2, { jwpH: 24 }); const c2 = r2.Q.by.get(G1)[1]; assert.equal(Math.round((c2.e - c2.s) / 36e5), 4);
 
@@ -64,7 +71,7 @@ assert.ok(app.includes('const pplTab0=()=>curPlant===JWP_PL&&jwpSee()?"jwp":'));
 assert.ok(app.includes('id="btn-jwd-plan"') && app.includes('$("#btn-jwd-plan").onclick=()=>{pplTab="jwp";show("ppl")};'));
 assert.ok(/function jwpRows\(\)\{const g=DGEN\+"\|"\+today\(\);if\(jwpRows\.g===g/.test(app)); // worked out once per data change
 assert.ok(app.includes('const N0=ph?30:100,V=L.slice(0,limN("jwp"+jwpV,N0));'));
-assert.ok(app.includes("L.slice(0,15).map(li)"));
+assert.ok(app.includes("L.slice(0,JWP_MALL.has(n)?L.length:15).map(li)"));
 console.log("jwplan ok");
 
 // Enquiry stage (owner 2026-12-22 "jobs for which rfq received, but job is not in inwards, will be in enquiry stage only")
@@ -92,7 +99,7 @@ console.log("jwplan ok");
   assert.deepEqual(r.work(row), { s: 4204 });
   assert.deepEqual(r.work({ c: J[0], l: J[0].lines[0], jp: { w: { s: 10 } } }), { s: 10 });
 }
-assert.ok(app.includes('${tb("enq","📨 Enquiry",eqn)}'));
+assert.ok(app.includes('${tb("enq","📨 RFQ",eqn)}') && app.includes('${tb("sent","🚚 Dispatched",sn)}'));
 assert.ok(app.includes('const jwpEd=()=>!!me&&(isRole("Admin","Director")||jwpHod()||(p2Sales()&&(userPlant()===JWP_PL||!userPlant())));'));
 assert.ok(app.includes("function jwpShiftDoc(d,k){") && app.includes('data-jwpprint="1"'));
 assert.ok(app.includes("+l.rate||jwpBillRate(c,i)||jwRateFor(c.cust,l.process)")); // Send & bill takes the plan's value per piece
@@ -121,8 +128,8 @@ assert.ok(app.includes("pplLoad(pplWk,7,false,1)") && app.includes("pplLoad(pplM
 assert.ok(app.includes('if(pid==="§JW"){jwpMoveWin(') && app.includes('data-jwpml="${esc(j.jw)}"'));
 console.log("jwplan machine load ok");
 // search + filters on every Plant 1 list, newest first (owner 2026-12-22)
-assert.ok(app.includes('const JWP_FT={enq:"c",data:"cgpd",prog:"cgpd",plan:"cgpd",pl:"cmogpd",mac:"cmopd",done:"cmo"};'));
-assert.ok(app.includes("function jwpFit(r,q,st,t){") && app.includes("${tabs}${jwpFlHTML(R,EQ,MS)}${body}") && app.includes("jwpMacHTML(Q,MS,ED,q,t)") && app.includes("jwpEnqHTML(pplQ,ph,jwpFl.c)"));
+assert.ok(app.includes('const JWP_FT={enq:"c",dat:"c",data:"cgpd",prog:"cgpd",plan:"cgpd",pl:"cmogpd",mac:"cmopd",done:"cmo",sent:"c"};'));
+assert.ok(app.includes("function jwpFit(r,q,st,t){") && app.includes("${tabs}${jwpFlHTML(R,EQ,MS)}${body}") && app.includes("jwpMacHTML(Q,MS,ED,q,t)") && app.includes("jwpEnqHTML(pplQ,ph,jwpFl.c,jwpV===\"dat\")"));
 assert.ok(app.includes('let jwpFl={c:"",m:"",o:"",g:"",p:"",d:""},jwpSo="new";') && app.includes("G.done.slice().sort((a,b)=>String(b.jp.done).localeCompare(String(a.jp.done))||nwd(a,b))"));
 assert.ok(app.includes('id="ppl-mlq"') && app.includes("function pplMLDim(B){"));
 {
@@ -140,3 +147,36 @@ assert.ok(app.includes('id="ppl-mlq"') && app.includes("function pplMLDim(B){"))
   assert.equal(fit("pl", { ...F0, p: "2", g: "SNEHAL", o: "RAM", c: "ACME" })(r, "", "", "2026-12-22"), true);
 }
 console.log("jwplan filters ok");
+
+// Dispatched (owner 2026-12-28): sent back on a challan with no invoice = Dispatched · invoicing pending; billed = Dispatched; own plant never billed
+{
+  const src4 = app.slice(app.indexOf("const jwpBilledQ="), app.indexOf("/* Enquiry stage (owner 2026-12-22"));
+  const f = new Function("jwins", "billed", `let DGEN=1;const JWP_PL="P1",today=()=>"2026-12-28",fmt0=n=>String(n),jwBill=(c,i)=>(billed[c.no]||[])[i]||0,jwInternal=c=>c.cust==="ZOOM TECH";${src4};return{rows:jwpSentRows(),st:jwpSentSt}`);
+  const J = [
+    { no: "Z/1", plant: "P1", date: "2026-12-01", cust: "A", lines: [{ desc: "CORE", qty: 2 }, { desc: "CAVITY", qty: 1 }], outs: [{ date: "2026-12-10", qty: [2, 0], sdc: "DC/5" }] },
+    { no: "Z/2", plant: "P1", date: "2026-12-02", cust: "B", lines: [{ desc: "PLATE", qty: 3 }], outs: [{ date: "2026-12-12", qty: [3] }] },
+    { no: "Z/3", plant: "P1", date: "2026-12-03", cust: "ZOOM TECH", lines: [{ desc: "P2 PART", qty: 1 }], outs: [{ date: "2026-12-11", qty: [1] }] },
+    { no: "Z/4", plant: "P2", date: "2026-12-03", cust: "C", lines: [{ desc: "OTHER PLANT", qty: 1 }], outs: [{ date: "2026-12-11", qty: [1] }] },
+  ];
+  const o = f(J, { "Z/2": [3] });
+  assert.deepEqual(o.rows.map(x => [x.l.desc, o.st(x)[0]]), [["PLATE", "Dispatched"], ["P2 PART", "Dispatched"], ["CORE", "Dispatched · invoicing pending"]]);
+  assert.equal(o.rows[2].un, 2); assert.ok(o.rows[2].sdc);
+}
+// Program ready asks the programmer (owner 2026-12-28), last name used first
+assert.ok(app.includes('if(a==="prog"&&!F.cam){jwpProgAsk(F.l.desc||"",jp.cam||jwpCamLast())'));
+console.log("jwplan status ok");
+
+// data received before quotation and material (owner 2026-12-28): the RFQ's data date carries to the inward line of the same customer + part
+{
+  globalThis.__D = [{ no: 1200, plant: "P1", stage: "Enquiry", date: "2026-12-20", cust: "A", jwData: "2026-12-19", jwDataAt: "2026-12-19T10:30", lines: [{ desc: "SHAFT", qty: 1 }] },
+    { no: 1201, plant: "P1", stage: "Enquiry", date: "2026-12-20", cust: "B", jwData: "2026-12-18", lines: [{ desc: "CORE", qty: 1 }] }];
+  const J = [{ no: "Z/9", plant: "P1", date: "2026-12-21", cust: "A", lines: [{ desc: "SHAFT", qty: 1 }, { desc: "OTHER", qty: 1 }] },
+    { no: "Z/10", plant: "P1", date: "2026-12-21", cust: "B", lines: [{ desc: "CORE", qty: 1, jp: { data: "2026-12-21" } }] }];
+  const o = run(J, macs, [], {});
+  assert.deepEqual(o.rows.map(x => [x.l.desc, x.jp.data || "", o.stage(x.jp)]), [["SHAFT", "2026-12-19", "prog"], ["OTHER", "", "data"], ["CORE", "2026-12-21", "prog"]]);
+  assert.equal(J[0].lines[0].jp, undefined); // worked out, nothing saved on the inward
+  delete globalThis.__D;
+}
+assert.ok(app.includes('${tb("dat","📂 Data received",eqd)}') && app.includes("function jwpDataNew(){") && app.includes('list="custnames"') && app.includes('type="datetime-local" data-jdn="at"'));
+assert.ok(app.includes("L=jwpEnq().filter(x=>!!x.d.jwData===!!dat&&"));
+console.log("jwplan data received ok");

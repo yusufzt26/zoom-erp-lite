@@ -8,7 +8,7 @@ const src = app.slice(app.indexOf("const p2Pri="), app.indexOf("let p2T="));
 assert.ok(src.length > 500);
 
 const run = (plans, macs, cur) => new Function("plans", "macs", "cur", `let DGEN=1,curPlant=cur;const today=()=>"2026-12-14",key=x=>String(x||"").toUpperCase().trim(),
-  pplSet=()=>({ops:[["VMC roughing"],["Gun drilling"],["Final grinding"]]}),pplLive=()=>plans.filter(p=>!p.shut),pplDspStep=s=>false,
+  PPL_GUN_PL="P1",pplXG=()=>false,pplSet=()=>({ops:[["VMC roughing"],["Gun drilling"],["Final grinding"]]}),pplLive=()=>plans.filter(p=>!p.shut),pplDspStep=s=>false,
   pplMacFind=n=>macs.filter(m=>m.name===n),pplD=d=>d,pplAdd=(d,n)=>d,pplDiff=(a,b)=>Math.round((Date.parse(a)-Date.parse(b))/864e5),esc=x=>String(x),
   pplSt=(s,t)=>s.done?"done":s.hold?"hold":s.pe&&s.pe<t?"late":s.st?"run":s.ps&&s.ps<=t?"due":"todo",plantName=x=>x==="P2"?"Plant 2":"Plant 1";
   ${src};return{R:p2Rows(),st:x=>p2St(x,"2026-12-14")[0],from:p2From}`)(plans, macs, cur);
@@ -43,7 +43,7 @@ assert.ok(app.includes(':pplTab==="load"?p2Link()+pplLoadHTML():'));
 assert.ok(app.includes("function p2See(){if(!me)return false;"));
 assert.ok(app.includes('pplTab==="p2"?p2HTML()'));
 assert.equal((app.match(/\$\{pplDgB\(j,d\)\}\$\{p2Tag\(j\)\}/g) || []).length, 3);
-assert.ok(/const p2Pick=\(s,p\)=>pplEd\(\)\|\|isRole\("Admin","Director"\)\|\|pplHod\(s\)\|\|pplMacHod\(s\)\|\|p2SalesOk\(p,s\)/.test(app)); // Sales picks operator + machine (2026-12-14)
+assert.ok(/const p2Pick=\(s,p\)=>pplXG\(p,s\)\?pplGunP1\(\):pplEd\(\)\|\|isRole\("Admin","Director"\)\|\|pplHod\(s\)\|\|pplMacHod\(s\)\|\|p2SalesOk\(p,s\)/.test(app)); // Sales picks operator + machine (2026-12-14)
 assert.ok(app.includes('data-p2mac=') && app.includes('pplHodEdit(pid,sid,"mac",v)'));
 assert.ok(app.includes('pplHodEdit(pid,sid,"who",v)'));
 assert.ok(/function pplMyList\(\)\{const t=today\(\),ED=pplEd\(\),out=\[\](,T=pplSet\(\),PG=new Map\(\))?;pplLive\(\)\.forEach/.test(app));

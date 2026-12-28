@@ -9,7 +9,7 @@ const grab = name => { const i = app.indexOf(`function ${name}(`); assert.ok(i >
 const line = (a, b) => { const i = app.indexOf(a); assert.ok(i >= 0, a); return app.slice(i, app.indexOf(b, i)) };
 // wiring
 assert.ok(app.includes('["Bench work","Tool Room","tre","",""]'), "default masters: no radial drills / tapping machines for bench work");
-assert.ok(/function pplMacPick\(p,s,v,busy,free\)\{[^\n]*if\(pplBenchOp\(s\.op\)\)return null;/.test(app), "auto machine never picks one for bench work");
+assert.ok(/function pplMacPick\(p,s,v,busy,free\)\{[^\n]*if\(pplBenchOp\(s\.op\)(\|\|pplXG\(p,s\))?\)return null;/.test(app), "auto machine never picks one for bench work");
 assert.ok(app.includes('function pplDeptPeople0(d,pl){if(pplDrillD(d))return pplDrillPeople0(pl);'), "Drilling = drilling people");
 assert.ok(app.includes("if(pplBenchOp(op))dept=PPL_DRILL;"), "Stage 1 Tool room person only if a drilling person");
 assert.ok(app.includes("setTimeout(()=>{try{pplBenchFill()}catch(e){console.error(e)}},3800);"), "saved plans corrected once after opening");
