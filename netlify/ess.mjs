@@ -732,7 +732,8 @@ export function essApi(ctx) {
       one("pout", "set-" + (e.plant || "P1")), one("pout", (e.plant || "P1") + "-" + m),
       one("pout", "est-" + (e.plant || "P1") + "-" + m),
     ]);
-    const [wkd, mjob] = await Promise.all([wkdFor(e).catch(() => null), mjobFor(e).catch((x) => { console.error("mjob", x && x.message); return null; })]);
+    // no Week's dispatch card for Plant 1 (Talawade) employees: it is Jadhavwadi's mould list, shown to Plant 1 only in the ERP (owner 2026-12-28 "ONLY FOR PEOPLE IN ERP, NOT IN MY ZT APP")
+    const [wkd, mjob] = await Promise.all([((e.plant || "P1") === "P1" ? Promise.resolve(null) : wkdFor(e)).catch(() => null), mjobFor(e).catch((x) => { console.error("mjob", x && x.message); return null; })]);
     const co = coFor(e, set, (await q(CO_SQL, [String(e.id)])).map((x) => x.data));
     const P = HRC.myPages(e), payOn = P.pay;
     // the approved payout is part of the pay, so it goes on the employee's slip even while their MY ZT Payout page (score, estimate) is off (owner 2026-12-06)

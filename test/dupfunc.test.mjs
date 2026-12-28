@@ -17,5 +17,5 @@ test("Machine load tab calls the machine load builder, person load has its own n
   assert.ok(app.includes("function pplPersonLoadHTML(n,k,skip){"));
 });
 test("idle machines get every day of the week/month (name must not hide the day count n)", () => {
-  assert.ok(app.includes('.forEach(mc=>{if(!by.has(mc))by.set(mc,{h:Array(n).fill(0)'));
+  assert.ok(app.includes('.forEach(mc=>{if(!by.has(mc)&&![...by.keys()].some(k=>key(k)===key(mc)))by.set(mc,{h:Array(n).fill(0)'));
 });
