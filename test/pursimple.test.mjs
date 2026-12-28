@@ -20,7 +20,7 @@ assert.ok(app.includes('(PUR_OFF.includes(v)&&purSimple()&&!(v==="qc"&&'), "can(
 assert.ok(app.includes('.filter(x=>!(purSimple()&&!["day","ov"].includes(x[0])))'), "Home tabs Today + Overview");
 assert.ok(app.includes('if(purSimple())K.push(...purOvK());'), "Purchase tab tiles on Overview");
 assert.ok(app.includes('(purSimple()&&!PUR_QA.includes(t))'), "3 shortcut buttons");
-assert.ok(app.includes('if(plnOnly()||purSimple())$("#homeFlow").hidden=true;'), "no Purchase cycle at a glance");
+assert.ok(app.includes('if(purSimple())$("#homeFlow").hidden=true;'), "no Purchase cycle at a glance");
 assert.ok(app.includes('P.hidden=pgmOnly()||salSimple()||purSimple()||'), "no Weekly backup");
 assert.ok(app.includes('const mrSeesAll=()=>!salSimple()&&(!purSimple())&&'), "Maintenance own requests");
 assert.ok(app.includes('if(purSimple())for(let i=T.length-1;i>=0;i--)if(!PUR_PPL.includes(T[i][0]))T.splice(i,1);'), "planning tabs");
