@@ -32,6 +32,7 @@ test("Plant 1 Machine load lists only Talawade's usable machines (jwpMacs gun dr
 test("Plant 1 gun drill day plan sheet + machines numbered in machine No. order",()=>{
   assert.ok(app.includes("function pplGdSheet(d,shSel){const LD=pplLoad(d,1,false,1)"));
   assert.ok(app.includes("ent=pplP1Sort(pplMlSee([...by.entries()]))"));
+  assert.ok(app.includes('<td class="c dsn">${R.sn=(R.sn||0)+1}</td>'),"job lines numbered in each machine box");
   assert.ok(app.includes("L:p1Ppl()?pplP1Sort(L):"));
   assert.ok(app.includes('const sr=p1Ppl()&&pplP1No(m)<999?`<span class="pplsr">${pplP1No(m)}</span>`:"";'));
 });
