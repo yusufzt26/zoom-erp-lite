@@ -226,10 +226,13 @@
     var nowMin = /^\d{1,2}:\d{2}$/.test(o.now || "") ? toMin(o.now) : null;
     var sum = { sandwich: 0, present: 0, half: 0, absent: 0, leave: 0, lwp: 0, late: 0, lateExcused: 0, lateSoft: 0, awi: 0, lateMin: 0, otMin: 0, otDays: 0, wo: 0, hol: 0, notMarked: 0, coming: 0, workDays: 0, short: 0, gate: 0, lateCutDays: 0, offShifts: 0 };
     var shift0 = shift, shEnd0 = shEnd, MF = /^\d{4}-\d{2}-\d{2}$/.test(set.missFrom || "") ? set.missFrom : "9999-12-31";
-    // a shift of date d is still running at "now" on upto (an hour after its end is allowed for the out punch); no time known: today, and last night's shift, run
-    var running = function (d, s0, e0) {
-      if (d > upto) return true; var night = s0 != null && e0 != null && e0 <= s0, back = days2(d, upto); if (back > 1 || (back === 1 && !night)) return false;
-      if (nowMin == null) return true; var end = (e0 == null ? 1440 : e0) + (night ? 1440 : 0) + 60; return back * 1440 + nowMin < end;
+    /* a missed punch waits 24 hours after the shift ends (owner 2026-12-28: punches are uploaded the next morning) before the day is absent.
+       Returns the minutes still to wait (0: absent now); time not known: counted from the start of upto */
+    var MISS_WAIT = 1440;
+    var waitLeft = function (d, s0, e0) {
+      if (d > upto) return 1; var night = s0 != null && e0 != null && e0 <= s0, back = days2(d, upto);
+      var end = (e0 == null ? 1440 : e0) + (night ? 1440 : 0) + MISS_WAIT, now = back * 1440 + (nowMin == null ? 0 : nowMin);
+      return Math.max(0, end - now);
     };
     D.forEach(function (d) {
       var r = rec[d.slice(8)] || null, st = r ? code(r.st) || (r.in ? "P" : "") : "", off = isOff(d, set, hols, emp.plant), hol = isHol(d, hols);
@@ -248,17 +251,18 @@
       if (gp) sum.gate++;
       if (d > upto) { x.st = "coming"; x.off = off; if (!off) sum.coming++; out.push(x); return; }
       /* missed punch (owner 2026-12-27): a finished day from the machine or an uploaded file with only an in punch or only an out punch is
-         absent, whatever the file says; the employee goes to HR, whose hand entry then wins. A shift still running (today, or last
-         night's shift until it ends) is not a missed punch. From set.missFrom (DEF.missFrom) on, so months already paid keep their figures. */
+         absent, whatever the file says; the employee goes to HR, whose hand entry then wins. It waits 24 hours after the shift
+         ends (owner 2026-12-28, punches come with the next morning's upload) before the day turns absent. From set.missFrom (DEF.missFrom) on, so months already paid keep their figures. */
       if (d >= MF && r && (r.src === "import" || r.src === "bio") && (st === "P" || st === "HD" || st === "A")) {
         var hi = toMin(x.in) != null, ho = toMin(x.out) != null;
-        // an evening in punch last night with no out yet: the morning's punch may not be in (upload, machine) before 12:00 today
-        var eve = hi && !ho && toMin(x.in) >= 960 && days2(d, upto) === 1 && (nowMin == null || nowMin < 720);
         /* an evening in punch whose out may be the next date's first punch (by 12:00, at most 16 hours later; the report put it there
            and that day's shift plan did not pair it): not taken as missed, shown to HR to check */
-        var nd = addDays(d, 1), nr = nd.slice(0, 7) === m ? rec[nd.slice(8)] : o.next && o.next.d && o.next.d[nd.slice(8)], np = nr ? toMin(nr.in) : null;
+        var eve = false, nd = addDays(d, 1), nr = nd.slice(0, 7) === m ? rec[nd.slice(8)] : o.next && o.next.d && o.next.d[nd.slice(8)], np = nr ? toMin(nr.in) : null;
         if (hi && !ho && toMin(x.in) >= 960 && np != null && np <= 720 && np + 1440 - toMin(x.in) <= 960) { x.chk = nr.in; sum.chk = (sum.chk || 0) + 1; eve = true; if (st === "A") st = "P"; }
-        if (hi !== ho && !eve && !running(d, shift, shEnd)) { st = "A"; x.miss = hi ? "out" : "in"; sum.miss = (sum.miss || 0) + 1; }
+        var wl = hi !== ho && !eve ? waitLeft(d, shift, shEnd) : 0;
+        // still inside the 24 hours: a missed punch that waits (counted present until then, the file's single-punch A too), shown with when it turns absent
+        if (wl > 0) { if (st === "A") st = "P"; x.missWait = hi ? "out" : "in"; x.missAt = hm(((nowMin == null ? 0 : nowMin) + wl) % 1440); x.missDay = addDays(upto, Math.floor(((nowMin == null ? 0 : nowMin) + wl) / 1440)); }
+        else if (hi !== ho && !eve) { st = "A"; x.miss = hi ? "out" : "in"; sum.miss = (sum.miss || 0) + 1; }
       }
       // attendance as marked
       if (st === "P" || st === "OD") x.pres = 1;
