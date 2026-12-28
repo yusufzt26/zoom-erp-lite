@@ -34,6 +34,12 @@ assert.equal(r.min({ s: 650 }), 16);
 assert.equal(r.min({ s: 100, c: 2, set: 1 }), Math.round(2.5 + 2 + 10));
 // owner 2026-12-28: counter 1 min, lifting 2 min, baffle + angular 16 mm/min, each setting 10 min
 assert.equal(r.min({ b: 160, a: 320, c: 3, l: 2, set: 2 }), 10 + 20 + 3 + 4 + 20);
+// speeds saved under By machine before that change: the 5 changed figures give way to the new ones, others (straight) still hold
+{ const o = run(jw, macs, p2, { jwpRate: { s: 30, c: 5, l: 10, b: 20, a: 40, set: 30 } });
+  assert.equal(o.min({ s: 60, c: 1, l: 1, b: 16, a: 16, set: 1 }), 2 + 1 + 2 + 1 + 1 + 10);
+  // typed after the change (jwpRateV 2): the typed speed wins again
+  const t = run(jw, macs, p2, { jwpRate: { c: 5 }, jwpRateV: 2 });
+  assert.equal(t.min({ c: 2 }), 10); }
 // work content is per piece (owner 2026-12-22): SHAFT 650 mm x 2 pcs = 32 min at 40 mm/min (16 a piece), hours follow it until typed
 assert.equal(r.jobMin({ c: jw[0], l: jw[0].lines[0], jp: { w: { s: 650 } }, q: 2 }), 32);
 assert.equal(r.hrs({ c: jw[0], l: jw[0].lines[0], jp: { w: { s: 1200 } }, q: 2 }), 1);
