@@ -119,4 +119,6 @@ X = runX(JX, ["", "Shibaja Mustafa"]); assert.deepEqual(X.filter(L => L.k === 1 
 // nobody named for the night: the job keeps running, nobody gets it (the Job work plan shows ⚠ no operator named)
 X = runX(JX.slice(0, 2)); assert.ok(!X.some(L => L.k === 1));
 assert.ok(app.includes("no operator named</div>`};"));
+// Plant 1 Running now shows On hold and who has the job in MY ZT now
+assert.ok(app.includes("x.ph?`<span class=\"chip ${late?\"pl-r\":\"pl-a\"}\"") && app.includes("📲 now ${esc(n.sh)}: ${esc(n.n)}"));
 console.log("mjobp1 ok");
