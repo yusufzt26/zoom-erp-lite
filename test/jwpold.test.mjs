@@ -13,6 +13,9 @@ assert.ok(src.includes('if(jp.st)return["Running · no machine"'), "status of an
 assert.ok(app.includes("const JWP_OLD=7;") && app.includes("const jwpOld=r=>jwAge(r.c)>JWP_OLD;"));
 assert.ok(/const od=!jp\.mac&&\(ED\|\|ok\)&&jwpOld\(r\)/.test(app), "Start / Done shown on old jobs with no machine");
 assert.ok(app.includes('else if(a==="undo"){delete jp.done;delete jp.doneBy;if(!jp.mac)delete jp.st}'));
+// Hold / Start again on old jobs with no machine too (Hold came in PR #704)
+assert.ok(/const od=!jp\.mac[^\n]*b\("hold","⏸ Hold"\)[^\n]*b\("re","▶ Start again"\)|const od=!jp\.mac[^\n]*b\("re","▶ Start again"\)[^\n]*b\("hold","⏸ Hold"\)/.test(app), "old job with no machine can be held");
+assert.ok(src.includes('if(jp.st&&jp.ph)return["On hold · "'), "hold status with no machine");
 // Close of a completed old job: Admin / Director only, asks with a reason and the money dropped, keeps what it changed for Reopen
 const cj = app.slice(app.indexOf("async function jwpCloseJob("), app.indexOf("async function jwpReopenJob("));
 assert.ok(cj.includes("if(!jwpClOk())") && cj.includes("await jwpAskX(") && cj.includes("Still to invoice") && cj.includes("C.jwpCl={") && cj.indexOf("C.jwpCl={") < cj.indexOf("jwClose(C,"));
