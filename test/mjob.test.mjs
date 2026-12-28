@@ -83,7 +83,7 @@ assert.ok(app.includes("Operators say done (${OD.length})"), "HOD board lists op
 const grind = { sh: rec.sh, d: { "2026-12-13": [{ mac: "Surface grinder 1", k: 0, n: "Ravi Patil", eid: "E1", v: 0, J: [{ p: "ZT5", sid: "g", h: 4, al: 1 }] }, { mac: "M-7", k: 0, n: "Ravi Patil", eid: "E1", v: 1, J: [{ p: "ZT6", sid: "h", h: 4, al: 1 }] }] } };
 r = mjobPick(grind, E, "2026-12-13", 9 * 60, () => "", NONE);
 assert.deepEqual(r.vis.map((v) => v.mac), ["Surface grinder 1"]); assert.equal(r.vis[0].why, "shift"); assert.deepEqual(r.lock.map((v) => v.mac), ["M-7"], "v:1 from the ERP = VMC even without VMC in the name");
-assert.ok(app.includes('v:isV(m)?1:0,J,...au})'), "the ERP copy marks VMC slots");
+assert.ok(app.includes('v:isV(m)?1:0,J:JJ,...(n===r0?au:{})})'), "the ERP copy marks VMC slots");
 // HOD board "Operators at work" (owner 2026-12-17)
 assert.ok(app.includes("${off?\"\":opjAtwHTML(d,k,SH,ent.map(x=>x[0]),OP)}"), "strip on the HOD board machines section");
 assert.ok(app.includes("const id=`w|${d}|${k}|${eid}`"), "mark record id = date + shift + employee");
