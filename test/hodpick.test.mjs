@@ -4,7 +4,7 @@ const app=fs.readFileSync(new URL("../app.html",import.meta.url),"utf8");
 assert.ok(app.includes("<td>${pplHodPgmCell(p,s,PG)}</td>"), "programmer cell is a pick list");
 assert.ok(app.includes("const tg=ps?`${p.id}|${ps.id}|who`:`${p.id}|${s.id}|pgm`;"), "change goes on the plate's programming step, else the VMC step");
 assert.ok(app.includes('if(kind){const a=L.find(([,x])=>kind.test(x.op||""));if(a)return a[1]}'), "roughing -> roughing programming, finishing -> finishing programming");
-assert.ok(app.includes('pplPickSel(PL,s.who,`data-hoded="${id}|who"'), "department work person is a pick list");
+assert.ok(/pplPickSel\([^`]*PL,s\.who,`data-hoded="\$\{id\}\|who"/.test(app), "department work person is a pick list");
 assert.ok(!app.includes('list="pplhd-pe"'), "old typed person box gone");
 assert.ok(app.includes('pplHodFilt("Programmer","ppl-hod1-q"') && app.includes('pplHodFilt("Person","ppl-hod3-q"'), "search + filter on both lists");
 assert.ok(app.includes('<input id="ppl-hod2-q" type="search"'), "search on Machines this shift");
