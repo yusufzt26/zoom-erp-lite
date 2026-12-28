@@ -13788,6 +13788,14 @@ async function pplRghAll(no){if(!pplEd())return;const T=pplSet(),F=pplOpenRows()
   if(!(await zAsk(`Add Roughing programming, VMC roughing and Rough grinding to ${n} plate${n===1?"":"s"} in ${F.length} plan${F.length===1?"":"s"}? Where a plate does not need roughing, remove it in the plan with ×.`,"Add roughing")))return;
   let k=0;F.forEach(({p,L})=>{const c=pplRghAdd(p,L,T);if(!c)return;k+=c;pplLog(p,`Roughing added to ${L.length} plate${L.length===1?"":"s"} (Data check): ${L.slice(0,8).join(", ")}${L.length>8?" …":""}`);
     if(pplW&&key(pplW.p.id)===key(p.id))pplW.p=p;pplPut(p)});toast(`${k} roughing step${k===1?"":"s"} added. Put the hours in the plans; × removes one that is not needed.`);renderPpl();if(pplW&&$("#pplWin"))pplDraw()}
+/* heading rows of the BOM taken in as plates (owner 2026-12-28): Data check removes them with their steps, done ones too (no real work on them) */
+async function pplHeadDelAll(no){if(!pplEd())return;const F=pplOpenRows().filter(x=>x.p&&(!no||key(x.r.no)===key(no))).map(x=>({p:x.p,L:pplHeadPls(x.p)})).filter(x=>x.L.length);if(!F.length)return;
+  const n=F.reduce((a,x)=>a+x.L.length,0),ns=F.reduce((a,x)=>a+x.p.steps.filter(s=>x.L.includes(s.plate)).length,0);
+  if(!(await zAsk(`Remove ${n} heading row${n===1?"":"s"} and their ${ns} step${ns===1?"":"s"} from ${F.length===1?"plan "+F[0].p.id:F.length+" plans ("+F.map(x=>x.p.id).slice(0,8).join(", ")+(F.length>8?" …":"")+")"}? They are column headings of the BOM sheet, not parts.`,"Remove","Each plan keeps a copy: Undo in the plan brings them back.")))return;
+  let k=0;F.forEach(({p,L})=>{pplSnap(p,"Heading rows removed (Data check)");const S=new Set(L),c=p.steps.length;p.steps=p.steps.filter(s=>!S.has(s.plate));k+=c-p.steps.length;
+    p.plates=(p.plates||[]).filter(x=>!S.has(x));if(p.cparts)p.cparts=p.cparts.filter(x=>!S.has(x));["psz","pmat","pqty","ctype"].forEach(f=>{if(p[f])L.forEach(pl=>delete p[f][pl])});
+    pplLog(p,`Heading rows removed (Data check): ${L.join(", ")}, ${c-p.steps.length} step${c-p.steps.length===1?"":"s"}`);if(pplW&&key(pplW.p.id)===key(p.id))pplW.p=p;pplPut(p)});
+  toast(`${n} heading row${n===1?"":"s"} and ${k} step${k===1?"":"s"} removed.`);renderPpl();if(pplW&&$("#pplWin"))pplDraw()}
 const pplChkSel=new Set();
 function pplOpenRows(){const pl=curPlant,t=today();return pjAll().filter(r=>(!r.v.done||r.v.rw)&&!pplShutMap().has(key(r.no))&&r.v.st!=="Cancelled"&&(!pl||!r.v.plant||r.v.plant===pl)).map(r=>{const p=pplRec(r.no);return{r,p,s:pplProj(p,t,r.v.pb&&r.v.pb.final||"")}}).sort((a,b)=>zNum(b.r.no)-zNum(a.r.no))}
 /* ===== Planner delay (owner 2026-12-13: "planners delay of stage 1 and stage 2, and child parts planning, from project allotment date and
@@ -14185,13 +14193,24 @@ async function pplPXOut(P,fname){if(!window.XLSX){toast("Excel tools did not loa
     ["Outside vendor: the vendor's name, or 'outside' if the vendor is not chosen yet. Empty = done in-house."],["Upload: Project planning > Board > 📊 Excel ▾ > ⬆ Upload plans (Excel). Red cells are not found in the ERP: fix the file or the master, or load and correct later."],
     ["A project that already has a plan is replaced only if you tick it; Undo in the plan puts the old plan back."]]),"How to fill");
   await deliver(new Blob([XLSX.write(wb,{bookType:"xlsx",type:"array"})],{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"}),fname||`Plan-upload-format-${today()}.xlsx`)}
+/* HEADING / SIGN-OFF ROWS of a BOM or part list are not parts (owner 2026-12-28, ZT2406 "Child Part Desciption" and "BOP Desciption" planned as
+   Bench work on the HOD board): the ZT BOM sheet opens its Child part and BOP sections with their own heading row ("Child Part Desciption | L |
+   Material | QTY", "BOP Desciption | SIZE | STD | QTY") and ends with "Prepared by". A row is a heading when its size / qty / material boxes hold
+   column names and no number, or its name ends in Description (any spelling) with no number in size / qty, or it is a sign-off line.
+   A real part has a number in its size or qty, or plain size / qty boxes, so it is never caught. */
+const PPL_HDC=/^(SIZE|L|W|T|H|LENGTH|WIDTH|HEIGHT|THK|THICK|THICKNESS|DIA|QTY|QUANTITY|NOS|MATERIAL|MAT|MATL|GRADE|STEEL|STD|STANDARD|MAKE|BRAND|TYPE|SPEC|SPECIFICATION|REMARK|REMARKS|UNIT|UOM|MOC)$/,
+  PPL_SIGN=/^(PREPARED|CHECKED|APPROVED|VERIFIED|DESIGNED|DRAWN|REVIEWED) BY\b/;
+function pplHeadRow(d,z,q,m){const D=key(d);if(!D)return false;if(PPL_SIGN.test(D))return true;const V=[z,q,m].map(x=>String(x??"").trim());if(/\d/.test(V[0]+V[1]))return false;
+  return V.some(x=>x&&PPL_HDC.test(key(x)))||/\b(DESC|D[EI]S?CR?I?P?T?I?O?N)$/.test(D)}
+/* plates / child parts of a saved plan that are such heading rows (Data check removes them) */
+function pplHeadPls(p){if(!p)return[];const L=[...new Set((p.plates||[]).concat(p.cparts||[]))],z=p.psz||{},q=p.pqty||{},m=p.pmat||{};return L.filter(pl=>pplHeadRow(pl,z[pl],q[pl],m[pl]))}
 function pplPXParse(R){const hi=R.findIndex(r=>r.some(x=>/PROJECT|^ZT/.test(key(String(x))))&&r.some(x=>/STEP|OPERATION|ACTIVITY/.test(key(String(x)))));if(hi<0)return null;
   const h=R[hi].map(x=>key(String(x))),c=re=>h.findIndex(x=>re.test(x));
   const I={no:c(/^PROJECT|^ZT/),pl:c(/^(PLATE|CHILD PART)/),z:c(/^SIZE/),m:c(/^(STEEL|MATERIAL|GRADE)/),q:c(/^(QTY|QUANTITY|NOS)/),op:c(/^(STEP|OPERATION|ACTIVITY)/),d:c(/^DEP/),mac:c(/^MACHINE/),who:c(/^(PERSON|RESPONSIB|WHO)/),
     h:c(/^(PLANNED )?(HOURS|HRS)/),ps:c(/^PLANNED START|^START( DATE)?$/),pe:c(/^PLANNED END|^END( DATE)?$/),st:c(/^STARTED|^ACTUAL START/),dn:c(/^DONE|^ACTUAL END|^COMPLETED/),v:c(/^OUTSIDE|VENDOR|OFFLOAD/),r:c(/^REMARK/),cs:c(/^STAGE/),ig:c(/^IN GANG/)};
   const g=(r,k)=>I[k]>=0?r[I[k]]:"",t=(r,k)=>String(g(r,k)??"").trim();
   return R.slice(hi+1).map((r,i)=>({n:hi+2+i,no:t(r,"no").toUpperCase().replace(/\s+/g,""),pl:t(r,"pl"),z:t(r,"z"),m:t(r,"m"),q:t(r,"q"),op:t(r,"op"),d:t(r,"d"),mac:t(r,"mac"),who:t(r,"who"),h:t(r,"h"),
-    ps:pplXD(g(r,"ps")),pe:pplXD(g(r,"pe")),st:pplXD(g(r,"st")),dn:pplXD(g(r,"dn")),raw:{ps:t(r,"ps"),pe:t(r,"pe"),st:t(r,"st"),dn:t(r,"dn")},v:t(r,"v"),r:t(r,"r"),cs:t(r,"cs"),ig:t(r,"ig")})).filter(x=>x.no&&x.op)}
+    ps:pplXD(g(r,"ps")),pe:pplXD(g(r,"pe")),st:pplXD(g(r,"st")),dn:pplXD(g(r,"dn")),raw:{ps:t(r,"ps"),pe:t(r,"pe"),st:t(r,"st"),dn:t(r,"dn")},v:t(r,"v"),r:t(r,"r"),cs:t(r,"cs"),ig:t(r,"ig")})).filter(x=>x.no&&x.op&&!(x.pl&&pplHeadRow(x.pl,x.z,x.q,x.m)))}
 /* check every row: e = {field: why} red; a row whose step cannot be placed (x) is left out */
 function pplPXCheck(rows){const T=pplSet(),EB=pplEmpBy(),K=L=>new Map(L.map(a=>[key(a[0]),a])),PRE=K(T.pre),OPS=K(T.ops),POST=K(T.post),P=new Map();
   rows.forEach(x=>{const r=pjAll().find(y=>key(y.no)===key(x.no)),pl=r&&(r.v.plant||"")||curPlant||"",e={};x.e=e;x.x=false;
@@ -14385,7 +14404,7 @@ function pplCPRead(wb,no){const J=nm=>{const s=wb.SheetNames.find(x=>nm.test(key
   const T=s=>String(s??"").trim(),LS=hd(fillNo(J(/^CHILD/)),[/^PROJECT|^ZT/,/^(CHILD )?PART/]),RS=hd(J(/^ROUTE/),[/^TYPE/,/^(STEP|ACTIVITY|OPERATION)/]);
   const St=fillNo(J(/^STEP/))||(!LS?fillNo(J(/^CHILD|^PLAN/)||XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{header:1,defval:"",raw:true})):null),steps=St?(pplPXParse(St)||[]):[];
   const parts=[];if(LS){const c={no:LS.c(/^PROJECT|^ZT/),pl:LS.c(/^(CHILD )?PART/),ty:LS.c(/^TYPE/),z:LS.c(/^SIZE/),m:LS.c(/^(STEEL|MATERIAL|GRADE)/),q:LS.c(/^(QTY|QUANTITY|NOS)/),r:LS.c(/^REMARK/),gg:LS.c(/^GANG/),mc:LS.c(/^MACHINING/)},g=(r,k)=>c[k]>=0?T(r[c[k]]):"";
-    LS.rows.forEach((r,i)=>{const x={n:LS.hi+2+i,no:g(r,"no").toUpperCase().replace(/\s+/g,""),pl:g(r,"pl"),ty:g(r,"ty"),z:g(r,"z"),m:g(r,"m"),q:g(r,"q"),r:g(r,"r"),gg:/^s/i.test(g(r,"mc"))?"":pplGangN(g(r,"gg"))||(/^g/i.test(g(r,"mc"))?"Gang 1":""),mc:g(r,"mc")};if(x.no&&x.pl)parts.push(x)})}
+    LS.rows.forEach((r,i)=>{const x={n:LS.hi+2+i,no:g(r,"no").toUpperCase().replace(/\s+/g,""),pl:g(r,"pl"),ty:g(r,"ty"),z:g(r,"z"),m:g(r,"m"),q:g(r,"q"),r:g(r,"r"),gg:/^s/i.test(g(r,"mc"))?"":pplGangN(g(r,"gg"))||(/^g/i.test(g(r,"mc"))?"Gang 1":""),mc:g(r,"mc")};if(x.no&&x.pl&&!pplHeadRow(x.pl,x.z,x.q,x.m))parts.push(x)})}
   let RT=null;if(RS){const c={t:RS.c(/^TYPE/),n:RS.c(/^SEQ/),s:RS.c(/^STAGE/),op:RS.c(/^(STEP|ACTIVITY|OPERATION)/),d:RS.c(/^DEP/),v:RS.c(/OFFLOAD|^OUTSIDE|VENDOR/),h:RS.c(/HOURS|HRS/),ig:RS.c(/GANG/)},g=(r,k)=>c[k]>=0?T(r[c[k]]):"";
     RT=RS.rows.map((r,i)=>({t:pplCpT(g(r,"t")),n:+g(r,"n")||i+1,i,s:pplCpSt(g(r,"s"))||"p",op:g(r,"op"),d:g(r,"d"),v:g(r,"v"),h:g(r,"h"),ig:/^(y|yes|1|gang)/i.test(g(r,"ig"))?1:0})).filter(x=>x.t&&x.op).sort((a,b)=>a.t.localeCompare(b.t)||a.n-b.n||a.i-b.i).map(x=>[x.t,x.s,x.op,x.d,x.v,x.h,x.ig])}
   const route=RT&&RT.length?RT:(pplSet().cproute||PPL_CPR0);return{rows:pplCPExpand(parts,steps,route),route:RT}}
@@ -14467,7 +14486,7 @@ function pplCPWin(C,no){$("#pplCP")&&$("#pplCP").remove();const d=document.creat
 function pplCLParse(R){const re={d:/DESC|PART|ITEM|NAME|COMPONENT/,q:/^(QTY|QUANTITY|NOS|NO\.? OF|REQ)/,m:/MATERIAL|STEEL|GRADE|MOC/,z:/SIZE|DIMENSION|DIM\b/,t:/^TYPE|HARD/,mc:/^MACHINING|SINGLE|GANG/};
   const hi=R.findIndex(r=>r.some(x=>re.d.test(key(String(x))))&&r.some(x=>re.q.test(key(String(x)))||re.m.test(key(String(x)))));if(hi<0)return null;const h=R[hi].map(x=>key(String(x)));
   const c=k=>{const i=h.findIndex(x=>re[k].test(x)&&!(k==="d"&&/^(PROJECT|ZT)/.test(x)));return i},I={no:h.findIndex(x=>/^(PROJECT|ZT|JOB)/.test(x)),d:c("d"),q:c("q"),m:c("m"),z:c("z"),t:c("t"),mc:c("mc"),gg:h.findIndex(x=>/^GANG NAME/.test(x))},T=v=>String(v??"").trim();
-  if(I.d<0)return null;return R.slice(hi+1).map((r,i)=>({n:hi+2+i,no:I.no>=0?T(r[I.no]).toUpperCase().replace(/\s+/g,""):"",pl:T(r[I.d]),q:I.q>=0?T(r[I.q]):"",m:I.m>=0?T(r[I.m]):"",z:I.z>=0?T(r[I.z]):"",ty:I.t>=0?pplCpT(T(r[I.t])):"",mc:I.mc>=0?(/^g/i.test(T(r[I.mc]))?"Gang":/^s/i.test(T(r[I.mc]))?"Single":""):"",gg:I.gg>=0?T(r[I.gg]):""})).filter(x=>x.pl&&!/^(total|sub ?total)/i.test(x.pl))}
+  if(I.d<0)return null;return R.slice(hi+1).map((r,i)=>({n:hi+2+i,no:I.no>=0?T(r[I.no]).toUpperCase().replace(/\s+/g,""):"",pl:T(r[I.d]),q:I.q>=0?T(r[I.q]):"",m:I.m>=0?T(r[I.m]):"",z:I.z>=0?T(r[I.z]):"",ty:I.t>=0?pplCpT(T(r[I.t])):"",mc:I.mc>=0?(/^g/i.test(T(r[I.mc]))?"Gang":/^s/i.test(T(r[I.mc]))?"Single":""):"",gg:I.gg>=0?T(r[I.gg]):""})).filter(x=>x.pl&&!/^(total|sub ?total)/i.test(x.pl)&&!pplHeadRow(x.pl,x.z,x.q,x.m))}
 async function pplCLIn(f,no){if(!pplEd())return;if(!window.XLSX){toast("Excel tools did not load. Check the connection and reload.");return}let wb;try{wb=XLSX.read(await f.arrayBuffer(),{type:"array"})}catch(e){toast("Could not read this file");return}
   /* the full child parts format (routes / steps sheets) goes the old way */
   if(wb.SheetNames.some(x=>/^(ROUTE|STEP)/.test(key(x)))){const X=pplCPRead(wb,no);if(!X.rows.length){toast("No child parts found in this file");return}pplCPWin(pplCPCheck(X.rows,X.route),no);return}
@@ -15528,12 +15547,13 @@ async function pplBomRead(f){if(!window.XLSX){toast("Excel tools did not load. C
   const h=R[hi].map(x=>key(x)),c=re=>h.findIndex(x=>re.test(x)),T=pplSet(),opK=new Map(T.ops.map(a=>[key(a[0]),a[0]]));
   const I={d:c(/DESC|PLATE|PART/),z:c(/SIZE/),L:c(/^(L|LENGTH)( MM)?$/),W:c(/^(W|WIDTH)( MM)?$/),Th:c(/^(T|THK|THICK|THICKNESS)( MM)?$/),q:c(/^(QTY|QUANTITY|NOS)/),m:c(/^(MATERIAL|MAT|GRADE|STEEL)/),op:c(/^OPERATION$|^PROCESS$/),hr:c(/^HOURS?$|^HRS$/)};
   const opCols=h.map((x,i)=>[i,opK.get(key(x.replace(/\(HOURS?\)|HOURS?$|HRS$/,"")))]).filter(x=>x[1]),out=new Map(),bad=[];
-  R.slice(hi+1).forEach(r=>{const d=r[I.d];if(!d)return;const z=I.z>=0&&r[I.z]?r[I.z]:[I.L,I.W,I.Th].filter(i=>i>=0&&r[i]).map(i=>r[i]).join(" x "),o=out.get(key(d))||out.set(key(d),{d,z:"",q:"",m:"",ops:null}).get(key(d));
+  const skip=[];R.slice(hi+1).forEach(r=>{const d=r[I.d];if(!d)return;const z=I.z>=0&&r[I.z]?r[I.z]:[I.L,I.W,I.Th].filter(i=>i>=0&&r[i]).map(i=>r[i]).join(" x ");
+    if(pplHeadRow(d,z,I.q>=0?r[I.q]:"",I.m>=0?r[I.m]:"")){if(!skip.includes(d))skip.push(d);return}const o=out.get(key(d))||out.set(key(d),{d,z:"",q:"",m:"",ops:null}).get(key(d));
     if(z)o.z=z;if(I.q>=0&&r[I.q])o.q=r[I.q];if(I.m>=0&&r[I.m])o.m=r[I.m];
     const add=(op,v)=>{if(v==="")return;(o.ops||(o.ops=new Map())).set(op,/^\d/.test(v)?String(pplNums(v)[0]):"")};
     if(I.op>=0&&r[I.op]){const op=opK.get(key(r[I.op]));if(op)add(op,I.hr>=0&&r[I.hr]?r[I.hr]:"y");else bad.push(`${d}: operation "${r[I.op]}" not in Masters`)}
     opCols.forEach(([i,op])=>{const v=r[i];if(v&&!/^(N|NO|-|0)$/i.test(v))add(op,v)})});
-  return{L:[...out.values()],bad}}
+  return{L:[...out.values()],bad,skip}}
 function pplBomApply(p,B,v){const T=pplSet(),s1=p.s1||{},pb=(v&&v.pb)||{},noCmm=/^\s*no\b/i.test(String(pb.cmm||"")),NO=new Map(Object.keys(T.plNo||{}).map(k=>[key(k),(T.plNo[k]||[]).map(key)])),r={add:0,ops:0,del:0,hrs:0,keep:0,m:0};
   p.steps=p.steps||[];const pls=p.plates&&p.plates.length?p.plates:(p.plates=[...new Set(p.steps.filter(s=>s.g==="op").map(s=>s.plate))]);p.psz=p.psz||{};p.pqty=p.pqty||{};p.pmat=p.pmat||{};
   B.L.forEach(o=>{const ms=pplBomMaster(o.d,T),pl=pls.find(x=>key(x)===key(o.d))||o.d;if(ms)r.m++;if(!pls.some(x=>key(x)===key(pl))){pls.push(pl);r.add++}if(o.z)p.psz[pl]=o.z;if(o.q)p.pqty[pl]=o.q;if(o.m)p.pmat[pl]=o.m;
@@ -15547,7 +15567,7 @@ async function pplBomIn(f){const W=pplW;if(!W||!pplEd())return;if(!(W.v.pb||{}).
   const B=await pplBomRead(f);if(!B)return;if(!B.L.length){toast("No plates found in this BOM");return}const p=W.p,first=!(p.steps||[]).length;
   if(first){const N=pplTemplate(Object.assign({},p,{plates:["-"]}),W.v);p.steps=N.steps.filter(s=>s.g!=="op");p.plates=[]}
   const r=pplBomApply(p,B,W.v);if(first){pplFit(p,W.v);pplAutoMac(p,W.v,false);try{pplQueueApply(p)}catch(e){console.error(e)}}pplLog(p,`BOM uploaded: ${B.L.length} plates`);W.dirty=true;NAV.dirty=true;W.open=Object.assign(W.open||{},{op:true});pplDraw();
-  toast(`BOM: ${B.L.length} plates (${r.add} new, ${r.m} found in the Plates list), ${r.ops} operations added${r.del?`, ${r.del} removed`:""}, ${r.hrs} hours set${r.keep?` · ${r.keep} started steps kept`:""}${B.bad.length?` · not taken: ${B.bad.slice(0,3).join("; ")}`:""}.${first?" Dates and machines set.":" Then 📅 Dates and ⚙ Auto machines if needed."} Save to keep.`)}
+  toast(`BOM: ${B.L.length} plates (${r.add} new, ${r.m} found in the Plates list), ${r.ops} operations added${r.del?`, ${r.del} removed`:""}, ${r.hrs} hours set${r.keep?` · ${r.keep} started steps kept`:""}${B.bad.length?` · not taken: ${B.bad.slice(0,3).join("; ")}`:""}${(B.skip||[]).length?` · heading rows left out: ${B.skip.slice(0,3).join(", ")}`:""}.${first?" Dates and machines set.":" Then 📅 Dates and ⚙ Auto machines if needed."} Save to keep.`)}
 /* hours per plate operation by Excel (owner 2026-12-09: hours "every time it is different", planner types them in Quick fill, "it can have excel upload option also"):
    one row per plate operation not done; the planner fills Hours (Machine / dates too if wanted) and uploads it back; rows match by Step ID */
 const PPL_HXH=["Project","Plate","Operation","Machine","Hours","Planned start (yyyy-mm-dd)","Planned end (yyyy-mm-dd)","Step ID (do not change)"];
@@ -16719,6 +16739,7 @@ document.addEventListener("click",e=>{const V=e.target.closest("#view-ppl");if(!
   if(t.id==="ppl-deptfix"){pplDeptFixAll();return}
   if(t.id==="ppl-vmcfix"){pplVmcFixAll();return}
   if(t.dataset&&t.dataset.pplrgh!=null){pplRghAll(t.dataset.pplrgh);return}
+  if(t.dataset&&t.dataset.pplhead!=null){pplHeadDelAll(t.dataset.pplhead);return}
   if(t.id==="ppl-shutsel"){pplShutSet([...pplChkSel],true,"Dispatched (closed from Data check)");return}
   const cs=t.closest("[data-pplshut]");if(cs){pplShutSet([cs.dataset.pplshut],true,"Dispatched");return}
   if(t.id==="pplmy-clr"){pplMyF={};pplQ="";renderPpl();return}
@@ -16834,8 +16855,13 @@ function pplCheckHTML(){const T=pplSet(),D=pplErpDepts(),P=pplErpProcs(),EB=pplE
   const rghBox=rghN?`<div class="pplbox" style="border-color:var(--warn)"><div class="pplh" style="color:var(--warn)">⚠ Plates with no VMC roughing <span class="chip pl-a">${rghN} plate${rghN===1?"":"s"} in ${rghL.length} plan${rghL.length===1?"":"s"}</span></div><div style="padding:6px 10px"><div class="note">Every plate gets Roughing programming, VMC roughing and Rough grinding. These plans were made when 12 plates (Top plate, Spacer, Ejector plates ...) were left without roughing. Add puts the three steps on the plate; where a plate does not need roughing, remove it in the plan with ×. Plates already machined (VMC finishing started or done) and plates whose roughing was removed with × are not listed.</div>
     <ul style="margin:4px 0 0 18px;padding:0">${rghL.slice(0,30).map(x=>`<li><b>${esc(x.no)}</b>: ${x.L.slice(0,8).map(esc).join(", ")}${x.L.length>8?` <span class="note">and ${x.L.length-8} more</span>`:""} <button class="btn" type="button" data-pplo="${esc(x.no)}">Open</button> <button class="btn" type="button" data-pplrgh="${esc(x.no)}">Add ${x.L.length}</button></li>`).join("")}</ul>${rghL.length>30?`<div class="note">and ${rghL.length-30} more plans</div>`:""}
     <div class="row" style="gap:8px;margin-top:6px"><button class="btn primary" type="button" data-pplrgh="">Add roughing to ${rghN} plate${rghN===1?"":"s"}</button></div></div></div>`:"";
+  /* BOM heading rows taken in as plates (owner 2026-12-28) */
+  const hdL=pplEd()?R.filter(x=>x.p).map(x=>({no:x.r.no,L:pplHeadPls(x.p),n:0})).filter(x=>x.L.length):[],hdN=hdL.reduce((a,x)=>a+x.L.length,0);hdL.forEach(x=>{const S=new Set(x.L);x.n=pplRec(x.no).steps.filter(s=>S.has(s.plate)).length});
+  const hdBox=hdN?`<div class="pplbox" style="border-color:var(--warn)"><div class="pplh" style="color:var(--warn)">⚠ BOM heading rows taken in as plates <span class="chip pl-a">${hdN} in ${hdL.length} plan${hdL.length===1?"":"s"}</span></div><div style="padding:6px 10px"><div class="note">These rows are column headings or the sign-off line of the BOM sheet (e.g. "Child Part Desciption | L | Material | QTY", "BOP Desciption | SIZE | STD | QTY", "Prepared by"), not parts. Their steps show up on the HOD board, My tasks and Machine load. Remove takes them out with all their steps, done ones too. A new BOM upload leaves such rows out.</div>
+    <ul style="margin:4px 0 0 18px;padding:0">${hdL.slice(0,30).map(x=>`<li><b>${esc(x.no)}</b>: ${x.L.map(esc).join(", ")} <span class="note">(${x.n} step${x.n===1?"":"s"})</span> <button class="btn" type="button" data-pplo="${esc(x.no)}">Open</button> <button class="btn" type="button" data-pplhead="${esc(x.no)}">Remove</button></li>`).join("")}</ul>
+    <div class="row" style="gap:8px;margin-top:6px"><button class="btn primary" type="button" data-pplhead="">Remove ${hdN} heading row${hdN===1?"":"s"}</button></div></div></div>`:"";
   const sec=(t,L,ok,why)=>`<div class="pplbox"><div class="pplh">${L.length?"⚠":"✓"} ${esc(t)} <span class="chip ${L.length?"pl-a":"pl-g"}">${L.length?L.length+" to look at":"all match"}</span></div><div style="padding:6px 10px">${L.length?`<div class="note">${esc(why)}</div><ul style="margin:4px 0 0 18px;padding:0">${L.slice(0,60).map(x=>`<li>${esc(x)}</li>`).join("")}</ul>${L.length>60?`<div class="note">and ${L.length-60} more</div>`:""}`:`<span class="note">${esc(ok)}</span>`}</div></div>`;
-  return`<div class="panel stack"><div class="note">Checks the names used in planning against what the ERP already has, so the plan and the rest of the ERP speak the same names. Fix a name either here (Masters tab or the plan) or in the ERP master it points to.</div>${passBox}${fixBox}${vmcBox}${rghBox}
+  return`<div class="panel stack"><div class="note">Checks the names used in planning against what the ERP already has, so the plan and the rest of the ERP speak the same names. Fix a name either here (Masters tab or the plan) or in the ERP master it points to.</div>${passBox}${fixBox}${vmcBox}${rghBox}${hdBox}
     <div class="pplmast">${sec("Departments in the planning lists",depMiss,"Every planning department is a department in the ERP.","Not found in Masters > Departments or any employee's department:")}
     ${sec("Plate operations vs ERP processes",opMiss,"Every plate operation matches a process in the ERP.","No matching process in the job card route, in-house budget lines, Masters > Machines or outside job work processes:")}
     ${sec("Machines for the operations",typMiss,"Each operation that needs a machine has one in Maintenance.","No machine of this type in Maintenance > machines for "+(plantName(pl)||pl)+":")}
