@@ -145,6 +145,13 @@ export function mjobPick(rec, e, nowD, nowM, inOf, atw, shop) {
   }));
   return { vis, lock, next: vis.length || lock.length ? null : up.sort((x, y) => (x.date + x.s).localeCompare(y.date + y.s))[0] || null };
 }
+// Plant 1 job work job on a gun drill: sid "jw|<inward no.>|<line no.>" (opjBuild in app.html); its plan-step look-alike for mjobState / mjobHold
+export const jwSid = (sid) => { const m = /^jw\|(.+)\|(\d+)$/.exec(String(sid || "")); return m ? { no: m[1], i: +m[2] } : null; };
+export const jwStep = (jp) => ({ ...(jp.st ? { st: String(jp.st).slice(0, 10) } : {}), ...(jp.done ? { done: String(jp.done).slice(0, 10), act: jp.act || "" } : {}),
+  // the HOD took back a Done that came from MY ZT (Job work plan ↺): that press no longer counts
+  ...(!jp.done && jp.opDn ? { opBack: jp.opDn } : {}),
+  // Hold (owner 2026-12-28 "give hold option as we have given in plant 2"): the job's own hold, like a plan step's s.ph / s.phl
+  ...(jp.ph && typeof jp.ph === "object" ? { ph: jp.ph } : {}), ...(Array.isArray(jp.phl) ? { phl: jp.phl } : {}), jw: 1 });
 // a job's state for the phone: done by the HOD, said done by the operator, started, or not started
 // SHOP PC helpers (see shop() in essApi). The job "Shop PC" in Users & rights; department match like the ERP's pplDeptIs
 export const SHOP_ROLE = "Shop PC";
@@ -532,7 +539,7 @@ export function essApi(ctx) {
           have.add(sid); v.J.splice(Math.min(at, v.J.length), 0, { p: String(p), pl: String(s.plate || ""), op: String(s.op || ""), h: +s.hrs || 0, sid, gt: String(s.gt.by || "HOD") }); gi.set(v, at + 1); });
       }
     }
-    const sids = [], pids = new Set(); R.vis.forEach((v) => v.J.forEach((j) => { if (j.sid) { sids.push(j.sid); pids.add(String(j.p).toUpperCase()); } }));
+    const sids = [], pids = new Set(), jwn = new Set(); R.vis.forEach((v) => v.J.forEach((j) => { if (!j.sid) return; sids.push(j.sid); const w = jwSid(j.sid); if (w) jwn.add(w.no); else pids.add(String(j.p).toUpperCase()); }));
     // auto next job: the next jobs sent ahead and the steps they wait for are read with the rest
     R.vis.forEach((v) => (v.nx || []).forEach((j) => { sids.push(j.sid, ...(j.w || [])); pids.add(String(j.p).toUpperCase()); }));
     let SM = new Map(), AM = new Map();
@@ -542,6 +549,9 @@ export function essApi(ctx) {
         q("SELECT data FROM records WHERE coll='opj' AND NOT deleted AND id=ANY($1)", [sids.map((s) => "a|" + s)]),
       ]);
       P.forEach((r) => (r.steps || []).forEach((s) => { if (s && s.id) SM.set(String(s.id), s); }));
+      // Plant 1 job work jobs on the gun drills (owner 2026-12-28): their state is the job's own Start / Done in the Job work plan (l.jp.st / l.jp.done)
+      if (jwn.size) (await q("SELECT data FROM records WHERE coll='jwins' AND NOT deleted AND (id=ANY($1) OR data->>'no'=ANY($1))", [[...jwn]])).forEach(({ data: c }) => {
+        (c && Array.isArray(c.lines) ? c.lines : []).forEach((l, i) => { const jp = (l && l.jp) || {}; SM.set(`jw|${c.no}|${i}`, jwStep(jp)); }); });
       AM = new Map(AC.map((r) => [String(r.data.sid), r.data]));
       R.vis.forEach((v) => v.J.forEach((j) => { if (!j.sid) return; const s = SM.get(j.sid), a = AM.get(j.sid); j.st = mjobState(s, a); const hd = j.st === "run" ? mjobHold(s, a) : null; if (hd) j.hold = hd; else delete j.hold; if (!s) j.gone = 1; if (j.kept && j.st === "done") j.drop = 1;
         // carried from an earlier shift: only while it is still running (on hold counts); who started it, when it was someone else
