@@ -8,7 +8,7 @@ const dn = block("const pplMlDN=", "\n");
 const macs = [{ name: "VMC 1", dept: "VMC" }, { name: "SG 1", dept: "SG" }, { name: "RD 1", dept: "BENCH" }, { name: "CMM 1", dept: "QA" }];
 const ent = macs.map(m => [m.name, {}]);
 const run = (me, rights = [], hodD = [], pgm = false) => new Function("me", "rights", "hodD", "pgm", "macs", "ent", `
-  const DGEN=1,curPlant="P2",isRole=(...r)=>r.includes(me.role),pplHas=r=>rights.includes(r),hodDepts=()=>hodD,pgmOnly=()=>pgm,
+  const DGEN=1,curPlant="P2",p1Ppl=()=>false,isRole=(...r)=>r.includes(me.role),pplHas=r=>rights.includes(r),hodDepts=()=>hodD,pgmOnly=()=>pgm,
   pplK=s=>String(s||"").toLowerCase().replace(/[^a-z0-9]/g,""),
   pplDeptIs=(a,b)=>{const x=pplK(a),y=pplK(b);return!!x&&!!y&&(x===y||x.startsWith(y)||y.startsWith(x)||(/tool/.test(x)&&/tool/.test(y)))},
   pplMacFind=n=>macs.filter(m=>m.name===n);

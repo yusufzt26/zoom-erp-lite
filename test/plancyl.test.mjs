@@ -25,7 +25,7 @@ assert.ok(body("function pplTemplate(p,v){", "\n/*").includes('plates.push("Roun
 const LK = body("function pplLinks(p,T){", "\n}\n");
 assert.ok(LK.includes("/^bop receiv/i") && LK.includes("rnd.has(x.plate)"), "round parts wait for BOP, not steel");
 // machine load always shows cylindrical grinders; Masters round tick; help
-assert.ok(app.includes('pplMacs(pl,"VMC").concat(pplMacs(pl,"Cylindrical grinder"))'), "machine load rows");
+assert.ok(app.includes('pplMacs(pl,"VMC").concat(pplMacs(pl,"Cylindrical grinder"),p1Ppl()?jwpMacs().map(pplMacN):[])'), "machine load rows");
 assert.ok(app.includes('{f:"r",l:"Round part",t:"chk"}'), "Masters Round part tick");
 assert.ok(readFileSync(new URL("../public/help.js", import.meta.url), "utf8").includes('id: "ppl-cyl-grinding"'), "help answer");
 console.log("plancyl ok");

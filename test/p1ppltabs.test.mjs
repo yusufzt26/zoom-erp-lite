@@ -24,3 +24,7 @@ test("Week's dispatch stays for Plant 1 in the ERP as Jadhavwadi's, view only; n
   const ess=fs.readFileSync(new URL("../netlify/ess.mjs",import.meta.url),"utf8");
   assert.ok(ess.includes('((e.plant || "P1") === "P1" ? Promise.resolve(null) : wkdFor(e))'));
 });
+test("Plant 1 Machine load lists only Talawade's usable machines (jwpMacs gun drills)",()=>{
+  assert.ok(app.includes('const pplMlSee=ent=>{if(p1Ppl()){const K=pplP1Mk();ent=ent.filter(e=>K.has(key(e[0])))}'));
+  assert.ok(app.includes('p1Ppl()?jwpMacs().map(pplMacN):[]'));
+});
