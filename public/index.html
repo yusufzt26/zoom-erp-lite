@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#1d3346">
-<meta name="zt-build" content="00a2aa608d48">
+<meta name="zt-build" content="72b102c63908">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/favicon.png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
@@ -485,6 +485,13 @@ body.ready #boot,body.gated #boot{display:none}
 @media (max-width:760px){.pplgrid2{grid-template-columns:minmax(0,1fr)}}
 .modal{position:fixed;inset:0;z-index:40;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;padding:16px}
 .mpbox{max-width:720px;width:100%;max-height:92vh;overflow:auto}
+/* Plant 1 work content window: square on PC (owner 2026-12-28), full screen on phone */
+.jwpwm .jwpwbox{width:min(620px,calc(100vw - 32px));max-width:none;aspect-ratio:1/1;max-height:92vh;display:flex;flex-direction:column;gap:10px}
+.jwpwg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px 12px}.jwpwg .f{min-width:0}
+.jwpwinv{margin-top:auto;padding:10px;border:1px solid var(--line);border-radius:8px;background:var(--tint)}
+.jwpwx{font-size:18px;line-height:1;padding:4px 10px}
+.jwpwm .jwpwbox input,.jwpwm .jwpwbox select{background:var(--bg);border-color:var(--line);padding:6px 8px}
+@media (max-width:760px){.jwpwm.modal{padding:0;align-items:stretch}.jwpwm .jwpwbox{width:100%;aspect-ratio:auto;max-height:none;height:100%;border-radius:0;border:0;padding-top:calc(10px + env(safe-area-inset-top,0px))}.jwpwg{grid-template-columns:repeat(2,minmax(0,1fr))}}
 /* GRN opens as a pop-up window over the POs list (the form stays inside the page, so Back / Cancel / not-saved warnings work as before) */
 #grnForm.gpop{position:fixed;z-index:39;top:50%;left:50%;transform:translate(-50%,-50%);width:min(1160px,calc(100vw - 32px));max-height:92vh;overflow:auto;margin:0;box-shadow:0 0 0 100vmax rgba(0,0,0,.45),0 18px 50px rgba(0,0,0,.35)}
 /* speed (2026-12-11): was a body-has-GRN-form style rule, which made the browser re-check the style of the whole page after every change once many pages were open; body.grn-pop is set by script instead */
@@ -2622,7 +2629,7 @@ const NAV_FORMVIEWS=["po","est","buy"];
 const navCur=()=>curV()||"";
 function navNote(v){const p=navCur();if(!p||p===v)return;if(!NAV.back){NAV.stack.push(p);if(NAV.stack.length>40)NAV.stack.shift()}NAV.arrive=Date.now();NAV.dirty=false}
 /* pop-up windows open now, top one last */
-const navLayers=()=>[...document.querySelectorAll("body>.modal:not(.mmin),body>.helpdlg:not([hidden]),body>.mr-big")].map((el,i)=>[el,+(getComputedStyle(el).zIndex)||0,i]).sort((a,b)=>a[1]-b[1]||a[2]-b[2]).map(x=>x[0]);
+const navLayers=()=>[...document.querySelectorAll("body>.modal:not(.mmin),body>.helpdlg:not([hidden]),body>.mr-big,#view-ppl .jwpwm")].map((el,i)=>[el,+(getComputedStyle(el).zIndex)||0,i]).sort((a,b)=>a[1]-b[1]||a[2]-b[2]).map(x=>x[0]);
 /* a form opened on this page after the page itself was opened (a form that came with the page goes back with it) */
 function navForm(){const V=$("#view-"+navCur());if(!V)return null;return NAV_FORMS.map(s=>$(s)).find(f=>f&&!f.hidden&&!f.dataset.fpmin&&V.contains(f)&&((f._ztOpenAt||0)>NAV.arrive+100||f.classList.contains("fpop")))||null}
 function navDirty(){if(!NAV.dirty)return false;const v=navCur(),V=$("#view-"+v);
@@ -5031,14 +5038,15 @@ $("#jwList").addEventListener("click",e=>{{const b=e.target.closest("button"),F=
     jobFor(c.job,{cust:c.cust,desc:"Job work: "+c.lines.map(l=>(l.process?l.process+" on ":"")+l.desc).join(", "),jw:c.no,start:c.date});return}
   if(a!=null){const c=jwins.find(x=>String(x.no)===a);if(c)invFromJW(c)}
   if(d!=null){const c=jwins.find(x=>String(x.no)===d);if(!c||!confirm(`Delete job work inward ${jwLbl(c)}?`))return;jwins.splice(jwins.indexOf(c),1);saveJw();renderJwin()}});
-function invFromJW(c,Q){const P=Q||jwPend(c),L=c.lines.map((l,i)=>({jwi:i,...(String(l.job||"").trim()?{job:String(l.job).trim()}:{}),desc:`Job work: ${l.process||"processing"} on ${l.desc}`,hsn:l.hsn||"998898",qty:P[i],unit:l.unit,rate:+l.rate||jwRateFor(c.cust,l.process,l.desc)||""})).filter(l=>l.qty>0);
+/* o.work: add the Plant 1 work content (per piece) to the line text, used by Make invoice in the job work plan */
+function invFromJW(c,Q,o){const P=Q||jwPend(c),wt=(l,i)=>{if(!(o&&o.work&&l.jp))return"";try{const t=jwpWTxt(jwpWork({c,l,i,jp:l.jp||{},q:+l.qty||1}));return t?`\n${t} per piece`:""}catch(e){return""}},L=c.lines.map((l,i)=>({jwi:i,...(String(l.job||"").trim()?{job:String(l.job).trim()}:{}),desc:`Job work: ${l.process||"processing"} on ${l.desc}${wt(l,i)}`,hsn:l.hsn||"998898",qty:P[i],unit:l.unit,rate:jwpLineRate(c,i)||""})).filter(l=>l.qty>0);
   if(!L.length){toast("Everything on this inward has been billed");return}
   if(!has("inv.create")){toast("You can view but not create sales documents");return}
   sdOpen("inv",sdNew("inv",{plant:c.plant||defPlant(),cust:c.cust,jw:c.no,job:c.job||"",custDC:c.custDC,custDCDate:c.custDCDate,custPO:c.custPO||"",vehicle:c.vehicle||"",gst:18,lines:L}),true)}
 /* job work invoice being made or edited: add what is still unbilled on its inward (other invoices and this form's own lines counted) */
 function invJwBalance(x,saved){const c=jwins.find(r=>String(r.no)===String(x.jw));if(!c)return 0;const own=i=>saved?(saved.lines||[]).filter(l=>l.jwi===i).reduce((a,l)=>a+(+l.qty||0),0):0;
   const P=jwInternal(c)?c.lines.map(()=>0):c.lines.map((l,i)=>Math.max(0,+((+l.qty||0)-(jwBill(c,i)-own(i))-jwRejQ(c,i)-x.lines.filter(y=>y.jwi===i).reduce((a,y)=>a+(+y.qty||0),0)).toFixed(3)));
-  let n=0;c.lines.forEach((l,i)=>{if(!(P[i]>0))return;const have=x.lines.find(y=>y.jwi===i);if(have){have.qty=+((+have.qty||0)+P[i]).toFixed(3)}else x.lines.push({jwi:i,...(String(l.job||"").trim()?{job:String(l.job).trim()}:{}),desc:`Job work: ${l.process||"processing"} on ${l.desc}`,hsn:l.hsn||"998898",qty:P[i],unit:l.unit,rate:+l.rate||jwRateFor(c.cust,l.process,l.desc)||""});n++});return n}
+  let n=0;c.lines.forEach((l,i)=>{if(!(P[i]>0))return;const have=x.lines.find(y=>y.jwi===i);if(have){have.qty=+((+have.qty||0)+P[i]).toFixed(3)}else x.lines.push({jwi:i,...(String(l.job||"").trim()?{job:String(l.job).trim()}:{}),desc:`Job work: ${l.process||"processing"} on ${l.desc}`,hsn:l.hsn||"998898",qty:P[i],unit:l.unit,rate:jwpLineRate(c,i)||""});n++});return n}
 /* ---------- Job work desk: one screen for Plant 1, which works mostly on customer material ---------- */
 const jwHome=()=>{try{return !!me&&!isRole("Admin","Director")&&(curPlant||userPlant())==="P1"&&has("rgp.manage")}catch(e){return false}};
 /* the customer list for job work forms: the datalist is otherwise only filled by the Sales and Production pages */
@@ -15082,11 +15090,11 @@ function jwpHTML(){const t=today(),R=jwpRows(),Q=jwpQueue(),ED=jwpEd(),q=key(ppl
   const part=r=>`<b>${esc(r.l.desc||"")}</b>${r.l.process?` <span class="note">(${esc(r.l.process)})</span>`:""}<div class="note">${fmt0(r.q)} ${esc(r.l.unit||"NOS")} with us${(+r.l.qty||0)-r.q>0.0001?` · ${fmt0((+r.l.qty||0)-r.q)} already sent back`:""}</div>${wk(r)}`;
   const inw=r=>`<b>${esc(r.c.cust||"")}</b><div><button type="button" class="linkbtn note" data-jwpview="${esc(r.c.no)}" title="Open this inward">${esc(jwLbl(r.c))}</button></div>`;
   const rec=r=>{const a=jwAge(r.c);return`<div class="note" style="white-space:nowrap">${esc(pplD(r.c.date))} · <span${a>7?' style="color:var(--danger)"':""}>${a} d</span></div>`};
-  /* work content editor, under the row it belongs to */
-  const wEd=r=>{if(jwpOpen!==`${r.c.no}|${r.i}`)return"";const w=jwpWork(r)||{},m=jwpMin(w);return`<div class="pplcard" style="margin:6px 0;border-color:var(--accent)"><div class="row" style="gap:6px"><b>Work content · ${esc(r.l.desc||"")}</b><span class="note">per piece · ${fmt0(r.q)} pcs with us</span><span style="flex:1"></span><button class="btn" type="button" data-jwpw="${id(r)}">Close</button></div>
-    <div class="jwpwg" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:6px 10px">${JWP_W.map(([k,l,u])=>`<label class="f">${esc(l)} <span class="note">${u}</span><input type="number" min="0" step="any" data-jwpk="${k}" data-jwp="${id(r)}" value="${esc(w[k]??"")}"${dis}></label>`).join("")}<label class="f">Job length <span class="note">mm, picks a machine that fits</span><input type="number" min="0" step="any" data-jwpf="len" data-jwp="${id(r)}" value="${esc(r.jp.len??"")}"${dis}></label>
+  /* work content window (owner 2026-12-28: a square pop-up, not a long strip under the row) with Make invoice for the pieces not billed yet */
+  const wEd=r=>{if(jwpOpen!==`${r.c.no}|${r.i}`)return"";const w=jwpWork(r)||{},m=jwpMin(w);return`<div class="modal jwpwm" data-jwpwm="${id(r)}"><div class="panel mpbox jwpwbox" role="dialog" aria-label="Work content"><div class="row" style="gap:6px;align-items:flex-start"><div style="flex:1;min-width:0"><b>Work content · ${esc(r.l.desc||"")}</b><div class="note">${esc(r.c.cust||"")} · ${esc(jwLbl(r.c))} · per piece · ${fmt0(r.q)} pcs with us</div></div><button class="btn jwpwx" type="button" data-jwpw="${id(r)}" aria-label="Close" title="Close">×</button></div>
+    <div class="jwpwg">${JWP_W.map(([k,l,u])=>`<label class="f">${esc(l)} <span class="note">${u}</span><input type="number" min="0" step="any" data-jwpk="${k}" data-jwp="${id(r)}" value="${esc(w[k]??"")}"${dis}></label>`).join("")}<label class="f">Job length <span class="note">mm, picks a machine that fits</span><input type="number" min="0" step="any" data-jwpf="len" data-jwp="${id(r)}" value="${esc(r.jp.len??"")}"${dis}></label>
     <label class="f">Data received<input type="date" data-jwpf="data" data-jwp="${id(r)}" value="${esc(r.jp.data||"")}"${dis}></label><label class="f">Program ready<input type="date" data-jwpf="prog" data-jwp="${id(r)}" value="${esc(r.jp.prog||"")}"${dis}></label><label class="f">Invoice value ₹ / piece <span class="note">${(v=>v.src==="typed"?"typed":v.v?"auto: "+esc(v.src):"")(jwpVal(r))}</span><input type="number" min="0" step="any" data-jwpf="val" data-jwp="${id(r)}" value="${r.jp.valM?esc(r.jp.val??""):""}" placeholder="${(v=>v.v?fmt0(v.v):"")(jwpValAuto(r.c.cust,jwpWork(r),jwpQuote(r)))}"${dis}></label><label class="f">CAM programmer<select data-jwpf="cam" data-jwp="${id(r)}"${dis}><option value="">–</option>${(()=>{const O=jwpOps(""),v=r.jp.cam||"";return(v&&!O.some(n=>key(n)===key(v))?`<option selected>${esc(v)}</option>`:"")+O.map(n=>`<option${key(n)===key(v)?" selected":""}>${esc(n)}</option>`).join("")})()}</select></label></div>
-    <div class="note">Estimated time: <b>${m?esc(jwpHm(m))+" a piece, "+esc(jwpHm(m*(+r.q||1)))+" for "+fmt0(r.q):"–"}</b>${m?jwpGuess():""}${m&&!r.jp.hrsM?" · fills Hours by itself":r.jp.hrsM?" · Hours typed by hand are kept":""}. Rates: ${JWP_W.map(([k,l,u])=>`${l.replace(/ holes?$/i,"")} ${jwpRate()[k]} ${u==="mm"?"mm/min":"min each"}`).join(", ")} (change under By machine).</div></div>`};
+    <div class="note">Estimated time: <b>${m?esc(jwpHm(m))+" a piece, "+esc(jwpHm(m*(+r.q||1)))+" for "+fmt0(r.q):"–"}</b>${m?jwpGuess():""}${m&&!r.jp.hrsM?" · fills Hours by itself":r.jp.hrsM?" · Hours typed by hand are kept":""}. Rates: ${JWP_W.map(([k,l,u])=>`${l.replace(/ holes?$/i,"")} ${jwpRate()[k]} ${u==="mm"?"mm/min":"min each"}`).join(", ")} (change under By machine).</div>${jwpInvBox(r)}</div></div>`};
   const N0=ph?30:100,V=L.slice(0,limN("jwp"+jwpV,N0));
   /* before a program is ready only the first columns matter (machine, hours, operator come in Ready to plan) */
   const early=jwpV==="data"||jwpV==="prog",nc=early?6:9;
@@ -15145,6 +15153,15 @@ function jwpMacHTML(Q,MS,ED,q,t){const SE=isRole("Admin","Director")||jwpHod(),d
     <div class="pplcard"><div class="row" style="gap:6px;flex-wrap:wrap"><b>Settings</b><span class="note">Machine hours a day</span><input id="jwp-h" type="number" min="1" max="24" step="0.5" value="${jwpH()}" style="width:70px"${d}></div>
     <div class="row" style="gap:8px;flex-wrap:wrap;margin-top:4px"><span class="note">Time for the estimate:</span>${JWP_W.map(([k,l,u])=>`<label class="note">${esc(l)} <input type="number" min="0" step="any" data-jwpr="${k}" value="${R[k]}" style="width:60px"${d}> ${u==="mm"?"mm/min":"min each"}</label>`).join("")}</div>
     <div class="note">Pl 2 = a Plant 2 project step on this machine (it keeps its own plan dates). Longest job: a job longer than this is marked "too short" in the machine list.</div></div>`}
+/* Make invoice box in the work content window: pieces received, billed, rejected and the balance; the button only for people who may create invoices.
+   The invoice is linked like the Job work desk does it (inv.jw + line.jwi), so the same pieces are never offered twice. */
+function jwpInvBox(r){const c=r.c,i=r.i;if(jwInternal(c))return"";const got=+r.l.qty||0,bl=jwBill(c,i),rj=jwRejQ(c,i),left=jwPend(c)[i]||0,rt=jwpLineRate(c,i),u=esc(r.l.unit||"pcs");
+  const nos=(grpBy("invoices:jw",invoices,v=>v.jw).get(String(c.no))||[]).filter(v=>!invVoid(v)&&(v.lines||[]).some(l=>l.jwi===i)).map(v=>esc(invNo(v)));
+  const st=left<=0.0001?`<b style="color:var(--ok)">All ${fmt0(got)} ${u} billed</b>`:bl>0.0001?`<b>Part billed: ${fmt0(bl)} of ${fmt0(got)} ${u}</b> · ${fmt0(left)} left to bill`:`<b>Not billed yet</b> · ${fmt0(left)} ${u} to bill`;
+  const btn=left>0.0001&&has("inv.create")?`<button class="btn primary" type="button" data-jwpinv="${esc(c.no)}|${i}" title="Opens a new invoice filled from this job. Nothing is saved until you press Save.">🧾 Make invoice · ${fmt0(left)} ${u}${rt?" · ₹"+fmt0(left*rt):""}</button>`:"";
+  return`<div class="jwpwinv row" style="gap:8px;flex-wrap:wrap;align-items:center"><div style="flex:1;min-width:200px"><div>${st}</div><div class="note">${rj>0.0001?fmt0(rj)+" rejected, not billed · ":""}${nos.length?"On "+nos.join(", ")+" · ":""}${rt?"₹"+fmt0(rt)+" a piece":"no rate yet: type the invoice value above or in the invoice"}</div></div>${btn}</div>`}
+/* rate for a job work invoice line: the inward line's rate, else the plan's invoice value (Plant 1), else the rate card / last rate */
+const jwpLineRate=(c,i)=>{const l=c.lines[i]||{};return +l.rate||(l.jp?jwpBillRate(c,i):0)||+jwRateFor(c.cust,l.process,l.desc)||0};
 /* Send & bill: the plan's invoice value per piece (typed, quoted or from gun drilling rates) when the inward line has no rate */
 function jwpBillRate(c,i){try{if((c.plant||"P1")!==JWP_PL)return 0;const l=c.lines[i];return jwpVal({c,l,i,jp:l.jp||{},q:+l.qty||1}).v||0}catch(e){return 0}}
 /* Print shift plan (owner 2026-12-22, like the DeepHole "Print Shift Plan"): each gun drill's jobs whose planned time falls in the picked date + shift */
@@ -15199,8 +15216,8 @@ document.addEventListener("change",e=>{const x=e.target;if(!x.dataset||!x.closes
   if(x.dataset.jwpmax!=null){if(!SE){renderPpl();return}const n=+x.value;M.jwpMax=Object.assign({},M.jwpMax||{});if(n>0)M.jwpMax[x.dataset.jwpmax]=n;else delete M.jwpMax[x.dataset.jwpmax];saveM();renderPpl()}});
 document.addEventListener("change",e=>{const x=e.target;if(!x.dataset||x.dataset.jwpfl==null||!x.closest("#view-ppl"))return;jwpFl[x.dataset.jwpfl]=x.value;renderPpl()});
 document.addEventListener("click",e=>{const b=e.target.closest&&e.target.closest("[data-jwpflx],[data-jwpso],[data-jwpsf]");if(!b||!b.closest("#view-ppl"))return;if(b.dataset.jwpso){jwpSo=b.dataset.jwpso;renderPpl();return}if(b.dataset.jwpsf!=null){jwpSentF=b.dataset.jwpsf;renderPpl();return}jwpFl={c:"",m:"",o:"",g:"",p:"",d:""};pplQ="";renderPpl()});
-document.addEventListener("click",e=>{const b=e.target.closest&&e.target.closest("[data-jwpv],[data-jwpa],[data-jwpview],[data-jwpw],[data-jwpdeal],[data-jwpprint],[data-jwpenqnew],[data-jwpdnew],[data-jwpdrec],[data-jwpdun]");if(!b||!b.closest("#view-ppl"))return;
-  if(b.dataset.jwpv){jwpV=b.dataset.jwpv;jwpOpen="";renderPpl();return}if(b.dataset.jwpw){jwpOpen=jwpOpen===b.dataset.jwpw?"":b.dataset.jwpw;renderPpl();return}
+document.addEventListener("click",e=>{const b=e.target.closest&&e.target.closest("[data-jwpv],[data-jwpa],[data-jwpview],[data-jwpw],[data-jwpinv],[data-jwpdeal],[data-jwpprint],[data-jwpenqnew],[data-jwpdnew],[data-jwpdrec],[data-jwpdun]");if(!b||!b.closest("#view-ppl"))return;
+  if(b.dataset.jwpv){jwpV=b.dataset.jwpv;jwpOpen="";renderPpl();return}if(b.dataset.jwpw){jwpOpen=jwpOpen===b.dataset.jwpw?"":b.dataset.jwpw;renderPpl();return}if(b.dataset.jwpinv){const[no,ix]=b.dataset.jwpinv.split("|"),c=jwins.find(x=>String(x.no)===no),i=+ix;if(!c)return;const P=jwPend(c);if(!(P[i]>0.0001)){toast("All pieces of this job are billed");renderPpl();return}jwpOpen="";const W=b.closest(".jwpwm");if(W)W.remove();invFromJW(c,c.lines.map((l,j)=>j===i?P[j]:0),{work:true});return}
   if(b.dataset.jwpprint){const d=jwpPD||today(),sh=jwpShifts()[+jwpPS||0]||[];docPv({title:"Gun drilling shift plan "+pplD(d)+" "+(sh[0]||""),doc:jwpShiftDoc(d,+jwpPS||0),file:`Shift-plan-${d}-${sh[0]||""}.pdf`});return}if(b.dataset.jwpdeal){show("sales");openDeal(b.dataset.jwpdeal);return}if(b.dataset.jwpdnew){jwpDataNew();return}if(b.dataset.jwpdrec){jwpDataMark(b.dataset.jwpdrec,1);return}if(b.dataset.jwpdun){jwpDataMark(b.dataset.jwpdun,0);return}if(b.dataset.jwpenqnew){show("sales");const n=$("#btn-deal-new");if(n)withPlant(JWP_PL,()=>n.click());return}if(b.dataset.jwpview){const c=jwins.find(x=>String(x.no)===b.dataset.jwpview);if(c)jwView(c);return}jwpAct(b.dataset.jwp,b.dataset.jwpa)});
 /* Machine load shows Plant 1 job work (owner 2026-12-22 picked "Yes, like the mockup"): with Talawade (or All plants) in the header, the gun drills
    in Week / Day / Month carry the job work jobs (green, JW tag) and the Jadhavwadi steps on them (Pl 2 tag) at the times of the Job work plan
