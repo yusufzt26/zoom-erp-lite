@@ -180,3 +180,13 @@ console.log("jwplan status ok");
 assert.ok(app.includes('${tb("dat","📂 Data received",eqd)}') && app.includes("function jwpDataNew(){") && app.includes('list="custnames"') && app.includes('type="datetime-local" data-jdn="at"'));
 assert.ok(app.includes("L=jwpEnq().filter(x=>!!x.d.jwData===!!dat&&"));
 console.log("jwplan data received ok");
+// programmer pick list (owner 2026-12-28 "names to be displayed here are RAJA, snehal, abhijith, Zubair, Tushar"), changeable in M.jwpCams
+{
+  const a = app.indexOf("const JWP_CAMS="), b = app.indexOf("function jwpProgAsk(");
+  const f = new Function("emps", "M", `const JWP_PL="P1",today=()=>"2026-12-28",key=x=>String(x||"").toUpperCase().replace(/[^A-Z0-9]+/g," ").trim(),pplW1=s=>key(String(s).split(" ")[0]),idx=(n,a,b)=>b(a),isRole=()=>false,jwpHod=()=>false;${app.slice(a, b)};return jwpCamNames()`);
+  const E = [{ name: "Snehal Hirawale", plant: "P1" }, { name: "Abhijit Mundokar", plant: "P1" }, { name: "Zubair", plant: "P1" }, { name: "Tushar Methe", plant: "P1" }, { name: "Tushar Bhoyar", plant: "P1", status: "Left" }, { name: "Sanket Sakharkar", plant: "P1" }];
+  assert.deepEqual(f(E, {}), ["RAJA N", "Snehal Hirawale", "Abhijit Mundokar", "Zubair", "Tushar Methe"]);
+  assert.deepEqual(f(E, { jwpCams: ["Snehal", "Sanket"] }), ["Snehal Hirawale", "Sanket Sakharkar"]); // a first name alone takes the one Plant 1 employee of that name
+  assert.ok(app.includes("M.jwpCams=L;saveM();"));
+  console.log("jwplan programmers ok");
+}
