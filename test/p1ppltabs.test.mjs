@@ -17,7 +17,8 @@ test("Next to dispatch: 15 jobs by promised date, no-date count; Running now: gu
 });
 test("Machine load: no Tools / Urgent job / Print plan sheet for Plant 1",()=>{
   assert.ok(app.includes('const pplLoadTools=()=>p1Ppl()?"":pplLoadTools0();'));
-  assert.ok(app.includes('${p1Ppl()?"":`<button class="btn primary" type="button" id="ppl-dprint"'));
+  assert.ok(!app.includes('${p1Ppl()?"":`<button class="btn primary" type="button" id="ppl-dprint"'), "Print plan sheet is back for Plant 1 (gun drill day plan)");
+  assert.ok(app.includes('if(p1Ppl())return pplGdPrint(d,SH);'));
 });
 test("Week's dispatch stays for Plant 1 in the ERP as Jadhavwadi's, view only; no MY ZT card for Plant 1 employees",()=>{
   assert.ok(app.includes('const wkdEd=()=>!!me&&(isRole("Admin","Director")||pplEd()&&!pplChkOff()&&!p1Ppl());'));
@@ -27,4 +28,10 @@ test("Week's dispatch stays for Plant 1 in the ERP as Jadhavwadi's, view only; n
 test("Plant 1 Machine load lists only Talawade's usable machines (jwpMacs gun drills)",()=>{
   assert.ok(app.includes('const pplMlSee=ent=>{if(p1Ppl()){const K=pplP1Mk();ent=ent.filter(e=>K.has(key(e[0])))}'));
   assert.ok(app.includes('p1Ppl()?jwpMacs().map(pplMacN):[]'));
+});
+test("Plant 1 gun drill day plan sheet + machines numbered in machine No. order",()=>{
+  assert.ok(app.includes("function pplGdSheet(d,shSel){const LD=pplLoad(d,1,false,1)"));
+  assert.ok(app.includes("ent=pplP1Sort(pplMlSee([...by.entries()]))"));
+  assert.ok(app.includes("L:p1Ppl()?pplP1Sort(L):"));
+  assert.ok(app.includes('const sr=p1Ppl()&&pplP1No(m)<999?`<span class="pplsr">${pplP1No(m)}</span>`:"";'));
 });
