@@ -31,7 +31,9 @@ assert.deepEqual(r.rows.map(x => x.l.desc), ["SHAFT", "PLATE", "CORE", "BLOCK", 
 assert.deepEqual(r.rows.map(x => r.stage(x.jp)), ["pl", "data", "pl", "prog", "pl"]);
 // 40 mm a minute (owner 2026-12-28 "average speed of gun drilling is 40mm per minute"; was 650 mm = 33 min from the job sheet)
 assert.equal(r.min({ s: 650 }), 16);
-assert.equal(r.min({ s: 100, c: 2, set: 1 }), Math.round(2.5 + 10 + 30));
+assert.equal(r.min({ s: 100, c: 2, set: 1 }), Math.round(2.5 + 2 + 10));
+// owner 2026-12-28: counter 1 min, lifting 2 min, baffle + angular 16 mm/min, each setting 10 min
+assert.equal(r.min({ b: 160, a: 320, c: 3, l: 2, set: 2 }), 10 + 20 + 3 + 4 + 20);
 // work content is per piece (owner 2026-12-22): SHAFT 650 mm x 2 pcs = 32 min at 40 mm/min (16 a piece), hours follow it until typed
 assert.equal(r.jobMin({ c: jw[0], l: jw[0].lines[0], jp: { w: { s: 650 } }, q: 2 }), 32);
 assert.equal(r.hrs({ c: jw[0], l: jw[0].lines[0], jp: { w: { s: 1200 } }, q: 2 }), 1);
