@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#1d3346">
-<meta name="zt-build" content="20860c061a7b">
+<meta name="zt-build" content="5567470878d9">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/favicon.png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
@@ -1134,6 +1134,7 @@ setTimeout(function(){var b=document.body;if(b&&!b.classList.contains("ready")&&
   <div id="homeWkd"></div>
   <div class="hhead"><div class="hhello"><h1 id="homeHello">Welcome</h1><span class="note" id="homeDate"></span><span class="dseg hplant" id="homePlant" role="group" aria-label="Plant" hidden></span></div><div class="htabs" id="homeTabs" role="tablist" aria-label="Home"></div></div>
   <div id="homePdl" hidden></div>
+  <div class="panel stack" id="homeMatP" hidden></div>
   <div class="stack" id="homeOv">
   <div class="qacts" id="homeQuick" aria-label="Quick actions"></div>
   <div class="kpis" id="homeKpi"></div>
@@ -20558,6 +20559,22 @@ function salOvK(D){const K=[],openSO=sorders.filter(s=>inPlant(s)&&["Open","Part
   if(can("inv"))K.push(kpi("Over 60 days",kpiL(D.old),"follow up for payment",{go:"inv",tone:D.old>0.5?"warn":""}));
   if(can("so"))K.push(kpi("Orders to dispatch",fmt0(openSO.length),kpiL(sum(openSO.map(sdSub)))+" order value",{go:"so"}));
   if(can("sales"))K.push(kpi("Open enquiries",fmt0(D2.length),kpiL(sum(D2.map(dealVal))),{go:"sales"}));return K}
+/* MATERIAL PENDING FROM SUPPLIERS (owner 2026-12-28 "can shubham see how much material is pending for him to get, for which he has sent po"):
+   top of a Purchase login's Home, on both tabs. Only POs already sent (Approved, not closed); drafts and POs waiting for approval are left out.
+   Lines still to come = ordered less accepted in GRNs; value = pending qty x rate less discount, before GST; late = past the PO's need-by date.
+   Grouped by supplier, biggest value first. A supplier row (or "Open full list") opens Home > Overview > Pending items > Not received yet, searched
+   for that supplier. Worked out once per data change, day and plant. */
+function matPendData(){const k=DGEN+"|"+today()+"|"+(typeof curPlant==="undefined"?"":curPlant);if(matPendData.k===k)return matPendData.v;const t=today(),S=new Map();let n=0,late=0,val=0;
+  pendToRecv().forEach(x=>{const p=x.p;if(p.status!=="Approved"||!inPlant(p))return;const q=x.ord-x.acc,l=x.l,v=q*(+l.rate||0)*(1-(+l.dis||0)/100),lt=!!(p.needBy&&p.needBy<t);
+    n++;if(lt)late++;val+=v;const sp=String(p.sup||"-");let o=S.get(sp);if(!o)S.set(sp,o={sup:sp,pos:new Set(),n:0,late:0,val:0,nb:""});o.pos.add(p.no);o.n++;if(lt)o.late++;o.val+=v;if(p.needBy&&(!o.nb||p.needBy<o.nb))o.nb=p.needBy});
+  const L=[...S.values()].sort((a,b)=>b.late-a.late||b.val-a.val);matPendData.k=k;return matPendData.v={n,late,val,L}}
+function matPendHTML(){const D=matPendData();if(!D.n)return`<div class="row"><h2 class="sec">Material pending from suppliers</h2></div><div class="empty">Nothing pending. Every item on the POs you sent has come in.</div>`;const t=today();
+  return`<div class="row"><h2 class="sec">Material pending from suppliers</h2><span class="note">POs already sent; drafts and POs waiting for approval are not counted</span><span style="flex:1"></span><button type="button" class="btn" data-matp="">Open full list</button></div>
+  <div class="kpis">${kpi("Items still to come",fmt0(D.n),`on ${fmt0(new Set(D.L.flatMap(o=>[...o.pos])).size)} POs from ${fmt0(D.L.length)} supplier${D.L.length>1?"s":""}`,{})}${kpi("Late",fmt0(D.late),"past the PO's need-by date: call the supplier",{tone:D.late?"warn":""})}${kpi("Value still to come",kpiL(D.val),"before GST",{})}</div>
+  <div class="tablebox"><table class="est hlist" style="min-width:560px"><thead><tr><th>Supplier</th><th class="num">POs</th><th class="num">Items</th><th class="num">Late</th><th class="num">₹ still to come</th><th>Earliest need-by</th></tr></thead><tbody>${D.L.slice(0,5).map(o=>`<tr data-matp="${esc(o.sup)}" tabindex="0" style="cursor:pointer"><td>${esc(o.sup)}</td><td class="num">${o.pos.size}</td><td class="num">${o.n}</td><td class="num"${o.late?' style="color:var(--danger);font-weight:600"':""}>${o.late||"-"}</td><td class="num">${fmt0(Math.round(o.val))}</td><td${o.nb&&o.nb<t?' style="color:var(--danger)"':""}>${dmy(o.nb)||"-"}</td></tr>`).join("")}</tbody></table></div>${D.L.length>5?`<div class="note">${D.L.length-5} more supplier${D.L.length>6?"s":""}: Open full list, or search a supplier there.</div>`:""}`}
+function matPendGo(sup){homeTab="ov";pendTab="recv";const q=$("#pend-q");if(q)q.value=sup||"";renderHome();requestAnimationFrame(()=>{const P=$("#homePend");if(P)P.scrollIntoView({block:"start"})})}
+$("#homeMatP").addEventListener("click",e=>{const b=e.target.closest("[data-matp]");if(b)matPendGo(b.dataset.matp)});
+$("#homeMatP").addEventListener("keydown",e=>{if(e.key!=="Enter")return;const b=e.target.closest("tr[data-matp]");if(b)matPendGo(b.dataset.matp)});
 /* Purchase login: the Purchase tab tiles shown on Overview (owner 2026-12-28, Purchase list item 1); Lines to buy stays under Your work */
 function purOvK(){const t=today(),st=s=>reqs.filter(r=>inPlant(r)&&r.status===s).length,P=saved.filter(inPlant),K=[];
   const sub=st("Submitted"),chk=st("Checked"),pa=P.filter(p=>p.status==="Pending approval"),due=P.filter(p=>p.status==="Approved"&&!p.closed),late=due.filter(p=>p.needBy&&p.needBy<t);
@@ -20887,6 +20904,7 @@ function renderHome(){
   const TB=homeTabs();if(!TB.some(x=>x[0]===homeTab))homeTab="ov";
   $("#homeTabs").hidden=TB.length<2;$("#homeTabs").innerHTML=TB.map(([k,ic,l])=>`<button type="button" role="tab" data-htab="${k}" aria-selected="${k===homeTab}"><span aria-hidden="true">${ic}</span>${esc(l)}</button>`).join("")+(isBoss()&&briefOff()&&homeSee("day")?`<button type="button" class="bshow" data-bshow title="Show the Today's brief tab again"><span aria-hidden="true">📅</span>Show Today</button>`:"");
   $("#homeOv").hidden=homeTab!=="ov";$("#homeTabBody").hidden=homeTab==="ov";
+  {const P=$("#homeMatP"),on=purSimple();P.hidden=!on;if(on)try{P.innerHTML=matPendHTML()}catch(e){console.error(e);P.hidden=true}else if(P.innerHTML)P.innerHTML=""}
   const D=homeData();
   const pr=!!me&&pRightsOn(me),PL=plants().filter(p=>!pr||okPlants(me).includes(p.id));$("#homePlant").hidden=PL.length<2||!!lockedPlant();$("#homePlant").innerHTML=(pr?[]:[["","Both plants"]]).concat(PL.map(p=>[p.id,p.short||p.name])).map(([id,l])=>`<button type="button" data-hpl="${id}" aria-pressed="${id===curPlant}">${esc(l)}</button>`).join("");
   HP=splitPlants()?PL.map(p=>({p,D:withPlant(p.id,homeData)})):null;
