@@ -32,7 +32,7 @@ console.log("pgmhide ok");
   const ml = (me, rights, hodD, macs, steps = {}) => new Function("me", "rights", "hodD", "macs", "steps", `
     const isRole=(...r)=>r.includes(me.role),pplHas=r=>rights.includes(r),hodDepts=()=>hodD,pplK=s=>String(s||"").toLowerCase().replace(/[^a-z0-9]/g,""),
     pplDeptIs=(a,b)=>{const x=pplK(a),y=pplK(b);return!!x&&!!y&&(x===y||x.startsWith(y)||y.startsWith(x)||(/tool/.test(x)&&/tool/.test(y)))},
-    pplMacFind=n=>macs.filter(m=>m.name===n),pplStep=(p,sid)=>({s:steps[sid]}),pplStepDept=s=>s.dept;
+    pplMacFind=n=>macs.filter(m=>m.name===n),pplStep=(p,sid)=>({s:steps[sid]}),pplStepDept=s=>s.dept,pplGunOp=()=>false,pplXG=()=>false,pplGunP1=()=>false,pplGunMac=()=>false;
     ${src2}
     return {all:pplMlAll(),on:pplMlOn(),vmc:pplMlMacOk("VMC 1"),sg:pplMlMacOk("SG 1"),bench:pplMlMacOk("RD 1"),
       job:pplMlJobOk({p:"Z",sid:"a",mac:"VMC 1"}),gjob:pplMlJobOk({p:"Z",sid:"b",mac:"SG 1"})}`)(me, rights, hodD, macs, steps);

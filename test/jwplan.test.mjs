@@ -29,12 +29,12 @@ const r = run(jw, macs, p2, {});
 // one job per Plant 1 inward line still with us; a line sent back and the other plant's inward are not jobs
 assert.deepEqual(r.rows.map(x => x.l.desc), ["SHAFT", "PLATE", "CORE", "BLOCK", "RUNNING"]);
 assert.deepEqual(r.rows.map(x => r.stage(x.jp)), ["pl", "data", "pl", "prog", "pl"]);
-// the owner's job sheet: 650 mm straight = 33 min
-assert.equal(r.min({ s: 650 }), 33);
-assert.equal(r.min({ s: 100, c: 2, set: 1 }), 5 + 10 + 30);
-// work content is per piece (owner 2026-12-22): SHAFT 650 mm x 2 pcs = 66 min, hours follow it until typed
-assert.equal(r.jobMin({ c: jw[0], l: jw[0].lines[0], jp: { w: { s: 650 } }, q: 2 }), 66);
-assert.equal(r.hrs({ c: jw[0], l: jw[0].lines[0], jp: { w: { s: 600 } }, q: 2 }), 1);
+// 40 mm a minute (owner 2026-12-28 "average speed of gun drilling is 40mm per minute"; was 650 mm = 33 min from the job sheet)
+assert.equal(r.min({ s: 650 }), 16);
+assert.equal(r.min({ s: 100, c: 2, set: 1 }), Math.round(2.5 + 10 + 30));
+// work content is per piece (owner 2026-12-22): SHAFT 650 mm x 2 pcs = 32 min at 40 mm/min (16 a piece), hours follow it until typed
+assert.equal(r.jobMin({ c: jw[0], l: jw[0].lines[0], jp: { w: { s: 650 } }, q: 2 }), 32);
+assert.equal(r.hrs({ c: jw[0], l: jw[0].lines[0], jp: { w: { s: 1200 } }, q: 2 }), 1);
 assert.equal(r.hrs({ c: jw[0], l: jw[0].lines[0], jp: { w: { s: 600 }, hrs: 3, hrsM: 1 }, q: 2 }), 3);
 // invoice value per piece: quoted rate, else work content x gun drilling rates, typed value wins
 assert.deepEqual(r.valAuto("A", { s: 650, c: 2 }, null), { v: 1400, src: "gun drilling rates" });
