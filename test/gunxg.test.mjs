@@ -75,6 +75,19 @@ assert.ok(app.includes('if(x.np)return["Plant 1 to pick machine","pl-a"];'));
   assert.equal(run2(P).n, 0); // once per plan
   assert.equal(run2([{ id: "Z4", plant: "P2", steps: st() }], "Sales").n, 0); // only planner / Admin / Director runs it
 }
-assert.ok(app.includes("setTimeout(()=>{try{pplGunClear()}catch(e){console.error(e)}},3800);"));
+assert.ok(app.includes("setTimeout(()=>{try{pplGunClear()}catch(e){console.error(e)}try{jwpGunClear()}catch(e){console.error(e)}},3800);"));
+// Plant 1's own job work lines: waiting ones lose the machine once (kept in jp.gc0), running / done keep it
+{
+  const g = cut("function jwpGunClear(){", "\nsetTimeout(()=>{try{pplGunClear()}");
+  const jw = [{ no: "Z/1", plant: "P1", lines: [{ jp: { mac: "M01" } }, { jp: { mac: "M02", st: "2026-12-27T10:00:00Z" } }, { jp: { mac: "M03", done: "2026-12-27" } }, { jp: {} }, {}] }, { no: "Z/2", plant: "P2", lines: [{ jp: { mac: "M01" } }] }];
+  const r = new Function("jwins", `const me={name:"RAJA.N",role:"Department head"},JWP_PL="P1",isRole=()=>false,pplEd=()=>false,jwpEd=()=>true;let s=0;const saveJw=()=>s++;${g};return[jwpGunClear(),s,jwpGunClear()]`)(jw);
+  assert.deepEqual(r, [1, 1, 0]);
+  assert.deepEqual(jw[0].lines.map(l => l.jp && l.jp.mac), ["", "M02", "M03", undefined, undefined]);
+  assert.equal(jw[0].lines[0].jp.gc0.mac, "M01"); assert.equal(jw[1].lines[0].jp.mac, "M01");
+}
 assert.ok(app.includes("${pplGunBackBox()}") && app.includes('if(t.id==="ppl-gunback"){pplGunBack();return}') && app.includes("s.mac=s.gc0.mac;if(s.gc0.mA)s.mA=1;delete s.gc0;"));
 console.log("gunxg ok");
+// Job work plan > By machine: the jobs after the first 15 open with a button and fold again (owner 2026-12-28 "NO OPTION TO SEE THIS 7 MORE")
+assert.ok(app.includes('${L.slice(0,JWP_MALL.has(n)?L.length:15).map(li).join("")}</ol>${L.length>15?`<button type="button" class="linkbtn note" data-jwpmall="${esc(n)}"'));
+assert.ok(app.includes('JWP_MALL.has(n)?JWP_MALL.delete(n):JWP_MALL.add(n);renderPpl()'));
+console.log("gunxg by machine ok");
