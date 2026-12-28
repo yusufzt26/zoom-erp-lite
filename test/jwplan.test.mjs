@@ -10,7 +10,7 @@ assert.ok(src.length > 2000);
 const run = (jwins, macs, steps, M) => new Function("jwins", "macs", "steps", "M", `let DGEN=1,curPlant="P1";const me={name:"Raja N",role:"Department head",dept:"GUN DRILLING"};
   const today=()=>"2026-12-22",key=x=>String(x||"").toUpperCase().replace(/[^A-Z0-9]+/g," ").trim(),idx=(n,a,b)=>b(a),pplMacN=m=>m.name+" ("+m.code+")",
   pplMacFind=(n,pl)=>macs.filter(m=>pplMacN(m)===n||m.name===n),pplD=d=>d,pplDiff=(a,b)=>Math.round((Date.parse(a)-Date.parse(b))/864e5),pplW1=s=>key(String(s).split(" ")[0]),
-  jwOutPend=c=>c.lines.map((l,i)=>(+l.qty||0)-((c.sent||[])[i]||0)),p2Rows=()=>steps,isRole=()=>false,has=()=>false,pplEd=()=>false,pplSee=()=>false,p2Sales=()=>false,userPlant=()=>"P1",emps=[],deals=(globalThis.__D||[]),pplAdd=(iso,n)=>{const d=new Date(iso+"T00:00:00Z");d.setUTCDate(d.getUTCDate()+n);return d.toISOString().slice(0,10)},
+  jwOutPend=c=>c.lines.map((l,i)=>(+l.qty||0)-((c.sent||[])[i]||0)),p2Rows=()=>steps,pplFixOn=()=>false,isRole=()=>false,has=()=>false,pplEd=()=>false,pplSee=()=>false,p2Sales=()=>false,userPlant=()=>"P1",emps=[],deals=(globalThis.__D||[]),pplAdd=(iso,n)=>{const d=new Date(iso+"T00:00:00Z");d.setUTCDate(d.getUTCDate()+n);return d.toISOString().slice(0,10)},
   gdRate=(c,t)=>({rate:t==="Cooling holes"?2:t==="Counter"?50:0}),gdMinFor=()=>0;
   ${src};return{rows:jwpRows(),Q:jwpQueue(),min:jwpMin,stage:jwpStage,macs:jwpMacs(),st:jwpSt,jobMin:jwpJobMin,hrs:jwpHrs,valAuto:jwpValAuto,val:jwpVal,ed:jwpEd}`)(jwins, macs, steps, M);
 
@@ -31,7 +31,15 @@ assert.deepEqual(r.rows.map(x => x.l.desc), ["SHAFT", "PLATE", "CORE", "BLOCK", 
 assert.deepEqual(r.rows.map(x => r.stage(x.jp)), ["pl", "data", "pl", "prog", "pl"]);
 // 40 mm a minute (owner 2026-12-28 "average speed of gun drilling is 40mm per minute"; was 650 mm = 33 min from the job sheet)
 assert.equal(r.min({ s: 650 }), 16);
-assert.equal(r.min({ s: 100, c: 2, set: 1 }), Math.round(2.5 + 10 + 30));
+assert.equal(r.min({ s: 100, c: 2, set: 1 }), Math.round(2.5 + 2 + 10));
+// owner 2026-12-28: counter 1 min, lifting 2 min, baffle + angular 16 mm/min, each setting 10 min
+assert.equal(r.min({ b: 160, a: 320, c: 3, l: 2, set: 2 }), 10 + 20 + 3 + 4 + 20);
+// speeds saved under By machine before that change: the 5 changed figures give way to the new ones, others (straight) still hold
+{ const o = run(jw, macs, p2, { jwpRate: { s: 30, c: 5, l: 10, b: 20, a: 40, set: 30 } });
+  assert.equal(o.min({ s: 60, c: 1, l: 1, b: 16, a: 16, set: 1 }), 2 + 1 + 2 + 1 + 1 + 10);
+  // typed after the change (jwpRateV 2): the typed speed wins again
+  const t = run(jw, macs, p2, { jwpRate: { c: 5 }, jwpRateV: 2 });
+  assert.equal(t.min({ c: 2 }), 10); }
 // work content is per piece (owner 2026-12-22): SHAFT 650 mm x 2 pcs = 32 min at 40 mm/min (16 a piece), hours follow it until typed
 assert.equal(r.jobMin({ c: jw[0], l: jw[0].lines[0], jp: { w: { s: 650 } }, q: 2 }), 32);
 assert.equal(r.hrs({ c: jw[0], l: jw[0].lines[0], jp: { w: { s: 1200 } }, q: 2 }), 1);
@@ -129,7 +137,7 @@ assert.ok(app.includes('if(pid==="§JW"){jwpMoveWin(') && app.includes('data-jwp
 console.log("jwplan machine load ok");
 // search + filters on every Plant 1 list, newest first (owner 2026-12-22)
 assert.ok(app.includes('const JWP_FT={enq:"c",dat:"c",data:"cgpd",prog:"cgpd",plan:"cgpd",pl:"cmogpd",mac:"cmopd",done:"cmo",sent:"c"};'));
-assert.ok(app.includes("function jwpFit(r,q,st,t){") && app.includes("${tabs}${jwpFlHTML(R,EQ,MS)}${body}") && app.includes("jwpMacHTML(Q,MS,ED,q,t)") && app.includes("jwpEnqHTML(pplQ,ph,jwpFl.c,jwpV===\"dat\")"));
+assert.ok(app.includes("function jwpFit(r,q,st,t){") && app.includes("${tabs}${jwpStarBar()}${jwpFlHTML(R,EQ,MS)}${body}") && app.includes("jwpMacHTML(Q,MS,ED,q,t)") && app.includes("jwpEnqHTML(pplQ,ph,jwpFl.c,jwpV===\"dat\")"));
 assert.ok(app.includes('let jwpFl={c:"",m:"",o:"",g:"",p:"",d:""},jwpSo="new";') && app.includes("G.done.slice().sort((a,b)=>String(b.jp.done).localeCompare(String(a.jp.done))||nwd(a,b))"));
 assert.ok(app.includes('id="ppl-mlq"') && app.includes("function pplMLDim(B){"));
 {
@@ -180,3 +188,13 @@ console.log("jwplan status ok");
 assert.ok(app.includes('${tb("dat","📂 Data received",eqd)}') && app.includes("function jwpDataNew(){") && app.includes('list="custnames"') && app.includes('type="datetime-local" data-jdn="at"'));
 assert.ok(app.includes("L=jwpEnq().filter(x=>!!x.d.jwData===!!dat&&"));
 console.log("jwplan data received ok");
+// programmer pick list (owner 2026-12-28 "names to be displayed here are RAJA, snehal, abhijith, Zubair, Tushar"), changeable in M.jwpCams
+{
+  const a = app.indexOf("const JWP_CAMS="), b = app.indexOf("function jwpProgAsk(");
+  const f = new Function("emps", "M", `const JWP_PL="P1",today=()=>"2026-12-28",key=x=>String(x||"").toUpperCase().replace(/[^A-Z0-9]+/g," ").trim(),pplW1=s=>key(String(s).split(" ")[0]),idx=(n,a,b)=>b(a),isRole=()=>false,jwpHod=()=>false;${app.slice(a, b)};return jwpCamNames()`);
+  const E = [{ name: "Snehal Hirawale", plant: "P1" }, { name: "Abhijit Mundokar", plant: "P1" }, { name: "Zubair", plant: "P1" }, { name: "Tushar Methe", plant: "P1" }, { name: "Tushar Bhoyar", plant: "P1", status: "Left" }, { name: "Sanket Sakharkar", plant: "P1" }];
+  assert.deepEqual(f(E, {}), ["RAJA N", "Snehal Hirawale", "Abhijit Mundokar", "Zubair", "Tushar Methe"]);
+  assert.deepEqual(f(E, { jwpCams: ["Snehal", "Sanket"] }), ["Snehal Hirawale", "Sanket Sakharkar"]); // a first name alone takes the one Plant 1 employee of that name
+  assert.ok(app.includes("M.jwpCams=L;saveM();"));
+  console.log("jwplan programmers ok");
+}
