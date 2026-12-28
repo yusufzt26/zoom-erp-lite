@@ -30,5 +30,5 @@ assert.ok(/function reqPurInit\(\)\{[^\n]*pl\.hidden=ps&&!pl\.value/.test(app), 
 assert.ok(app.includes('if(pe&&pe.value==="all")pe.value="fy"') && app.includes('<option value="open">Open requests</option>'), "requests: open requests of this year");
 // request list status cell wraps (the Balance chip was drawn over the Updated date)
 assert.ok(app.includes('`<div class="stw">${stChip(r.status)+reqPendChip(r)'), "status chips wrapped");
-assert.ok(app.includes('table.lt .stw{display:flex;flex-wrap:wrap'), "wrap style");
+assert.ok(app.includes('table.lt .stw{display:flex;flex-wrap:wrap') && app.includes('["Status","stc"]'), "wrap style, wider status column");
 console.log("pursimple ok");
