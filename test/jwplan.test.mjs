@@ -210,3 +210,7 @@ console.log("jwplan data received ok");
   assert.ok(app.includes('data-jwpa="${a}"') && app.includes('else if(a==="unprog"){delete jp.prog;'));
   console.log("jwplan operator ok");
 }
+
+// customer pick list shows above every pop-up (owner 2026-12-29: the list opened behind the Data received pop-up)
+{ const z = app.match(/\.acbox\{position:fixed;z-index:(\d+)/), all = [...app.matchAll(/z-index:(\d+)/g)].map(m => +m[1]);
+  assert.ok(z && +z[1] > Math.max(...all.filter(n => n !== +z[1])), "acbox z-index must be the highest"); }
