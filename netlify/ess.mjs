@@ -821,9 +821,11 @@ export function essApi(ctx) {
       // overtime only before or after the own shift on a working day (owner 2026-12-27); weekly off / holiday open all day (HRC.otInShift)
       if (a.kind === "ot") { const set = (await one("hrset", "_")) || {}, H = await q("SELECT data->>'date' AS d FROM records WHERE coll='hols' AND NOT deleted AND (coalesce(data->>'plant','')='' OR data->>'plant'=$1)", [a.plant]);
         const x = HRC.otInShift(a, e, set, new Set(H.map((y) => y.d))); if (x) return json({ error: HRC.otShiftMsg(x) }, 400); }
-      const clash = await q("SELECT data FROM records WHERE coll='leaves' AND NOT deleted AND data->>'eid'=$1 AND data->>'kind'=$2 AND data->>'status' IN ('Pending','Approved') AND data->>'from'<=$4 AND coalesce(data->>'to',data->>'from')>=$3", [a.eid, a.kind, a.from, a.to]);
+      // overtime: refused only when its time overlaps another pending / approved overtime (owner 2026-12-29); another time the same day is fine.
+      // The day before and after are read too, for a night overtime past midnight (HRC.otClash)
+      const ot = a.kind === "ot", clash = await q("SELECT data FROM records WHERE coll='leaves' AND NOT deleted AND data->>'eid'=$1 AND data->>'kind'=$2 AND data->>'status' IN ('Pending','Approved') AND data->>'from'<=$4 AND coalesce(data->>'to',data->>'from')>=$3", [a.eid, a.kind, ot ? HRC.addDays(a.from, -1) : a.from, ot ? HRC.addDays(a.from, 1) : a.to]);
       if (clash.length && a.kind === "leave") return json({ error: `You already have leave LV-${clash[0].data.no} on those days` }, 409);
-      if (clash.length && a.kind === "ot") return json({ error: `You already applied for overtime on that day (LV-${clash[0].data.no}). Cancel it first to change the times.` }, 409);
+      if (ot) { const x = HRC.otClash(a, clash.map((r) => r.data)); if (x) return json({ error: `You already have overtime LV-${x.no} on ${String(x.from).split("-").reverse().join("/")} ${x.tFrom}–${x.tTo}. This time overlaps it: the same overtime cannot be applied twice.` }, 409); }
       // missed punch (owner 2026-12-27): no overtime for a day with only an in or only an out punch, until HR corrects the day
       if (a.kind === "ot") { const mp = await missOn(e, a.from); if (mp) return json({ error: missMsg(mp, a.from) }, 400); }
       const at = new Date().toISOString();

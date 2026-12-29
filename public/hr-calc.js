@@ -417,6 +417,20 @@
   }
   function otShiftMsg(x) { return x ? "Your shift that day is " + x.s + "–" + x.e + ". Overtime is only the time before or after your shift" + (x.free.length ? ": you can apply for " + x.free.join(" and ") + "." : ".") : ""; }
   function otApplied(a) { var w = otSpan(a && a.tFrom, a && a.tTo); return w ? w[1] - w[0] : 0; }
+  /* the same overtime entered twice (owner 2026-12-29, LV-339 / LV-340 SANDEEP KUMAR 03/12: both paid): an overtime may not overlap another
+     pending or approved overtime of the same employee. Times are put on one line (minutes from 1970) so a night overtime past midnight
+     is compared with the next day's too. A second overtime at another time of the same day is allowed. */
+  function otAbs(a) { var w = otSpan(a && a.tFrom, a && a.tTo); if (!w || !/^\d{4}-\d{2}-\d{2}$/.test(String(a.from || ""))) return null;
+    var d = Date.UTC(+a.from.slice(0, 4), +a.from.slice(5, 7) - 1, +a.from.slice(8, 10)) / 60000; return [d + w[0], d + w[1]]; }
+  function otLive(x) { return !!x && x.kind === "ot" && (x.status === "Pending" || x.status === "Approved"); }
+  function otClash(a, list) {
+    var p = otAbs(a); if (!p || !a.eid) return null;
+    for (var i = 0; i < (list || []).length; i++) { var x = list[i];
+      if (!otLive(x) || x === a || String(x.eid) !== String(a.eid) || (a.no != null && String(x.no) === String(a.no))) continue;
+      var q = otAbs(x); if (q && p[0] < q[1] && q[0] < p[1]) return x; }
+    return null;
+  }
+  function otClashMsg(x, who) { return (who || "This employee") + " already has overtime LV-" + x.no + " on " + String(x.from).split("-").reverse().join("/") + " " + x.tFrom + "–" + x.tTo + " (" + (x.status === "Pending" ? "waiting for approval" : "approved") + ")" + (x.by && x.by !== "self" ? ", entered by " + x.by : "") + ". The new time overlaps it: the same overtime cannot be entered twice."; }
   /* applied against the punch on that day. R: month() of that employee for the month of a.from.
      actual = time worked outside the shift (before the start and after the end; the whole day on a weekly off or holiday);
      suggest = the part of the applied time that the punch covers */
@@ -684,7 +698,7 @@
   var KIND_LABEL = { leave: "Leave", short: "Short leave", gate: "Gate pass" };
   var H = { DEF: DEF, LEAVE_TYPES: LEAVE_TYPES, ST_LABEL: ST_LABEL, KIND_LABEL: KIND_LABEL, settings: settings, forEmp: forEmp, ownRules: ownRules, OWN: OWN, addMon: addMon, advPlan: advPlan, advDue: advDue, slip: slip, oldSlip: oldSlip, coBal: coBal, coDayMins: coDayMins, otRateOf: otRateOf, otKind: otKind, otmOf: otmOf, otOwn: otOwn, otCoOn: otCoOn, anyCo: anyCo, slipDoc: slipDoc, words: words, kzWaiting: kzWaiting, KZ_CATS: KZ_CATS, shiftOf: shiftOf, pkey: pkey, dur: dur, dim: dim, dow: dow, days: days, addDays: addDays, toMin: toMin, hm: hm, code: code, leaveDays: leaveDays, isOff: isOff, woOn: woOn, month: month, balance: balance, waitingOn: waitingOn, approve: approve, callDue: callDue, needCall: needCall };
   G.HRC = H;
-  H.otCheck = otCheck; H.otInShift = otInShift; H.otShiftMsg = otShiftMsg; H.isOff = isOff; H.shiftPlan = shiftPlan; H.shiftOn = shiftOn; H.shiftById = shiftById; H.groupOf = groupOf; H.hasPlan = hasPlan; H.pairPunches = pairPunches; H.nightOf = nightOf; H.ampm = function (t) { var m = toMin(t); if (m == null) return ""; var h = Math.floor(m / 60), r = m % 60; return (h % 12 || 12) + ":" + pad(r) + (h < 12 ? " AM" : " PM"); }; H.otApplied = otApplied; H.wbOn = wbOn; H.otMonth = otMonth; H.KIND_LABEL.ot = "Overtime";
+  H.otCheck = otCheck; H.otInShift = otInShift; H.otShiftMsg = otShiftMsg; H.isOff = isOff; H.shiftPlan = shiftPlan; H.shiftOn = shiftOn; H.shiftById = shiftById; H.groupOf = groupOf; H.hasPlan = hasPlan; H.pairPunches = pairPunches; H.nightOf = nightOf; H.ampm = function (t) { var m = toMin(t); if (m == null) return ""; var h = Math.floor(m / 60), r = m % 60; return (h % 12 || 12) + ":" + pad(r) + (h < 12 ? " AM" : " PM"); }; H.otApplied = otApplied; H.otAbs = otAbs; H.otClash = otClash; H.otClashMsg = otClashMsg; H.wbOn = wbOn; H.otMonth = otMonth; H.KIND_LABEL.ot = "Overtime";
 })(typeof window !== "undefined" ? window : globalThis);
 
 (function (G) {
