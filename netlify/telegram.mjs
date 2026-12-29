@@ -28,6 +28,8 @@ export const ALERTS = [
   { k: "pdi_due", label: "PDI report pending: final assembly started (QC, then daily 9:30 AM until mailed to Sales)", who: "named", def: true, group: true },
   { k: "pdi_sales", label: "PDI report mailed by QC: send it to the customer (Sales)", who: "named", def: true, group: true },
   { k: "pdi_sent", label: "PDI report sent to the customer: mould can be dispatched (Store, QC)", who: "named", def: true, group: true },
+  { k: "party_new", label: "New supplier or customer waiting for my approval (Admin; Director for suppliers)", who: "named", def: true, group: true },
+  { k: "my_party", label: "New supplier or customer I added approved or rejected", who: "named", def: true, group: false },
 ];
 // Telegram sending is switched off until the owner asks for it (set TELEGRAM_ALERTS=on on Netlify and TG_ON in app.html).
 // Phone pop-ups use the same alert list and work either way.
@@ -66,7 +68,7 @@ export function wants(u, prefs, k) {
   if (!eligible(u).includes(k)) return false;
   const p = prefs && typeof prefs === "object" ? prefs[k] : undefined;
   if (typeof p === "boolean") return p;
-  if (u && u.role === "Admin" && !["po_approval", "pay_due", "my_req", "my_po", "mnt_new", "my_mnt", "mnt_hod", "lv_new", "adv_new", "kz_new", "fb_new", "bud_alert"].includes(k)) return false;
+  if (u && u.role === "Admin" && !["po_approval", "pay_due", "my_req", "my_po", "mnt_new", "my_mnt", "mnt_hod", "lv_new", "adv_new", "kz_new", "fb_new", "bud_alert", "party_new"].includes(k)) return false;
   return !!AL[k].def;
 }
 
@@ -85,6 +87,7 @@ export function alertsFor(coll, before, after, masters, me) {
   if (coll === "mreqs") return mntAlerts(before, after, masters, me);
   if (coll === "jobs") return holdAlerts(before, after, masters, me);
   if (coll === "plans") return planAlerts(before, after, me, Date.now(), masters);
+  if (coll === "suppliers" || coll === "customers") return partyAlerts(coll, before, after, masters, me);
   const was = before ? String(before.status || "") : "", st = String(after.status || "");
   const users = (masters && Array.isArray(masters.users) ? masters.users : []).filter(Boolean);
   const withRight = (k) => { const a = users.filter((u) => u.role !== "Admin" && userHas(u, k)).map((u) => u.name); return a.length ? a : users.filter((u) => u.role === "Admin").map((u) => u.name); };
@@ -130,6 +133,18 @@ function holdAlerts(before, after, masters, me) {
   if (st === "On hold") return tidyAlerts([{ k: "pj_hold", to, text: `⏸ ${head}\nOn hold by customer${h.from ? " from " + esc(h.from) : ""}${h.why ? ": " + esc(h.why) : ""}.\nCheck open POs and requests for this project.` }], me);
   const L = Array.isArray(after.holds) ? after.holds : [], r = L[L.length - 1] || {};
   return tidyAlerts([{ k: "pj_hold", to, text: `▶️ ${head}\nResumed${r.days != null ? " after " + r.days + " day(s) on hold" : ""}. Purchase can go on.` }], me);
+}
+// new supplier / customer added by someone who may not approve it (app.html npNew, owner 2026-12-28): x.apr = { k, st: "wait"|"ok"|"no", by, at, pl, okBy, why }.
+// Waiting -> the approvers are told (supplier: Admin + Director, customer: Admin); approved or rejected -> the person who added it.
+export function partyAlerts(coll, before, after, masters, me) {
+  const a = after && after.apr, b = (before && before.apr) || {};
+  if (!a || typeof a !== "object") return [];
+  const sup = coll === "suppliers", t = sup ? "supplier" : "customer", users = (masters && Array.isArray(masters.users) ? masters.users : []).filter(Boolean);
+  const sub = [after.gstin ? "GSTIN " + esc(String(after.gstin).toUpperCase()) : "No GSTIN", esc(after.city || "")].filter(Boolean).join(" · ");
+  const head = `<b>New ${t} ${esc(String(after.name || "").slice(0, 80))}</b>${a.pl ? " · " + esc(a.pl) : ""}\n${sub}`, out = [];
+  if (a.st === "wait" && b.st !== "wait") out.push({ k: "party_new", to: users.filter((u) => u.role === "Admin" || (sup && u.role === "Director")).map((u) => u.name), text: `🏷️ ${head}\nAdded by ${esc(a.by || me || "")}. Waiting for your approval: To approve › New parties.` });
+  if ((a.st === "ok" || a.st === "no") && b.st === "wait" && a.by) out.push({ k: "my_party", to: [a.by], text: `${a.st === "ok" ? "✅" : "✗"} ${head}\n${a.st === "ok" ? "Approved" : "Rejected"}${a.okBy ? " by " + esc(a.okBy) : ""}${a.st === "no" && a.why ? ": " + esc(String(a.why).slice(0, 200)) : "."}${a.st === "ok" ? " It can be used on every document now." : ""}` });
+  return out.map((x) => ({ ...x, to: [...new Set(x.to.filter((n) => n && n !== me))] })).filter((x) => x.to.length);
 }
 // nobody is told about what they did themselves
 const tidyAlerts = (out, me) => out.map((a) => ({ ...a, to: [...new Set(a.to.filter((n) => n && n !== me))] })).filter((a) => a.to.length || !["my_req", "my_po", "my_mnt"].includes(a.k));
