@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#1d3346">
-<meta name="zt-build" content="1320ace73a13">
+<meta name="zt-build" content="d3c707639bbf">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/favicon.png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
@@ -14959,7 +14959,7 @@ function jwpRows(){const g=DGEN+"|"+today();if(jwpRows.g===g&&jwpRows.v)return j
   jwins.forEach(c=>{if((c.plant||"P1")!==JWP_PL||!c.lines)return;const P=jwOutPend(c);c.lines.forEach((l,i)=>{if(P[i]>0.0001)R.push({c,i,l,jp:l.jp||{},q:P[i]})})});
   /* data received before the material (owner 2026-12-28): the RFQ's data date (d.jwData) and promised date (d.jwDue) carry to the inward line of the
      same customer + part, so it starts at Program pending without asking again. Worked out, not saved: a date typed on the line wins. */
-  R.forEach(r=>{if(r.jp.data&&r.jp.due)return;let q=null;try{q=jwpQuote(r)}catch(e){}if(!q||!(q.d.jwData||q.d.jwDue))return;const jp=Object.assign({},r.jp);if(!jp.data&&q.d.jwData){jp.data=q.d.jwData;jp.dataQ=1}if(!jp.due&&q.d.jwDue)jp.due=q.d.jwDue;r.jp=jp});
+  R.forEach(r=>{if(r.jp.data&&r.jp.due)return;let q=null;try{const p=jwpPart(r.l.desc),dt=String(r.c.date);q=(jwpQL().get(key(r.c.cust))||[]).find(x=>(x.d.jwData||x.d.jwDue)&&String(x.d.date)<=dt&&jwpSame(x.p,p))||null}catch(e){}if(!q)return;const jp=Object.assign({},r.jp);if(!jp.data&&q.d.jwData){jp.data=q.d.jwData;jp.dataQ=1}if(!jp.due&&q.d.jwDue)jp.due=q.d.jwDue;r.jp=jp});
   jwpRows.g=g;jwpRows.v=R;jwpRows.m=null;return R}
 const JWP_NOQ={at:new Map()};
 /* Job work desk "Job status" column (owner 2026-12-28): the least advanced line of the inward; every line's status in the tooltip */
@@ -15080,8 +15080,10 @@ function jwpValAuto(cust,w,q){if(q&&+q.l.rate>0)return{v:+q.l.rate,src:"quote "+
 const jwpVal=r=>r.jp.valM&&+r.jp.val>=0&&r.jp.val!==""&&r.jp.val!=null?{v:+r.jp.val,src:"typed"}:jwpValAuto(r.c.cust,jwpWork(r),jwpQuote(r));
 /* enquiries: quote lines with no inward line yet */
 function jwpEnq(){const g=DGEN+"|"+today();if(jwpEnq.g===g&&jwpEnq.v)return jwpEnq.v;const IN=new Map(),lim=pplAdd(today(),-150);
-  jwins.forEach(c=>{if((c.plant||"P1")!==JWP_PL||!c.lines||!(c.date>=lim))return;const kc=key(c.cust);let L=IN.get(kc);if(!L)IN.set(kc,L=[]);c.lines.forEach(l=>L.push(jwpPart(l.desc)))});
-  const R=[];jwpQL().forEach((L,kc)=>{const I=IN.get(kc)||[];L.forEach(q=>{if(!I.some(p=>jwpSame(p,q.p)))R.push(q)})});
+  jwins.forEach(c=>{if((c.plant||"P1")!==JWP_PL||!c.lines||!(c.date>=lim))return;const kc=key(c.cust);let L=IN.get(kc);if(!L)IN.set(kc,L=[]);c.lines.forEach(l=>L.push({p:jwpPart(l.desc),dt:String(c.date)}))});
+  /* an inward counts for an RFQ only when it came on or after the RFQ date (owner 2026-12-29: a new "CAVITY PLATE" data-received job of
+     DIVINE TOOLINGS stayed hidden because older DIVINE inwards had CAVITY PLATE parts) */
+  const R=[];jwpQL().forEach((L,kc)=>{const I=IN.get(kc)||[];L.forEach(q=>{if(!I.some(x=>x.dt>=String(q.d.date)&&jwpSame(x.p,q.p)))R.push(q)})});
   R.sort((a,b)=>String(b.d.date).localeCompare(String(a.d.date))||(+b.d.no||0)-(+a.d.no||0)||a.i-b.i);jwpEnq.g=g;jwpEnq.v=R;return R}
 function jwpEnqHTML(q0,ph,cf,dat){const t=today(),q=key(q0),L=jwpEnq().filter(x=>!!x.d.jwData===!!dat&&(!q||key([x.d.cust,x.l.desc,x.d.no].join(" ")).includes(q))&&(!cf||String(x.d.cust||"").trim()===cf)),id0=dat?"jwpdat":"jwpenq",N0=ph?30:100,V=L.slice(0,limN(id0,N0)),op=can("sales"),mk=jwpEnqOk();
   const lbl=d=>(d.pre||"ZQ-")+d.no,qb=d=>op?`<button type="button" class="linkbtn" data-jwpdeal="${esc(dealKey(d))}" title="Open the RFQ / quotation">${esc(lbl(d))}</button>`:esc(lbl(d));

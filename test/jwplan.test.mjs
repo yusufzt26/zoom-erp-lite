@@ -12,7 +12,7 @@ const run = (jwins, macs, steps, M) => new Function("jwins", "macs", "steps", "M
   pplMacFind=(n,pl)=>macs.filter(m=>pplMacN(m)===n||m.name===n),pplD=d=>d,pplDiff=(a,b)=>Math.round((Date.parse(a)-Date.parse(b))/864e5),pplW1=s=>key(String(s).split(" ")[0]),
   jwOutPend=c=>c.lines.map((l,i)=>(+l.qty||0)-((c.sent||[])[i]||0)),p2Rows=()=>steps,pplFixOn=()=>false,isRole=()=>false,has=()=>false,pplEd=()=>false,pplSee=()=>false,p2Sales=()=>false,userPlant=()=>"P1",emps=[],deals=(globalThis.__D||[]),pplAdd=(iso,n)=>{const d=new Date(iso+"T00:00:00Z");d.setUTCDate(d.getUTCDate()+n);return d.toISOString().slice(0,10)},
   gdRate=(c,t)=>({rate:t==="Cooling holes"?2:t==="Counter"?50:0}),gdMinFor=()=>0;
-  ${src};return{rows:jwpRows(),Q:jwpQueue(),min:jwpMin,stage:jwpStage,macs:jwpMacs(),st:jwpSt,jobMin:jwpJobMin,hrs:jwpHrs,valAuto:jwpValAuto,val:jwpVal,ed:jwpEd}`)(jwins, macs, steps, M);
+  ${src};return{rows:jwpRows(),Q:jwpQueue(),min:jwpMin,stage:jwpStage,macs:jwpMacs(),st:jwpSt,jobMin:jwpJobMin,hrs:jwpHrs,valAuto:jwpValAuto,val:jwpVal,ed:jwpEd,enq:jwpEnq}`)(jwins, macs, steps, M);
 
 const macs = [{ name: "ZONJET-15-1612", code: "M01", type: "Gun drilling", plant: "P1", dept: "GUN DRILLING" }, { name: "ENS", code: "M07", type: "Compressor", plant: "P1" },
   { name: "RESHAPNING", code: "M06", type: "DRILL GRANDING", plant: "P1" }, { name: "VANTO V3-1818S", code: "M05", type: "Gun drilling", plant: "P1" }, { name: "VMC 1", code: "V1", type: "VMC", plant: "P2" }];
@@ -183,6 +183,19 @@ console.log("jwplan status ok");
   const o = run(J, macs, [], {});
   assert.deepEqual(o.rows.map(x => [x.l.desc, x.jp.data || "", o.stage(x.jp)]), [["SHAFT", "2026-12-19", "prog"], ["OTHER", "", "data"], ["CORE", "2026-12-21", "prog"]]);
   assert.equal(J[0].lines[0].jp, undefined); // worked out, nothing saved on the inward
+  delete globalThis.__D;
+}
+// owner 2026-12-29: a new data-received job is not hidden by (and does not mark) OLDER inwards of the same customer with a similar part name
+{
+  globalThis.__D = [{ no: 1022, plant: "P1", stage: "Enquiry", date: "2026-12-22", cust: "DIVINE", jwData: "2026-12-22", lines: [{ desc: "CAVITY PLATE", qty: 1 }] }];
+  const J = [{ no: "Z/1979", plant: "P1", date: "2026-12-10", cust: "DIVINE", lines: [{ desc: "DT-26138 CAVITY PLATE", qty: 1 }] }];
+  const o = run(J, macs, [], {});
+  assert.deepEqual(o.enq().map(x => x.d.no), [1022]);
+  assert.equal(o.rows[0].jp.data || "", "");
+  J.push({ no: "Z/2200", plant: "P1", date: "2026-12-22", cust: "DIVINE", lines: [{ desc: "CAVITY PLATE", qty: 1 }] });
+  const o2 = run(J, macs, [], {});
+  assert.deepEqual(o2.enq().map(x => x.d.no), []);
+  assert.deepEqual(o2.rows.map(x => [x.c.no, x.jp.data || ""]).sort(), [["Z/1979", ""], ["Z/2200", "2026-12-22"]]);
   delete globalThis.__D;
 }
 assert.ok(app.includes('${tb("dat","📂 Data received",eqd)}') && app.includes("function jwpDataNew(){") && app.includes('list="custnames"') && app.includes('type="datetime-local" data-jdn="at"'));
