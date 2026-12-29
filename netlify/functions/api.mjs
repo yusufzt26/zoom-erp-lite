@@ -959,9 +959,9 @@ export default async (req, context) => {
       const plain = list.filter((c) => COLLS.has(String(c.coll || "")) && c.id && String(c.id).length <= 200 && !c.isNew && c.coll !== "masters" && !reqDelBlocked(c));
       // Telegram alerts: note the status of requests and POs before this save, to see what changed
       // (a plan without its undo copies and log: the plan alerts look at steps / ho / nrd only, and those two are most of a plan's size)
-      const watch = list.filter((c) => c && ["reqs", "saved", "mreqs", "leaves", "plans", "adv", "kz", "jobs"].includes(c.coll) && c.id && !c.deleted && c.data && typeof c.data === "object");
+      const watch = list.filter((c) => c && ["suppliers", "customers", "reqs", "saved", "mreqs", "leaves", "plans", "adv", "kz", "jobs"].includes(c.coll) && c.id && !c.deleted && c.data && typeof c.data === "object");
       const before = new Map();
-      if (watch.length && watch.length <= 100) (await q("SELECT coll,id,CASE WHEN coll='plans' THEN data - 'vers' - 'log' ELSE data END AS data FROM records WHERE coll IN ('reqs','saved','mreqs','leaves','adv','kz','plans') AND id=ANY($1) AND NOT deleted", [watch.map((c) => String(c.id))])).forEach((x) => before.set(x.coll + "\u0001" + x.id, x.data));
+      if (watch.length && watch.length <= 100) (await q("SELECT coll,id,CASE WHEN coll='plans' THEN data - 'vers' - 'log' ELSE data END AS data FROM records WHERE coll IN ('reqs','saved','mreqs','leaves','adv','kz','plans','suppliers','customers') AND id=ANY($1) AND NOT deleted", [watch.map((c) => String(c.id))])).forEach((x) => before.set(x.coll + "\u0001" + x.id, x.data));
       const done = new Map();
       if (plain.length) {
         const seen = new Set(); const rows = [];
