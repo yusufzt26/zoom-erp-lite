@@ -137,7 +137,7 @@ assert.ok(app.includes('if(pid==="§JW"){jwpMoveWin(') && app.includes('data-jwp
 console.log("jwplan machine load ok");
 // search + filters on every Plant 1 list, newest first (owner 2026-12-22)
 assert.ok(app.includes('const JWP_FT={enq:"c",dat:"c",data:"cgpd",prog:"cgpd",plan:"cgpd",pl:"cmogpd",mac:"cmopd",done:"cmo",sent:"c"};'));
-assert.ok(app.includes("function jwpFit(r,q,st,t){") && app.includes("${tabs}${jwpStarBar()}${jwpFlHTML(R,EQ,MS)}${body}") && app.includes("jwpMacHTML(Q,MS,ED,q,t)") && app.includes("jwpEnqHTML(pplQ,ph,jwpFl.c,jwpV===\"dat\")"));
+assert.ok(app.includes("function jwpFit(r,q,st,t){") && app.includes("${jwpStarBar()}${jwpFlHTML(R,EQ,MS)}${body}") && app.includes("jwpMacHTML(Q,MS,ED,q,t)") && app.includes("jwpEnqHTML(pplQ,ph,jwpFl.c,jwpV===\"dat\")"));
 assert.ok(app.includes('let jwpFl={c:"",m:"",o:"",g:"",p:"",d:""},jwpSo="new";') && app.includes("G.done.slice().sort((a,b)=>String(b.jp.done).localeCompare(String(a.jp.done))||nwd(a,b))"));
 assert.ok(app.includes('id="ppl-mlq"') && app.includes("function pplMLDim(B){"));
 {
@@ -227,3 +227,10 @@ console.log("jwplan data received ok");
 // customer pick list shows above every pop-up (owner 2026-12-29: the list opened behind the Data received pop-up)
 { const z = app.match(/\.acbox\{position:fixed;z-index:(\d+)/), all = [...app.matchAll(/z-index:(\d+)/g)].map(m => +m[1]);
   assert.ok(z && +z[1] > Math.max(...all.filter(n => n !== +z[1])), "acbox z-index must be the highest"); }
+
+// owner 2026-12-29 "make it clickable": every count chip opens its list, Planned / Running / Late cut the Planned · running tab, no search or filters so the numbers agree
+assert.ok(app.includes('const JWP_KC={enq:["enq"],dat:["dat"],data:["data"],prog:["prog"],plan:["plan"],planned:["pl","planned"],running:["pl","running"],late:["pl","late"],done:["done"],sentun:["sent"]};'));
+assert.ok(app.includes('jwpFl={c:"",m:"",o:"",g:"",p:"",d:""};pplQ="";jwpEqF="";if(k==="sentun")jwpSentF="un"'));
+assert.ok(app.includes('kfOk=r=>jwpKF==="planned"?!r.jp.st:jwpKF==="running"?!!r.jp.st:true') && app.includes('.filter(r=>fit(r)&&(jwpV!=="pl"||kfOk(r)))'));
+assert.equal((app.match(/\$\{kp\([^)]*,"(enq|dat|data|prog|plan|planned|running|late|done|sentun)"\)\}/g) || []).length, 10);
+console.log("jwplan count chips ok");
