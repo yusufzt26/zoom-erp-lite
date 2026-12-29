@@ -50,6 +50,17 @@ export function poutSetOK(u, c) {
   if (c.data && c.data.plant && c.data.plant !== m[1]) return false;
   return u.role === "Admin" || u.role === "Director";
 }
+// employee payout details (weightage, worked out by, supervisor, CAM sheet, MY ZT Payout page): only the Admin or the Director change them
+// (owner 2026-12-29). For anyone else the saved employee keeps the stored values (none on a new employee); the rest of the save goes through.
+export const EMP_POUT = ["pw", "pby", "psup", "pcam"];
+export function empPoutKeep(old, neu) {
+  if (!neu || typeof neu !== "object") return neu; const o = old && typeof old === "object" ? old : {}, n = { ...neu };
+  for (const k of EMP_POUT) { if (o[k] === undefined) delete n[k]; else n[k] = o[k]; }
+  const op = o.mypg && typeof o.mypg === "object" ? o.mypg.pout : undefined, m = n.mypg && typeof n.mypg === "object" ? { ...n.mypg } : null;
+  if (op === undefined) { if (m) delete m.pout; } else if (m) m.pout = op;
+  if (m) { if (Object.keys(m).length) n.mypg = m; else delete n.mypg; } else if (op !== undefined) n.mypg = { pout: op };
+  return n;
+}
 const PLOG_MSG = "You do not have the right to enter this production log in this plant";
 const HR_NODEL = new Set(["cash", "emps", "att", "leaves", "lvbal", "hols", "hrset", "sal", "adv", "kz", "fb", "ntc", "pcr", "pout"]);
 // cash book: Open until settled; a closed entry may be changed or reopened by the Admin only (owner 2026-12-10)
@@ -954,6 +965,10 @@ export default async (req, context) => {
           if (L.some((c) => c.data.kind === "ot" || (ex.get(String(c.id)) || {}).kind === "ot")) {
             const set = ((await q("SELECT data FROM records WHERE coll='hrset' AND id='_' AND NOT deleted"))[0] || {}).data || {}, u = await profile(me), boss = admin || !!(u && u.role === "Director");
             for (const c of L) { const why = otRefuse(ex.get(String(c.id)) || null, c.data, set, u, boss, hrHasIn); if (why) otLock.set(String(c.id), why); } } } }
+      if (!admin) { const E = list.filter((c) => c && c.coll === "emps" && c.id && !c.deleted && c.data && typeof c.data === "object");
+        if (E.length) { const u = await profile(me);
+          if (!(u && u.role === "Director")) { const ex = new Map((await q("SELECT id,data FROM records WHERE coll='emps' AND id=ANY($1) AND NOT deleted", [E.map((c) => String(c.id))])).map((x) => [x.id, x.data]));
+            for (const c of E) c.data = empPoutKeep(ex.get(String(c.id)) || null, c.data); } } }
       const otBlocked = (c) => !!c && c.coll === "leaves" && otLock.has(String(c.id));
       const reqDelBlocked = (c) => (hrDelBlocked(c) || cashBlocked(c) || otBlocked(c) || !admin && c.coll === "reqs" && c.deleted && !reqDelOK.has(String(c.id))) || (!admin && (!!PRIVATE[c.coll] || c.coll === "plog") && !privOK.has(c.coll + "\u0001" + c.id));
       const plain = list.filter((c) => COLLS.has(String(c.coll || "")) && c.id && String(c.id).length <= 200 && !c.isNew && c.coll !== "masters" && !reqDelBlocked(c));
