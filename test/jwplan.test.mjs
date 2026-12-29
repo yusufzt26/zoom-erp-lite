@@ -198,3 +198,15 @@ console.log("jwplan data received ok");
   assert.ok(app.includes("M.jwpCams=L;saveM();"));
   console.log("jwplan programmers ok");
 }
+// Raja 2026-12-29: operator filled in when a machine is picked (weekly operator plan / usual operator, else the last operator on that machine)
+{
+  const a = app.indexOf("function jwpOpFor("), b = app.indexOf("\n", app.indexOf("return b?b.n:\"\"}", a));
+  const f = (jwins, ops) => new Function("jwins", "ops", `const JWP_PL="P1",today=()=>"2026-12-29",key=x=>String(x||"").toUpperCase().trim(),jwpShifts=()=>[["Day","08:00","20:00"],["Night","20:00","08:00"]],
+    jwpQueue=()=>({at:new Map()}),jwpRows=()=>[],jwpIso=t=>new Date(t).toISOString().slice(0,10),pplAdd=(d,n)=>d,pplShOps=()=>new Map([["M1",[[{n:ops[0]},{n:ops[1]}]]]]);${app.slice(a, b)};return jwpOpFor({},"M1")`)(jwins, ops);
+  const J = [{ plant: "P1", lines: [{ jp: { mac: "M1", who: "Zubair", st: "2026-12-20T09:00" } }, { jp: { mac: "M1", who: "Tushar", st: "2026-12-22T09:00" } }, { jp: { mac: "M2", who: "X", st: "2026-12-28T09:00" } }] }];
+  assert.equal(f(J, ["", ""]), "Tushar");              // nobody in the weekly plan: last operator on that machine
+  const n = f(J, ["Day op", "Night op"]); assert.ok(n === "Day op" || n === "Night op"); // the plan's operator of the shift wins
+  assert.ok(app.includes('if(f==="mac"&&(!jp.who||jp.whoA)){const n=val?jwpOpFor(F,val):""'));
+  assert.ok(app.includes('data-jwpa="${a}"') && app.includes('else if(a==="unprog"){delete jp.prog;'));
+  console.log("jwplan operator ok");
+}
