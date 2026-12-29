@@ -4,6 +4,8 @@ import { scryptSync, randomBytes, randomInt, timingSafeEqual, createHash } from 
 import nodemailer from "nodemailer";
 import Anthropic from "@anthropic-ai/sdk";
 import { gstCall, gstStatus } from "../gst/gsp.mjs";
+import "../../public/hr-calc.js"; // HRC.otClash: the same overtime twice (sets globalThis.HRC)
+const HRC = globalThis.HRC;
 import { allotPartyCodes } from "../codes.mjs";
 import { tallyRecords, tallyDiff, ledgerRows, ledgerView, stable } from "../tally.mjs";
 import { gsRecords, gsDiff, gsScript, GS_MAX } from "../gsheet.mjs";
@@ -72,6 +74,24 @@ export function otRefuse(o, n, set, u, boss, hasIn) {
   if ([o && o.from, n.from].filter(Boolean).some((d) => otPaid(set, pl, String(d).slice(0, 7)))) return OT_PAID_MSG;
   if (o && !boss && !hasIn(u, "lv.edit", pl)) return OT_FIX_MSG;
   return "";
+}
+// the same overtime entered twice (owner 2026-12-29: LV-339 / LV-340 both paid): a new overtime, or one whose date / time / person changes or that
+// becomes pending / approved again, is refused when it overlaps another pending or approved overtime of the same employee (HRC.otClash).
+// Another time on the same day is allowed. Rows of the same save count too; the day before and after are read for night overtime.
+const OT_KEYS = ["eid", "from", "tFrom", "tTo"];
+export function otDupList(L, ex) {
+  return L.filter((c) => { const n = c.data, o = ex.get(String(c.id)); if (!n || n.kind !== "ot" || !(n.status === "Pending" || n.status === "Approved")) return false;
+    return !o || o.kind !== "ot" || !(o.status === "Pending" || o.status === "Approved") || OT_KEYS.some((k) => !sameJSON(o[k] ?? null, n[k] ?? null)); });
+}
+export function otDupWhy(c, others) { const x = HRC.otClash({ ...c.data, no: c.data.no ?? c.id }, others); return x ? HRC.otClashMsg(x, c.data.name) : ""; }
+async function otDupCheck(L, ex, lock) {
+  const T = otDupList(L, ex).filter((c) => !lock.has(String(c.id))); if (!T.length) return;
+  const ds = T.map((c) => String(c.data.from || "")).filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d)).sort(); if (!ds.length) return;
+  const ids = new Set(L.map((c) => String(c.id))), eids = [...new Set(T.map((c) => String(c.data.eid || "")))];
+  const db = (await q("SELECT id,data FROM records WHERE coll='leaves' AND NOT deleted AND data->>'kind'='ot' AND data->>'status' IN ('Pending','Approved') AND data->>'eid'=ANY($1) AND data->>'from'>=$2 AND data->>'from'<=$3",
+    [eids, HRC.addDays(ds[0], -1), HRC.addDays(ds[ds.length - 1], 1)])).filter((x) => !ids.has(String(x.id))).map((x) => x.data);
+  const batch = L.map((c) => c.data);
+  for (const c of T) { const why = otDupWhy(c, db.concat(batch.filter((d) => d !== c.data))); if (why) lock.set(String(c.id), why); }
 }
 // machine parameter files (Maintenance > Machines > ⚙ Parameters) may also be a PDF or an Excel / CSV file, up to about 3 MB, kept in mrimg like breakdown photos
 const pdfOk = (v) => typeof v === "string" && /^data:(application\/pdf|application\/vnd\.openxmlformats-officedocument\.spreadsheetml\.sheet|application\/vnd\.ms-excel(\.sheet\.macroEnabled\.12)?|text\/csv);base64,[A-Za-z0-9+/=]+$/.test(v) && v.length <= 4100000;
@@ -953,7 +973,8 @@ export default async (req, context) => {
         if (L.length) { const ex = new Map((await q("SELECT id,data FROM records WHERE coll='leaves' AND id=ANY($1) AND NOT deleted", [L.map((c) => String(c.id))])).map((x) => [x.id, x.data]));
           if (L.some((c) => c.data.kind === "ot" || (ex.get(String(c.id)) || {}).kind === "ot")) {
             const set = ((await q("SELECT data FROM records WHERE coll='hrset' AND id='_' AND NOT deleted"))[0] || {}).data || {}, u = await profile(me), boss = admin || !!(u && u.role === "Director");
-            for (const c of L) { const why = otRefuse(ex.get(String(c.id)) || null, c.data, set, u, boss, hrHasIn); if (why) otLock.set(String(c.id), why); } } } }
+            for (const c of L) { const why = otRefuse(ex.get(String(c.id)) || null, c.data, set, u, boss, hrHasIn); if (why) otLock.set(String(c.id), why); }
+            await otDupCheck(L, ex, otLock); } } }
       const otBlocked = (c) => !!c && c.coll === "leaves" && otLock.has(String(c.id));
       const reqDelBlocked = (c) => (hrDelBlocked(c) || cashBlocked(c) || otBlocked(c) || !admin && c.coll === "reqs" && c.deleted && !reqDelOK.has(String(c.id))) || (!admin && (!!PRIVATE[c.coll] || c.coll === "plog") && !privOK.has(c.coll + "\u0001" + c.id));
       const plain = list.filter((c) => COLLS.has(String(c.coll || "")) && c.id && String(c.id).length <= 200 && !c.isNew && c.coll !== "masters" && !reqDelBlocked(c));
