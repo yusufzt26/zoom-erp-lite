@@ -54,3 +54,25 @@ assert.ok(app.includes('["#rg-party","sup"]'), "+ New supplier on returnable cha
 assert.ok(app.includes('["np","🏷️ New parties"]'), "To approve tab");
 assert.ok(app.includes('<option value="wait">Waiting for approval</option>'), "filter");
 console.log("newparty ok");
+// phone / Telegram alert (owner 2026-12-28 "Yes" to an alert for the approvers)
+const { alertsFor, ALERTS, wants } = await import("../netlify/telegram.mjs");
+const { ALERT_VIEW } = await import("../netlify/push.mjs");
+const md = { users: [{ name: "YUSUF", role: "Admin" }, { name: "SOHAIL", role: "Admin" }, { name: "DIRK", role: "Director" }, { name: "SHUBHAM", role: "Purchase" }, { name: "SOHEB", role: "Sales" }] };
+const W = (k, by, x = {}) => ({ k, st: "wait", by, at: "2026-12-28T10:00:00Z", pl: "P2", ...x });
+let al = alertsFor("suppliers", null, { name: "SHREE GANESH TOOLS", gstin: "27abcde1234f1z5", city: "Bhosari", apr: W("sup", "SHUBHAM") }, md, "SHUBHAM");
+assert.equal(al.length, 1); assert.equal(al[0].k, "party_new"); assert.deepEqual(al[0].to.sort(), ["DIRK", "SOHAIL", "YUSUF"]);
+assert.ok(al[0].text.includes("New supplier SHREE GANESH TOOLS") && al[0].text.includes("27ABCDE1234F1Z5") && al[0].text.includes("Added by SHUBHAM"));
+al = alertsFor("customers", null, { name: "PRIME AUTO", apr: W("cust", "SOHEB") }, md, "SOHEB");
+assert.deepEqual(al[0].to.sort(), ["SOHAIL", "YUSUF"], "customers: Admin only");
+const wait = { name: "X", apr: W("sup", "SHUBHAM") };
+assert.equal(alertsFor("suppliers", wait, { name: "X", city: "Pune", apr: W("sup", "SHUBHAM") }, md, "SHUBHAM").length, 0, "edit while waiting: no second alert");
+assert.equal(alertsFor("suppliers", null, { name: "OLD" }, md, "YUSUF").length, 0, "no apr: no alert");
+al = alertsFor("suppliers", wait, { name: "X", apr: W("sup", "SHUBHAM", { st: "ok", okBy: "YUSUF" }) }, md, "YUSUF");
+assert.equal(al.length, 1); assert.equal(al[0].k, "my_party"); assert.deepEqual(al[0].to, ["SHUBHAM"]); assert.ok(al[0].text.includes("Approved by YUSUF"));
+al = alertsFor("suppliers", wait, { name: "X", apr: W("sup", "SHUBHAM", { st: "no", okBy: "YUSUF", why: "duplicate" }) }, md, "YUSUF");
+assert.ok(al[0].text.includes("Rejected by YUSUF: duplicate"));
+assert.equal(wants(md.users[0], {}, "party_new"), true, "Admin gets it by default");
+assert.ok(ALERTS.some((a) => a.k === "party_new") && ALERT_VIEW.party_new === "todo" && ALERT_VIEW.my_party);
+const api = readFileSync(new URL("../netlify/functions/api.mjs", import.meta.url), "utf8");
+assert.ok(api.includes('["suppliers", "customers", "reqs", "saved"') && api.includes("'plans','suppliers','customers')"), "api watches suppliers + customers");
+console.log("newparty alerts ok");
