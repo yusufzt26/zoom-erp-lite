@@ -10,7 +10,7 @@ assert.ok(src.length > 2000);
 const run = (jwins, macs, steps, M) => new Function("jwins", "macs", "steps", "M", `let DGEN=1,curPlant="P1";const me={name:"Raja N",role:"Department head",dept:"GUN DRILLING"};
   const today=()=>"2026-12-22",key=x=>String(x||"").toUpperCase().replace(/[^A-Z0-9]+/g," ").trim(),idx=(n,a,b)=>b(a),pplMacN=m=>m.name+" ("+m.code+")",
   pplMacFind=(n,pl)=>macs.filter(m=>pplMacN(m)===n||m.name===n),pplD=d=>d,pplDiff=(a,b)=>Math.round((Date.parse(a)-Date.parse(b))/864e5),pplW1=s=>key(String(s).split(" ")[0]),
-  jwOutPend=c=>c.lines.map((l,i)=>(+l.qty||0)-((c.sent||[])[i]||0)),p2Rows=()=>steps,pplFixOn=()=>false,isRole=()=>false,has=()=>false,pplEd=()=>false,pplSee=()=>false,p2Sales=()=>false,userPlant=()=>"P1",emps=[],deals=(globalThis.__D||[]),pplAdd=(iso,n)=>{const d=new Date(iso+"T00:00:00Z");d.setUTCDate(d.getUTCDate()+n);return d.toISOString().slice(0,10)},
+  jwOutPend=c=>c.lines.map((l,i)=>(+l.qty||0)-((c.sent||[])[i]||0)),p2Rows=()=>steps,pplFixOn=()=>false,isRole=()=>false,has=()=>false,pplEd=()=>false,pplSee=()=>false,p2Sales=()=>false,userPlant=()=>"P1",emps=[],deals=(globalThis.__D||[]),dealKey=d=>String(d.no),pplAdd=(iso,n)=>{const d=new Date(iso+"T00:00:00Z");d.setUTCDate(d.getUTCDate()+n);return d.toISOString().slice(0,10)},
   gdRate=(c,t)=>({rate:t==="Cooling holes"?2:t==="Counter"?50:0}),gdMinFor=()=>0;
   ${src};return{rows:jwpRows(),Q:jwpQueue(),min:jwpMin,stage:jwpStage,macs:jwpMacs(),st:jwpSt,jobMin:jwpJobMin,hrs:jwpHrs,valAuto:jwpValAuto,val:jwpVal,ed:jwpEd,enq:jwpEnq}`)(jwins, macs, steps, M);
 
@@ -85,7 +85,7 @@ console.log("jwplan ok");
 // Enquiry stage (owner 2026-12-22 "jobs for which rfq received, but job is not in inwards, will be in enquiry stage only")
 {
   const src2 = app.slice(app.indexOf("const JWP_RX="), app.indexOf("function jwpEnqHTML("));
-  const e = new Function("deals", "jwins", `let DGEN=1;const JWP_PL="P1",today=()=>"2026-12-22",key=x=>String(x||"").toUpperCase().replace(/[^A-Z0-9]+/g," ").trim(),
+  const e = new Function("deals", "jwins", `let DGEN=1;const JWP_PL="P1",today=()=>"2026-12-22",idx=(n,a,b)=>b(a),dealKey=d=>String(d.no),key=x=>String(x||"").toUpperCase().replace(/[^A-Z0-9]+/g," ").trim(),
     pplAdd=(iso,n)=>{const d=new Date(iso+"T00:00:00Z");d.setUTCDate(d.getUTCDate()+n);return d.toISOString().slice(0,10)},JWP_W=[["s","Straight holes","mm"],["c","Counter holes","Nos"]],
     jwpMin=w=>w?Math.round((+w.s||0)/20+(+w.c||0)*5):0;${src2};return{parse:jwpParse,enq:jwpEnq(),quote:jwpQuote,work:jwpWork}`);
   const D = [
@@ -234,3 +234,15 @@ assert.ok(app.includes('jwpFl={c:"",m:"",o:"",g:"",p:"",d:""};pplQ="";jwpEqF="";
 assert.ok(app.includes('kfOk=r=>jwpKF==="planned"?!r.jp.st:jwpKF==="running"?!!r.jp.st:true') && app.includes('.filter(r=>fit(r)&&(jwpV!=="pl"||kfOk(r)))'));
 assert.equal((app.match(/\$\{kp\([^)]*,"(enq|dat|data|prog|plan|planned|running|late|done|sentun)"\)\}/g) || []).length, 10);
 console.log("jwplan count chips ok");
+// owner 2026-12-29: the inward line is connected to its waiting job (l.rfq / l.rfqI); a saved link wins over the part-name match
+{
+  globalThis.__D = [{ no: 1022, plant: "P1", stage: "Enquiry", date: "2026-12-22", cust: "DIVINE", jwData: "2026-12-21", jwDue: "2027-01-05", lines: [{ desc: "CAVITY PLATE", qty: 2 }] },
+    { no: 1030, plant: "P1", stage: "Enquiry", date: "2026-12-20", cust: "DIVINE", jwData: "2026-12-20", lines: [{ desc: "CORE PLATE", qty: 1 }] }];
+  const J = [{ no: "Z/1", plant: "P1", date: "2026-12-22", cust: "DIVINE", lines: [{ desc: "DT-777 CAV", qty: 1, rfq: "1022", rfqI: 0 }, { desc: "CORE PLATE", qty: 1, rfq: "-" }] }];
+  const o = run(J, macs, [], {});
+  assert.deepEqual(o.enq().map(x => x.d.no), [1030]);                       // linked job left Data received; "-" line does not take CORE PLATE by name
+  assert.deepEqual(o.rows.map(x => [x.l.desc, x.jp.data || "", x.jp.due || "", o.stage(x.jp)]), [["DT-777 CAV", "2026-12-21", "2027-01-05", "prog"], ["CORE PLATE", "", "", "data"]]);
+  delete globalThis.__D;
+}
+assert.ok(app.includes('<div id="jw-wait">${jwWaitHTML(c)}</div>') && app.includes("function jwLinkAdd(c,k)") && app.includes('data-jwplk="${id(r)}"') && app.includes("function jwpLinkAsk(v)"));
+console.log("jwplan inward link ok");
