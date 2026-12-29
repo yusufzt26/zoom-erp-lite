@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#1d3346">
-<meta name="zt-build" content="2ff1710fc446">
+<meta name="zt-build" content="d770dd5619c0">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/favicon.png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
@@ -7354,22 +7354,28 @@ function plogCamChk(pl,date,rows){const I=plogCamIdx(pl),add=new Map(),R=rows.ma
 const plogPlhHtml=(c,x)=>!c?(x&&(x.mould||x.job)?`<span class="note" title="No plate of this mould's plan matches the Job words">no plan match</span>`:""):!c.plan?`<span class="note">${fmt0(c.used)} / not planned</span><div class="note">${esc(c.plate)}</div>`:`<span style="${c.over?"color:var(--danger,#b42318);font-weight:700":"color:var(--ok,#067647)"}">${String(c.used)} / ${String(c.plan)}</span><div class="note"${c.over?' style="color:var(--danger,#b42318)"':""}>${esc(c.plate)}${c.over?` · over plan by ${c.over} h`:""}</div>`;
 const macDodOf=pl=>{const by=new Map();macs.filter(m=>(m.plant||"P1")===pl&&+m.dod>0).forEach(m=>[m.code,m.name].forEach(n=>{if(key(n))by.set(key(n),+m.dod)}));return n=>by.get(key(n))||0};
 /* everything the ERP already knows for the month: people with their days and log score, fixed salary (CTC) and the sales and purchases */
-function poutAuto(pl,m){const H=HC(),who=plogWho(pl),SC=H.plogScores(plogs,m,pl,who,macDodOf(pl));let ctc=0,ctcN=0,ctcFull=0,ctcReg=0;
+/* joined or left in the month (owner 2026-12-29, Sudeep Nimbal left 9 Dec and got a full month's payout for 8 / 8 days): the payout days are the person's
+   whole month, and working days before joining or after leaving count as not worked, as the Google Sheet paid (share × pay days ÷ payout days).
+   From December 2026, so earlier months keep their figures. Payslips take only the approved amounts (ok.per), so an approved month does not change:
+   the card shows "Approve again" until the Director approves the new figures */
+const POUT_NA_FROM="2026-12",poutNaRule=(pl,m)=>m>=POUT_NA_FROM;
+function poutAuto(pl,m){const H=HC(),who=plogWho(pl),SC=H.plogScores(plogs,m,pl,who,macDodOf(pl)),naRule=poutNaRule(pl,m);let ctc=0,ctcN=0,ctcFull=0,ctcReg=0;
   const people=emps.filter(e=>(e.plant||"P1")===pl&&empWorkingIn(e,m)).map(e=>{const R=empMonth(e,m),S=R&&R.sum,s=salRec(e),paid=s&&s.paid&&s.paid[m],adj=(s&&s.adj&&s.adj[m])||{};
     /* fixed CTC (owner 2026-12-03, final: "option c"): the salary register's "CTC for Payout" (= CTC less the payout in that salary, so without payout; includes company PF/ESI) when HR uploaded it,
        else salary paid less payout, else salary earned */
     if(paid&&+paid.ctcp>0||+adj.ctcp>0){ctc+=+(paid&&paid.ctcp)||+adj.ctcp;ctcN++;ctcReg++}else if(paid&&+paid.gross>0){ctc+=Math.max(0,+paid.gross-(paid.pout!=null?+paid.pout||0:+adj.payout||0));ctcN++}else if(R&&R.money){ctc+=R.money.willGet;ctcN++}
     if(R&&R.money)ctcFull+=+R.money.full||0;
-    const na=R?R.days.filter(x=>x.st==="NA").length:0,dim=R?R.days.length:0;
-    const tot=S?S.workDays:0,act=S?S.present+S.half/2+S.offShifts:0,pay=S?Math.max(0,dim-na-S.absent-S.lwp-S.half/2-S.lateCutDays-S.notMarked-S.coming):0;
+    const na=R?R.days.filter(x=>x.st==="NA").length:0,naW=R&&naRule?R.days.filter(x=>x.st==="NA"&&x.wd).length:0,dim=R?R.days.length:0;
+    const tot=S?S.workDays+naW:0,act=S?S.present+S.half/2+S.offShifts:0,pay=S?Math.max(0,dim-na-S.absent-S.lwp-S.half/2-S.lateCutDays-S.notMarked-S.coming):0;
     const by=e.pby||"",sc=SC.by[e.id]||{},score=by==="prod"||by===""?sc.gd:by==="vmc"?sc.vmc:by==="cam"?sc.cam:0; // not marked: gundrill points still count (Plant 1 sheet pays everyone in the production report)
-    return{id:e.id,e,w:+e.pw||0,by,sup:e.psup==="1",dept:e.dept||"",tot,act,pay,score:Math.round((score||0)*100)/100,sheet:Math.round(+adj.payout||0)}});
+    /* fut: working days still to come or not marked yet; the running month's estimate assumes the person comes on them (owner 2026-12-29) */
+    return{id:e.id,e,w:+e.pw||0,by,sup:e.psup==="1",dept:e.dept||"",tot,act,pay,naW,fut:S?S.coming+S.notMarked:0,score:Math.round((score||0)*100)/100,sheet:Math.round(+adj.payout||0)}});
   /* owner 2026-12-03: a month's payout takes that month's sales and CTC, and the PREVIOUS month's purchases (December payout = December sales and CTC, November purchases) */
   /* the plant is set for the register (owner 2026-12-21: a Plant 1 employee saw "₹0 sales so far" in MY ZT): gstRegRows keeps only the header plant's documents,
      so with Plant 2 picked at the top Plant 1's estimate was saved with no sales (and the other way round) */
   const reg=(k,mm)=>{const nm=plantName(pl);return Math.round(withPlant(pl,()=>gstRegRows(k,mm)).filter(r=>!nm||r.Plant===nm).reduce((a,r)=>a+(+r["Taxable value"]||0),0))},cm=(()=>{const x=(poutRec(pl,m)||{}).cogsM;return/^\d{4}-\d{2}$/.test(x||"")?x:poutMonBefore(m)})();
   const cogsErp=reg("pur",cm),fix=poutFxTot(pl); // purchases = ERP purchase register + the plant's monthly fixed expenses
-  return{people,SC,ctc:Math.round(ctc),ctcN,ctcReg,ctcFull:Math.round(ctcFull),sale:reg("sales",m),cogs:cogsErp+fix,cogsErp,fix,cogsMon:cm}}
+  return{people,SC,naRule,ctc:Math.round(ctc),ctcN,ctcReg,ctcFull:Math.round(ctcFull),sale:reg("sales",m),cogs:cogsErp+fix,cogsErp,fix,cogsMon:cm}}
 /* Plant 2 VMC / CAM staff (owner 2026-12-06): paid the regular way (weightage × days) until the Director switches the group to machine hours
    in the final step of the month, once the production and efficiency data are entered (pout month record .hrs {vmc:1,cam:1}) */
 const poutHrs=r=>({vmc:!!(r&&r.hrs&&r.hrs.vmc),cam:!!(r&&r.hrs&&r.hrs.cam)});
@@ -7395,7 +7401,10 @@ function poutFcast(pl,m){const t=today(),cm=t.slice(0,7);if(m!==cm)return null;c
   const A=poutAuto(pl,m),r=poutRec(pl,m)||{},S=poutSetOf(pl),v=(k,d)=>r[k]===""||r[k]==null?d:+r[k];
   /* purchases = last month's (owner 2026-12-03), a full month's amount: "so far" takes the same share of it as of the month gone, like the CTC */
   const sale=A.sale,saleTyped=r.sale===""||r.sale==null?null:+r.sale,cogs=v("cogs",A.cogs),pct=v("pct",S.pct),ctc=v("ctc",A.ctcReg?A.ctc:A.ctcFull||A.ctc),ratio=sale>0?cogs/sale:0;
-  const people=A.people.map(p=>Object.assign({},p,{act:p.tot,pay:Math.max(p.pay,p.tot)}));
+  /* attendance (owner 2026-12-29 "all 3 yes"): At target and Earned now used to assume full attendance, so a person absent 15 days saw the same
+     Earned now as one who came every day. Now days missed so far count, and the person is taken to come on every working day still to come
+     (or not marked yet); days before joining / after leaving count as not worked. Earned now = that amount × the sales progress */
+  const people=A.people.map(p=>Object.assign({},p,{act:p.act+p.fut,pay:p.pay+p.fut}));
   const run=(sl,cg,ct)=>HC().payout({sale:sl,cogs:cg,pct,ctc:ct,people,hrs:poutHrs(r),unnamed:(A.SC.bp||{}).gd||0},poutSetRec(pl),pl);
   /* owner 2026-12-05: "IF THEY ACHIEVE SET TARGET WHAT AMOUNT EACH EMPLOYEE GET ... OUT OF THAT HOW MUCH THEY HAVE MADE TILL NOW" (confirmed "YES"):
      each person's amount at the sales target, and earned till now = that amount × sales booked so far ÷ target (more than the target amount only when

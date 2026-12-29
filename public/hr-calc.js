@@ -239,7 +239,7 @@
       var x = { date: d, st: "", pres: 0, paidLv: 0, unpaid: 0, off: false, late: 0, lv: "", note: "", in: r && r.in || "", out: r && r.out || "" };
       var ds = PL && PL[d], shift = ds ? toMin(ds.s) : shift0, shEnd = ds ? toMin(ds.e) : shEnd0;
       if (ds) x.sh = ds; if (r && r.nx) x.nx = 1;
-      if ((emp.doj && d < emp.doj) || (emp.dol && d > emp.dol)) { x.st = "NA"; x.note = "Not on the rolls"; out.push(x); return; }
+      if ((emp.doj && d < emp.doj) || (emp.dol && d > emp.dol)) { x.st = "NA"; x.note = "Not on the rolls"; if (!off) x.wd = 1; /* a working day before joining / after leaving: the payout counts it as not worked (owner 2026-12-29) */ out.push(x); return; }
       if (!off) sum.workDays++;
       var lv = null, sh = null, gp = null;
       L.forEach(function (a) { if (a.kind === "ot" || !covers(a, d)) return; if (a.kind === "short") sh = a; else if (a.kind === "gate") gp = a; else lv = a; });
