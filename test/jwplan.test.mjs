@@ -246,3 +246,13 @@ console.log("jwplan inward link ok");
 // owner 2026-12-30 "make them look like tabs": stage strip uses the outlined .htabs look, one row (no wrap), icons hidden below 1700 px so all 9 fit
 assert.ok(app.includes('const tabs=`<div class="htabs jwpht" role="tablist" aria-label="Job stage">') && app.includes('aria-selected="${jwpV===k}"') && !app.includes(".dseg.jwptabs"));
 console.log("jwplan stage tabs ok");
+
+{ /* owner 2026-12-30: work content only in the pop-up */
+  const h = app.slice(app.indexOf("function jwpHTML("), app.indexOf("function jwpSentHTML("));
+  const k = h.indexOf("const wk=r=>"), wk = h.slice(k, h.indexOf("\n", k));
+  assert.ok(k > 0 && !/jwpHm|per piece|mm long/.test(wk), "row has no work text / estimate");
+  assert.match(wk, /data-jwpw=/);
+  assert.match(h, /Estimated time: <b>/);
+  assert.match(app, /const wk=\(\)=>"";/);
+  console.log("jwplan work content only in pop-up ok");
+}
