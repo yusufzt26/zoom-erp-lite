@@ -192,7 +192,7 @@ const FLOOR_C = new Map();
 // next jobs planned"): the Machines board columns the ERP puts on the Plant 1 copy (rec.b, jwpBoardOpj in app.html): [{m,no,n,J:[{r,c,j,q,in,w,h,s,e,o}]}]
 export function gdBoard(rec) {
   if (!rec || rec.plant !== "P1" || !Array.isArray(rec.b) || !rec.b.length) return null;
-  return { at: rec.at || "", L: rec.b.slice(0, 20).map((x) => ({ m: String(x.m || ""), no: +x.no || 0, n: +x.n || 0, J: (Array.isArray(x.J) ? x.J : []).slice(0, 6) })) };
+  return { at: rec.at || "", L: rec.b.slice(0, 20).map((x) => ({ m: String(x.m || ""), no: +x.no || 0, n: +x.n || 0, J: (Array.isArray(x.J) ? x.J : []).slice(0, 12) })) };
 }
 export function floorDash({ dep, E, steps, A, rec, macs, mreqs, wk, nowD, nowM }) {
   const ws = floorWeek(nowD), late0 = addD(nowD, -14), now = dayN(nowD) * 1440 + nowM, Ag = (sid) => A.get(String(sid)) || null;

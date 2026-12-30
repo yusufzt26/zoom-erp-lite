@@ -15,7 +15,7 @@ test("operators get the board: opj rec.b -> MY ZT + shop PC", () => {
 });
 test("drag a job ON another job = just before it (same shift, other day, other machine)", () => {
   assert.ok(app.includes("if(bK&&m===J.fm&&d===J.fd){pplOrdBefore(m,d,J.k,bK);return}"), "same cell reorders (was: nothing)");
-  assert.ok(app.includes("function jwpOrd(m,aK,bK){") && app.includes("const oc=(a,b)=>(a.o?0:1)-(b.o?0:1)"), "Plant 1 queue keeps the dragged order");
+  assert.ok(app.includes("function jwpOrd(m,aK,bK,dd){") && app.includes("const oc=(a,b)=>(a.o?0:1)-(b.o?0:1)"), "Plant 1 queue keeps the dragged order");
   assert.ok(app.includes("is running: a job can't go before it"), "says why a job can't move");
   assert.ok(app.includes('${jwpBUd(it,m,ED)}</div></div>`}') && !app.includes('jwpBUd(it,"",0)'), "Plant 2 jobs on Plant 1 gun drills get ▲▼ too");
 });
@@ -38,4 +38,10 @@ test("gdBoard keeps only Plant 1 copies", async () => {
   if (!gdBoard) return;
   assert.equal(gdBoard({ plant: "P2", b: [{ m: "x", J: [] }] }), null);
   assert.equal(gdBoard({ plant: "P1", b: [{ m: "M01", no: 1, n: 2, J: [{ c: "A" }] }] }).L[0].m, "M01");
+});
+test("Machines board by day: Today / Tomorrow / Day after tomorrow + Later, operators the same (owner 2026-12-30)", () => {
+  assert.ok(app.includes('const D3=[t,pplAdd(t,1),pplAdd(t,2)],DL=["Today","Tomorrow","Day after tomorrow"]') && app.includes('data-ppldrop="${esc(m)}|${d}" data-p1bdrop="1"'), "a drop cell per machine and day");
+  assert.ok(app.includes("function jwpBDay(m,d,aK)") && app.includes("if(d){jwpBDay(m,d,J.k);return}"), "drop in a day moves the job to that day");
+  assert.ok(app.includes("data-p1blater") && app.includes("o={r:it.run?1:0,d:dOf(it)}"), "Later row + day on the operators' copy");
+  assert.ok(my.includes('["Today","Tomorrow","Day after tomorrow","Later"]') && fl.includes('["Today","Tomorrow","Day after tomorrow","Later"]'));
 });
