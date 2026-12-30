@@ -136,7 +136,7 @@ assert.ok(app.includes("pplLoad(pplWk,7,false,1)") && app.includes("pplLoad(pplM
 assert.ok(app.includes('if(pid==="§JW"){jwpMoveWin(') && app.includes('data-jwpml="${esc(j.jw)}"'));
 console.log("jwplan machine load ok");
 // search + filters on every Plant 1 list, newest first (owner 2026-12-22)
-assert.ok(app.includes('const JWP_FT={enq:"c",dat:"c",data:"cgp",prog:"cgp",plan:"cgp",pl:"cmogp",mac:"cmop",done:"cmo",sent:"c"};'));
+assert.ok(app.includes('const JWP_FT={enq:"",dat:"",data:"gp",prog:"gp",plan:"gp",pl:"mogp",mac:"mop",done:"mo",sent:""};'));
 // owner 2026-12-30 "remove this, make by default newest first": no Promised filter, no order switch
 assert.ok(!app.includes('sel("d","Promised"') && !app.includes("data-jwpso") && !app.includes("jwpSo") && app.includes("(G[jwpV]||[]).slice().sort(nwd)"));
 assert.ok(app.includes("function jwpFit(r,q,st,t){") && app.includes("${jwpStarBar()}${jwpFlHTML(R,EQ,MS)}${body}") && app.includes("jwpMacHTML(Q,MS,ED,q,t)") && app.includes("jwpEnqHTML(pplQ,ph,jwpFl.c,jwpV===\"dat\")"));
@@ -258,3 +258,6 @@ console.log("jwplan stage tabs ok");
   assert.match(app, /const wk=\(\)=>"";/);
   console.log("jwplan work content only in pop-up ok");
 }
+// owner 2026-12-30 "remove this": no heading line above the job work plan tabs, search box in the filter row
+assert.ok(!app.includes("🔧 Job work plan · ") && app.includes('<div class="panel stack">${tabs}') && /function jwpFlHTML[\s\S]{0,1200}<input id="ppl-q"/.test(app));
+console.log("jwplan no heading ok");
