@@ -243,3 +243,6 @@ console.log("jwplan count chips removed ok");
 }
 assert.ok(app.includes('<div id="jw-wait">${jwWaitHTML(c)}</div>') && app.includes("function jwLinkAdd(c,k)") && app.includes('data-jwplk="${id(r)}"') && app.includes("function jwpLinkAsk(v)"));
 console.log("jwplan inward link ok");
+// owner 2026-12-30 "in mobile it was not visible": every column + button fits without sideways scroll (tabs wrap, merged columns, cards below 1100 px)
+assert.ok(app.includes('<div class="dseg jwptabs">') && app.includes(".dseg.jwptabs{display:flex;flex-wrap:wrap") && app.includes("<th>Hours · planned</th>") && app.includes("<th>Status · steps</th>") && app.includes('ph=matchMedia("(max-width:1100px)").matches;') && app.includes("nc=early?5:7"));
+console.log("jwplan fits ok");
