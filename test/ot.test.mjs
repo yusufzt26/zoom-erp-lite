@@ -112,7 +112,7 @@ pushed.length = 0; let r = await call(t1, "ess/apply", { kind: "ot", from: day, 
 assert.equal(r.status, 200); assert.equal(r.j.app.kind, "ot"); assert.equal(r.j.app.mins, 150); assert.equal(r.j.app.hod, "Singh"); assert.equal(r.j.app.status, "Pending");
 assert.deepEqual(pushed.map((x) => x.to).sort(), ["Priya", "Singh", "Yusuf"], "HOD, HR of the plant (told) and Admin");
 assert.match(pushed.find((x) => x.to === "Priya").body, /HR: for your information/);
-assert.equal((await call(t1, "ess/apply", { kind: "ot", from: day, tFrom: "20:00", tTo: "21:00", reason: "Urgent mould trial" })).status, 409, "one overtime a day");
+assert.equal((await call(t1, "ess/apply", { kind: "ot", from: day, tFrom: "19:00", tTo: "21:00", reason: "Urgent mould trial" })).status, 409, "the same overtime time twice (PR #726: only an overlapping time is refused)");
 assert.equal((await call(t1, "ess/apply", { kind: "short", from: day, tFrom: "09:00", tTo: "10:00", reason: "Bank work" })).status, 200, "other kinds the same day are fine");
 // the HOD approves in the ERP: approved at once; HR is asked to check it against the punch
 const a = (await sql("SELECT data FROM records WHERE coll='leaves' AND id=$1", [String(r.j.app.no)]))[0].data;

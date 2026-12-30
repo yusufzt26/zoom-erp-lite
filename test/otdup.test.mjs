@@ -1,0 +1,42 @@
+// the same overtime entered twice (owner 2026-12-29: LV-339 / LV-340 SANDEEP KUMAR 03/12 07:59-18:32, both approved and paid)
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import "../public/hr-calc.js";
+import { otDupList, otDupWhy } from "../netlify/functions/api.mjs";
+const H = globalThis.HRC;
+const a = { no: 339, eid: "e1", name: "SANDEEP KUMAR", kind: "ot", status: "Approved", from: "2026-12-03", tFrom: "07:59", tTo: "18:32", by: "AMOL" };
+const t = (x) => H.otClash({ eid: "e1", kind: "ot", ...x }, [a]);
+assert.equal(t({ from: "2026-12-03", tFrom: "07:59", tTo: "18:32" }), a, "same time twice");
+assert.equal(t({ from: "2026-12-03", tFrom: "17:00", tTo: "20:00" }), a, "partly overlapping");
+assert.equal(t({ from: "2026-12-03", tFrom: "18:32", tTo: "21:00" }), null, "another time the same day is allowed");
+assert.equal(t({ from: "2026-12-03", tFrom: "05:00", tTo: "07:59" }), null, "before it, touching");
+assert.equal(t({ from: "2026-12-04", tFrom: "07:59", tTo: "18:32" }), null, "next day");
+assert.equal(H.otClash({ eid: "e2", from: "2026-12-03", tFrom: "08:00", tTo: "09:00" }, [a]), null, "another employee");
+assert.equal(H.otClash({ ...a }, [a]), null, "itself (same LV number)");
+assert.equal(H.otClash({ eid: "e1", from: "2026-12-03", tFrom: "08:00", tTo: "09:00" }, [{ ...a, status: "Deleted" }]), null, "deleted one does not count");
+assert.equal(H.otClash({ eid: "e1", from: "2026-12-03", tFrom: "08:00", tTo: "09:00" }, [{ ...a, status: "Rejected" }]), null, "rejected one does not count");
+assert.ok(H.otClash({ eid: "e1", from: "2026-12-03", tFrom: "08:00", tTo: "09:00" }, [{ ...a, status: "Pending" }]), "pending counts");
+const night = { ...a, no: 45, tFrom: "20:00", tTo: "06:00" };
+assert.ok(H.otClash({ eid: "e1", from: "2026-12-04", tFrom: "05:00", tTo: "07:00" }, [night]), "night overtime past midnight vs next morning");
+assert.equal(H.otClash({ eid: "e1", from: "2026-12-04", tFrom: "06:00", tTo: "07:00" }, [night]), null);
+assert.match(H.otClashMsg(a, "SANDEEP KUMAR"), /SANDEEP KUMAR already has overtime LV-339 on 03\/12\/2026 07:59–18:32 \(approved\), entered by AMOL/);
+// server: a new overtime / a changed time is checked; HR's final time or HOD approval on an existing one is not
+const ex = new Map([["339", a]]);
+const nw = { id: "340", data: { ...a, no: 340 } };
+assert.deepEqual(otDupList([nw], ex), [nw], "new overtime checked");
+assert.match(otDupWhy(nw, [a]), /already has overtime LV-339/, "server refuses the copy");
+assert.deepEqual(otDupList([{ id: "339", data: { ...a, fin: { mins: 633 } } }], ex), [], "final time on an existing one: not checked");
+assert.equal(otDupList([{ id: "339", data: { ...a, tTo: "19:00" } }], ex).length, 1, "time corrected: checked");
+assert.deepEqual(otDupList([{ id: "339", data: { ...a, status: "Deleted" } }], ex), [], "delete never refused");
+assert.deepEqual(otDupList([{ id: "9", data: { kind: "leave", status: "Pending" } }], new Map()), [], "leave not checked");
+// every way in uses it
+const app = readFileSync(new URL("../app.html", import.meta.url), "utf8"), my = readFileSync(new URL("../public/my.html", import.meta.url), "utf8"), ess = readFileSync(new URL("../netlify/ess.mjs", import.meta.url), "utf8");
+assert.ok(app.includes('if(f.kind==="ot"){const H=HC(),x=H.otClash(a,lvs);if(x){toast(H.otClashMsg(x,e.name));return}'), "HR + Add overtime refuses it");
+assert.ok(app.includes("const x=H.otClash(Object.assign({},a,n),lvs);if(x){toast(H.otClashMsg(x,a.name));return}"), "HR Correct refuses it");
+assert.ok(!app.includes("This employee already has an overtime on "), "Correct no longer blocks a second overtime at another time");
+assert.ok(app.includes('kpi("Entered twice",CL.size'), "Overtime check counts saved overlaps");
+assert.ok(app.includes("⚠ Entered twice: same time as LV-"), "Overtime check marks the row");
+assert.ok(my.includes("HRC.otClash({kind,eid:D.emp.id,from:b.from"), "MY ZT checks before sending");
+assert.ok(ess.includes("const x = HRC.otClash(a, clash.map((r) => r.data));"), "MY ZT server refuses it");
+assert.ok(!ess.includes("You already applied for overtime on that day"), "MY ZT: another time the same day allowed");
+console.log("otdup ok");
