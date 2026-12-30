@@ -41,15 +41,15 @@ const call = async (who, path, body) => { const r = await api(new Request("http:
 const put = async (who, id, data) => (await call(who, "sync", { changes: [{ coll: "pout", id, data: { id, ...data } }] })).results[0];
 const sees = async (who) => (await call(who, "sync?since=0")).records.filter((x) => x.coll === "pout" && !x.deleted).map((x) => x.id).sort();
 // HR of the plant may not change or approve it, nor anyone else but the Director and the Admin
-assert.match((await put("Priya", "P1-2026-10", { plant: "P1", m: "2026-10", pct: 30 })).error, /Only the Director/);
-assert.match((await put("Raj", "P1-2026-10", { plant: "P1", m: "2026-10", pct: 30 })).error, /Only the Director/);
+assert.match((await put("Priya", "P1-2026-10", { plant: "P1", m: "2026-10", pct: 30 })).error, /Only the Admin or the Director/);
+assert.match((await put("Raj", "P1-2026-10", { plant: "P1", m: "2026-10", pct: 30 })).error, /Only the Admin or the Director/);
 assert.ok((await put("Dir", "P1-2026-10", { plant: "P1", m: "2026-10", pct: 26, ok: { by: "Dir", per: { e1: { a: 5000 } } } })).rev, "the Director approves");
 assert.ok((await put("Yusuf", "set-P1", { plant: "P1", kind: "set", live: false })).rev, "the Admin too");
 // settings (Rules, live switch): HR of the plant may not either (owner 2026-12-27: view only)
-assert.match((await put("Priya", "set-P1", { plant: "P1", kind: "set", live: true, from: "2026-12" })).error, /Only the Director/, "HR of P1 may not switch P1 live");
-assert.match((await put("Priya", "set-P1", { plant: "P1", kind: "set", fx: [{ n: "Rent", a: 1 }] })).error, /Only the Director/, "nor change the rules");
-assert.match((await put("Asha", "set-P1", { plant: "P1", kind: "set", live: false })).error, /Only the Director/, "HR of P2 may not touch P1");
-assert.match((await put("Raj", "set-P1", { plant: "P1", kind: "set", live: false })).error, /Only the Director/);
+assert.match((await put("Priya", "set-P1", { plant: "P1", kind: "set", live: true, from: "2026-12" })).error, /Only the Admin or the Director/, "HR of P1 may not switch P1 live");
+assert.match((await put("Priya", "set-P1", { plant: "P1", kind: "set", fx: [{ n: "Rent", a: 1 }] })).error, /Only the Admin or the Director/, "nor change the rules");
+assert.match((await put("Asha", "set-P1", { plant: "P1", kind: "set", live: false })).error, /Only the Admin or the Director/, "HR of P2 may not touch P1");
+assert.match((await put("Raj", "set-P1", { plant: "P1", kind: "set", live: false })).error, /Only the Admin or the Director/);
 assert.ok((await put("Dir", "P2-2026-10", { plant: "P2", m: "2026-10", pct: 25 })).rev);
 // who sees it: HR of that plant only, the Director and the Admin
 assert.deepEqual(await sees("Priya"), ["P1-2026-10", "set-P1"]);

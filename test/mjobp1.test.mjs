@@ -20,7 +20,7 @@ const J0 = [{ p: "SK ENGINEERING", plate: "PDC FH INSERT", op: "Z/2251/26-27", h
   { p: "ZT2424", plate: "Core", op: "Gun drilling", h: 5, sid: "s1", sh: "Night", who: "Manish Kumar Singh", ord: 3 }];
 const run = (pl, shiftOp) => new Function("E", "J0", "G1", "SH", "shiftOp", "pl0", `let curPlant="",loadArgs=null;const JWP_PL="P1",jwpOn=()=>curPlant==="P1",
   withPlant=(id,fn)=>{const k=curPlant;curPlant=id;try{return fn()}finally{curPlant=k}},key=x=>String(x||"").toUpperCase().replace(/[^A-Z0-9]+/g," ").trim(),
-  today=()=>"2026-12-28",pplAdd=(iso,n)=>{const d=new Date(iso+"T00:00:00Z");d.setUTCDate(d.getUTCDate()+n);return d.toISOString().slice(0,10)},pplWdAdd=(d,n)=>pplAdd(d,n),
+  today=()=>"2026-12-28",jwpBoardOpj=()=>[],pplAdd=(iso,n)=>{const d=new Date(iso+"T00:00:00Z");d.setUTCDate(d.getUTCDate()+n);return d.toISOString().slice(0,10)},pplWdAdd=(d,n)=>pplAdd(d,n),
   pplSet=()=>({shifts:SH}),pplOffK=()=>({w:-1,h:new Set()}),pplIsOff=()=>false,pplEmpBy=()=>({}),pplAal=()=>({}),pplAalOn=()=>false,pplMacFind=()=>[{type:"Gun drilling"}],
   pplShH=sh=>{const m=x=>{const[a,b]=String(x).split(":").map(Number);return a*60+b};let d=m(sh[2])-m(sh[1]);if(d<=0)d+=1440;return d/60},
   pplWho=(n,pl)=>{const e=E.find(x=>key(x.name)===key(n));return e?{k:"ok",e}:{k:"none"}},pplLinks=()=>({L:new Map()}),plans=[];
@@ -103,7 +103,7 @@ const JX = [{ p: "C1", plate: "CAVITY", op: "Z/7", h: 11, sid: "jw", jw: "Z/7|0"
   { p: "C2", plate: "CORE", op: "Z/8", h: 5, sid: "jw", jw: "Z/8|0", sh: "Night", who: "Zubair", ord: 1 }];
 const runX = (J, ops) => new Function("E", "J0", "G1", "SH", "shiftOp", "pl0", `let curPlant="";const JWP_PL="P1",jwpOn=()=>curPlant==="P1",
   withPlant=(id,fn)=>{const k=curPlant;curPlant=id;try{return fn()}finally{curPlant=k}},key=x=>String(x||"").toUpperCase().replace(/[^A-Z0-9]+/g," ").trim(),
-  today=()=>"2026-12-28",pplAdd=(iso,n)=>{const d=new Date(iso+"T00:00:00Z");d.setUTCDate(d.getUTCDate()+n);return d.toISOString().slice(0,10)},pplWdAdd=(d,n)=>pplAdd(d,n),
+  today=()=>"2026-12-28",jwpBoardOpj=()=>[],pplAdd=(iso,n)=>{const d=new Date(iso+"T00:00:00Z");d.setUTCDate(d.getUTCDate()+n);return d.toISOString().slice(0,10)},pplWdAdd=(d,n)=>pplAdd(d,n),
   pplSet=()=>({shifts:SH}),pplOffK=()=>({w:-1,h:new Set()}),pplIsOff=()=>false,pplEmpBy=()=>({}),pplAal=()=>({}),pplAalOn=()=>false,pplMacFind=()=>[{type:"Gun drilling"}],
   pplShH=sh=>{const m=x=>{const[a,b]=String(x).split(":").map(Number);return a*60+b};let d=m(sh[2])-m(sh[1]);if(d<=0)d+=1440;return d/60},
   pplWho=(n,pl)=>{const e=E.find(x=>key(x.name)===key(n));return e?{k:"ok",e}:{k:"none"}},pplLinks=()=>({L:new Map()}),plans=[];
