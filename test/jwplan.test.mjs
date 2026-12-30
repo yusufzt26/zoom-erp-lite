@@ -136,9 +136,11 @@ assert.ok(app.includes("pplLoad(pplWk,7,false,1)") && app.includes("pplLoad(pplM
 assert.ok(app.includes('if(pid==="§JW"){jwpMoveWin(') && app.includes('data-jwpml="${esc(j.jw)}"'));
 console.log("jwplan machine load ok");
 // search + filters on every Plant 1 list, newest first (owner 2026-12-22)
-assert.ok(app.includes('const JWP_FT={enq:"c",dat:"c",data:"cgpd",prog:"cgpd",plan:"cgpd",pl:"cmogpd",mac:"cmopd",done:"cmo",sent:"c"};'));
+assert.ok(app.includes('const JWP_FT={enq:"c",dat:"c",data:"cgp",prog:"cgp",plan:"cgp",pl:"cmogp",mac:"cmop",done:"cmo",sent:"c"};'));
+// owner 2026-12-30 "remove this, make by default newest first": no Promised filter, no order switch
+assert.ok(!app.includes('sel("d","Promised"') && !app.includes("data-jwpso") && !app.includes("jwpSo") && app.includes("(G[jwpV]||[]).slice().sort(nwd)"));
 assert.ok(app.includes("function jwpFit(r,q,st,t){") && app.includes("${jwpStarBar()}${jwpFlHTML(R,EQ,MS)}${body}") && app.includes("jwpMacHTML(Q,MS,ED,q,t)") && app.includes("jwpEnqHTML(pplQ,ph,jwpFl.c,jwpV===\"dat\")"));
-assert.ok(app.includes('let jwpFl={c:"",m:"",o:"",g:"",p:"",d:""},jwpSo="new";') && app.includes("G.done.slice().sort((a,b)=>String(b.jp.done).localeCompare(String(a.jp.done))||nwd(a,b))"));
+assert.ok(app.includes('let jwpFl={c:"",m:"",o:"",g:"",p:""};') && app.includes("G.done.slice().sort((a,b)=>String(b.jp.done).localeCompare(String(a.jp.done))||nwd(a,b))"));
 assert.ok(app.includes('id="ppl-mlq"') && app.includes("function pplMLDim(B){"));
 {
   const fn = n => { const a = app.indexOf("function " + n + "("); let d = 0, i = app.indexOf("{", a); for (; i < app.length; i++) { if (app[i] === "{") d++; else if (app[i] === "}" && !--d) break } return app.slice(a, i + 1) };
