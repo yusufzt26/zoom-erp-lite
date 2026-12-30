@@ -264,5 +264,5 @@ console.log("jwplan no heading ok");
 // owner 2026-12-30 "remove this": no By machine tab; print + settings in the ⚙ pop-up; an old "mac" view lands on Planned · running
 assert.ok(!app.includes('tb("mac","By machine")') && app.includes('function jwpHTML(){if(jwpV==="mac")jwpV="pl";') && app.includes('data-jwpset="1"'));
 { const f = app.slice(app.indexOf("function jwpSetHTML("), app.indexOf("function jwpMacHTML("));
-  for (const k of ['data-jwpprint="1"', 'id="jwp-h"', 'data-jwpr="', 'data-jwpmax="', 'jwpwx']) assert.ok(f.includes(k), k); }
+  assert.ok(!f.includes('data-jwpprint')); for (const k of ['id="jwp-h"', 'data-jwpr="', 'data-jwpmax="', 'jwpwx']) assert.ok(f.includes(k), k); }
 console.log("jwplan by machine tab removed ok");
