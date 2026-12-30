@@ -45,3 +45,6 @@ test("Machines board by day: Today / Tomorrow / Day after tomorrow + Later, oper
   assert.ok(app.includes("data-p1blater") && app.includes("o={r:it.run?1:0,d:dOf(it)}"), "Later row + day on the operators' copy");
   assert.ok(my.includes('["Today","Tomorrow","Day after tomorrow","Later"]') && fl.includes('["Today","Tomorrow","Day after tomorrow","Later"]'));
 });
+test("tap a date line to fold / open that day (owner 2026-12-30)", () => {
+  assert.ok(app.includes('data-p1bfold="${i}"') && app.includes("function jwpBFold()") && app.includes('"zpo:p1bfold:"'));
+});
