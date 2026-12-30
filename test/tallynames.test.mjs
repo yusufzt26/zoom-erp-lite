@@ -48,4 +48,15 @@ assert.ok(app.includes('no:g.inv||("GRN-"+g.no)') && app.includes('gk=g.inv?key(
 assert.ok(app.includes('"LABOUR CHARGES FOR ":"PURCHASE OF "'));
 assert.ok(app.includes("A=T.filter(d=>d.pok!==false&&!d.miss.length)"), "documents with a missing name are left out of the file");
 assert.ok(app.includes("Tally names missing for ${gap.length} ticked"), "and listed before the file is made");
+// item description: "Job work: <anything> on <part>" -> "on <part>"; Tally (Dr)/(Cr) suffix matched
+const key = (s) => String(s || "").toUpperCase().replace(/[^A-Z0-9]+/g, " ").trim();
+const tlxDesc = new Function(grab("const tlxDesc=", "\n") + "\nreturn tlxDesc;")();
+assert.equal(tlxDesc("Job work: processing on CORE PLATE (606)\nStraight Holes : 1 mm"), "on CORE PLATE (606)");
+assert.equal(tlxDesc("Job work: GUN DRILLING on OIL PAN HOLDER"), "on OIL PAN HOLDER");
+assert.equal(tlxDesc("Mould base ZT2401"), "Mould base ZT2401");
+const tlxBase = new Function("key", grab("const tlxBase=", "\n") + "\nreturn tlxBase;")(key);
+assert.equal(tlxBase("J J ENGINEERING WORKS (Dr)"), tlxBase("J.J. ENGINEERING WORKS"));
+assert.equal(tlxBase("CREATIVE ENGINEERS (DR)"), tlxBase("Creative Engineers"));
+assert.notEqual(tlxBase("FLOW TECH DIES PVT LTD (DRS)"), tlxBase("FLOW TECH DIES PVT LTD"), "(DRS) is part of the name");
+assert.ok(app.includes("else if(o.name!==x.name)m.set(q,null)"), "only when one ledger of that kind fits");
 console.log("tallynames ok");
