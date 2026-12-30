@@ -243,3 +243,6 @@ console.log("jwplan count chips removed ok");
 }
 assert.ok(app.includes('<div id="jw-wait">${jwWaitHTML(c)}</div>') && app.includes("function jwLinkAdd(c,k)") && app.includes('data-jwplk="${id(r)}"') && app.includes("function jwpLinkAsk(v)"));
 console.log("jwplan inward link ok");
+// owner 2026-12-30 "make them look like tabs": stage strip uses the outlined .htabs look, one row (no wrap), icons hidden below 1700 px so all 9 fit
+assert.ok(app.includes('const tabs=`<div class="htabs jwpht" role="tablist" aria-label="Job stage">') && app.includes('aria-selected="${jwpV===k}"') && !app.includes(".dseg.jwptabs"));
+console.log("jwplan stage tabs ok");
