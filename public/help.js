@@ -366,9 +366,9 @@
 
     /* ---------- QC ---------- */
     { id: "capa-raise", app: "erp", sec: "QC", img: 1, t: "How do I raise a CAPA (customer or internal complaint)?", k: "capa complaint customer complaint internal complaint rework quality ncr raise",
-      s: ["Open **QC > CAPA**, click **+ Raise CAPA**.", "Pick customer or internal complaint, the job, what went wrong, qty and photo if any. Save."], next: "QC allots it to the person responsible, who writes the RCA.", go: ["qc", "#btn-capa-new", "Open CAPA"] },
-    { id: "capa-flow", app: "erp", sec: "QC", t: "How does the CAPA / RCA process work?", k: "capa rca root cause allot approve close corrective preventive action qc",
-      s: ["Anyone raises the CAPA (**+ Raise CAPA**).", "QC clicks **Allot** and picks the person responsible and the due date.", "That person writes the **RCA** (root cause, corrective and preventive action) in the ERP or MY ZT and submits it.", "QC checks it: **Approve RCA and close**, or sends it back."], next: "The CAPA dashboard shows open, late and closed CAPAs.", go: ["qc", "", "Open CAPA"] },
+      s: ["Open **QC > CAPA**, click **+ Raise CAPA**.", "Pick customer or internal complaint, the job, what went wrong, qty and photo if any. Save."], next: "QC allots it to the person responsible, who writes the RCA. Plant 1: you allot it yourself in step 2 of the form (RCA to be written by), or later with Allot.", go: ["qc", "#btn-capa-new", "Open CAPA"] },
+    { id: "capa-flow", app: "erp", sec: "QC", t: "How does the CAPA / RCA process work?", k: "capa rca root cause allot approve close corrective preventive action qc raiser self plant 1",
+      s: ["Anyone raises the CAPA (**+ Raise CAPA**).", "QC clicks **Allot** and picks the person responsible and the due date. On Plant 1 the person who raised the CAPA does this himself, at raise or later.", "That person writes the **RCA** (root cause, corrective and preventive action) in the ERP or MY ZT and submits it.", "QC checks it: **Approve RCA and close**, or sends it back."], next: "The CAPA dashboard shows open, late and closed CAPAs.", go: ["qc", "", "Open CAPA"] },
 
     /* ---------- Maintenance (ERP) ---------- */
     { id: "mnt-report", app: "erp", sec: "Maintenance", img: 1, t: "How do I report a machine breakdown or problem?", k: "breakdown machine stopped problem repair maintenance request complaint electrical",

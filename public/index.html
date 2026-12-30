@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#1d3346">
-<meta name="zt-build" content="2d9ed36dbdca">
+<meta name="zt-build" content="fe7ed3e3b7d1">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/favicon.png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
@@ -1703,7 +1703,7 @@ document.getElementById("rep-tabs").onclick=e=>{const b=e.target.closest("[data-
   <div class="panel stack"><div class="row"><h2 class="sec">CAPA: customer complaints and internal complaints</h2><div class="dseg" id="capaTabs"><button type="button" data-ct="list" aria-pressed="true">List</button><button type="button" data-ct="dash" aria-pressed="false">Dashboard</button></div><select class="per" id="per-capa" aria-label="Period" style="width:auto"></select><span style="flex:1"></span><button class="btn primary" type="button" id="btn-capa-new">+ Raise CAPA</button><button class="btn" type="button" id="btn-capa-imp" title="Bring in the old CAPA Google Form responses (.xlsx)">Import old sheet</button><input type="file" id="capa-file" accept=".xlsx,.xls,.csv" hidden></div>
     <div class="row" id="capaFilt"><input id="capa-q" placeholder="Search CAPA, project, problem, department, employee" style="max-width:320px"><select id="capa-st" aria-label="Status" style="width:auto"><option value="open">Open and working</option><option value="Closed">Closed</option><option value="">All</option></select><select id="capa-src" aria-label="Internal or customer" style="width:auto"><option value="">Internal and customer</option><option value="Internal">Internal complaints</option><option value="Customer">Customer complaints</option></select></div>
     <div id="capaBody"></div>
-    <div class="note" style="white-space:normal">How it works: 1. anyone who finds a problem (a customer complaint or an internal complaint) raises a CAPA with <b>+ Raise CAPA</b>. 2. QC presses <b>Allot</b> and gives it to the person responsible. 3. That person writes the RCA (root cause, corrective and preventive action) in the ERP or in the MY ZT app and submits it. 4. QC corrects any mistake or spelling, adds the cost, and presses <b>Approve RCA and close</b> (or sends it back). <b>Dashboard</b> counts CAPAs by month, department, employee, type of loss, customer and project for the period chosen.</div></div>
+    <div class="note" style="white-space:normal">How it works: 1. anyone who finds a problem (a customer complaint or an internal complaint) raises a CAPA with <b>+ Raise CAPA</b>. 2. QC presses <b>Allot</b> and gives it to the person responsible (Plant 1: the person who raised it allots it, at <b>Raise CAPA</b> or later with <b>Allot</b>). 3. That person writes the RCA (root cause, corrective and preventive action) in the ERP or in the MY ZT app and submits it. 4. QC corrects any mistake or spelling, adds the cost, and presses <b>Approve RCA and close</b> (or sends it back). <b>Dashboard</b> counts CAPAs by month, department, employee, type of loss, customer and project for the period chosen.</div></div>
   </div>
   <div class="stack" id="qcPdi" hidden></div>
 </section>
@@ -8764,6 +8764,9 @@ const CAPA_ST=["Open","Allotted","RCA given","Working","Closed"];
 const CAPA_LBL={Open:"Raised, to allot",Allotted:"Waiting for RCA","RCA given":"RCA to approve",Working:"Action going on",Closed:"Closed"},capaStLbl=s=>CAPA_LBL[s]||s||"Open";
 const CAPA_CHIP={Open:"sugg",Allotted:"sugg","RCA given":"man",Working:"man",Closed:"calc"};
 const capaRcaMine=c=>!!me&&!!c.rcaTo&&key(c.rcaTo)===key(me.name);
+/* Plant 1 (owner 2026-12-30): the person who raised a CAPA allots it for RCA himself, at raise or later, until the RCA is given. Plant 2: QC allots. */
+const capaSelfPl=pl=>(pl||"P1")==="P1";
+const capaSelfAllot=c=>!!me&&!!c&&!!c.no&&c.by===me.name&&!capaNoPl(c)&&capaSelfPl(c.plant)&&((c.status||"Open")==="Open"||c.status==="Allotted");
 const capaUsers=()=>(M.users||[]).filter(u=>u&&u.name);
 /* people who can be given the RCA: working employees (that department first), then ERP users who are not in the Employee master */
 /* only people of the CAPA's own plant: employees by their Plant in the Employee master, ERP logins who work in that plant */
@@ -8858,7 +8861,7 @@ function renderCapa(){const B=$("#capaBody");if(!B)return;const all=capaAll();
     ${L.slice(0,500).map(c=>{const od=capaOpenDays(c),late=c.status!=="Closed"&&c.due&&c.due<today();return`<tr><td style="white-space:nowrap"><b>CAPA-${esc(c.no)}</b></td><td style="white-space:nowrap">${dmy(c.date)}</td><td>${c.src==="Customer"?`<span class="chip sugg">Customer</span>`:"Internal"}${c.cust&&!ptyOff()?`<div class="note">${esc(c.cust)}</div>`:""}</td><td style="white-space:nowrap">${esc(c.job||"")}${c.part?`<div class="note">${esc(c.part)}</div>`:""}</td>
       <td style="min-width:180px">${esc(c.prob||"")}${(c.loss||[]).length?`<div class="note">${esc(c.loss.join(", "))}</div>`:""}</td><td>${esc(c.dept||"")}</td><td>${esc(c.emp||"")}</td>${pc?`<td>${capaNoPl(c)?`<span class="note">Old sheet, not set</span>`:esc(plantName(c.plant||"P1"))}</td>`:""}<td class="num">${+c.cost?fmt(c.cost):""}</td>
       <td style="white-space:nowrap"><span class="chip ${stc[c.status]||""}">${esc(capaStLbl(c.status))}</span>${c.rcaTo&&c.status==="Allotted"?`<div class="note">with ${esc(c.rcaTo)}</div>`:""}${c.status==="Closed"?(capaDays(c)!=null?`<div class="note">in ${capaDays(c)} day${capaDays(c)===1?"":"s"}</div>`:""):od!=null?`<div class="note"${late?' style="color:var(--bad,#c62828)"':""}>${late?"past target · ":""}${od} day${od===1?"":"s"} open</div>`:""}</td>
-      <td style="white-space:nowrap"><button class="btn${capaRcaMine(c)&&c.status==="Allotted"?" primary":""}" type="button" data-capaop="${esc(c.no)}" data-rowopen>${capaRcaMine(c)&&c.status==="Allotted"?"Write RCA":has("qc.edit")&&c.status==="Open"?"Allot":has("qc.edit")&&c.status==="RCA given"?"Approve":"Open"}</button>${has("qc.delete")?` <button class="btn" type="button" data-capadel="${esc(c.no)}" title="Delete">✕</button>`:""}</td></tr>`}).join("")}
+      <td style="white-space:nowrap"><button class="btn${capaRcaMine(c)&&c.status==="Allotted"?" primary":""}" type="button" data-capaop="${esc(c.no)}" data-rowopen>${capaRcaMine(c)&&c.status==="Allotted"?"Write RCA":(has("qc.edit")||capaSelfAllot(c))&&(c.status||"Open")==="Open"?"Allot":has("qc.edit")&&c.status==="RCA given"?"Approve":"Open"}</button>${has("qc.delete")?` <button class="btn" type="button" data-capadel="${esc(c.no)}" title="Delete">✕</button>`:""}</td></tr>`}).join("")}
     </tbody></table></div>${L.length>500?`<div class="note">Showing the latest 500. Narrow the period or search.</div>`:""}`
     :`<div class="note">${capaSeen().length?"No CAPA matches.":"No CAPA yet."}${has("qc.create")?" Use <b>+ Raise CAPA</b> when a customer complains or a job has to be reworked.":""}${has("qc.edit")&&!capa.length?" Old Google Form responses can be brought in with <b>Import old sheet</b>.":""}</div>`;
   renderCapaForm()}
@@ -8882,7 +8885,8 @@ function capaDash(L){if(!L.length)return`<div class="dempty">No CAPA in this per
 function renderCapaForm(){const F=$("#capaForm");if(!F)return;F.hidden=!capaF;if(!capaF)return;const c=capaF,isNew=!c.no,qc=has("qc.edit"),st=c.status||"Open";
   const mine=capaRcaMine(c),closed=st==="Closed";
   const ro1=isNew?!has("qc.create"):!(qc||(me&&c.by===me.name&&st==="Open")),dis1=ro1?" disabled":"";
-  const roA=!qc||closed,disA=roA?" disabled":"";                       /* allotting: QC */
+  const selfA=!qc&&capaSelfAllot(c),newA=isNew&&!ro1;
+  const roA=!(qc||selfA)||closed,disA=roA?" disabled":"";              /* allotting: QC, or on Plant 1 the person who raised it */
   const roR=closed||!(qc||(mine&&st==="Allotted")),disR=roR?" disabled":""; /* RCA: the person it is allotted to, or QC typing it for them */
   const D=capaDepts();
   const txt=(id,l,v,d,ph)=>`<label style="grid-column:1/-1">${l}<textarea id="${id}" rows="2"${d}${ph?` placeholder="${esc(ph)}"`:""}>${esc(v||"")}</textarea></label>`;
@@ -8907,8 +8911,14 @@ function renderCapaForm(){const F=$("#capaForm");if(!F)return;F.hidden=!capaF;if
     <div><div class="note" style="margin-bottom:4px">Type of loss (tick all that apply)</div><div class="row" style="gap:6px 14px">${[...new Set([...CAPA_LOSS,...(c.loss||[])])].map(t=>`<label style="display:inline-flex;gap:6px;align-items:center;margin:0;font-weight:400"><input type="checkbox" data-cploss="${esc(t)}" style="width:auto"${(c.loss||[]).includes(t)?" checked":""}${dis1}> ${esc(t)}</label>`).join("")}</div></div>
     <datalist id="capaDepts">${D.map(d=>`<option value="${esc(d)}">`).join("")}</datalist><datalist id="capaEmps"></datalist>
     <datalist id="capaRca"></datalist>
-    ${isNew?`<div class="note">After you raise it, QC allots it to the person responsible, who writes the RCA (root cause and actions). QC approves the RCA and closes the CAPA.</div>`:`
-    ${step(2,"QC allots it for RCA",true)}
+    ${isNew?`${newA?`<div id="cp-newa"${capaSelfPl(c.plant||defPlant())?"":" hidden"}>${step(2,"Allot it for RCA",true)}
+    <div ${g}>
+    <label>RCA to be written by<input id="cp-rcato" value="" list="capaRca" placeholder="Person responsible (or leave blank, allot later)"></label>
+    <label>RCA needed by<input type="date" id="cp-due" value=""></label>
+    </div><div class="note">Plant 1: you allot it yourself. The person gets it in MY ZT (or on ERP Home), writes the RCA, and QC approves and closes it.</div></div>`:""}
+    <div class="note" id="cp-newq"${newA&&capaSelfPl(c.plant||defPlant())?" hidden":""}>After you raise it, QC allots it to the person responsible, who writes the RCA (root cause and actions). QC approves the RCA and closes the CAPA.</div>`:`
+    ${step(2,selfA||(!qc&&capaSelfPl(c.plant)&&!capaNoPl(c))?"Allot it for RCA":"QC allots it for RCA",true)}
+    ${selfA&&st==="Open"?`<div class="note"><b>Plant 1: you raised this CAPA, so you allot it.</b> Pick who writes the RCA and press Allot for RCA.</div>`:""}
     <div ${g}>
     <label>RCA to be written by<input id="cp-rcato" value="${esc(c.rcaTo||"")}" list="capaRca" placeholder="Person responsible"${disA}></label>
     <label>RCA needed by<input type="date" id="cp-due" value="${esc(c.due||"")}"${disA}></label>
@@ -8931,13 +8941,15 @@ function renderCapaForm(){const F=$("#capaForm");if(!F)return;F.hidden=!capaF;if
     </div>
     `:""}${c.apprBy?`<div>${stamp("RCA approved by",c.apprBy,c.apprAt)}</div>`:""}`}
     ${c.edBy?`<div class="note">Last changed by ${esc(c.edBy)}</div>`:""}
-    <div class="row" id="cp-btns">${capaButtons(c,{isNew,qc,mine,ro1})}<button class="btn" type="button" id="cp-cancel">Close form</button></div>`;
+    <div class="row" id="cp-btns">${capaButtons(c,{isNew,qc,mine,ro1,selfA})}<button class="btn" type="button" id="cp-cancel">Close form</button></div>`;
   const plOf=()=>$("#cp-plant")?$("#cp-plant").value:(capaNoPl(c)?defPlant():(c.plant||defPlant()));
   const fillEmps=()=>{const E=capaPlEmps(plOf()),dp=key($("#cp-dept").value||""),L=dp&&E.some(e=>key(e.dept||"")===dp)?E.filter(e=>key(e.dept||"")===dp).concat(E.filter(e=>key(e.dept||"")!==dp)):E;
     $("#capaEmps").innerHTML=L.map(e=>`<option value="${esc(e.name||"")}">${esc([e.code,e.dept,e.desig].filter(Boolean).join(" · "))}</option>`).join("");
     $("#capaRca").innerHTML=capaRcaList($("#cp-dept").value||c.dept,plOf()).map(p=>`<option value="${esc(p.name)}">${esc(p.d)}</option>`).join("")};
   let nmT=0,nmSeen="";const nameWarn=()=>{const pl=plOf(),L=capaNameCheck($("#cp-prob").value,pl);$("#cp-probw").innerHTML=capaNameWarnHtml(L,pl);return L};
-  fillEmps();nameWarn();$("#cp-dept").addEventListener("change",fillEmps);if($("#cp-plant"))$("#cp-plant").addEventListener("change",()=>{fillEmps();nameWarn()});
+  const newAll=()=>{if(!newA)return;const on=capaSelfPl(plOf());if($("#cp-newa"))$("#cp-newa").hidden=!on;if($("#cp-newq"))$("#cp-newq").hidden=on};
+  fillEmps();nameWarn();$("#cp-dept").addEventListener("change",fillEmps);if($("#cp-plant"))$("#cp-plant").addEventListener("change",()=>{fillEmps();nameWarn();newAll()});
+  if(newA)$("#cp-emp").addEventListener("change",()=>{const r=$("#cp-rcato");if(r&&!r.value.trim())r.value=$("#cp-emp").value.trim()});
   $("#cp-prob").addEventListener("input",()=>{clearTimeout(nmT);nmT=setTimeout(nameWarn,300)});
   capaNameOk=()=>{if(ro1)return true;const L=nameWarn(),k=L.map(x=>x.typed).join("|");if(!L.length||k===nmSeen)return true;nmSeen=k;
     toast(`${L.map(x=>x.typed).join(", ")} ${L.length>1?"are":"is"} not in the Employee master. Correct the name, or press again to save as typed.`);$("#cp-prob").focus();return false};
@@ -8945,14 +8957,14 @@ function renderCapaForm(){const F=$("#capaForm");if(!F)return;F.hidden=!capaF;if
   /* the RCA person is the employee responsible unless QC picks someone else */
   const rt=$("#cp-rcato");if(rt&&!rt.value&&!roA&&c.emp)rt.value=c.emp
   $("#cp-cancel").onclick=()=>{capaF=null;renderCapaForm()};
-  $("#cp-btns").addEventListener("click",e=>{const b=e.target.closest("[data-cpact]");if(b)capaDo(b.dataset.cpact,{isNew,qc,mine,ro1,roR,roA})});
+  $("#cp-btns").addEventListener("click",e=>{const b=e.target.closest("[data-cpact]");if(b)capaDo(b.dataset.cpact,{isNew,qc,mine,ro1,roR,roA,newA})});
   setTimeout(()=>{const p=isNew?$("#cp-prob"):mine&&st==="Allotted"?$("#cp-root"):null;if(p)p.focus()},0)}
 /* the step bar at the top of an open CAPA */
 function capaSteps(st){const S=[["Open","Raised"],["Allotted","Waiting for RCA"],["RCA given","RCA to approve"],["Closed","Closed"]];const i=st==="Working"?2.5:S.findIndex(s=>s[0]===st);
   return`<div class="row" style="gap:4px;flex-wrap:wrap" aria-label="Progress">${S.map((s,k)=>`<span class="chip ${k<i?"calc":k===i||(st==="Working"&&k===3)?"sugg":""}" style="${k>i&&!(st==="Working"&&k===3)?"opacity:.5":""}">${k<i?"✓ ":""}${s[1]}${st==="Working"&&k===3?" (action going on)":""}</span>`).join('<span class="note">›</span>')}</div>`}
 function capaButtons(c,o){const st=c.status||"Open",B=(a,t,p)=>`<button class="btn${p?" primary":""}" type="button" data-cpact="${a}">${t}</button>`;
   if(o.isNew)return o.ro1?"":B("raise","Raise CAPA",1);const h=[];
-  if(o.qc&&(st==="Open"||st==="Allotted"))h.push(B("allot",st==="Allotted"?"Change allotment":"Allot for RCA",st==="Open"));
+  if((o.qc||o.selfA)&&(st==="Open"||st==="Allotted"))h.push(B("allot",st==="Allotted"?"Change allotment":"Allot for RCA",st==="Open"));
   if(st==="Allotted"&&(o.mine||o.qc))h.push(B("rca",o.mine?"Submit RCA":"Submit RCA for them",o.mine||!o.qc));
   if(o.qc&&st==="RCA given"){h.push(B("close","Approve RCA and close",1));h.push(B("work","Approve, action still going on"));h.push(B("back","Send back"))}
   if(o.qc&&st==="Working")h.push(B("close","Close CAPA",1));
@@ -8969,11 +8981,16 @@ function capaDo(act,o){const F=$("#capaForm"),c=capaF,o2={},now=new Date().toISO
     if(!o.roR&&$("#cp-root")){o2.root=v("#cp-root");o2.corr=v("#cp-corr");o2.prev=v("#cp-prev")}
     if(o.qc&&$("#cp-cost")){o2.cost=Math.max(0,Math.round((+$("#cp-cost").value||0)*100)/100);o2.qcNote=v("#cp-qcnote");if(c.status==="Closed"&&$("#cp-closed").value)o2.closed=$("#cp-closed").value}}
   const R=Object.assign({},c,o2);let msg;
-  if(act==="raise"){Object.assign(o2,{no:capaNext(),status:"Open",cost:0,plant:o2.plant||defPlant(),by:who,at:now});capa.unshift(o2);saveCapa();capaF=null;renderCapa();toast(`CAPA-${o2.no} raised. QC will allot it for RCA.`);return}
-  if(act==="allot"){if(!R.rcaTo){toast("Type who will write the RCA");return}const em=capaEmpOf(R.rcaTo,R.dept,R.plant);
-    if(!em){const ot=(typeof emps!=="undefined"?emps:[]).find(e=>e&&(e.status||"Active")!=="Left"&&key(e.name||"")===key(R.rcaTo));if(ot){toast(`${ot.name} works in ${plantName(ot.plant||"P1")} and this CAPA is ${plantName(R.plant||"P1")}. Pick someone of this plant, or change the CAPA's plant`);return}}Object.assign(o2,{status:"Allotted",allotBy:who,allotAt:now,rcaEid:em?String(em.id):"",rcaCode:em?em.code||"":""});
+  /* who writes the RCA: an employee of the CAPA's plant (MY ZT), else an ERP login; someone of the other plant is refused */
+  const allotTo=R=>{const em=capaEmpOf(R.rcaTo,R.dept,R.plant);
+    if(!em){const ot=(typeof emps!=="undefined"?emps:[]).find(e=>e&&(e.status||"Active")!=="Left"&&key(e.name||"")===key(R.rcaTo));if(ot){toast(`${ot.name} works in ${plantName(ot.plant||"P1")} and this CAPA is ${plantName(R.plant||"P1")}. Pick someone of this plant, or change the CAPA's plant`);return null}}
     const lg=capaUsers().some(u=>key(u.name)===key(R.rcaTo));
-    msg=`CAPA-${c.no} allotted to ${R.rcaTo} for RCA${em?": it shows in their MY ZT app":lg?": it shows on their ERP Home":". They are not in the Employee master and have no ERP login, so QC types the RCA they give with Submit RCA for them"}`}
+    return{o:{status:"Allotted",allotBy:who,allotAt:now,rcaEid:em?String(em.id):"",rcaCode:em?em.code||"":""},w:`allotted to ${R.rcaTo} for RCA${em?": it shows in their MY ZT app":lg?": it shows on their ERP Home":". They are not in the Employee master and have no ERP login, so QC types the RCA they give with Submit RCA for them"}`}};
+  if(act==="raise"){o2.plant=o2.plant||defPlant();const rt=o.newA&&capaSelfPl(o2.plant)?v("#cp-rcato"):"";let A=null;
+    if(rt){A=allotTo(Object.assign({},o2,{rcaTo:rt}));if(!A)return;Object.assign(o2,{rcaTo:rt,due:$("#cp-due").value||""})}
+    Object.assign(o2,{no:capaNext(),status:"Open",cost:0,by:who,at:now},A?A.o:{});capa.unshift(o2);saveCapa();capaF=null;renderCapa();renderBadges();
+    toast(A?`CAPA-${o2.no} raised and ${A.w}`:`CAPA-${o2.no} raised. ${capaSelfPl(o2.plant)?"Open it and press Allot for RCA to give it to the person responsible.":"QC will allot it for RCA."}`);return}
+  if(act==="allot"){if(!R.rcaTo){toast("Type who will write the RCA");return}const A=allotTo(R);if(!A)return;Object.assign(o2,A.o);msg=`CAPA-${c.no} ${A.w}`}
   if(act==="rca"){if(!R.root){toast("Write the root cause");return}if(!R.corr){toast("Write the corrective action");return}Object.assign(o2,{status:"RCA given",rcaBy:who,rcaAt:now,rcaFirst:c.rcaFirst||now,backNote:"",rcaOrig:{root:R.root,corr:R.corr,prev:R.prev||""}});msg=`RCA for CAPA-${c.no} sent to QC for approval`}
   if(act==="back"){if(!R.qcNote){toast("Write a QC remark: what to correct in the RCA");return}Object.assign(o2,{status:"Allotted",backNote:R.qcNote,backBy:who,backAt:now,backN:(+c.backN||0)+1});msg=`CAPA-${c.no} sent back to ${R.rcaTo||"the person"}`}
   if(act==="work"||act==="close"){if(!R.root&&c.status==="RCA given"){toast("The RCA has no root cause");return}if(act==="close"&&!R.corr){toast("Write the corrective action before closing");return}
@@ -9400,6 +9417,7 @@ function workItems(){
     W.push({n:"₹"+fmt0(Math.round(d7)),t:"Due in next 7 days",d:"Plan payments",v:"acct",zero:d7<=0});
     W.push({n:"₹"+fmt0(Math.round(out)),t:"Total outstanding",d:"Booked, not yet paid",v:"acct",zero:out<=0})}}
   {const mine=capaToMe().length;if(mine)add(mine,"CAPA RCA to write","Allotted to you by QC: write the root cause and actions","qc",true);
+   if(!has("qc.edit")&&me){const n=capa.filter(c=>(c.status||"Open")==="Open"&&capaSelfAllot(c)).length;if(n)add(n,"CAPAs you raised, to allot","Plant 1: give each to the person who writes the RCA","qc",true)}
    if(has("qc.edit")){const P=capa.filter(capaInPl);add(P.filter(c=>(c.status||"Open")==="Open").length,"CAPAs to allot","Raised, give each to the person responsible for RCA","qc",true);add(P.filter(c=>c.status==="RCA given").length,"CAPA RCAs to approve","Correct the wording, approve and close","qc",true)}}
   try{if(budSee()){const n=budAlerts().filter(a=>!a.seen).length;add(n,"Project budget alerts","Headings that reached 90% or went over budget","pj",true)}}catch(e){}
   return W;
