@@ -12,4 +12,7 @@ test("Projects dashboard, Sales orders and Credit notes closed for Plant 1 (owne
   assert.ok(app.includes('function invViaSO(d){if(!has("so.create")||!can("so")){'),"invoice from customer PO without making an SO");
   assert.ok(app.includes('const mnavPin=h=>h===MNAV_P1&&p1PgOff()&&!mnavP1Fold();'),"Production section kept open for Plant 1");
   assert.ok(app.includes('const on=h===open||mnavPin(h);'),"menu draws it open");
+  assert.ok(app.includes('function pdiRows(){if(p1PgOff())return[];'),"no PDI lists/alerts for Plant 1");
+  assert.ok(app.includes('const pdiDocMiss=x=>(x&&x.plant)==="P1"?[]:['),"Plant 1 challans/invoices never wait for a PDI");
+  assert.ok(app.includes('${esc(v==="qc"&&p1PgOff()?"CAPA":t)}'),"menu says CAPA for Plant 1");
 });
