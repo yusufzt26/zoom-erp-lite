@@ -51,7 +51,7 @@ test("tap a date line to fold / open that day (owner 2026-12-30)", () => {
 test("Plant 2 gun drilling: no machine until Plant 1 picks one (owner 2026-12-30)", () => {
   assert.ok(app.includes('<select id="dg-mac">${o.mac||s.mac?"":`<option value="" selected>– pick a gun drill –</option>`}'), "Move window starts empty");
   assert.ok(app.includes('<select id="jwpmv-m">${mac||jp.mac?"":`<option value="" selected>– pick a gun drill –</option>`}') && app.includes('if(!m){toast("Pick the gun drill");return}'));
-  assert.ok(app.includes("const P2A=p2Rows().filter(x=>x.np&&!x.s.mac&&!x.s.st&&!x.s.done)"), "board lists them under Jobs needing planning");
+  assert.ok(app.includes("const P2A=p2Rows().filter(x=>x.np&&!x.s.mac&&!x.s.st&&!x.s.done&&x.s.gpr&&!jwpP2Dup(x))"), "board lists them under Jobs needing planning");
 });
 test("board: no empty Later boxes, one search line over all waiting jobs (owner 2026-12-30)", () => {
   assert.ok(app.includes('const later=!nL?"":') && !app.includes('p1bcell p1blc note'), "Later only when jobs are after the 3 days");
