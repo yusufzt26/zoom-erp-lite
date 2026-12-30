@@ -19,6 +19,10 @@ test("drag a job ON another job = just before it (same shift, other day, other m
   assert.ok(app.includes("is running: a job can't go before it"), "says why a job can't move");
   assert.ok(app.includes('${jwpBUd(it,m,ED)}</div></div>`}') && !app.includes('jwpBUd(it,"",0)'), "Plant 2 jobs on Plant 1 gun drills get ▲▼ too");
 });
+test("running jobs stand out (owner 2026-12-30)", () => {
+  assert.ok(app.includes(".p1bc.run{background:var(--ok-solid)") && app.includes("▶ RUNNING NOW"));
+  assert.ok(my.includes(".gdc.r{background:var(--ok-solid,#16794a)") && fl.includes(".gdc.r{background:var(--ok-solid,#16794a)"));
+});
 test("gdBoard keeps only Plant 1 copies", async () => {
   const { gdBoard } = await import("../netlify/ess.mjs").catch(() => ({}));
   if (!gdBoard) return;
