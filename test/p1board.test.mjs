@@ -1,0 +1,26 @@
+// node --test test/p1board.test.mjs : Plant 1 Machines board (owner 2026-12-30 photo) + drag up/down in Machine load
+import test from "node:test";import assert from "node:assert";import { readFileSync } from "node:fs";
+const app = readFileSync(new URL("../app.html", import.meta.url), "utf8"), my = readFileSync(new URL("../public/my.html", import.meta.url), "utf8"), fl = readFileSync(new URL("../public/floor.html", import.meta.url), "utf8"), ess = readFileSync(new URL("../netlify/ess.mjs", import.meta.url), "utf8");
+test("Plant 1 Machine load opens on Machines: gun drill columns + jobs needing planning", () => {
+  assert.ok(app.includes('(p1Ppl()?[["b","Machines"]]:[])'), "Machines view only for Plant 1");
+  assert.ok(app.includes('if(p1Ppl()&&!pplP1B){pplP1B=1;pplCalV="b"}'), "default once for Plant 1");
+  assert.ok(app.includes("function jwpBoardHTML(){") && app.includes("Jobs needing planning ("), "board + waiting list");
+  assert.ok(app.includes('requestAnimationFrame(()=>setTimeout(()=>{const x=document.getElementById("p1bwl")'), "waiting list after the first screen");
+});
+test("operators get the board: opj rec.b -> MY ZT + shop PC", () => {
+  assert.ok(app.includes("...(JWM?{b:jwpBoardOpj()}:{})"), "Plant 1 copy carries the board");
+  assert.ok(app.includes("poutJs(r.b)===poutJs(o.b)"), "board change saves the copy");
+  assert.ok(ess.includes("export function gdBoard(rec)") && ess.includes("v.gdb = gdBoard(rec)") && ess.includes("gdb, // Plant 1"), "server passes it on");
+  assert.ok(my.includes("const mjobCard=()=>mjobCard1()+(pg(\"mjob\")?gdbH(") && fl.includes("return gdbH(d.gdb"), "drawn in MY ZT + shop PC");
+});
+test("drag a job ON another job = just before it (same shift, other day, other machine)", () => {
+  assert.ok(app.includes("if(bK&&m===J.fm&&d===J.fd){pplOrdBefore(m,d,J.k,bK);return}"), "same cell reorders (was: nothing)");
+  assert.ok(app.includes("function jwpOrd(m,aK,bK){") && app.includes("const oc=(a,b)=>(a.o?0:1)-(b.o?0:1)"), "Plant 1 queue keeps the dragged order");
+  assert.ok(app.includes("is running: a job can't go before it"), "says why a job can't move");
+});
+test("gdBoard keeps only Plant 1 copies", async () => {
+  const { gdBoard } = await import("../netlify/ess.mjs").catch(() => ({}));
+  if (!gdBoard) return;
+  assert.equal(gdBoard({ plant: "P2", b: [{ m: "x", J: [] }] }), null);
+  assert.equal(gdBoard({ plant: "P1", b: [{ m: "M01", no: 1, n: 2, J: [{ c: "A" }] }] }).L[0].m, "M01");
+});

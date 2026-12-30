@@ -188,6 +188,12 @@ export function floorFin(s, a) {
   return "";
 }
 const FLOOR_C = new Map();
+// Plant 1 gun drills board (owner 2026-12-30 "jobs displayed here should be visible to operators, on shop floor PC and MY ZT app, running jobs and
+// next jobs planned"): the Machines board columns the ERP puts on the Plant 1 copy (rec.b, jwpBoardOpj in app.html): [{m,no,n,J:[{r,c,j,q,in,w,h,s,e,o}]}]
+export function gdBoard(rec) {
+  if (!rec || rec.plant !== "P1" || !Array.isArray(rec.b) || !rec.b.length) return null;
+  return { at: rec.at || "", L: rec.b.slice(0, 20).map((x) => ({ m: String(x.m || ""), no: +x.no || 0, n: +x.n || 0, J: (Array.isArray(x.J) ? x.J : []).slice(0, 6) })) };
+}
 export function floorDash({ dep, E, steps, A, rec, macs, mreqs, wk, nowD, nowM }) {
   const ws = floorWeek(nowD), late0 = addD(nowD, -14), now = dayN(nowD) * 1440 + nowM, Ag = (sid) => A.get(String(sid)) || null;
   const EK = new Map(E.map((e) => [ukey(e.name), e])), byWho = (w) => E.find((e) => whoIs(w, e, E)) || null;
@@ -655,6 +661,7 @@ export function essApi(ctx) {
     ]);
     const v = floorDash({ dep: u.dept, E, steps: S.map((r) => ({ p: String(r.p), s: r.s })), A: new Map(A.map((r) => [String(r.data.sid), r.data])), rec,
       macs: MC.map((r) => ({ ...r.data, id: r.data.id || r.id })), mreqs: MR.map((r) => r.data), wk, nowD, nowM });
+    if (pl === "P1") v.gdb = gdBoard(rec);
     FLOOR_C.set(ck, { t: Date.now(), v }); if (FLOOR_C.size > 50) FLOOR_C.delete([...FLOOR_C.keys()][0]);
     return v;
   }
@@ -733,7 +740,9 @@ export function essApi(ctx) {
       one("pout", "est-" + (e.plant || "P1") + "-" + m),
     ]);
     // no Week's dispatch card for Plant 1 (Talawade) employees: it is Jadhavwadi's mould list, shown to Plant 1 only in the ERP (owner 2026-12-28 "ONLY FOR PEOPLE IN ERP, NOT IN MY ZT APP")
-    const [wkd, mjob] = await Promise.all([((e.plant || "P1") === "P1" ? Promise.resolve(null) : wkdFor(e)).catch(() => null), mjobFor(e).catch((x) => { console.error("mjob", x && x.message); return null; })]);
+    const [wkd, mjob, gdb] = await Promise.all([((e.plant || "P1") === "P1" ? Promise.resolve(null) : wkdFor(e)).catch(() => null), mjobFor(e).catch((x) => { console.error("mjob", x && x.message); return null; }),
+      // Plant 1 people: every gun drill's running + next jobs (MY ZT page "mjob" on)
+      ((e.plant || "P1") === "P1" && pgOn(e, "mjob") ? one("opj", "plan-P1").then(gdBoard) : Promise.resolve(null)).catch(() => null)]);
     const co = coFor(e, set, (await q(CO_SQL, [String(e.id)])).map((x) => x.data));
     const P = HRC.myPages(e), payOn = P.pay;
     // the approved payout is part of the pay, so it goes on the employee's slip even while their MY ZT Payout page (score, estimate) is off (owner 2026-12-06)
@@ -757,6 +766,7 @@ export function essApi(ctx) {
       co, // comp-off balance (PR #290)
       wkd, // this week's dispatch list (Friday meeting)
       mjob, // machine jobs this shift (operators)
+      gdb, // Plant 1 gun drills: running + next jobs of every machine
     };
   }
 
