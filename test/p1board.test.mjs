@@ -2,7 +2,7 @@
 import test from "node:test";import assert from "node:assert";import { readFileSync } from "node:fs";
 const app = readFileSync(new URL("../app.html", import.meta.url), "utf8"), my = readFileSync(new URL("../public/my.html", import.meta.url), "utf8"), fl = readFileSync(new URL("../public/floor.html", import.meta.url), "utf8"), ess = readFileSync(new URL("../netlify/ess.mjs", import.meta.url), "utf8");
 test("Plant 1 Machine load opens on Machines: gun drill columns + jobs needing planning", () => {
-  assert.ok(app.includes('(p1Ppl()?[["b","Machines"]]:[])'), "Machines view only for Plant 1");
+  assert.ok(app.includes('(p1Ppl()?[["b","Machines"],["d","Day"]]'), "Machines view only for Plant 1");
   assert.ok(app.includes('if(p1Ppl()&&!pplP1B){pplP1B=1;pplCalV="b"}'), "default once for Plant 1");
   assert.ok(app.includes("function jwpBoardHTML(){") && app.includes("Jobs needing planning ("), "board + waiting list");
   assert.ok(app.includes('requestAnimationFrame(()=>setTimeout(()=>{const x=document.getElementById("p1bwl")'), "waiting list after the first screen");
@@ -23,6 +23,12 @@ test("running jobs stand out (owner 2026-12-30)", () => {
   assert.ok(app.includes(".p1bc.run{background:var(--ok-solid)") && app.includes("▶ RUNNING NOW"));
   assert.ok(my.includes(".gdc.r{background:var(--ok-solid,#16794a)") && fl.includes(".gdc.r{background:var(--ok-solid,#16794a)"));
 });
+test("Plant 1 Machine load: no Week / Month; Day has Tomorrow (owner 2026-12-30)", () => {
+  assert.ok(app.includes('(p1Ppl()?[["b","Machines"],["d","Day"]]:[["d","Day"],["w","Week"],["m","Month"]])'));
+  assert.ok(app.includes('if(p1Ppl()&&pplTab==="load"&&(pplCalV==="m"||(pplCalV==="w"&&!pplOpV)))pplCalV="b";') && app.includes('id="ppl-p1op"'), "old Week/Month -> Machines, operator plan kept");
+  assert.ok(app.includes('data-pplday="t1"') && app.includes('if(dd.dataset.pplday==="t1"){pplDay=pplAdd(today(),1)'));
+});
+test("no Jadhavwadi jobs strip for Plant 1", () => { assert.ok(app.includes('function p2Link(){if(!p2See()||p1Ppl())return"";')); });
 test("gdBoard keeps only Plant 1 copies", async () => {
   const { gdBoard } = await import("../netlify/ess.mjs").catch(() => ({}));
   if (!gdBoard) return;
