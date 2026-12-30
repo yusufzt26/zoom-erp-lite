@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#1d3346">
-<meta name="zt-build" content="dde12f7b2ef9">
+<meta name="zt-build" content="2d9ed36dbdca">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/favicon.png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
@@ -13034,7 +13034,17 @@ function pplEd(){return!!me&&!pplHVon()&&(isRole("Admin")||pplHas("ppl.create")|
 function pplSee(){return!!me&&(pplEd()||isRole("Director")||pplHas("ppl.view")||has("prod.view")||pjCan("b","view"))}
 const pplRec=no=>{pplSigInit();return plans.find(p=>key(p.id)===key(no))||null};
 /* snapshot of every plan's steps before anything is changed here (re-flow on save, PPL_SIG); plans that came in from the server since are added */
-function pplSigInit(){plans.forEach(p=>{pplRenPlan(p);if(p&&p.id&&!PPL_SIG.has(key(p.id)))pplSigTake(p)})}
+function pplSigInit(){plans.forEach(p=>{pplRenPlan(p);if(p&&p.id&&!PPL_SIG.has(key(p.id)))pplSigTake(p)});pplCpHealAll()}
+/* VMC child parts list put back (live 2026-12-30: ZT2401, 2402, 2432, 2437, 2450, 2457 kept their child part types, gangs and steps but lost
+   p.cparts after planning, so the parts showed as plates and the child parts tab as empty). p.ctype is written only for child parts and gang
+   rows, p.cgang keys are gang rows: any of them still in the plan goes back on the list, in the plan's plate order. Done on every save (pplPut)
+   and once per data change for every plan; the planner's copy is saved with a History line, others only fix what they see. */
+function pplCpHeal(p){if(!p)return[];const T=p.ctype||{},G=p.cgang||{},C=new Set((p.cparts||[]).map(key)),P=p.plates||[],S=new Set((p.steps||[]).filter(s=>s.g==="op").map(s=>key(s.plate)));
+  const add=[...new Set(Object.keys(T).concat(Object.keys(G)))].filter(n=>n&&!C.has(key(n))&&(P.some(x=>key(x)===key(n))||S.has(key(n))));if(!add.length)return[];
+  const ix=n=>{const i=P.findIndex(x=>key(x)===key(n));return i<0?1e9:i};add.sort((a,b)=>ix(a)-ix(b));p.cparts=(p.cparts||[]).concat(add);return add}
+let PCH_G=-1;
+function pplCpHealAll(){if(PCH_G===DGEN)return;PCH_G=DGEN;const F=[];plans.forEach(p=>{const a=pplCpHeal(p);if(a.length)F.push([p,a])});if(!F.length)return;
+  if(typeof pplEd==="function"&&pplEd())setTimeout(()=>F.forEach(([p,a])=>{if(!plans.includes(p))return;pplLog(p,`VMC child parts list put back: ${a.join(", ")} (they had shown as plates)`);pplPut(p,{noAuto:1})}),0)}
 const pplW1=s=>key(String(s||"").trim().split(/\s+/)[0]);
 /* the step is "mine": my name on it (first name is enough, as the sheet writes only first names) */
 /* owner 2026-12-23 "programmers are not able to see my task": the login BINAYBALA is "Binay Bala" on the steps, so the name with the spaces taken out counts too */
@@ -13536,7 +13546,7 @@ const PPL_SIG=new Map(),pplSig=s=>[s.done,s.st,s.ps,s.pe,s.hrs,s.mac].map(x=>x||
 const pplSigTake=p=>{if(p&&p.id)PPL_SIG.set(key(p.id),new Map((p.steps||[]).map(s=>[s.id,pplSig(s)])))};
 function pplFlowSaved(p){const o=PPL_SIG.get(key(p.id));if(!o||p.hold)return[];const ch=(p.steps||[]).filter(s=>o.has(s.id)&&o.get(s.id)!==pplSig(s)).map(s=>s.id);if(!ch.length)return[];
   const mv=pplFlow(p,ch);if(mv.length){const by=new Map(p.steps.map(s=>[s.id,s])),c=by.get(ch[0]);pplLog(p,`Linked steps re-dated: ${mv.length} step${mv.length===1?"":"s"} after ${c?pplStepName(c):"the change"} (${pplStepName(mv[0])} now ${pplD(mv[0].ps)})`)}return mv}
-function pplPut(p,o){try{pplPdiAdd(p)}catch(e){console.error(e)}try{pplPccDrop(p)}catch(e){console.error(e)}try{pplDbomApply(p);if(p&&!p.hold&&!(o&&o.noAuto))pplAutoFill(p)}catch(e){console.error(e)}try{pplPhTidy(p)}catch(e){console.error(e)}try{pplHandOff(p)}catch(e){console.error(e)}try{pplFlowSaved(p)}catch(e){console.error(e)}try{pplRwSync(p)}catch(e){console.error(e)}{const J=jobs.find(x=>key(x.no)===key(p.id));if(J&&J.status==="On hold"){const h=J.hold||{};if(!p.hold)p.hold={from:h.from||"",why:h.why||""};(p.steps||[]).forEach(s=>{if(!s.done)s.hold=1})}}p.at=new Date().toISOString();p.by=me?me.name:"";const i=plans.findIndex(x=>key(x.id)===key(p.id));if(i>=0)plans[i]=p;else plans.unshift(p);savePlans();pplSigTake(p);if(!pplPut.q){pplPut.q=1;queueMicrotask(()=>{pplPut.q=0;try{pplRequeue()}catch(e){console.error(e)}})}}
+function pplPut(p,o){try{pplPdiAdd(p)}catch(e){console.error(e)}try{pplPccDrop(p)}catch(e){console.error(e)}try{pplDbomApply(p);if(p&&!p.hold&&!(o&&o.noAuto))pplAutoFill(p)}catch(e){console.error(e)}try{pplPhTidy(p)}catch(e){console.error(e)}try{pplHandOff(p)}catch(e){console.error(e)}try{pplFlowSaved(p)}catch(e){console.error(e)}try{pplRwSync(p)}catch(e){console.error(e)}try{pplCpHeal(p)}catch(e){console.error(e)}{const J=jobs.find(x=>key(x.no)===key(p.id));if(J&&J.status==="On hold"){const h=J.hold||{};if(!p.hold)p.hold={from:h.from||"",why:h.why||""};(p.steps||[]).forEach(s=>{if(!s.done)s.hold=1})}}p.at=new Date().toISOString();p.by=me?me.name:"";const i=plans.findIndex(x=>key(x.id)===key(p.id));if(i>=0)plans[i]=p;else plans.unshift(p);savePlans();pplSigTake(p);if(!pplPut.q){pplPut.q=1;queueMicrotask(()=>{pplPut.q=0;try{pplRequeue()}catch(e){console.error(e)}})}}
 /* Start / Done straight from My tasks or the step window: saved at once on the live record */
 function pplMark(no,id,act,rem,why){const p=pplRec(no);if(!p)return;const s=(p.steps||[]).find(x=>x.id===id);if(!s)return;if(!pplDoneOk(s)&&!p2SalesOk(p,s)){toast("Only the person named on this step, their HOD or the planner can mark it");return}
   if(act==="hold"&&why==null){pplHoldAsk(p,s).then(w=>{if(w)pplMark(no,id,"hold",rem,w)});return}
@@ -14126,7 +14136,10 @@ function pplOpenRows(){const pl=curPlant,t=today();return pjAll().filter(r=>(!r.
    Worked out once per DGEN + day + plant (pplDelay), never per row. */
 const pplAllot=r=>{const j=r&&r.j;return!j?"":j.src==="sheet"?String(j.start||"").slice(0,10):effDay(j.createdAt)||String(j.start||"").slice(0,10)};
 const pplS2At=p=>!p?"":p.s2At||((p.log||[]).find(l=>/stage 2|plan saved/i.test(l.what))||{}).at||((p.steps||[]).length?"old":"");
-const pplCpAt=p=>!p?"":p.cpAt||((p.log||[]).find(l=>/child part/i.test(l.what))||{}).at||((p.steps||[]).some(s=>s.g==="op"&&pplIsCp(p,s.plate))?"old":"");
+/* only a line that really made the child parts plan counts (2026-12-30: "Done 2D child part drawing", "Removed step VMC child part gang" had
+   counted as made on 12 plans with no VMC child parts); "No VMC child parts" ticked in the plan's child parts tab counts as made (p.cpNo) */
+const PPL_CPLOG=/^(Child parts from Excel|Child parts only plan made|VMC child parts added)/i;
+const pplCpAt=p=>!p?"":p.cpAt||(p.cpNo&&p.cpNo.at)||((p.log||[]).find(l=>PPL_CPLOG.test(String(l&&l.what||"")))||{}).at||((p.steps||[]).some(s=>s.g==="op"&&pplIsCp(p,s.plate))?"old":"");
 /* when the VMC child parts plan was first made: a plan that already had child part steps keeps its old date / log, never "now" */
 function pplCpStamp(p,o){if(p.cpAt||!(p.steps||[]).some(s=>s.g==="op"&&pplIsCp(p,s.plate)))return;const was=o?pplCpAt(o):"";if(was==="old")return;p.cpAt=was||new Date().toISOString()}
 let PDL_C=null;
@@ -17242,7 +17255,7 @@ function pplDraw0(){const W=pplW;if(!W)return;if(W.tab==="h"&&!pplTopOk())W.tab=
   /* child parts (2026-12-12): one row per part, its steps in order as cells (yellow Before, blue Process, green After); tap a cell like a plate cell */
   const cpBg={b:"var(--b-fff7d6,#fff7d6)",p:"var(--b-eaf3fb,#eaf3fb)",a:"var(--b-eaf6ec,#eaf6ec)"};
   const cpBar=`<div class="row" style="gap:8px;flex-wrap:wrap;align-items:center;margin:4px 10px">${ED?`<button class="btn primary" type="button" id="ppl-cpadd" title="Type child parts straight in: description, qty, material, Hardened / Non-hardened, Single / Gang">+ Add VMC child parts</button><button class="btn" type="button" id="ppl-cpin" title="Upload your child part list (description, qty, material). Plates and other steps stay as they are">⬆ From Excel list</button><input type="file" id="ppl-cpfile" accept=".xlsx,.xls" hidden><button class="btn" type="button" id="ppl-cpout" title="This plan's child parts in Excel">⬇ Excel</button>`:""}<span class="note">Pick Hardened / Non-hardened (it decides the steps) and Single / Gang, type the hours: the ERP picks the machines and dates, same as plates.</span></div>`;
-  const cpEmpty=`<div class="note" style="margin:6px 10px">No VMC child parts in this plan yet.${ED?" Use + Add VMC child parts or ⬆ From Excel list. The plates stay as they are.":""}</div>`;
+  const cpEmpty=`<div class="note" style="margin:6px 10px">${p.cpNo?`✓ Marked: no VMC child parts in this project (${esc(p.cpNo.by||"")}, ${esc(pplD(String(p.cpNo.at||"").slice(0,10)))}). The child parts plan counts as made.${ED?` <button type="button" class="btn sm" id="ppl-cpno0">Take back</button>`:""}`:`No VMC child parts in this plan yet.${ED?` Use + Add VMC child parts or ⬆ From Excel list. The plates stay as they are.<br>If this project's child parts are not machined here on the VMC (bought out or made outside): <button type="button" class="btn sm" id="ppl-cpno">No VMC child parts</button>`:""}`}</div>`;
   /* Quick fill (owner 2026-12-09 "filling this is very difficult and time taking"): every plate operation as one row to type in,
      Enter goes down, ⇣ copies the first row's value down, tick rows and set person / machine / hours / dates / Done in one go */
   if(!W.gv){let g="";try{g=localStorage.getItem("pplGV")||""}catch(e){}W.gv=/^(grid|proc|plate)$/.test(g)?g:"proc"}if(W.hv&&W.gv==="grid")W.gv="proc";const GQ=W.qf&&ED;
@@ -17348,7 +17361,8 @@ function pplWire(d){const W=pplW,p=W.p,q=x=>d.querySelector(x),stepOf=el=>{const
       const N=pplTemplateCp(p,W.v);p.cpo=1;p.plates=(p.plates||[]).filter(x=>pplIsCp(p,x));p.steps=N.steps;try{pplPdiAdd(p)}catch(e){}pplFit(p,W.v);pplSaveW("Child parts only plan made");W.tab="cp";pplDraw();requestAnimationFrame(()=>setTimeout(()=>pplCLWin(p.id,[{},{},{},{},{}]),30));toast("Child parts only plan made. Add the child parts (type them or ⬆ From Excel list).");return}
     if(id==="ppl-amac"){if((p.steps||[]).some(s=>s.g==="op"&&s.mac&&!s.done&&!s.st)&&!confirm("Pick the machine again for every plate operation not started? (Machines picked by hand are replaced.)"))return;const r=pplAutoMac(p,W.v,true);try{pplQueueApply(p)}catch(e){console.error(e)}W.dirty=true;NAV.dirty=true;pplDraw();toast(`${r.n} machine${r.n===1?"":"s"} changed${r.q?` · ${r.q} on a machine with no table size in Maintenance`:""}. Save plan to keep.`);return}
     if(id==="ppl-move"){const F=pplFore(p);let n=0;(p.steps||[]).forEach(s=>{const x=F.E.get(s.id);if(!s.done&&x&&(x.s!==s.ps||x.e!==s.pe)){s.ps=x.s;s.pe=x.e;n++}});W.dirty=true;NAV.dirty=true;pplLog(p,`Plan moved to expected dates (${n} steps, expected dispatch ${pplD(F.disp)})`);pplDraw();toast(`${n} steps moved. Save plan to keep it.`);return}
-    if(id==="ppl-cpadd"){if(W.dirty)pplSaveW("Plan saved (before adding child parts)");pplCLWin(p.id,[{},{},{},{},{}]);return}if(id==="ppl-cpout"){pplCPOut([p],`Child-parts-${p.id}-${today()}.xlsx`);return}if(id==="ppl-cpin"){if(W.dirty)pplSaveW("Plan saved (before adding child parts)");const f=q("#ppl-cpfile");if(f){f.value="";f.click()}return}
+    if(id==="ppl-cpadd"){if(W.dirty)pplSaveW("Plan saved (before adding child parts)");pplCLWin(p.id,[{},{},{},{},{}]);return}if(id==="ppl-cpout"){pplCPOut([p],`Child-parts-${p.id}-${today()}.xlsx`);return}if(id==="ppl-cpno"||id==="ppl-cpno0"){if(id==="ppl-cpno"){zAsk(`Mark ${p.id}: no VMC child parts in this project? The child parts plan then counts as made today, and it no longer shows as late.`,"Mark").then(ok=>{if(!ok||!pplW||pplW.p!==p)return;p.cpNo={at:new Date().toISOString(),by:me?me.name:""};pplSaveW("Marked: no VMC child parts");pplDraw()})}else{delete p.cpNo;pplSaveW("No VMC child parts taken back");pplDraw()}return}
+    if(id==="ppl-cpin"){if(W.dirty)pplSaveW("Plan saved (before adding child parts)");const f=q("#ppl-cpfile");if(f){f.value="";f.click()}return}
     if(id==="ppl-bomout"){pplBomOut(p);return}if(id==="ppl-bomin"){const f=q("#ppl-bomfile");if(f){f.value="";f.click()}return}
     if(id==="ppl-fit"){const n=pplFit(p,W.v);if(n<0){toast("No final data date yet. Stage 2 dates start from it.");return}try{pplQueueApply(p)}catch(e){console.error(e)}W.dirty=true;pplDraw();toast(n?`Dates of ${n} steps set from the final data date`:"Nothing to fit");return}
     if(id==="ppl-hsug"){let n=0;(p.steps||[]).forEach(s=>{if(s.g!=="op"||s.done||s.out)return;const g=pplHrsSug(p,s);if(g){s.hrs=String(g.h);n++}});W.dirty=true;NAV.dirty=true;pplLog(p,`Suggested hours used on ${n} steps`);pplDraw();toast(`${n} hours filled from earlier plans. Change any, then Save plan.`);return}
