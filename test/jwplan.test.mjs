@@ -11,7 +11,7 @@ const run = (jwins, macs, steps, M) => new Function("jwins", "macs", "steps", "M
   const today=()=>"2026-12-22",key=x=>String(x||"").toUpperCase().replace(/[^A-Z0-9]+/g," ").trim(),idx=(n,a,b)=>b(a),pplMacN=m=>m.name+" ("+m.code+")",
   pplMacFind=(n,pl)=>macs.filter(m=>pplMacN(m)===n||m.name===n),pplD=d=>d,pplDiff=(a,b)=>Math.round((Date.parse(a)-Date.parse(b))/864e5),pplW1=s=>key(String(s).split(" ")[0]),
   jwOutPend=c=>c.lines.map((l,i)=>(+l.qty||0)-((c.sent||[])[i]||0)),p2Rows=()=>steps,pplFixOn=()=>false,isRole=()=>false,has=()=>false,pplEd=()=>false,pplSee=()=>false,p2Sales=()=>false,userPlant=()=>"P1",emps=[],deals=(globalThis.__D||[]),dealKey=d=>String(d.no),pplAdd=(iso,n)=>{const d=new Date(iso+"T00:00:00Z");d.setUTCDate(d.getUTCDate()+n);return d.toISOString().slice(0,10)},
-  gdRate=(c,t)=>({rate:t==="Cooling holes"?2:t==="Counter"?50:0}),gdMinFor=()=>0;
+  gdRate=(c,t)=>({rate:t==="Cooling holes"?2:t==="Counter"?50:0}),gdMinFor=()=>0,jwpSpecAmt=()=>({v:0});
   ${src};return{rows:jwpRows(),Q:jwpQueue(),min:jwpMin,stage:jwpStage,macs:jwpMacs(),st:jwpSt,jobMin:jwpJobMin,hrs:jwpHrs,valAuto:jwpValAuto,val:jwpVal,ed:jwpEd,enq:jwpEnq}`)(jwins, macs, steps, M);
 
 const macs = [{ name: "ZONJET-15-1612", code: "M01", type: "Gun drilling", plant: "P1", dept: "GUN DRILLING" }, { name: "ENS", code: "M07", type: "Compressor", plant: "P1" },
