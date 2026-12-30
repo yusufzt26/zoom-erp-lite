@@ -139,7 +139,7 @@ console.log("jwplan machine load ok");
 assert.ok(app.includes('const JWP_FT={enq:"",dat:"",data:"gp",prog:"gp",plan:"gp",pl:"mogp",mac:"mop",done:"mo",sent:""};'));
 // owner 2026-12-30 "remove this, make by default newest first": no Promised filter, no order switch
 assert.ok(!app.includes('sel("d","Promised"') && !app.includes("data-jwpso") && !app.includes("jwpSo") && app.includes("(G[jwpV]||[]).slice().sort(nwd)"));
-assert.ok(app.includes("function jwpFit(r,q,st,t){") && app.includes("${jwpStarBar()}${jwpFlHTML(R,EQ,MS)}${body}") && app.includes("jwpMacHTML(Q,MS,ED,q,t)") && app.includes("jwpEnqHTML(pplQ,ph,jwpFl.c,jwpV===\"dat\")"));
+assert.ok(app.includes("function jwpFit(r,q,st,t){") && app.includes("${jwpStarBar()}${jwpFlHTML(R,EQ,MS)}${jwpSetHTML(MS)}${body}") && app.includes("jwpMacHTML(Q,MS,ED,q,t)") && app.includes("jwpEnqHTML(pplQ,ph,jwpFl.c,jwpV===\"dat\")"));
 assert.ok(app.includes('let jwpFl={c:"",m:"",o:"",g:"",p:""};') && app.includes("G.done.slice().sort((a,b)=>String(b.jp.done).localeCompare(String(a.jp.done))||nwd(a,b))"));
 assert.ok(app.includes('id="ppl-mlq"') && app.includes("function pplMLDim(B){"));
 {
@@ -261,3 +261,8 @@ console.log("jwplan stage tabs ok");
 // owner 2026-12-30 "remove this": no heading line above the job work plan tabs, search box in the filter row
 assert.ok(!app.includes("🔧 Job work plan · ") && app.includes('<div class="panel stack">${tabs}') && /function jwpFlHTML[\s\S]{0,1200}<input id="ppl-q"/.test(app));
 console.log("jwplan no heading ok");
+// owner 2026-12-30 "remove this": no By machine tab; print + settings in the ⚙ pop-up; an old "mac" view lands on Planned · running
+assert.ok(!app.includes('tb("mac","By machine")') && app.includes('function jwpHTML(){if(jwpV==="mac")jwpV="pl";') && app.includes('data-jwpset="1"'));
+{ const f = app.slice(app.indexOf("function jwpSetHTML("), app.indexOf("function jwpMacHTML("));
+  for (const k of ['data-jwpprint="1"', 'id="jwp-h"', 'data-jwpr="', 'data-jwpmax="', 'jwpwx']) assert.ok(f.includes(k), k); }
+console.log("jwplan by machine tab removed ok");
