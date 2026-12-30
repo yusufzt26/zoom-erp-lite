@@ -17,6 +17,7 @@ test("drag a job ON another job = just before it (same shift, other day, other m
   assert.ok(app.includes("if(bK&&m===J.fm&&d===J.fd){pplOrdBefore(m,d,J.k,bK);return}"), "same cell reorders (was: nothing)");
   assert.ok(app.includes("function jwpOrd(m,aK,bK){") && app.includes("const oc=(a,b)=>(a.o?0:1)-(b.o?0:1)"), "Plant 1 queue keeps the dragged order");
   assert.ok(app.includes("is running: a job can't go before it"), "says why a job can't move");
+  assert.ok(app.includes('${jwpBUd(it,m,ED)}</div></div>`}') && !app.includes('jwpBUd(it,"",0)'), "Plant 2 jobs on Plant 1 gun drills get ▲▼ too");
 });
 test("gdBoard keeps only Plant 1 copies", async () => {
   const { gdBoard } = await import("../netlify/ess.mjs").catch(() => ({}));
