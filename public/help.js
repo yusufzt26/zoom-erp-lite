@@ -346,7 +346,7 @@
     { id: "lv-enter", app: "erp", sec: "HR", t: "How do I enter leave for an employee who has no phone?", k: "enter leave for employee no phone manual leave hr entry",
       s: ["Open **HR > Leave & gate pass**, click **+ Enter for an employee**.", "Pick the employee, the kind, dates or times, and write the reason. Save."], next: "It is saved as approved.", go: ["lv", "#btn-lv-new", "Open Leave & gate pass"] },
     { id: "lv-bal", app: "erp", sec: "HR", t: "How do I set leave balances (CL, SL, EL)?", k: "leave balance cl sl el opening leave given yearly",
-      s: ["Open **HR > Leave & gate pass**, tab **Leave balances**.", "Type each person's CL, SL, EL for the year, or **Import Excel** them all."], next: "Taken leave is counted from approved applications.", go: ["lv", "[data-lvt=bal]", "Open Leave balances"] },
+      s: ["Open **Import old data**, pick **Leave balances**.", "Upload the Excel with code, year, CL, SL, EL (Template on the same screen)."], next: "Taken leave is counted from approved applications..", go: ["imp", "", "Open Import"] },
     { id: "ot-check", app: "erp", sec: "HR", t: "How do I check and approve overtime (OT)?", k: "overtime ot check approve extra hours punch final",
       s: ["The employee applies OT in MY ZT; the **HOD approves** it on **Leave & gate pass > ⏱️ Overtime** (or **To approve > Overtime**).", "HR opens the **Overtime check** tab: applied time is shown beside the biometric punch.", "HR enters the **final time** and saves."], next: "Only the final time is paid, at the single rate.", go: ["lv", "[data-lvt=ot]", "Open Overtime check"] },
     { id: "salary-set", app: "erp", sec: "HR", t: "How do I set an employee's salary or increment?", k: "salary set increment pay rate monthly daily wage ctc",
@@ -366,9 +366,9 @@
 
     /* ---------- QC ---------- */
     { id: "capa-raise", app: "erp", sec: "QC", img: 1, t: "How do I raise a CAPA (customer or internal complaint)?", k: "capa complaint customer complaint internal complaint rework quality ncr raise",
-      s: ["Open **QC > CAPA**, click **+ Raise CAPA**.", "Pick customer or internal complaint, the job, what went wrong, qty and photo if any. Save."], next: "QC allots it to the person responsible, who writes the RCA.", go: ["qc", "#btn-capa-new", "Open CAPA"] },
-    { id: "capa-flow", app: "erp", sec: "QC", t: "How does the CAPA / RCA process work?", k: "capa rca root cause allot approve close corrective preventive action qc",
-      s: ["Anyone raises the CAPA (**+ Raise CAPA**).", "QC clicks **Allot** and picks the person responsible and the due date.", "That person writes the **RCA** (root cause, corrective and preventive action) in the ERP or MY ZT and submits it.", "QC checks it: **Approve RCA and close**, or sends it back."], next: "The CAPA dashboard shows open, late and closed CAPAs.", go: ["qc", "", "Open CAPA"] },
+      s: ["Open **QC > CAPA**, click **+ Raise CAPA**.", "Pick customer or internal complaint, the job, what went wrong, qty and photo if any. Save."], next: "QC allots it to the person responsible, who writes the RCA. Plant 1: you allot it yourself in step 2 of the form (RCA to be written by), or later with Allot.", go: ["qc", "#btn-capa-new", "Open CAPA"] },
+    { id: "capa-flow", app: "erp", sec: "QC", t: "How does the CAPA / RCA process work?", k: "capa rca root cause allot approve close corrective preventive action qc raiser self plant 1",
+      s: ["Anyone raises the CAPA (**+ Raise CAPA**).", "QC clicks **Allot** and picks the person responsible and the due date. On Plant 1 the person who raised the CAPA does this himself, at raise or later.", "That person writes the **RCA** (root cause, corrective and preventive action) in the ERP or MY ZT and submits it.", "QC checks it: **Approve RCA and close**, or sends it back."], next: "The CAPA dashboard shows open, late and closed CAPAs.", go: ["qc", "", "Open CAPA"] },
 
     /* ---------- Maintenance (ERP) ---------- */
     { id: "mnt-report", app: "erp", sec: "Maintenance", img: 1, t: "How do I report a machine breakdown or problem?", k: "breakdown machine stopped problem repair maintenance request complaint electrical",
