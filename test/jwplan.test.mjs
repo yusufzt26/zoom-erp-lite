@@ -136,9 +136,11 @@ assert.ok(app.includes("pplLoad(pplWk,7,false,1)") && app.includes("pplLoad(pplM
 assert.ok(app.includes('if(pid==="§JW"){jwpMoveWin(') && app.includes('data-jwpml="${esc(j.jw)}"'));
 console.log("jwplan machine load ok");
 // search + filters on every Plant 1 list, newest first (owner 2026-12-22)
-assert.ok(app.includes('const JWP_FT={enq:"c",dat:"c",data:"cgpd",prog:"cgpd",plan:"cgpd",pl:"cmogpd",mac:"cmopd",done:"cmo",sent:"c"};'));
-assert.ok(app.includes("function jwpFit(r,q,st,t){") && app.includes("${jwpStarBar()}${jwpFlHTML(R,EQ,MS)}${body}") && app.includes("jwpMacHTML(Q,MS,ED,q,t)") && app.includes("jwpEnqHTML(pplQ,ph,jwpFl.c,jwpV===\"dat\")"));
-assert.ok(app.includes('let jwpFl={c:"",m:"",o:"",g:"",p:"",d:""},jwpSo="new";') && app.includes("G.done.slice().sort((a,b)=>String(b.jp.done).localeCompare(String(a.jp.done))||nwd(a,b))"));
+assert.ok(app.includes('const JWP_FT={enq:"",dat:"",data:"gp",prog:"gp",plan:"gp",pl:"mogp",mac:"mop",done:"mo",sent:""};'));
+// owner 2026-12-30 "remove this, make by default newest first": no Promised filter, no order switch
+assert.ok(!app.includes('sel("d","Promised"') && !app.includes("data-jwpso") && !app.includes("jwpSo") && app.includes("(G[jwpV]||[]).slice().sort(nwd)"));
+assert.ok(app.includes("function jwpFit(r,q,st,t){") && app.includes("${jwpStarBar()}${jwpFlHTML(R,EQ,MS)}${jwpSetHTML(MS)}${body}") && app.includes("jwpMacHTML(Q,MS,ED,q,t)") && app.includes("jwpEnqHTML(pplQ,ph,jwpFl.c,jwpV===\"dat\")"));
+assert.ok(app.includes('let jwpFl={c:"",m:"",o:"",g:"",p:""};') && app.includes("G.done.slice().sort((a,b)=>String(b.jp.done).localeCompare(String(a.jp.done))||nwd(a,b))"));
 assert.ok(app.includes('id="ppl-mlq"') && app.includes("function pplMLDim(B){"));
 {
   const fn = n => { const a = app.indexOf("function " + n + "("); let d = 0, i = app.indexOf("{", a); for (; i < app.length; i++) { if (app[i] === "{") d++; else if (app[i] === "}" && !--d) break } return app.slice(a, i + 1) };
@@ -243,3 +245,24 @@ console.log("jwplan count chips removed ok");
 }
 assert.ok(app.includes('<div id="jw-wait">${jwWaitHTML(c)}</div>') && app.includes("function jwLinkAdd(c,k)") && app.includes('data-jwplk="${id(r)}"') && app.includes("function jwpLinkAsk(v)"));
 console.log("jwplan inward link ok");
+// owner 2026-12-30 "make them look like tabs": stage strip uses the outlined .htabs look, one row (no wrap), icons hidden below 1700 px so all 9 fit
+assert.ok(app.includes('const tabs=`<div class="htabs jwpht" role="tablist" aria-label="Job stage">') && app.includes('aria-selected="${jwpV===k}"') && !app.includes(".dseg.jwptabs"));
+console.log("jwplan stage tabs ok");
+
+{ /* owner 2026-12-30: work content only in the pop-up */
+  const h = app.slice(app.indexOf("function jwpHTML("), app.indexOf("function jwpSentHTML("));
+  const k = h.indexOf("const wk=r=>"), wk = h.slice(k, h.indexOf("\n", k));
+  assert.ok(k > 0 && !/jwpHm|per piece|mm long/.test(wk), "row has no work text / estimate");
+  assert.match(wk, /data-jwpw=/);
+  assert.match(h, /Estimated time: <b>/);
+  assert.match(app, /const wk=\(\)=>"";/);
+  console.log("jwplan work content only in pop-up ok");
+}
+// owner 2026-12-30 "remove this": no heading line above the job work plan tabs, search box in the filter row
+assert.ok(!app.includes("🔧 Job work plan · ") && app.includes('<div class="panel stack">${tabs}') && /function jwpFlHTML[\s\S]{0,1200}<input id="ppl-q"/.test(app));
+console.log("jwplan no heading ok");
+// owner 2026-12-30 "remove this": no By machine tab; print + settings in the ⚙ pop-up; an old "mac" view lands on Planned · running
+assert.ok(!app.includes('tb("mac","By machine")') && app.includes('function jwpHTML(){if(jwpV==="mac")jwpV="pl";') && app.includes('data-jwpset="1"'));
+{ const f = app.slice(app.indexOf("function jwpSetHTML("), app.indexOf("function jwpMacHTML("));
+  assert.ok(!f.includes('data-jwpprint')); for (const k of ['id="jwp-h"', 'data-jwpr="', 'data-jwpmax="', 'jwpwx']) assert.ok(f.includes(k), k); }
+console.log("jwplan by machine tab removed ok");
