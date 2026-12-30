@@ -15,4 +15,6 @@ test("Projects dashboard, Sales orders and Credit notes closed for Plant 1 (owne
   assert.ok(app.includes('function pdiRows(){if(p1PgOff())return[];'),"no PDI lists/alerts for Plant 1");
   assert.ok(app.includes('const pdiDocMiss=x=>(x&&x.plant)==="P1"?[]:['),"Plant 1 challans/invoices never wait for a PDI");
   assert.ok(app.includes('${esc(v==="qc"&&p1PgOff()?"CAPA":t)}'),"menu says CAPA for Plant 1");
+  assert.ok(app.includes('if(b)b.hidden=p1||!jwpSee();const rb=$("#btn-jwd-rates");if(rb){rb.hidden=p1;'),"Job work desk: Job work plan + Rate card buttons off for Plant 1");
+  assert.ok(app.includes('<div class="cards kfit" id="jwdCards"></div>'),"Job work desk number boxes in one row on a PC (owner 2026-12-30 MAKE IT IN SINGLE LINE)");
 });
