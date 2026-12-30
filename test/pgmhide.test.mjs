@@ -24,7 +24,7 @@ assert.ok(app.includes('if(has("page.prod")&&!pgmOnly()&&!salSimple())'), "Jobs 
 assert.ok(app.includes('P.hidden=pgmOnly()||'), "Weekly backup box off");
 assert.ok(app.includes('if(pgmOnly())for(let i=T.length-1;i>=0;i--)if(PGM_PPL_OFF.includes(T[i][0]))T.splice(i,1)'), "planning tabs cut");
 assert.ok(app.includes('&&!(pgmOnly()&&k!=="cam")'), "production log: CAM programming only");
-assert.ok(app.includes('const np=pgmOnly();T.hidden=np;'), "QC: CAPA only, no PDI tab");
+assert.ok(app.includes('const np=pgmOnly()||p1PgOff();T.hidden=np;'), "QC: CAPA only, no PDI tab");
 console.log("pgmhide ok");
 // Machine load view only except planner / Admin / the machine's own department HOD (owner 2026-12-23)
 {

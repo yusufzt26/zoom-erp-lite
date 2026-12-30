@@ -44,5 +44,5 @@ console.log("ok");
  const cq = s.slice(s.indexOf("async function jwpStarCloseRfqs("));
  assert.ok(cq.includes("if(!jwpRfqOk())") && cq.includes("await jwpAskX(") && cq.includes("d.jwpCl={"));
  assert.ok(!/mark all|select all|Mark all/i.test(s), "no mark-all button");
- assert.ok(app.includes("${jwpStarBar()}${jwpFlHTML(R,EQ,MS)}${body}") && app.includes("<td>${i+1}${jwpStarJ(r)}</td>") && app.includes("<td>${i+1}${jwpStarQ(x.d)}</td>"));}
+ assert.ok(app.includes("${jwpStarBar()}${jwpFlHTML(R,EQ,MS)}${jwpSetHTML(MS)}${body}") && app.includes("<td>${i+1}${jwpStarJ(r)}</td>") && app.includes("<td>${i+1}${jwpStarQ(x.d)}</td>"));}
 console.log("jwpold stars ok");
