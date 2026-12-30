@@ -45,7 +45,7 @@ assert.equal(r.jobMin({ c: jw[0], l: jw[0].lines[0], jp: { w: { s: 650 } }, q: 2
 assert.equal(r.hrs({ c: jw[0], l: jw[0].lines[0], jp: { w: { s: 1200 } }, q: 2 }), 1);
 assert.equal(r.hrs({ c: jw[0], l: jw[0].lines[0], jp: { w: { s: 600 }, hrs: 3, hrsM: 1 }, q: 2 }), 3);
 // invoice value per piece: quoted rate, else work content x gun drilling rates, typed value wins
-assert.deepEqual(r.valAuto("A", { s: 650, c: 2 }, null), { v: 1400, src: "gun drilling rates" });
+assert.deepEqual(r.valAuto("A", { s: 650, c: 2 }, null), { v: 1400, src: "customer rates" });
 assert.equal(r.valAuto("A", { s: 650 }, { d: { no: 7, pre: "ZQ-" }, l: { rate: 2351 } }).v, 2351);
 assert.deepEqual(r.val({ c: jw[0], l: jw[0].lines[0], jp: { w: { s: 100 }, val: 999, valM: 1 } }), { v: 999, src: "typed" });
 // who changes the plan (owner 2026-12-22 "admin and HOD and sales"): the gun drilling HOD here; Store / GRN users only view
