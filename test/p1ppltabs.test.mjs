@@ -3,9 +3,9 @@
 import test from "node:test";import assert from "node:assert";import fs from "node:fs";
 const app=fs.readFileSync(new URL("../app.html",import.meta.url),"utf8");
 test("Plant 1 tabs: job work plan, next to dispatch, machine load, from Jadhavwadi, running now",()=>{
-  assert.ok(app.includes('const P1_PPL=["jwp","nxd","wkd","load","p2","run","rate"];'));
+  assert.ok(app.includes('const P1_PPL=["jwp","wkd","load","p2","run","rate"];'));
   assert.ok(app.includes('const p1Ppl=()=>!!me&&(curPlant===JWP_PL||(!curPlant&&userPlant()===JWP_PL&&!isRole("Admin","Director")));'));
-  assert.ok(app.includes('if(p1Ppl()){if(jwpSee())T.push(["nxd","🚚 Next to dispatch"]);if(gdSee())T.push(["rate","₹ Rate master"]);T.forEach(x=>{if(x[0]==="wkd")x[1]="🚚 Week\'s dispatch · "+(plantName("P2")||"Plant 2")});for(let i=T.length-1;i>=0;i--)if(!P1_PPL.includes(T[i][0]))T.splice(i,1);T.sort((x,y)=>P1_PPL.indexOf(x[0])-P1_PPL.indexOf(y[0]))}'));
+  assert.ok(app.includes('if(p1Ppl()){if(gdSee())T.push(["rate","₹ Rate master"]);T.forEach(x=>{if(x[0]==="wkd")x[1]="🚚 Week\'s dispatch · "+(plantName("P2")||"Plant 2")});for(let i=T.length-1;i>=0;i--)if(!P1_PPL.includes(T[i][0]))T.splice(i,1);T.sort((x,y)=>P1_PPL.indexOf(x[0])-P1_PPL.indexOf(y[0]))}'));
   assert.ok(app.includes('pplTab==="run"?(p1Ppl()?jwpRunHTML():jbRunHTML()):pplTab==="nxd"?jwpNxdHTML():'));
 });
 test("Next to dispatch: 15 jobs by promised date, no-date count; Running now: gun drill jobs + free machines",()=>{

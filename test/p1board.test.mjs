@@ -59,3 +59,4 @@ test("board: no empty Later boxes, one search line over all waiting jobs (owner 
 });
 test("waiting list is called Jobs to plan (owner 2026-12-30)", () => { assert.ok(app.includes(">Jobs to plan (") && !app.includes(">Jobs needing planning")); });
 test("Jobs to plan: only program ready (owner 2026-12-30)", () => { assert.ok(app.includes("W=jwpRows().filter(r=>r.jp.prog&&!r.jp.done&&!r.jp.st")); });
+test("Plant 1: no Next to dispatch tab (owner 2026-12-30 REMOVE THIS)", () => { assert.ok(!app.includes('T.push(["nxd"') && app.includes('const P1_PPL=["jwp","wkd","load","p2","run","rate"];')); });
