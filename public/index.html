@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#1d3346">
-<meta name="zt-build" content="2d9ed36dbdca">
+<meta name="zt-build" content="108ab43b2893">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/favicon.png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
@@ -6175,7 +6175,7 @@ const EMP_COLS=[
   ["note","Note",e=>`<div style="min-width:160px;white-space:normal">${esc(e.note||"")}</div>`,e=>e.note,0,0]];
 const empNarrow=()=>window.innerWidth<700;
 const empColKey=()=>"empCols:"+(empNarrow()?"ph":"pc");
-const empColsAll=()=>EMP_COLS.filter(c=>!c[6]||empSalOk());
+const empColsAll=()=>EMP_COLS.filter(c=>(!c[6]||empSalOk())&&(c[0]!=="pay"||empPoutEd()));
 function empColsOn(){const v=local.get(empColKey(),null),A=empColsAll();const on=Array.isArray(v)?A.filter(c=>v.includes(c[0])):A.filter(c=>(empNarrow()?c[5]:c[4])&&!(c[0]==="plant"&&curPlant));
   return on.some(c=>c[0]==="code")?on:[A.find(c=>c[0]==="code")].concat(on)}
 let empSort={k:"code",d:1},empFl={dept:"",desig:"",plant:"",etype:"",grp:"",miss:""},empColsOpen=false,empFxOpen=false;
@@ -6219,8 +6219,8 @@ const empRender={ld:0};
    First the Import old data > Employee master columns (EMPI_FIELDS headings, same value forms as its template) so the file uploads back;
    then read-only columns the import does not take. Every value is text, so mobile / Aadhaar / bank keep all digits. */
 const empXlOk=()=>isRole("Admin","Director")||has("emp.edit");
-function empXlRows(L){const m=today().slice(0,7),sal=empSalOk();
-  return L.map(e=>{const o={};EMPI_FIELDS.forEach(([k,l])=>{let v=e[k]==null?"":String(e[k]);
+function empXlRows(L){const m=today().slice(0,7),sal=empSalOk(),noP=!isRole("Admin","Director");
+  return L.map(e=>{const o={};EMPI_FIELDS.forEach(([k,l])=>{if(noP&&EMP_POUT.includes(k))return;let v=e[k]==null?"":String(e[k]);
       if(["doj","dob","dol"].includes(k))v=dmy(v);else if(k==="plant")v=plantName(e.plant||"P1")||e.plant||"";else if(k==="status")v=(e.status||"Active")==="Left"?"Left":"Working";
       else if(k==="pby")v=e.pby?(PBY.find(x=>x[0]===e.pby)||[,e.pby])[1]:(e.pw?"Weightage":"");else if(k==="psup")v=e.psup==="1"?"Yes":"";o[l]=v});
     o["Reports to (HOD) as set"]=e.rep||"";o["HOD used"]=empHod(e)||"";o["Shift group"]=empGrp(e);o["Own shift start"]=e.shift||"";o["Own shift end"]=e.shiftEnd||"";o["Biometric ID"]=e.bio||"";
@@ -6234,7 +6234,7 @@ async function empXlDown(){if(!empXlOk())return;if(!window.XLSX){toast("Excel to
   const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,"Employee master");
   XLSX.writeFile(wb,`Employee-master-all-details-${curPlant?plantName(curPlant)+"-":""}${today()}.xlsx`);toast(`${L.length} employees downloaded with full details. Keep this file private.`)}
 function renderEmpForm(){const F=$("#empForm");if(!F)return;F.hidden=!empF;if(!empF)return;const e=empF,ro=e.id?!has("emp.edit"):!has("emp.create"),dis=ro?" disabled":"";
-  const pRO=!empPoutEd(),inp=([k,l,t])=>{const v=e[k]==null?"":String(e[k]),id="ef-"+k,dis=ro||pRO&&EMP_POUT.includes(k)?" disabled":"";let c;
+  const pRO=!empPoutEd(),inp=([k,l,t])=>{if(pRO&&EMP_POUT.includes(k))return"";/* payout details: only the Admin / Director see them (owner 2026-12-30) */const v=e[k]==null?"":String(e[k]),id="ef-"+k,dis=ro||pRO&&EMP_POUT.includes(k)?" disabled":"";let c;
     if(t==="plant")c=`<select id="${id}"${dis}>${plantOpts(v||defPlant())}</select>`;
     else if(t==="etype")c=`<select id="${id}"${dis}>${EMP_TYPES.map(x=>`<option${x===(v||"Permanent")?" selected":""}>${esc(x)}</option>`).join("")}</select>`;
     else if(t==="gender")c=`<select id="${id}"${dis}>${["","Male","Female","Other"].map(x=>`<option value="${x}"${x===v?" selected":""}>${x||"Choose"}</option>`).join("")}</select>`;
@@ -6257,7 +6257,6 @@ function renderEmpForm(){const F=$("#empForm");if(!F)return;F.hidden=!empF;if(!e
     <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:10px">${EMP_FIELDS.map(inp).join("")}</div>
     <datalist id="empSubs">${[...new Set(["Bench",...emps.map(x=>String(x.sub||"").trim())].filter(Boolean))].map(d=>`<option value="${esc(d)}">`).join("")}</datalist>
     <datalist id="empDepts">${[...new Set([...(M.depts||[]).map(d=>d.name),...emps.map(x=>x.dept)].filter(Boolean))].map(d=>`<option value="${esc(d)}">`).join("")}</datalist>
-    ${pRO&&!ro?`<div class="note">🔒 Payout details can be changed only by the Admin or the Director.</div>`:""}
     ${e.by?`<div class="note">Added by ${esc(e.by)}${e.edBy?` · last changed by ${esc(e.edBy)}`:""}</div>`:""}
     <div class="row">${ro?"":`<button class="btn primary" type="button" id="ef-save">Save</button>`}<button class="btn" type="button" id="ef-cancel">${ro?"Close":"Cancel"}</button></div>`;
   $("#ef-cancel").onclick=()=>{empF=null;renderEmpForm();empBack()};
@@ -7156,7 +7155,7 @@ function renderSalSteps(R,by){const B=$("#salSteps");if(!B)return;if(!R||!R.leng
     ["🕘","Attendance complete","No blank working day; leave and gate passes of the month approved or rejected.",n("nomark")+lvW,`${n("nomark")?n("nomark")+" with days not marked":""}${n("nomark")&&lvW?" · ":""}${lvW?lvW+" leave waiting":""}`,"att"],
     ["⏱️","Overtime and advances cleared","Final overtime time entered; advances waiting for HR approved.",Math.max(n("otwait"),otW)+advW,`${Math.max(n("otwait"),otW)?Math.max(n("otwait"),otW)+" overtime without final time":""}${Math.max(n("otwait"),otW)&&advW?" · ":""}${advW?advW+" advance"+(advW>1?"s":"")+" waiting":""}`,"ot"],
     ["🍽️","Canteen and other deductions entered","Use ± Deductions on each employee's row below.",n("nocan"),"canteen not entered","ded"],
-    ["🎯","Payout approved by the Director","HR > Payout: the Director checks and approves the month.",n("pout"),"payout not approved","pout"],
+    ["🎯","Payout approved by the Admin","HR > Payout: the Admin checks and approves the month.",n("pout"),"payout not approved","pout"],
     ["✅","Slips checked and released","Check slips (Print all slips), enter Salary paid on, then Release slips to employees.",pls.length-rel,rel?`${rel} of ${pls.length} plant${pls.length>1?"s":""} released`:"not released yet","rel"]];
   const next=S.findIndex(x=>x[3]>0),done=S.filter(x=>!x[3]).length,open=salStepsOpen==null?done<S.length:salStepsOpen;
   B.innerHTML=`<div class="panel stack salsteps" style="gap:8px"><div class="row" style="gap:10px"><b>Month-end steps, ${esc(monName(m))}</b><span class="chip ${done===S.length?"calc":"sugg"}">${done} of ${S.length} done</span><span style="flex:1"></span><button class="btn" type="button" data-sstog>${open?"Hide steps":"Show steps"}</button></div>
@@ -7165,7 +7164,7 @@ function renderSalSteps(R,by){const B=$("#salSteps");if(!B)return;if(!R||!R.leng
   B.querySelectorAll("[data-ssgo]").forEach(b=>b.onclick=()=>{const g=b.dataset.ssgo;
     if(g==="att"){if(lvW&&!n("nomark")){lvTab="me";lvTabSet=true;show("lv")}else{attMon=m;show("att")}return}
     if(g==="ot"){if(Math.max(n("otwait"),otW)){lvTab="ot";show("lv")}else show("adv");return}
-    if(g==="pout"){show("pout");return}
+    if(g==="pout"){if(poutCan())show("pout");else toast("The Admin approves the payout of the month on HR > Payout");return}
     if(g==="rel"||g==="ded"||g==="sal"){const k=g==="sal"?"nosal":g==="ded"?"nocan":"";if(k&&by[k]){salRdOpen=k;renderSalReady(R)}const x=$("#salReady");if(x)x.scrollIntoView({behavior:"smooth",block:"start"})}})}
 function renderSalReady(R){const B=$("#salReady");if(!B)return;const H=HC();if(!H||!H.slipReady||!R.length){B.innerHTML="";const T=$("#salSteps");if(T)T.innerHTML="";return}
   const rows=R.map(x=>{const rec=salRec(x.e)||{};return{e:x.e,k:x.sl&&x.sl.old?[]:H.slipReady({emp:x.e,sal:x.s,R:x.r,sl:x.sl,adj:(rec.adj||{})[salMon],pstate:poutStateOf(x.e,salMon),pf:x.s?!!rec.pf:undefined,pfOut:!!rec.pfOut,esiOut:!!rec.esiOut})}});
@@ -7258,7 +7257,9 @@ function poutQF(B){const q=key(poutQ);B.querySelectorAll("[data-poq]").forEach(e
 const poutDir=()=>isRole("Director","Admin");
 // payout settings (Rules, live switch, start month, Show to employees): the Director or the Admin only; HR of both plants only views them (owner 2026-12-27). Server: poutSetOK in api.mjs
 const poutSetEd=pl=>!!me&&poutDir();
-const poutCan=()=>!!me&&(isRole("Admin","Director")||has("sal.view")||has("sal.edit"));
+/* the payout page (model, rules, pot, each person's figures): the Admin and the Director only (owner 2026-12-30 "HIDE PAYOUT MODEL FOR HR AND KEEP THE VIEW ONLY FOR ADMINS").
+   HR's browser gets only the live switch and each approved month's final amount per person, for payslips (api.mjs poutLite). */
+const poutCan=()=>!!me&&isRole("Admin","Director");
 const poutPlant=()=>curPlant||poutPl||(me?okPlants(me)[0]:"")||"P1";
 const poutSetRec=pl=>pouts.find(x=>x.id==="set-"+pl)||null;
 /* MY ZT payout parts show only to employees whose Payout page is on (Employee master > MY ZT pages; off for everyone by default,

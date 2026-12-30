@@ -20,7 +20,7 @@ assert.ok(!html.includes("123412341234") && !html.includes("ABCPS1234K") && !htm
 assert.ok(["pan", "aadhaar", "bank"].every((k) => EMP_COLS.find((c) => c[0] === k)[3] === null), "masked columns are not sort keys");
 // salary columns only for salary rights; filters and column chooser are on the page
 assert.ok(EMP_COLS.filter((c) => c[6]).map((c) => c[0]).join() === "salt,pfesi");
-assert.ok(app.includes('const empColsAll=()=>EMP_COLS.filter(c=>!c[6]||empSalOk());'));
+assert.ok(app.includes('const empColsAll=()=>EMP_COLS.filter(c=>(!c[6]||empSalOk())&&(c[0]!=="pay"||empPoutEd()));'));
 ["dept", "desig", "plant", "etype", "grp", "miss"].forEach((k) => assert.ok(app.includes(`data-empfl="${k}"`), k));
 assert.ok(app.includes('id="btn-emp-cols"') && app.includes('id="btn-emp-fx"'));
 console.log("emplist ok");
