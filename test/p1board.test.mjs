@@ -4,7 +4,7 @@ const app = readFileSync(new URL("../app.html", import.meta.url), "utf8"), my = 
 test("Plant 1 Machine load opens on Machines: gun drill columns + jobs needing planning", () => {
   assert.ok(app.includes('(p1Ppl()?[["b","Machines"],["d","Day"]]'), "Machines view only for Plant 1");
   assert.ok(app.includes('if(p1Ppl()&&!pplP1B){pplP1B=1;pplCalV="b"}'), "default once for Plant 1");
-  assert.ok(app.includes("function jwpBoardHTML(){") && app.includes("Jobs needing planning ("), "board + waiting list");
+  assert.ok(app.includes("function jwpBoardHTML(){") && app.includes("Jobs to plan ("), "board + waiting list");
   assert.ok(app.includes('requestAnimationFrame(()=>setTimeout(()=>{const x=document.getElementById("p1bwl")'), "waiting list after the first screen");
 });
 test("operators get the board: opj rec.b -> MY ZT + shop PC", () => {
@@ -51,5 +51,11 @@ test("tap a date line to fold / open that day (owner 2026-12-30)", () => {
 test("Plant 2 gun drilling: no machine until Plant 1 picks one (owner 2026-12-30)", () => {
   assert.ok(app.includes('<select id="dg-mac">${o.mac||s.mac?"":`<option value="" selected>– pick a gun drill –</option>`}'), "Move window starts empty");
   assert.ok(app.includes('<select id="jwpmv-m">${mac||jp.mac?"":`<option value="" selected>– pick a gun drill –</option>`}') && app.includes('if(!m){toast("Pick the gun drill");return}'));
-  assert.ok(app.includes("const P2W=p2Rows().filter(x=>x.np&&!x.s.mac&&!x.s.st&&!x.s.done)"), "board lists them under Jobs needing planning");
+  assert.ok(app.includes("const P2A=p2Rows().filter(x=>x.np&&!x.s.mac&&!x.s.st&&!x.s.done)"), "board lists them under Jobs needing planning");
 });
+test("board: no empty Later boxes, one search line over all waiting jobs (owner 2026-12-30)", () => {
+  assert.ok(app.includes('const later=!nL?"":') && !app.includes('p1bcell p1blc note'), "Later only when jobs are after the 3 days");
+  assert.ok(app.includes('<input id="p1bwq" type="search"') && app.includes("const W1=W.filter(r=>hit(") && !app.includes("with the program ready first, then program pending"), "search over all, notes gone");
+});
+test("waiting list is called Jobs to plan (owner 2026-12-30)", () => { assert.ok(app.includes(">Jobs to plan (") && !app.includes(">Jobs needing planning")); });
+test("Jobs to plan: only program ready (owner 2026-12-30)", () => { assert.ok(app.includes("W=jwpRows().filter(r=>r.jp.prog&&!r.jp.done&&!r.jp.st")); });
