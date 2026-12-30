@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#1d3346">
-<meta name="zt-build" content="2d9ed36dbdca">
+<meta name="zt-build" content="3405989bdc64">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/favicon.png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
@@ -948,6 +948,19 @@ button.btn.remindb{padding:2px 8px;font-size:12px}
 .pa-xls{position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:9999;display:flex;align-items:center;justify-content:center;padding:12px}.pa-xls-box{background:var(--panel,#fff);border-radius:10px;max-width:min(1100px,100%);max-height:92vh;width:100%;display:flex;flex-direction:column;gap:8px;padding:12px}.pa-xls-t{overflow:auto;flex:1}.pa-xls-t table{border-collapse:collapse;font-size:14px}.pa-xls-t td{border:1px solid var(--line,#ccc);padding:4px 8px;white-space:nowrap}
 /* Dashboard > Efficiency (owner 2026-12-08) */
 .dseg button:disabled{opacity:.4;cursor:default}
+/* leave calendar on Leave & gate pass > Leave (owner 2026-12-30) */
+.lvcal-bar{gap:10px;align-items:center;flex-wrap:wrap;margin:14px 0 6px}.lvcal-bar .dseg button{padding:5px 10px}.lvnone{margin:2px 0 0}
+.lvcal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));border-top:1px solid var(--line);border-left:1px solid var(--line)}
+.lvc-hd{font-size:12px;font-weight:700;color:var(--muted);padding:4px 6px;border-right:1px solid var(--line);border-bottom:1px solid var(--line);background:var(--tint)}
+.lvc-d{min-height:78px;padding:3px 4px 4px;border-right:1px solid var(--line);border-bottom:1px solid var(--line);display:flex;flex-direction:column;gap:2px;min-width:0}
+.lvc-x{background:var(--bg)}.lvc-h{background:var(--sugg-bg)}.lvc-today{box-shadow:inset 0 0 0 2px var(--accent)}
+.lvc-dt{display:flex;gap:6px;align-items:baseline;font-size:13px}.lvc-wd{display:none;color:var(--muted);font-size:12px}.lvc-c{margin-left:auto;font-size:11px;font-weight:700;color:var(--muted)}
+.lvc-hol{font-size:11px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lvc-n{display:block;font-size:12px;line-height:1.3;padding:1px 5px;border-radius:4px;background:var(--tint);color:var(--ink);border-left:3px solid var(--accent);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lvc-n i{font-style:normal;font-size:10.5px;color:var(--muted)}.lvc-SL{border-left-color:var(--warn)}.lvc-EL{border-left-color:var(--ok)}.lvc-LWP{border-left-color:var(--danger)}.lvc-CO{border-left-color:var(--muted)}
+@media (max-width:640px){.lvcal{display:block;border:0}.lvc-hd,.lvc-x,.lvc-e:not(.lvc-today):not(.lvc-h){display:none}
+  .lvc-d{min-height:0;border:1px solid var(--line);border-radius:6px;margin-bottom:6px;padding:6px 8px}.lvc-wd{display:inline}.lvc-n{white-space:normal;font-size:13px}}
+
 .dseg.pplprg{flex-wrap:wrap}.dseg.pplprg button{white-space:nowrap}
 .effbar{display:inline-block;flex:1;min-width:60px;height:11px;border-radius:6px;background:var(--line);overflow:hidden;vertical-align:middle}.effbar i{display:block;height:100%}
 .edg3{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:12px}
@@ -6895,13 +6908,36 @@ function lvDo(a,as,ok,note,called){const H=HC();if(!H||!a)return;
   if(ok){as.forEach(x=>H.approve(a,x,me.name,at));if(called&&a.hodOk){a.hodOk.call=true;a.log=(a.log||[]).concat([{st:"HOD spoke to the employee on call",by:me.name,at}])}toast(a.status==="Approved"?`${KINDL[a.kind]} LV-${a.no} approved`:`Approved as ${as.join(" and ")}; now waiting for ${H.waitingOn(a).join(" and ")}`)}
   else{a.status="Rejected";a.note=note||"";a.log=(a.log||[]).concat([{st:"Rejected",by:me.name,at,note:note||""}]);toast(`${KINDL[a.kind]} LV-${a.no} rejected`)}
   saveLv();renderLv();renderBadges()}
+/* ---------- Leave calendar (Leave tab, owner 2026-12-30: "show a calendar with names of people for approved leave, and on top approval pending
+   for the person opening it"). Approved leave (comp off too) of the people this person may see (lvSees: HR of the plant, Director, Admin,
+   the HOD for their own team), one month at a time. A person's weekly offs and the plant's holidays inside a leave are left blank, like the
+   attendance grid. One pass over the leave list per draw; the search box filters the names. Phone: a day list without empty days. */
+let lvCalM=today().slice(0,7);
+const LVCAL_T={CL:"CL",SL:"SL",EL:"EL",LWP:"Unpaid",CO:"Comp off",L:"Leave"};
+function lvCal(q){const H=HC(),m=lvCalM,d1=m+"-01",dn=m+"-"+String(H.dim(m)).padStart(2,"0"),tdy=today(),hs={},set=hrSet(),by={},fe=new Map();
+  hols.forEach(h=>{if(h&&h.date&&h.date.slice(0,7)===m&&(!h.plant||!curPlant||h.plant===curPlant))(hs[h.date]=hs[h.date]||[]).push(h)});
+  let nP=new Set();
+  for(const a of lvs){if(a.kind!=="leave"||a.status!=="Approved"||!a.from)continue;const to=a.to&&a.to>=a.from?a.to:a.from;if(to<d1||a.from>dn||!lvSees(a)||(q&&!q(a)))continue;
+    const e=empById(a.eid),pl=a.plant||(e&&e.plant)||"P1";let st=fe.get(a.eid);if(!st){st=e?H.forEmp(set,e):set;fe.set(a.eid,st)}const hd=holDates(pl);
+    for(let d=a.from<d1?d1:a.from,end=to>dn?dn:to;d<=end;d=H.addDays(d,1)){if(H.isOff(d,st,hd,pl))continue;(by[d]=by[d]||[]).push(a);nP.add(a.eid||a.name)}}
+  const chip=a=>{const t=LVCAL_T[a.type]||a.type||"";return`<span class="lvc-n lvc-${esc(a.type||"L")}" title="${esc(`LV-${a.no} · ${a.name||""}${a.dept?" · "+a.dept:""} · ${t} · ${dmy(a.from)}${a.to&&a.to!==a.from?" to "+dmy(a.to):""}${a.half?" (half day)":""}${a.reason?" · "+a.reason:""}`)}">${esc(a.name||"")}${a.half?" ½":""} <i>${esc(t)}</i></span>`};
+  const first=H.dow(d1),lead=(first+6)%7,nd=H.dim(m),cells=[];
+  for(let i=0;i<lead;i++)cells.push(`<div class="lvc-d lvc-x"></div>`);
+  for(let i=1;i<=nd;i++){const d=m+"-"+String(i).padStart(2,"0"),L=(by[d]||[]).sort((x,y)=>String(x.dept||"").localeCompare(String(y.dept||""))||String(x.name||"").localeCompare(String(y.name||""))),h=hs[d],wd=H.dow(d);
+    cells.push(`<div class="lvc-d${d===tdy?" lvc-today":""}${L.length?"":" lvc-e"}${h?" lvc-h":""}"><div class="lvc-dt"><b>${i}</b><span class="lvc-wd">${["Sun","Mon","Tue","Wed","Thu","Fri","Sat"][wd]}</span>${L.length?`<span class="lvc-c">${L.length}</span>`:""}</div>${h?`<div class="lvc-hol">🎉 ${esc(h.map(x=>x.name).join(", "))}</div>`:""}${L.map(chip).join("")}</div>`)}
+  const tn=(by[tdy]||[]).length,ms=tdy.slice(0,7)===m;
+  return`<div class="lvcal-bar row"><h3 class="sec" style="margin:0">📅 Leave calendar</h3><span class="dseg"><button type="button" data-lvcm="-1" aria-label="Previous month">‹</button><button type="button" data-lvcm="0" aria-pressed="${ms}">${esc(monName(m))}</button><button type="button" data-lvcm="1" aria-label="Next month">›</button></span>
+    <span class="note">Approved leave · ${nP.size} ${nP.size===1?"person":"people"} this month${ms?` · <b>${tn}</b> on leave today`:""}</span></div>
+    <div class="lvcal"><div class="lvc-hd">Mon</div><div class="lvc-hd">Tue</div><div class="lvc-hd">Wed</div><div class="lvc-hd">Thu</div><div class="lvc-hd">Fri</div><div class="lvc-hd">Sat</div><div class="lvc-hd">Sun</div>${cells.join("")}</div>
+    ${nP.size?"":`<div class="empty">No approved leave in ${esc(monName(m))}${q&&$("#lv-q").value?" for this search":""}.</div>`}`}
 function renderLv(){const B=$("#lvBody");if(!B)return;const H=HC();if(!H){B.innerHTML=`<div class="empty">Reload the page.</div>`;return}
   const hr=has("lv.edit")||isRole("Admin"),gate=has("gate.edit")||isRole("Admin"),mineA=lvToMe(),gt=gateToday();
   /* one tab per kind (owner 2026-12-27: leave and OT approvals were mixed; "separate tab for leave, gate pass, short leave, overtime"):
      Leave (incl. comp off), Short leave, Gate pass (to approve + today at the gate), Overtime. Each shows what waits for this person. */
   const mine=mineA.filter(a=>lvK(a)==="leave"),mineS=mineA.filter(a=>lvK(a)==="short"),mineG=mineA.filter(a=>lvK(a)==="gate"),mineO=mineA.filter(a=>lvK(a)==="ot"),otA=mineO.length||otSees()||lvAmHod();
   const gOpen=gt.filter(a=>!a.gIn).length,cnt=(l,n)=>l+(n?` (${n})`:"");
-  if(lvTab==="me"&&!mine.length&&!lvTabSet){const f=[["short",mineS],["gate",mineG],["otap",mineO]].find(x=>x[1].length);if(f)lvTab=f[0]}lvTabSet=false;
+  /* the Leave tab always has the calendar now (owner 2026-12-30), so it no longer jumps to another tab when no leave waits */
+  lvTabSet=false;
   const tabs=[["me",cnt("🌴 Leave",mine.length)],["short",cnt("⏰ Short leave",mineS.length)],["gate",cnt("🚪 Gate pass",mineG.length+gOpen)],["otap",cnt("⏱️ Overtime",mineO.length)],["all","All applications"],["ot",`Overtime check${otWait().length?` (${otWait().length})`:""}`],["co","Comp off balance"],["bal","Leave balances"]].filter(([k])=>k==="otap"?otA:k==="gate"?(gate||mineG.length||gt.length||hr||lvAmHod()):k==="ot"||k==="co"?otSees():k!=="bal"||has("lv.view")||hr);
   if(!tabs.some(x=>x[0]===lvTab))lvTab=tabs[0][0];
   $("#lvTabs").innerHTML=tabs.map(([k,l])=>`<button type="button" data-lvt="${k}" aria-pressed="${k===lvTab}">${esc(l)}</button>`).join("");$("#btn-lv-new").hidden=!hr;
@@ -6914,7 +6950,7 @@ function renderLv(){const B=$("#lvBody");if(!B)return;const H=HC();if(!H){B.inne
   if(lvTab==="ot"){otTab(B);lvQ(B);renderLvForm();return}
   if(lvTab==="co"){coTab(B,tbl);lvQ(B);renderLvForm();return}
   const apL=(L,none)=>apSum(L,lvSteps)+tbl(apMineFirst(L.filter(lvq).sort((a,b)=>String(a.from).localeCompare(String(b.from))),lvSteps))||`<div class="empty">${none}</div>`;
-  if(lvTab==="me")B.innerHTML=apL(mine,"No leave waiting for you. 👍");
+  if(lvTab==="me"){const W=mine.filter(lvq);B.innerHTML=(W.length?`<h3 class="sec" style="margin:0 0 6px">⏳ Waiting for your approval (${W.length})</h3>`+apL(mine,""):`<div class="note lvnone">${mine.length?"No leave waiting for you matches the search.":"No leave waiting for you. 👍"}</div>`)+lvCal(lvq)}
   else if(lvTab==="short")B.innerHTML=apL(mineS,"No short leave waiting for you. 👍");
   else if(lvTab==="otap")B.innerHTML=apL(mineO,"No overtime waiting for you. 👍");
   else if(lvTab==="gate"){const gs=new Set(mineG),T=gt.concat(lvs.filter(a=>a.kind==="gate"&&a.status==="Pending"&&a.from===today()&&lvSees(a)&&!gs.has(a))).filter(lvq);
@@ -7107,6 +7143,7 @@ function renderLvForm(){const F=$("#lvForm");if(!F)return;F.hidden=!lvF;if(!lvF)
       /* the same overtime twice (owner 2026-12-29): refused when it overlaps a pending or approved overtime of this employee; another time the same day is fine */
       if(f.kind==="ot"){const H=HC(),x=H.otClash(a,lvs);if(x){toast(H.otClashMsg(x,e.name));return}a.mins=H.otApplied(a)}}
     lvs.unshift(a);saveLv();lvF=null;lvTab="all";renderLv();toast(`${KINDL[a.kind]} LV-${a.no} saved`)}}
+$("#lvBody").addEventListener("click",ev=>{const cm=ev.target.closest("[data-lvcm]");if(cm){const v=+cm.dataset.lvcm;lvCalM=v?HC().addMon(lvCalM,v):today().slice(0,7);renderLv();return}});
 $("#lvBody").addEventListener("click",ev=>{const d=ev.target.dataset,a=x=>lvs.find(r=>String(r.no)===String(x)),now=()=>{const t=new Date();return String(t.getHours()).padStart(2,"0")+":"+String(t.getMinutes()).padStart(2,"0")};
   if(d.lvok){const r=a(d.lvok);if(r)lvDo(r,lvAs(r),true);return}
   if(d.lvno){const r=a(d.lvno);if(!r)return;const n=prompt(`Reject ${KINDL[r.kind]} LV-${r.no} of ${r.name}? Reason (the employee sees it):`,"");if(n===null)return;lvDo(r,[],false,n.trim());return}
