@@ -30,9 +30,19 @@ const COLLS = new Set(["reqs", "saved", "grns", "pays", "rgps", "slips", "delete
 // kzimg: kaizen photos are never sent in /api/sync (too big); the page fetches each one from /api/kzimg.
 // mrimg: maintenance request photos, the same way (/api/mrimg); written only through /api/mrimg and the phone app, never through sync.
 const PRIVATE = { sal: { view: "sal.view", edit: "sal.edit", msg: "Only HR or the Admin can change salaries" }, adv: { view: "adv.view", edit: "adv.edit", hod: true, msg: "Only HR, the Admin or the employee's HOD can change a salary advance" }, fb: { view: "fb.view", edit: "fb.edit", msg: "Only HR, the Director or the Admin can see feedback" },
-  // payout: HR of the plant, the Director and the Admin see it; only the Director (and the Admin) change or approve it (owner 2026-12-03).
-  // Its settings (Rules, live switch, Show to employees) too: HR of both plants only views them (owner 2026-12-27), poutSetOK
-  pout: { view: "sal.view", edit: "pout.none", dir: true, msg: "Only the Director can change or approve the payout" } };
+  // payout: only the Admin and the Director see and change it (owner 2026-12-30 "HIDE PAYOUT MODEL FOR HR AND KEEP THE VIEW ONLY FOR ADMINS";
+  // HR of the plant viewed it 2026-12-03..30). HR (sal.view / sal.edit) gets a cut-down copy for payslips only: poutLite.
+  pout: { view: "pout.none", edit: "pout.none", dir: true, msg: "Only the Admin or the Director can change or approve the payout" } };
+// what HR's browser gets of a payout record, so payslips carry the approved payout: the live switch and its first month ("set-<plant>"),
+// and each approved month's final amount per person ("<plant>-<month>" ok.per {eid:{a}}). No rules, figures, pot, weightage, estimate or ± reasons.
+export function poutLite(r) {
+  const id = String(r.id || ""), d = r.data; if (!d || r.deleted) return null;
+  let m = /^set-(.+)$/.exec(id); if (m) return { plant: d.plant || m[1], live: !!d.live, ...(d.from ? { from: d.from } : {}) };
+  m = /^(.+)-(\d{4}-\d{2})$/.exec(id); if (!m || /^est-/.test(id)) return null;
+  const o = { plant: d.plant || m[1] }; if (d.ok && d.ok.per && typeof d.ok.per === "object") { const per = {};
+    for (const [k, v] of Object.entries(d.ok.per)) per[k] = { a: Math.max(0, Math.round(+(v && v.a) || 0)) }; o.ok = { per }; }
+  return o;
+}
 // HR records (employees, cash book, attendance, leave, salary, advances, kaizen, feedback, notices, holidays): only the Admin may delete them
 // Daily production log: entry is a user right per log (gundrill / VMC / CAM) and per plant (owner 2026-12-03: "we can assign it to any user", "diffrent for both plant").
 // Older rights (production create/edit, salary edit) still allow it. Someone still on their job's default rights (no rights ticked) is not checked here, as before.
@@ -768,7 +778,9 @@ async function pushApi(me, m, req, url) {
 async function hideRows(rows, me) {
   if (!rows.some((r) => PRIVATE[r.coll])) return rows;
   const u = await profile(me); const pl = (r) => (r.data && r.data.plant) || "P1";
-  return rows.map((r) => (PRIVATE[r.coll] && !hrHasIn(u, PRIVATE[r.coll].view, pl(r)) && !hrHasIn(u, PRIVATE[r.coll].edit, pl(r)) && !(PRIVATE[r.coll].hod && r.data && r.data.hod === me) && !(PRIVATE[r.coll].dir && u && u.role === "Director") && !(r.coll === "adv" && r.data && (u && u.role === "Director" || ["Approved", "Paid", "Closed"].includes(r.data.status) && acctIn(u, pl(r)))) ? { ...r, data: null, deleted: true } : r));
+  const poutPl = (r) => (r.data && r.data.plant) || (/^(?:set-)?(P\d+)/.exec(String(r.id || "")) || [])[1] || "P1";
+  const boss = u && (u.role === "Admin" || u.role === "Director");
+  return rows.map((r) => (r.coll === "pout" && !boss ? ((hrHasIn(u, "sal.view", poutPl(r)) || hrHasIn(u, "sal.edit", poutPl(r))) && poutLite(r) ? { ...r, data: poutLite(r) } : { ...r, data: null, deleted: true }) : PRIVATE[r.coll] && !hrHasIn(u, PRIVATE[r.coll].view, pl(r)) && !hrHasIn(u, PRIVATE[r.coll].edit, pl(r)) && !(PRIVATE[r.coll].hod && r.data && r.data.hod === me) && !(PRIVATE[r.coll].dir && u && u.role === "Director") && !(r.coll === "adv" && r.data && (u && u.role === "Director" || ["Approved", "Paid", "Closed"].includes(r.data.status) && acctIn(u, pl(r)))) ? { ...r, data: null, deleted: true } : r));
 }
 // changes after $1 for the regular check (p=1). A record of at least $3 bytes (stored size) that the browser had at $1 comes as base (rev of
 // that version) + patch (top-level fields now different) + apatch (a list field that is a list in both: its new length n and only the
