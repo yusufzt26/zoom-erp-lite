@@ -2,7 +2,7 @@
 import test from "node:test";import assert from "node:assert";import { readFileSync } from "node:fs";
 const app = readFileSync(new URL("../app.html", import.meta.url), "utf8"), my = readFileSync(new URL("../public/my.html", import.meta.url), "utf8"), fl = readFileSync(new URL("../public/floor.html", import.meta.url), "utf8"), ess = readFileSync(new URL("../netlify/ess.mjs", import.meta.url), "utf8");
 test("Plant 1 Machine load opens on Machines: gun drill columns + jobs needing planning", () => {
-  assert.ok(app.includes('(p1Ppl()?[["b","Machines"],["d","Day"]]'), "Machines view only for Plant 1");
+  assert.ok(app.includes('pplMvSeg=()=>`${p1Ppl()?"":'), "no view switch for Plant 1");
   assert.ok(app.includes('if(p1Ppl()&&!pplP1B){pplP1B=1;pplCalV="b"}'), "default once for Plant 1");
   assert.ok(app.includes("function jwpBoardHTML(){") && app.includes("Jobs to plan ("), "board + waiting list");
   assert.ok(app.includes('requestAnimationFrame(()=>setTimeout(()=>{const x=document.getElementById("p1bwl")'), "waiting list after the first screen");
@@ -24,8 +24,8 @@ test("running jobs stand out (owner 2026-12-30)", () => {
   assert.ok(my.includes(".gdc.r{background:var(--ok-solid,#16794a)") && fl.includes(".gdc.r{background:var(--ok-solid,#16794a)"));
 });
 test("Plant 1 Machine load: no Week / Month; Day has Tomorrow (owner 2026-12-30)", () => {
-  assert.ok(app.includes('(p1Ppl()?[["b","Machines"],["d","Day"]]:[["d","Day"],["w","Week"],["m","Month"]])'));
-  assert.ok(app.includes('if(p1Ppl()&&pplTab==="load"&&(pplCalV==="m"||(pplCalV==="w"&&!pplOpV)))pplCalV="b";') && app.includes('id="ppl-p1op"'), "old Week/Month -> Machines, operator plan kept");
+  assert.ok(app.includes('[["d","Day"],["w","Week"],["m","Month"]].map('));
+  assert.ok(app.includes('if(p1Ppl()&&pplTab==="load"&&pplCalV!=="b"){pplCalV="b";pplOpV=false}') && app.includes('id="ppl-p1op"'), "old Week/Month/Day -> Machines, operator plan kept");
   assert.ok(app.includes('data-pplday="t1"') && app.includes('if(dd.dataset.pplday==="t1"){pplDay=pplAdd(today(),1)'));
 });
 test("no Jadhavwadi jobs strip for Plant 1", () => { assert.ok(app.includes('function p2Link(){if(!p2See()||p1Ppl())return"";')); });
@@ -40,7 +40,7 @@ test("gdBoard keeps only Plant 1 copies", async () => {
   assert.equal(gdBoard({ plant: "P1", b: [{ m: "M01", no: 1, n: 2, J: [{ c: "A" }] }] }).L[0].m, "M01");
 });
 test("Machines board by day: Today / Tomorrow / Day after tomorrow + Later, operators the same (owner 2026-12-30)", () => {
-  assert.ok(app.includes('const D3=[t,pplAdd(t,1),pplAdd(t,2)],DL=["Today","Tomorrow","Day after tomorrow"]') && app.includes('data-ppldrop="${esc(m)}|${d}" data-p1bdrop="1"'), "a drop cell per machine and day");
+  assert.ok(app.includes('D3=[t,pplAdd(t,1),pplAdd(t,2)],DL=["Today","Tomorrow","Day after tomorrow"]') && app.includes('data-ppldrop="${esc(m)}|${d}" data-p1bdrop="1"'), "a drop cell per machine and day");
   assert.ok(app.includes("function jwpBDay(m,d,aK)") && app.includes("if(d){jwpBDay(m,d,J.k);return}"), "drop in a day moves the job to that day");
   assert.ok(app.includes("data-p1blater") && app.includes("o={r:it.run?1:0,d:dOf(it)}"), "Later row + day on the operators' copy");
   assert.ok(my.includes('["Today","Tomorrow","Day after tomorrow","Later"]') && fl.includes('["Today","Tomorrow","Day after tomorrow","Later"]'));
@@ -66,4 +66,8 @@ test("Plant 1: no Week's dispatch / Running now tabs; hold reason on the board c
 });
 test("Plant 1 Day: no Today / Tomorrow buttons, opens on today (owner 2026-12-30)", () => {
   assert.ok(app.includes('${p1Ppl()?"":`<button class="btn" type="button" data-pplday="0"') && app.includes("if(p1Ppl())pplDay=t0"));
+});
+test("Plant 1: no Day page; print + weekly operator plan on the Machines page, shift operators per day (owner 2026-12-30)", () => {
+  assert.ok(app.includes('id="ppl-dprint" title="Print the gun drill plan sheet') && app.includes("function jwpOpWkHTML()") && app.includes("${jwpOpOpen?jwpOpWkHTML():\"\"}"));
+  assert.ok(app.includes("OPS=pplShOps(D3,M,SH0,pplSet())") && app.includes('data-pplprd="1"') && app.includes('id="ppl-prd"'));
 });
