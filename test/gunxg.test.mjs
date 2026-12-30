@@ -54,7 +54,7 @@ assert.ok(app.includes("if(r.mac&&r.mac!==s.mac&&pplXGok(p,s))"), "hours Excel u
   assert.deepEqual(r.map(x => [x.s.id, !!x.np, x.tp, x.md]), [["b", true, "P1", "GUN DRILLING"], ["c", false, "P1", "GUN DRILLING"]]);
   assert.equal(r[0].prev.id, "a");
 }
-assert.ok(app.includes('if(x.np)return["Plant 1 to pick machine","pl-a"];'));
+assert.ok(app.includes('if(x.np)return s.gpr?["Plant 1 to pick machine","pl-a"]:["Program pending","pl-n"];'));
 // clean start (owner 2026-12-28 "remove all preplanned machine ... keep machine board blank"): once per plan, waiting steps only, old machine kept
 {
   const g = cut("const PPL_GCLR_D=", "\nsetTimeout(()=>{try{pplGunClear()}");
