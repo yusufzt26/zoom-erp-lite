@@ -228,12 +228,9 @@ console.log("jwplan data received ok");
 { const z = app.match(/\.acbox\{position:fixed;z-index:(\d+)/), all = [...app.matchAll(/z-index:(\d+)/g)].map(m => +m[1]);
   assert.ok(z && +z[1] > Math.max(...all.filter(n => n !== +z[1])), "acbox z-index must be the highest"); }
 
-// owner 2026-12-29 "make it clickable": every count chip opens its list, Planned / Running / Late cut the Planned · running tab, no search or filters so the numbers agree
-assert.ok(app.includes('const JWP_KC={enq:["enq"],dat:["dat"],data:["data"],prog:["prog"],plan:["plan"],planned:["pl","planned"],running:["pl","running"],late:["pl","late"],done:["done"],sentun:["sent"]};'));
-assert.ok(app.includes('jwpFl={c:"",m:"",o:"",g:"",p:"",d:""};pplQ="";jwpEqF="";if(k==="sentun")jwpSentF="un"'));
-assert.ok(app.includes('kfOk=r=>jwpKF==="planned"?!r.jp.st:jwpKF==="running"?!!r.jp.st:true') && app.includes('.filter(r=>fit(r)&&(jwpV!=="pl"||kfOk(r)))'));
-assert.equal((app.match(/\$\{kp\([^)]*,"(enq|dat|data|prog|plan|planned|running|late|done|sentun)"\)\}/g) || []).length, 10);
-console.log("jwplan count chips ok");
+// owner 2026-12-30 "REMOVE THIS": the count chip row above the stage tabs is gone; the tabs keep their counts
+assert.ok(!app.includes("jwpkc") && !app.includes("JWP_KC") && !app.includes("RFQ, no material yet\""));
+console.log("jwplan count chips removed ok");
 // owner 2026-12-29: the inward line is connected to its waiting job (l.rfq / l.rfqI); a saved link wins over the part-name match
 {
   globalThis.__D = [{ no: 1022, plant: "P1", stage: "Enquiry", date: "2026-12-22", cust: "DIVINE", jwData: "2026-12-21", jwDue: "2027-01-05", lines: [{ desc: "CAVITY PLATE", qty: 2 }] },
