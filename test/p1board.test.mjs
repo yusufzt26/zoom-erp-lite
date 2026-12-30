@@ -64,3 +64,6 @@ test("Plant 1: no Week's dispatch / Running now tabs; hold reason on the board c
   assert.ok(app.includes('const P1_PPL=["jwp","load","p2","rate"];'));
   assert.ok(app.includes('p1brun">${jp.ph?"⏸ ON HOLD"+(jp.ph.why?') && app.includes('p1brun">${s.ph?"⏸ ON HOLD"+(s.ph.why?'));
 });
+test("Plant 1 Day: no Today / Tomorrow buttons, opens on today (owner 2026-12-30)", () => {
+  assert.ok(app.includes('${p1Ppl()?"":`<button class="btn" type="button" data-pplday="0"') && app.includes("if(p1Ppl())pplDay=t0"));
+});
