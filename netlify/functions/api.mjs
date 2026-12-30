@@ -156,6 +156,9 @@ function canGst(u) { const r = Array.isArray(u.rights) ? u.rights : null; if (r 
 const PROJ_ROLES = ["Sales", "Admin"];
 function canProjects(u) { const r = Array.isArray(u.rights) ? u.rights : null; if (r && r.includes("v2")) return ["proj.create", "proj.edit", "proj.delete", "mast.edit"].some((k) => r.includes(k)); return PROJ_ROLES.includes(u.role) || (!!r && (r.includes("page.mast") || r.includes("sales.edit"))); }
 
+// customer drilling rates (Masters gdRates): the Director or anyone with sales.edit in a plant, as gdCustEd / gdRateEdit in the app
+export function canGdRates(u) { return !!u && (u.role === "Admin" || u.role === "Director" || ["P1", "P2"].some((pl) => hrHasIn(u, "sales.edit", pl))); }
+
 async function auth(req) {
   const h = req.headers.get("authorization") || ""; const t = h.startsWith("Bearer ") ? h.slice(7) : "";
   if (!t) return null;
@@ -1018,10 +1021,12 @@ export default async (req, context) => {
         if ((PRIVATE[coll] || coll === "plog") && reqDelBlocked(c)) { results.push({ coll, id, error: coll === "plog" ? PLOG_MSG : PRIVATE[coll].msg }); continue; }
         if (reqDelBlocked(c)) { results.push({ coll, id, error: "Only the requester or department head (before a PO is made) or the admin can delete a purchase request" }); continue; }
         if (coll === "masters" && !admin) {
-          // Non-admins with project rights may change only the projects (Job Nos.) list; everything else is kept as stored.
+          // Non-admins with project rights may change only the projects (Job Nos.) list, and Sales / the Director only the Plant 1
+          // customer drilling rates (gdRates, owner 2026-12-30: rates typed by Sales were refused here); everything else is kept as stored.
           const u = await profile(me); const cur = await mastersDoc();
-          if (!u || !cur || c.deleted || id !== "_" || !canProjects(u) || !Array.isArray(c.data?.projects)) { results.push({ coll, id, error: "Only the admin can change masters and users" }); continue; }
-          c.data = { ...cur, projects: c.data.projects.slice(0, 5000) }; c.isNew = false;
+          const pj = !!u && canProjects(u) && Array.isArray(c.data?.projects), gd = !!u && canGdRates(u) && Array.isArray(c.data?.gdRates);
+          if (!u || !cur || c.deleted || id !== "_" || !(pj || gd)) { results.push({ coll, id, error: "Only the admin can change masters and users" }); continue; }
+          c.data = { ...cur, ...(pj ? { projects: c.data.projects.slice(0, 5000) } : {}), ...(gd ? { gdRates: c.data.gdRates.slice(0, 5000) } : {}) }; c.isNew = false;
         }
         // a users list with no Admin would lock everyone out of Users & rights: keep the person saving it as Admin
         if (coll === "masters" && admin && !c.deleted && c.data && typeof c.data === "object" && !anyAdmin(c.data)) c.data = withAdmin(c.data, me);
