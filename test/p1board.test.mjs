@@ -29,6 +29,10 @@ test("Plant 1 Machine load: no Week / Month; Day has Tomorrow (owner 2026-12-30)
   assert.ok(app.includes('data-pplday="t1"') && app.includes('if(dd.dataset.pplday==="t1"){pplDay=pplAdd(today(),1)'));
 });
 test("no Jadhavwadi jobs strip for Plant 1", () => { assert.ok(app.includes('function p2Link(){if(!p2See()||p1Ppl())return"";')); });
+test("Plant 1 lists show machine names in full (owner 2026-12-30)", () => {
+  assert.ok(app.includes('ltT([["Machine","wrapc"],["Customer / project","wrapc"]') && app.includes("table.lt td.wrapc{white-space:normal!important"));
+  assert.ok(app.includes("const jwpMacL=n=>"), "pick lists show the number first");
+});
 test("gdBoard keeps only Plant 1 copies", async () => {
   const { gdBoard } = await import("../netlify/ess.mjs").catch(() => ({}));
   if (!gdBoard) return;
