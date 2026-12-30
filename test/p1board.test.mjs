@@ -51,7 +51,7 @@ test("tap a date line to fold / open that day (owner 2026-12-30)", () => {
 test("Plant 2 gun drilling: no machine until Plant 1 picks one (owner 2026-12-30)", () => {
   assert.ok(app.includes('<select id="dg-mac">${o.mac||s.mac?"":`<option value="" selected>– pick a gun drill –</option>`}'), "Move window starts empty");
   assert.ok(app.includes('<select id="jwpmv-m">${mac||jp.mac?"":`<option value="" selected>– pick a gun drill –</option>`}') && app.includes('if(!m){toast("Pick the gun drill");return}'));
-  assert.ok(app.includes("const P2A=p2Rows().filter(x=>x.np&&!x.s.mac&&!x.s.st&&!x.s.done)"), "board lists them under Jobs needing planning");
+  assert.ok(app.includes("const P2A=p2Rows().filter(x=>x.np&&!x.s.mac&&!x.s.st&&!x.s.done&&x.s.gpr)"), "board lists them under Jobs needing planning");
 });
 test("board: no empty Later boxes, one search line over all waiting jobs (owner 2026-12-30)", () => {
   assert.ok(app.includes('const later=!nL?"":') && !app.includes('p1bcell p1blc note'), "Later only when jobs are after the 3 days");
@@ -70,4 +70,7 @@ test("Plant 1 Day: no Today / Tomorrow buttons, opens on today (owner 2026-12-30
 test("Plant 1: no Day page; print + weekly operator plan on the Machines page, shift operators per day (owner 2026-12-30)", () => {
   assert.ok(app.includes('id="ppl-dprint" title="Print the gun drill plan sheet') && app.includes("function jwpOpWkHTML()") && app.includes("${jwpOpOpen?jwpOpWkHTML():\"\"}"));
   assert.ok(app.includes("OPS=pplShOps(D3,M,SH0,pplSet())") && app.includes('data-pplprd="1"') && app.includes('id="ppl-prd"'));
+});
+test("Plant 2 gun drilling: Program ready tick (owner 2026-12-30 option B)", () => {
+  assert.ok(app.includes("function pplGprSet(pid,sid,on)") && app.includes('pplXG(p,s)&&!s.done?pplGprBox(p,s):""') && app.includes('pplTab==="board"?pplGprList()+pplBoard()'));
 });
