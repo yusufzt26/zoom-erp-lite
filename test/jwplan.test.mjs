@@ -11,7 +11,7 @@ const run = (jwins, macs, steps, M) => new Function("jwins", "macs", "steps", "M
   const today=()=>"2026-12-22",key=x=>String(x||"").toUpperCase().replace(/[^A-Z0-9]+/g," ").trim(),idx=(n,a,b)=>b(a),pplMacN=m=>m.name+" ("+m.code+")",
   pplMacFind=(n,pl)=>macs.filter(m=>pplMacN(m)===n||m.name===n),pplD=d=>d,pplDiff=(a,b)=>Math.round((Date.parse(a)-Date.parse(b))/864e5),pplW1=s=>key(String(s).split(" ")[0]),
   jwOutPend=c=>c.lines.map((l,i)=>(+l.qty||0)-((c.sent||[])[i]||0)),p2Rows=()=>steps,pplFixOn=()=>false,isRole=()=>false,has=()=>false,pplEd=()=>false,pplSee=()=>false,p2Sales=()=>false,userPlant=()=>"P1",emps=[],deals=(globalThis.__D||[]),dealKey=d=>String(d.no),pplAdd=(iso,n)=>{const d=new Date(iso+"T00:00:00Z");d.setUTCDate(d.getUTCDate()+n);return d.toISOString().slice(0,10)},
-  gdRate=(c,t)=>({rate:t==="Cooling holes"?2:t==="Counter"?50:0}),gdMinFor=()=>0;
+  gdRate=(c,t)=>({rate:t==="Cooling holes"?2:t==="Counter"?50:0}),gdMinFor=()=>0,jwpSpecAmt=()=>({v:0});
   ${src};return{rows:jwpRows(),Q:jwpQueue(),min:jwpMin,stage:jwpStage,macs:jwpMacs(),st:jwpSt,jobMin:jwpJobMin,hrs:jwpHrs,valAuto:jwpValAuto,val:jwpVal,ed:jwpEd,enq:jwpEnq}`)(jwins, macs, steps, M);
 
 const macs = [{ name: "ZONJET-15-1612", code: "M01", type: "Gun drilling", plant: "P1", dept: "GUN DRILLING" }, { name: "ENS", code: "M07", type: "Compressor", plant: "P1" },
@@ -45,7 +45,7 @@ assert.equal(r.jobMin({ c: jw[0], l: jw[0].lines[0], jp: { w: { s: 650 } }, q: 2
 assert.equal(r.hrs({ c: jw[0], l: jw[0].lines[0], jp: { w: { s: 1200 } }, q: 2 }), 1);
 assert.equal(r.hrs({ c: jw[0], l: jw[0].lines[0], jp: { w: { s: 600 }, hrs: 3, hrsM: 1 }, q: 2 }), 3);
 // invoice value per piece: quoted rate, else work content x gun drilling rates, typed value wins
-assert.deepEqual(r.valAuto("A", { s: 650, c: 2 }, null), { v: 1400, src: "gun drilling rates" });
+assert.deepEqual(r.valAuto("A", { s: 650, c: 2 }, null), { v: 1400, src: "customer rates" });
 assert.equal(r.valAuto("A", { s: 650 }, { d: { no: 7, pre: "ZQ-" }, l: { rate: 2351 } }).v, 2351);
 assert.deepEqual(r.val({ c: jw[0], l: jw[0].lines[0], jp: { w: { s: 100 }, val: 999, valM: 1 } }), { v: 999, src: "typed" });
 // who changes the plan (owner 2026-12-22 "admin and HOD and sales"): the gun drilling HOD here; Store / GRN users only view
@@ -228,12 +228,9 @@ console.log("jwplan data received ok");
 { const z = app.match(/\.acbox\{position:fixed;z-index:(\d+)/), all = [...app.matchAll(/z-index:(\d+)/g)].map(m => +m[1]);
   assert.ok(z && +z[1] > Math.max(...all.filter(n => n !== +z[1])), "acbox z-index must be the highest"); }
 
-// owner 2026-12-29 "make it clickable": every count chip opens its list, Planned / Running / Late cut the Planned · running tab, no search or filters so the numbers agree
-assert.ok(app.includes('const JWP_KC={enq:["enq"],dat:["dat"],data:["data"],prog:["prog"],plan:["plan"],planned:["pl","planned"],running:["pl","running"],late:["pl","late"],done:["done"],sentun:["sent"]};'));
-assert.ok(app.includes('jwpFl={c:"",m:"",o:"",g:"",p:"",d:""};pplQ="";jwpEqF="";if(k==="sentun")jwpSentF="un"'));
-assert.ok(app.includes('kfOk=r=>jwpKF==="planned"?!r.jp.st:jwpKF==="running"?!!r.jp.st:true') && app.includes('.filter(r=>fit(r)&&(jwpV!=="pl"||kfOk(r)))'));
-assert.equal((app.match(/\$\{kp\([^)]*,"(enq|dat|data|prog|plan|planned|running|late|done|sentun)"\)\}/g) || []).length, 10);
-console.log("jwplan count chips ok");
+// owner 2026-12-30 "REMOVE THIS": the count chip row above the stage tabs is gone; the tabs keep their counts
+assert.ok(!app.includes("jwpkc") && !app.includes("JWP_KC") && !app.includes("RFQ, no material yet\""));
+console.log("jwplan count chips removed ok");
 // owner 2026-12-29: the inward line is connected to its waiting job (l.rfq / l.rfqI); a saved link wins over the part-name match
 {
   globalThis.__D = [{ no: 1022, plant: "P1", stage: "Enquiry", date: "2026-12-22", cust: "DIVINE", jwData: "2026-12-21", jwDue: "2027-01-05", lines: [{ desc: "CAVITY PLATE", qty: 2 }] },

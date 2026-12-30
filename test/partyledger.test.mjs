@@ -35,7 +35,7 @@ const k1 = [...L.rows.values()][1]; v = ledgerView(k1, "2026-04-01", "2026-12-09
 // the page
 assert.ok(app.includes('<section id="view-pled"'), "Party ledger page");
 assert.ok(app.includes('(v==="pled"?pledCan():false)'), "page rights");
-assert.ok(/Accounts:\["acct","pled"/.test(app), "menu: right after Accounts");
+assert.ok(/Accounts:\["acct","rcv","pled"/.test(app), "menu: right after Accounts");
 assert.ok(app.includes('api("tally/ledger")') && app.includes("tally/ledger?id="), "one party at a time from the server");
 assert.ok((app.match(/data-pledgo="\$\{esc\((vendSel|csSel)\)\}"/g) || []).length === 3, "Full ledger buttons on Vendor payments and both customer statement views");
 assert.ok(app.includes("docPartyLedger=withDocPlant(docPartyLedger"), "printed ledger uses the company header");
