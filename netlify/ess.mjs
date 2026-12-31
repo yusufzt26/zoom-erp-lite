@@ -297,6 +297,10 @@ export function poutOf(set, rec, eid, m) {
 }
 // the running month's expected payout of one employee (pout "est-<plant>-<month>", kept by the ERP while the Director has it open):
 // only when the Director turned "Show each employee their expected payout" on, only the caller's own row, only the month it is for
+// the plant's sales reached that month's sales target (pout "est-<plant>-<month>"): the month, or "" (no figures go to MY ZT or the ERP)
+// the Friday that starts the dispatch week of t (Fri->Thu), moved by k days
+export function wkdA(t, k = 0) { const d = new Date(t + "T00:00:00Z"); d.setUTCDate(d.getUTCDate() - (d.getUTCDay() + 2) % 7 + k); return d.toISOString().slice(0, 10); }
+export function saleHit(est, m) { return est && est.m === m && +est.tgt > 0 && +est.sold >= +est.tgt ? m : ""; }
 export function pestOf(set, est, eid, m) {
   if (!set || !set.est || !est || est.m !== m || !est.per || !est.per[eid]) return null;
   const q = est.per[eid], n = (v) => (v == null || v === "" || !isFinite(+v) ? null : Math.max(0, Math.round(+v)));
@@ -462,6 +466,31 @@ export function essApi(ctx) {
 
   // Week's dispatch (owner 2026-12-12): this week's list fixed in the Friday meeting, for the MY ZT card. Project numbers only, never customer or value.
   // Week = Friday to Thursday (record id = the Friday). Each project: committed day, Part B actual dispatch, the step holding it, whether this employee has an open step on it.
+  // target hit celebration (owner 2026-12-31 "every user must see it at least once"): this and last month's sales target, last week's dispatch
+  // list all ready (this week's comes in wkd); MY ZT shows each once per phone, also when the person opens the app days later
+  async function hitsFor(e) {
+    const pl = e.plant || "P1", m = todayIST().slice(0, 7), pm = HRC.addMon(m, -1);
+    const [a, b, w] = await Promise.all([one("pout", "est-" + pl + "-" + m), one("pout", "est-" + pl + "-" + pm), pl === "P1" ? null : wkdHitFor(e, wkdA(todayIST(), -7)).catch(() => null)]);
+    return { sale: [saleHit(a, m), saleHit(b, pm)].filter(Boolean), wkd: w };
+  }
+  // one week's list (Friday a) all ready: { a, n }, else null; same rules as wkdFor (only "Ready for dispatch" ticked by a person, this plant's projects)
+  async function wkdHitFor(e, a) {
+    const w = await one("wkd", a); if (!w || !Array.isArray(w.items) || !w.items.length) return null;
+    const L = w.items.filter((it) => it && !it.rm), nos = L.map((it) => String(it.no || "").toUpperCase()), pl = e.plant || "P1";
+    if (!nos.length) return null;
+    const [J, P] = await Promise.all([
+      q("SELECT upper(id) AS id, data->>'plant' AS plant FROM records WHERE coll='jobs' AND NOT deleted AND upper(id)=ANY($1)", [nos]),
+      q("SELECT upper(id) AS id, data->'steps' AS steps FROM records WHERE coll='plans' AND NOT deleted AND upper(id)=ANY($1)", [nos]),
+    ]);
+    const JB = new Map(J.map((r) => [r.id, r])), PB = new Map(P.map((r) => [r.id, r]));
+    let n = 0, ok = true;
+    L.forEach((it) => {
+      const no = String(it.no || "").toUpperCase(), j = JB.get(no), p = PB.get(no); if (j && j.plant && j.plant !== pl) return;
+      let act = ""; if (p) (p.steps || []).forEach((s) => { if (s && s.done && s.doneBy !== "Sheet import" && /^ready for dispatch/i.test(s.op || "")) { const d = String(s.done).slice(0, 10); if (!act || d < act) act = d; } });
+      if (act && act < a) return; if (!act) { if (!it.add) ok = false; return; } n++;
+    });
+    return ok && n ? { a, n } : null;
+  }
   async function wkdFor(e) {
     const t = todayIST(), d = new Date(t + "T00:00:00Z"); d.setUTCDate(d.getUTCDate() - (d.getUTCDay() + 2) % 7); const a = d.toISOString().slice(0, 10);
     let w = await one("wkd", a);
@@ -756,6 +785,8 @@ export function essApi(ctx) {
       hols: hols.map((x) => x.data).filter((h) => h && (!h.plant || h.plant === pl)).sort((a, b) => String(a.date).localeCompare(String(b.date))),
       sal: payOn ? salFor(sal, m) : null, paid: payOn ? paidOf(sal, m) : null, paidList: !payOn ? [] : Object.keys((sal && sal.paid) || {}).filter((k) => /^\d{4}-\d{2}$/.test(k)).sort().reverse().slice(0, 36).map((k) => ({ m: k, ...paidOf(sal, k) })), ded: payOn && sal ? { pf: !!sal.pf, esic: !!sal.esic, pt: !!sal.pt, pfOut: !!sal.pfOut, esiOut: !!sal.esiOut } : null, adj: payOn && adj && Object.keys(adj).length ? adj : null, pout: pv, pest: P.pout ? pestOf(pset, pest, String(e.id), m) : null, poutTab: P.pout, poutOn: P.pout ? { est: !!(pset && pset.est), live: !!(pset && pset.live) } : null, ctc: payOn && sal && +sal.ctc > 0 ? Math.round(+sal.ctc) : 0, gender: e.gender || "",
       pg: P,
+      // celebration on MY ZT Home (owner 2026-12-31): only whether the plant's monthly sales target (typed on HR > Payout) is reached, never the amounts
+      hit: await hitsFor(e),
       // salary slip from ERP data only (owner 2026-12-05): trainee, canteen Yes, payout state and the paid date, for the slip's rules and "missing" marks
       slipx: payOn ? { tr: HRC.isTrainee(e), can: HRC.canYes(e), ps: HRC.poutState(pset, prec, m), pd: HRC.payDtOf(set || {}, pl, m) } : null,
       advs: P.adv ? adv.map((x) => x.data) : [], gfor: P.adv ? gadv.map((x) => guarFor(x.data)).filter(Boolean) : [], kz: P.kz ? kz.map((x) => x.data) : [], steps: stepsMap(stp), stepsPh: stepsPhone(stp),
