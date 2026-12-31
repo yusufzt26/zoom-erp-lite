@@ -266,3 +266,6 @@ assert.ok(!app.includes('tb("mac","By machine")') && app.includes('function jwpH
 { const f = app.slice(app.indexOf("function jwpSetHTML("), app.indexOf("function jwpMacHTML("));
   assert.ok(!f.includes('data-jwpprint')); for (const k of ['id="jwp-h"', 'data-jwpr="', 'data-jwpmax="', 'jwpwx']) assert.ok(f.includes(k), k); }
 console.log("jwplan by machine tab removed ok");
+// owner 2026-12-31 "make it double line and keep in single row": name line + count line, 8 columns on PC
+assert.ok(app.includes('class="jwpt2"') && app.includes(".htabs.jwpht{display:grid;grid-template-columns:repeat(8,minmax(0,1fr))"));
+console.log("jwplan two-line tabs ok");
