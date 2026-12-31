@@ -22,7 +22,7 @@ import { pcaApi } from "../pcact.mjs";
 import { helpApi } from "../help.mjs";
 import { REMIND_COLLS, remindAlerts, remindCheck } from "../remind.mjs";
 import { doOwner } from "../claude-do.mjs";
-import { essApi, hrHas, hrHasIn, acctIn, todayIST, imgOk, MRIMG_RE, mrImgId, FBIMG_RE, isShopPc } from "../ess.mjs";
+import { essApi, saleHit, hrHas, hrHasIn, acctIn, todayIST, imgOk, MRIMG_RE, mrImgId, FBIMG_RE, isShopPc } from "../ess.mjs";
 
 const COLLS = new Set(["reqs", "saved", "grns", "pays", "rgps", "slips", "deletedPOs", "suppliers", "rates", "bins", "masters", "costing", "items", "customers", "deals", "fups", "sorders", "dchallans", "invoices", "jobs", "dnotes", "cnotes", "obills", "bank", "jwins", "tallymap", "tallyout", "cash", "emps", "macs", "mreqs", "pms", "capa", "att", "leaves", "lvbal", "hols", "hrset", "sal", "adv", "kz", "kzimg", "fb", "ntc", "pcr", "pout", "plog", "plans", "plset", "stask", "wkd", "opj", "cdraft"]);
 // salary rates: sent to and saved by HR / Admin / Director only (sal.view / sal.edit), never to everyone's browser
@@ -35,6 +35,7 @@ const PRIVATE = { sal: { view: "sal.view", edit: "sal.edit", msg: "Only HR or th
   pout: { view: "pout.none", edit: "pout.none", dir: true, msg: "Only the Admin or the Director can change or approve the payout" } };
 // what HR's browser gets of a payout record, so payslips carry the approved payout: the live switch and its first month ("set-<plant>"),
 // and each approved month's final amount per person ("<plant>-<month>" ok.per {eid:{a}}). No rules, figures, pot, weightage, estimate or ± reasons.
+export function estLite(r) { const d = r.data || {}, m = String(d.m || (/(\d{4}-\d{2})$/.exec(String(r.id || "")) || [])[1] || ""); return { plant: d.plant || (/^est-(P\d+)/.exec(String(r.id || "")) || [])[1] || "P1", m, hit: saleHit({ ...d, m }, m) }; }
 export function poutLite(r) {
   const id = String(r.id || ""), d = r.data; if (!d || r.deleted) return null;
   let m = /^set-(.+)$/.exec(id); if (m) return { plant: d.plant || m[1], live: !!d.live, ...(d.from ? { from: d.from } : {}) };
@@ -780,7 +781,8 @@ async function hideRows(rows, me) {
   const u = await profile(me); const pl = (r) => (r.data && r.data.plant) || "P1";
   const poutPl = (r) => (r.data && r.data.plant) || (/^(?:set-)?(P\d+)/.exec(String(r.id || "")) || [])[1] || "P1";
   const boss = u && (u.role === "Admin" || u.role === "Director");
-  return rows.map((r) => (r.coll === "pout" && !boss ? ((hrHasIn(u, "sal.view", poutPl(r)) || hrHasIn(u, "sal.edit", poutPl(r))) && poutLite(r) ? { ...r, data: poutLite(r) } : { ...r, data: null, deleted: true }) : PRIVATE[r.coll] && !hrHasIn(u, PRIVATE[r.coll].view, pl(r)) && !hrHasIn(u, PRIVATE[r.coll].edit, pl(r)) && !(PRIVATE[r.coll].hod && r.data && r.data.hod === me) && !(PRIVATE[r.coll].dir && u && u.role === "Director") && !(r.coll === "adv" && r.data && (u && u.role === "Director" || ["Approved", "Paid", "Closed"].includes(r.data.status) && acctIn(u, pl(r)))) ? { ...r, data: null, deleted: true } : r));
+  // the running month's estimate: everyone else gets only whether the sales target is reached (ERP Home celebration, owner 2026-12-31)
+  return rows.map((r) => (r.coll === "pout" && !boss && /^est-/.test(String(r.id || "")) && r.data && !r.deleted ? { ...r, data: estLite(r) } : r.coll === "pout" && !boss ? ((hrHasIn(u, "sal.view", poutPl(r)) || hrHasIn(u, "sal.edit", poutPl(r))) && poutLite(r) ? { ...r, data: poutLite(r) } : { ...r, data: null, deleted: true }) : PRIVATE[r.coll] && !hrHasIn(u, PRIVATE[r.coll].view, pl(r)) && !hrHasIn(u, PRIVATE[r.coll].edit, pl(r)) && !(PRIVATE[r.coll].hod && r.data && r.data.hod === me) && !(PRIVATE[r.coll].dir && u && u.role === "Director") && !(r.coll === "adv" && r.data && (u && u.role === "Director" || ["Approved", "Paid", "Closed"].includes(r.data.status) && acctIn(u, pl(r)))) ? { ...r, data: null, deleted: true } : r));
 }
 // changes after $1 for the regular check (p=1). A record of at least $3 bytes (stored size) that the browser had at $1 comes as base (rev of
 // that version) + patch (top-level fields now different) + apatch (a list field that is a list in both: its new length n and only the
