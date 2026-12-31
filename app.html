@@ -2722,6 +2722,30 @@ window.addEventListener("popstate",e=>{const g=e.state&&e.state.ztG;if(g&&g>=NAV
   NAV.armed=false;if(!navBack()){try{history.back()}catch(e){}return} /* nowhere to go back to: let the phone leave the app as before */
   navSync()});
 $("#backBtn").onclick=()=>{if(NAV.armed&&history.state&&history.state.ztG===NAV.seq)history.back();else{navBack();navSync()}};
+/* Escape (owner 2026-12-31: "when press escape the pop window should close and back side window should be displayed"): closes only the top pop-up window,
+   or the form that pops up over its list, the same way its own Close / Back does (asks first if typing is not saved). The window or list behind it stays.
+   It never changes the page. A suggestion list, menu or Excel-grid selection that is open takes the first Escape itself.
+   Windows that close on Escape by themselves are left to it: the top window is noted before the key reaches anything, and only if it is still open afterwards is it closed here. */
+const ESC={top:null,busy:false};
+function escTarget(){if(document.body.classList.contains("menu-open")||setIsOpen()||(typeof amOpen!=="undefined"&&amOpen))return null;
+  const L=navLayers();if(L.length)return{el:L[L.length-1],k:"layer"};
+  const f=navForm();if(f)return{el:f,k:"form"};
+  const v=navCur(),V=$("#view-"+v);if(FPOP_VIEWS.includes(v)&&V&&V.classList.contains("fpop")&&!V.dataset.fpmin)return{el:V,k:"view"};
+  return null}
+const escOpen=t=>t.el.isConnected&&!t.el.hidden&&!t.el.classList.contains("mmin")&&!t.el.dataset.fpmin&&(t.k!=="view"||navCur()===t.el.id.slice(5))&&(t.k!=="layer"||navLayers().includes(t.el));
+function escClose(t){
+  if(t.k==="layer"){if(t.el.dataset.ztDirty&&!confirm(NAV_ASK))return;navCloseLayer(t.el)}
+  else if(t.k==="form"){if(navDirty()&&!confirm(NAV_ASK))return;if(navCloseEl(t.el)){NAV.dirty=false;t.el._ztOpenAt=0}}
+  else navBack();
+  navSync()}
+addEventListener("keydown",e=>{if(e.key!=="Escape"||ESC.busy)return;const t=ESC.top=e.isComposing?null:escTarget();
+  /* the cursor is still in a window behind the top one (e.g. a cell of the plan window that opened a step window): that window's own Escape would close the wrong one */
+  const x=e.target;if(!t||!x||!x.closest||t.el.contains(x))return;const back=x.closest("body>.modal,body>.helpdlg,body>.mr-big,.jwpwm,.fpop,"+NAV_FORMS.join(","));
+  if(!back||back===t.el||t.el.contains(back)||(AC.box&&!AC.box.hidden))return;
+  e.preventDefault();e.stopImmediatePropagation();ESC.top=null;ESC.busy=true;try{escClose(t)}finally{ESC.busy=false}},true);
+addEventListener("keydown",e=>{if(e.key!=="Escape"||ESC.busy)return;const t=ESC.top;ESC.top=null;
+  if(!t||e.defaultPrevented||(e.target&&e.target.id==="gsQ")||!escOpen(t))return;
+  e.preventDefault();ESC.busy=true;try{escClose(t)}finally{ESC.busy=false}});
 /* typing in a form or window marks it not saved (search boxes and filters do not) */
 const navTyped=e=>{const t=e.target;if(t&&t.matches&&t.matches("input,select,textarea"))t._ztTyped=true;if(!t||!t.matches||!t.matches("input,select,textarea")||t.type==="search"||t.matches(".prj,.per")||/^(search|filter|find|type a few)/i.test(t.placeholder||"")||t.closest("header.bar,#helpDlg,.mnav,.updbox"))return;
   const m=t.closest("body>.modal");if(m){m.dataset.ztDirty=1;return}if(t.closest("main"))NAV.dirty=true};
@@ -5756,7 +5780,7 @@ document.addEventListener("keydown",e=>{const p=gPos(e.target);if(!p)return;cons
   const mv=(nr,nc)=>{if(!gCell(g,nr,nc))return false;const t=e.target,id=t.id;let G=g;t.blur();if(!t.isConnected){const n=id&&document.getElementById(id),q=n&&gPos(n);if(!q)return false;G=q.g}
     const el=gCell(G,nr,nc);if(el){el.focus();if(el.tagName==="INPUT"||el.tagName==="TEXTAREA")try{el.select()}catch(_){}}return!!el};
   if(e.key==="F2"){gEdit=true;try{const L=e.target.value.length;e.target.setSelectionRange(L,L)}catch(_){}e.preventDefault();return}
-  if(e.key==="Escape"){gSel=null;gPaint();return}
+  if(e.key==="Escape"){if(gSel&&(gSel.ar!==gSel.r||gSel.ac!==gSel.c))e.preventDefault(); /* a block of cells was picked: this Escape only clears it, the window stays */gSel=null;gPaint();return}
   const sel=e.target.tagName==="SELECT";
   if(e.shiftKey&&AR.includes(e.key)&&(!gEdit||e.key==="ArrowUp"||e.key==="ArrowDown")){e.preventDefault();
     if(!gSel||gSel.g!==g)gSel={g,ar:r,ac:c,r,c};const nr=gSel.r+(e.key==="ArrowDown")-(e.key==="ArrowUp"),nc=gSel.c+(e.key==="ArrowRight")-(e.key==="ArrowLeft");if(gCell(g,nr,nc)){gSel.r=nr;gSel.c=nc;gPaint();gShow(gCell(g,nr,nc))}return}
