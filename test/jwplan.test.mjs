@@ -269,3 +269,6 @@ console.log("jwplan by machine tab removed ok");
 // owner 2026-12-31 "make it double line and keep in single row": name line + count line, 8 columns on PC
 assert.ok(app.includes('class="jwpt2"') && app.includes(".htabs.jwpht{display:grid;grid-template-columns:repeat(8,minmax(0,1fr))"));
 console.log("jwplan two-line tabs ok");
+// owner 2026-12-31 "it is taking by default this text in filter, search and filter to blank"
+assert.ok(app.includes('jwpOpen=b.dataset.jwpml;pplQ="";renderPpl()') && !app.includes("pplQ=jwLbl(F.c)") && app.includes('if(v==="ppl"&&curV()!=="ppl")pplFresh();') && app.includes("if(pplTab!==tb.dataset.pplt)pplFresh();"));
+console.log("jwplan search blank ok");
