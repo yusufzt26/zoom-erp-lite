@@ -7295,6 +7295,7 @@ $("#btn-sal-imp").onclick=()=>{hrFileKind="sal";$("#hr-file").click()};$("#btn-s
    pout (private like salaries: HR of the plant, the Director and the Admin see it; only the Director and the Admin change it or approve it):
      "set-P1"      settings of a plant { plant, pct, pmin, pmax, infl, cpp, ipp, dir, supCut, gap, rule: p1 | p2, live, from }
      "P1-2026-10"  a month { plant, m, sale, cogs, pct, ctc, tw (blank = worked out by the ERP), chg: { eid: { a, why, by, at } },
+                   adj: [ { n, k: "s" sales | "p" purchase, a: ± ₹ } ] that month's adjustments (owner 2026-12-31, typed each month, blank by default),
                    ok: { by, at, tot, per: { eid: { a, s, p } } } } (ok = the Director's approval: the amounts that go on payslips)
    It runs beside the Google Sheets: payslips keep the sheet's payout (salary import) until "Use on payslips" is switched on from a month;
    then an approved month's amount goes on the payslip and MY ZT shows each employee their own amount, score and attendance points.
@@ -7325,6 +7326,11 @@ const poutSetOf=pl=>HC().poutSet(poutSetRec(pl),pl);
    settings (pout "set-P1" .fx), kept by whoever may save the settings; their total is added to the purchases (COGS) of every month */
 const poutFx=pl=>((poutSetRec(pl)||{}).fx||[]).filter(x=>x&&+x.a>0);
 const poutFxTot=pl=>Math.round(poutFx(pl).reduce((a,x)=>a+(+x.a||0),0));
+/* the month's adjustments (owner 2026-12-31: "adjustments, which can be purchase or sales ... plus or minus", "entered manually every month,
+   by default blank"): lines { n, k, a } on the month record (pout "P1-2026-12" .adj); a Sales line is added to that month's sales,
+   a Purchase line to that month's purchases (COGS); a minus amount takes off. A new month starts with none */
+const poutAdjL=(pl,m,k)=>(((poutRec(pl,m)||{}).adj)||[]).filter(x=>x&&+x.a&&(k==null||(x.k==="s"?"s":"p")===k));
+const poutAdjTot=(pl,m,k)=>Math.round(poutAdjL(pl,m,k).reduce((a,x)=>a+(+x.a||0),0));
 const poutRec=(pl,m)=>pouts.find(x=>x.id===pl+"-"+m)||null;
 const POUT_BY={"":"Weightage",prod:"Production",vmc:"VMC hours",cam:"CAM hours"};
 /* the approved amount that goes on the payslip, once the Director has switched payslips over (null: the sheet's payout stays) */
@@ -7439,8 +7445,8 @@ function poutAuto(pl,m){const H=HC(),who=plogWho(pl),SC=H.plogScores(plogs,m,pl,
   /* the plant is set for the register (owner 2026-12-21: a Plant 1 employee saw "₹0 sales so far" in MY ZT): gstRegRows keeps only the header plant's documents,
      so with Plant 2 picked at the top Plant 1's estimate was saved with no sales (and the other way round) */
   const reg=(k,mm)=>{const nm=plantName(pl);return Math.round(withPlant(pl,()=>gstRegRows(k,mm)).filter(r=>!nm||r.Plant===nm).reduce((a,r)=>a+(+r["Taxable value"]||0),0))},cm=(()=>{const x=(poutRec(pl,m)||{}).cogsM;return/^\d{4}-\d{2}$/.test(x||"")?x:poutMonBefore(m)})();
-  const cogsErp=reg("pur",cm),fix=poutFxTot(pl); // purchases = ERP purchase register + the plant's monthly fixed expenses
-  return{people,SC,naRule,ctc:Math.round(ctc),ctcN,ctcReg,ctcFull:Math.round(ctcFull),sale:reg("sales",m),cogs:cogsErp+fix,cogsErp,fix,cogsMon:cm}}
+  const cogsErp=reg("pur",cm),fix=poutFxTot(pl),saleErp=reg("sales",m),sadj=poutAdjTot(pl,m,"s"),padj=poutAdjTot(pl,m,"p"); // purchases = ERP purchase register + the plant's monthly fixed expenses + the month's Purchase adjustments; sales = ERP sales register + the month's Sales adjustments
+  return{people,SC,naRule,ctc:Math.round(ctc),ctcN,ctcReg,ctcFull:Math.round(ctcFull),sale:saleErp+sadj,saleErp,sadj,cogs:cogsErp+fix+padj,cogsErp,fix,padj,cogsMon:cm}}
 /* Plant 2 VMC / CAM staff (owner 2026-12-06): paid the regular way (weightage × days) until the Director switches the group to machine hours
    in the final step of the month, once the production and efficiency data are entered (pout month record .hrs {vmc:1,cam:1}) */
 const poutHrs=r=>({vmc:!!(r&&r.hrs&&r.hrs.vmc),cam:!!(r&&r.hrs&&r.hrs.cam)});
@@ -7501,9 +7507,10 @@ const poutNear=(a,b)=>Math.abs(a-b)<=Math.max(50,0.05*Math.abs(b));
 function poutCard(pl,m){const C=poutCalc(pl,m),T=C.R.pot,S=C.S,r=C.r,dir=poutDir(),live=S.live&&(!S.from||m>=S.from),swOn=!!S.est,swEd=poutSetEd(pl),cur=today().slice(0,7);
   const hasSh=C.sheet>0,F=poutFcast(pl,m),FE=F?F.per:{},fc=v=>v==null?"–":fmt0(v),pn=esc(plantName(pl)||pl);
   const box=(k,lbl,auto,hint,o)=>{o=o||{};const typed=!(r[k]===""||r[k]==null);return`<div style="min-width:0"><label class="note" style="display:block;font-weight:600">${lbl}</label>${dir?`<input type="number" id="po-${k}-${pl}" value="${typed?esc(r[k]):""}" placeholder="${esc(o.ph!=null?o.ph:fmt0(auto))}"${o.min!=null?` min="${o.min}" max="${o.max}" step="0.05"`:""} aria-label="${esc(lbl)} ${pn}" style="width:100%;font-weight:700;font-size:16px;border:2px solid #0e6e8c;background:var(--b-f4fbfd,#f4fbfd);text-align:right">`:`<div style="font-weight:700;font-size:16px">${o.show}</div>`}<div class="note" style="font-size:11px">${hint}</div></div>`};
-  const cogsLbl=`Purchase (COGS) ₹`,cogsH=`of ${dir?`<input type="month" id="po-cogsM-${pl}" value="${esc(C.A.cogsMon)}" aria-label="Month of purchases to take" title="Which month's purchases this payout takes (usually the month before)" style="width:auto;padding:0 2px;font-size:11px;min-height:0;height:auto">`:esc(monName(C.A.cogsMon))} · ERP purchases: ${inr0(C.A.cogsErp)}${C.A.fix?`<br><span title="${esc(poutFx(pl).map(x=>`${x.n||"Expense"}: ${inr0(x.a)}`).join("\n"))}">+ fixed expenses: ${inr0(C.A.fix)} = ${inr0(C.A.cogs)}</span>`:""}`;
+  const cogsLbl=`Purchase (COGS) ₹`,cogsH=`of ${dir?`<input type="month" id="po-cogsM-${pl}" value="${esc(C.A.cogsMon)}" aria-label="Month of purchases to take" title="Which month's purchases this payout takes (usually the month before)" style="width:auto;padding:0 2px;font-size:11px;min-height:0;height:auto">`:esc(monName(C.A.cogsMon))} · ERP purchases: ${inr0(C.A.cogsErp)}${C.A.fix?`<br><span title="${esc(poutFx(pl).map(x=>`${x.n||"Expense"}: ${inr0(x.a)}`).join("\n"))}">+ fixed expenses: ${inr0(C.A.fix)}${C.A.padj?"":` = ${inr0(C.A.cogs)}`}</span>`:""}${C.A.padj?`<br>${poutAdjTxt(pl,m,"p",C.A.padj,C.A.cogs)}`:""}`;
+  const saleH=`ERP invoices: ${inr0(C.A.saleErp)}${C.A.sadj?`<br>${poutAdjTxt(pl,m,"s",C.A.sadj,C.A.sale)}`:""}`;
   const ins=`<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px">
-    ${box("sale","Sales ₹",C.A.sale,`ERP invoices: ${inr0(C.A.sale)}`,{show:inr0(T.sale)})}${box("cogs",cogsLbl,C.A.cogs,cogsH,{show:inr0(T.cogs)})}
+    ${box("sale","Sales ₹",C.A.sale,saleH,{show:inr0(T.sale)})}${box("cogs",cogsLbl,C.A.cogs,cogsH,{show:inr0(T.cogs)})}
     ${box("ctc","CTC salary ₹",C.A.ctc,`ERP salary: ${inr0(C.A.ctc)}`,{show:inr0(T.ctc)})}${box("pct",`Budget % (${S.pmin} to ${S.pmax})`,S.pct,`usually ${S.pct}%`,{ph:S.pct,min:S.pmin,max:S.pmax,show:T.pct+"%"})}</div>
     ${dir?`<div class="row" style="gap:8px"><input id="po-why-${pl}" value="${esc(r.fwhy||"")}" placeholder="Reason, needed when Sales, Purchase or CTC is typed" aria-label="Reason for the typed figures" style="flex:1;min-width:200px"><button class="btn primary" type="button" data-posave="${pl}">Save</button></div>`:r.fwhy?`<div class="note">Reason: ${esc(r.fwhy)}</div>`:""}`;
   const st=(l,v,o)=>`<div style="flex:1;min-width:96px;background:${o?"#0e6e8c":"var(--bg,#f2f5f7)"};color:${o?"#fff":"inherit"};border-radius:8px;padding:6px 8px;text-align:center;font-size:12px">${l}<b style="display:block;font-size:${o?18:15}px">${v}</b>${o||""}</div>`,ar=x=>`<span style="align-self:center;color:#8796a0">${x}</span>`;
@@ -7579,15 +7586,27 @@ function poutSaveFig(pl,m){const S=poutSetOf(pl),g=k=>{const el=$("#po-"+k+"-"+p
   poutPut(pl,m,Object.assign(o,{fwhy:why,flog}));toast("Figures saved"+(poutRec(pl,m).ok?"":". Approve the payout when it is right"))}
 /* lines each plant starts with, amounts left for HR to fill (owner 2026-12-21: "Dg hiring, Rent, electricity, Cash expenses and other expenses are fixed expenses presently") */
 const POUT_FX0=["DG hiring","Rent","Electricity","Cash expenses","Other expenses"];
+/* "± adjustments: ₹X = total" under the Sales / Purchase box, lines in the tool tip */
+const poutAdjTxt=(pl,m,k,t,tot)=>`<span title="${esc(poutAdjL(pl,m,k).map(x=>`${x.n||"Adjustment"}: ${+x.a<0?"−":"+"}${inr0(Math.abs(x.a))}`).join("\n"))}" style="color:${t<0?"var(--danger)":"var(--ok)"}">${t<0?"−":"+"} adjustments: ${inr0(Math.abs(t))}</span> = ${inr0(tot)}`;
+const poutAdjSign=v=>`${v<0?"−":"+"}${inr0(Math.abs(v))}`;
+const poutAdjTotTxt=L=>{const t=k=>L.filter(x=>(x.k==="s"?"s":"p")===k).reduce((a,x)=>a+(+x.a||0),0),s=t("s"),p=t("p");
+  return s||p?[s?`Sales ${poutAdjSign(s)}`:"",p?`Purchase ${poutAdjSign(p)}`:""].filter(Boolean).join(" · ")+" this month":"No adjustments this month"};
+const poutAdjRow=ed=>x=>`<div class="row zrow" style="gap:6px;flex-wrap:nowrap"><input data-padn value="${esc(x.n||"")}" placeholder="e.g. Invoice billed next month" aria-label="Adjustment name" style="flex:1;min-width:0"${ed?"":" disabled"}><select data-padk data-nocb aria-label="Adjustment: Sales or Purchase" title="Sales: added to the month's sales. Purchase: added to the month's purchases (COGS)" style="width:120px"${ed?"":" disabled"}><option value="s"${x.k==="p"?"":" selected"}>Sales</option><option value="p"${x.k==="p"?" selected":""}>Purchase</option></select><input type="number" data-pada value="${+x.a?esc(x.a):""}" placeholder="± ₹" aria-label="Amount, plus or minus" title="Plus adds, minus (e.g. −50000) takes off" style="width:130px;text-align:right"${ed?"":" disabled"}>${ed?`<button class="btn" type="button" data-padel aria-label="Remove adjustment" title="Remove adjustment">×</button>`:""}</div>`;
+const poutAdjRead=()=>[...document.querySelectorAll("#ps-adj .zrow")].map(r=>({n:r.querySelector("[data-padn]").value.trim(),k:r.querySelector("[data-padk]").value==="p"?"p":"s",a:Math.round(+r.querySelector("[data-pada]").value||0)})).filter(x=>x.n||x.a);
 const poutFxTotTxt=t=>t?`Total ${inr0(t)} a month, added to the purchases`:"No fixed expenses: the payout takes only the ERP purchases";
 const poutFxRow=ed=>x=>`<div class="row zrow" style="gap:6px;flex-wrap:nowrap"><input data-pfxn value="${esc(x.n||"")}" placeholder="e.g. Rent" aria-label="Expense name" style="flex:1;min-width:0"${ed?"":" disabled"}><input type="number" data-pfxa value="${+x.a>0?esc(x.a):""}" min="0" placeholder="₹ a month" aria-label="Amount a month" style="width:130px;text-align:right"${ed?"":" disabled"}>${ed?`<button class="btn" type="button" data-pfxdel aria-label="Remove expense" title="Remove expense">×</button>`:""}</div>`;
 /* lines typed in the settings form; a line with no name and no amount is left out */
 const poutFxRead=()=>[...document.querySelectorAll("#ps-fx .zrow")].map(r=>({n:r.querySelector("[data-pfxn]").value.trim(),a:Math.max(0,Math.round(+r.querySelector("[data-pfxa]").value||0))})).filter(x=>x.n||x.a);
 function renderPoutForm(){const F=$("#poutForm");if(!F)return;F.hidden=!poutF;if(!poutF)return;const pl=poutF.pl||poutPlant(),dir=poutDir();
-  if(poutF.set){const dir=poutSetEd(pl),S=Object.assign({},poutSetOf(pl),poutF.rule?{rule:poutF.rule}:{}),num=(k,l,o)=>`<label>${l}<input type="number" id="ps-${k}" value="${esc(S[k])}" min="0" step="${(o||{}).st||1}" style="width:100px"${dir?"":" disabled"}></label>`;
+  if(poutF.set){const dir=poutSetEd(pl),S=Object.assign({},poutSetOf(pl),poutF.rule?{rule:poutF.rule}:{}),num=(k,l,o)=>`<label style="display:flex;flex-direction:column;gap:3px;margin:0">${l}<input type="number" id="ps-${k}" value="${esc(S[k])}" min="0" step="${(o||{}).st||1}" style="width:100%"${dir?"":" disabled"}></label>`,
+      /* owner 2026-12-31 "rearrange this correctly": boxes in even columns, label above each box, related boxes under one heading */
+      grp=(h,inner)=>`<div class="stack" style="gap:6px;min-width:0"><b class="note" style="font-weight:700;text-transform:uppercase;font-size:11px;letter-spacing:.03em">${h}</b><div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px 10px;align-items:end">${inner}</div></div>`;
     F.innerHTML=`<h2 class="sec" style="margin:0">Payout settings: ${esc(plantName(pl)||pl)}</h2>
-      <div class="row" style="gap:10px;flex-wrap:wrap"><label>Worked out the way of<select id="ps-rule"${dir?"":" disabled"}><option value="p1"${S.rule==="p1"?" selected":""}>Plant 1 sheet (operators by production)</option><option value="p2"${S.rule==="p2"?" selected":""}>Plant 2 sheet (VMC and CAM by hours)</option></select></label>${num("pct","Budget % (usual)",{st:0.05})}${num("pmin","lowest %",{st:0.05})}${num("pmax","highest %",{st:0.05})}${num("infl","Inflation % of CTC",{st:0.5})}${num("cpp","CPP % of left over")}${num("ipp","IPP % of left over")}</div>
-      <div class="row" style="gap:10px;flex-wrap:wrap">${S.rule==="p1"?num("dir","Operators' share of the pot %")+num("supCut","Supervisor-operator gives up %"):num("gap","VMC/CAM: less this % of the gap to the top")}</div>
+      <div class="panel stack" style="gap:12px">
+        <label style="display:flex;flex-direction:column;gap:3px;margin:0;max-width:420px">Worked out the way of<select id="ps-rule"${dir?"":" disabled"}><option value="p1"${S.rule==="p1"?" selected":""}>Plant 1 sheet (operators by production)</option><option value="p2"${S.rule==="p2"?" selected":""}>Plant 2 sheet (VMC and CAM by hours)</option></select></label>
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,440px),1fr));gap:14px 22px">${grp("Salary budget",num("pct","Budget % (usual)",{st:0.05})+num("pmin","Lowest %",{st:0.05})+num("pmax","Highest %",{st:0.05}))}
+        ${grp("Pot",num("infl","Inflation % of CTC",{st:0.5})+num("cpp","CPP % of left over")+num("ipp","IPP % of left over"))}
+        ${grp(S.rule==="p1"?"Operators (Plant 1 way)":"VMC and CAM (Plant 2 way)",S.rule==="p1"?num("dir","Operators' share of the pot %")+num("supCut","Supervisor-operator gives up %"):num("gap","Less this % of the gap to the top"))}</div></div>
       <div class="panel stack" style="background:var(--bg,#f6f8fa)"><label style="display:flex;flex-direction:row;align-items:center;gap:6px"><input type="checkbox" id="ps-live" style="width:auto"${S.live?" checked":""}${dir?"":" disabled"}> <b>Use the ERP payout on payslips and MY ZT</b></label><label>From month<input type="month" id="ps-from" value="${esc(S.from||"")}" style="width:auto"${dir?"":" disabled"}></label>
         <div class="note" style="white-space:normal">Off: the ERP works the payout out beside the sheets and payslips keep the sheet's payout. On: from that month, an approved month's ERP payout goes on the payslip and each employee sees their own amount, score and attendance points in MY ZT.</div></div>
       <div class="panel stack" style="background:var(--bg,#f6f8fa)"><label style="display:flex;flex-direction:row;align-items:center;gap:6px"><input type="checkbox" id="ps-est" style="width:auto"${S.est?" checked":""}${dir?"":" disabled"}> <b>Show each employee their expected payout in MY ZT</b></label>
@@ -7595,7 +7614,11 @@ function renderPoutForm(){const F=$("#poutForm");if(!F)return;F.hidden=!poutF;if
       <div class="panel stack" style="background:var(--bg,#f6f8fa)"><b>Monthly fixed expenses</b>
         <div class="note" style="white-space:normal">Expenses that are not in the ERP purchases, such as rent or electricity. Their total is added to the purchases (COGS) of every month's payout and to the MY ZT estimate. If a bill is different in one month, type that month's Purchase on HR &gt; Payout with a reason.</div>
         <div id="ps-fx" class="stack" style="gap:4px">${((poutSetRec(pl)||{}).fx||POUT_FX0.map(n=>({n,a:""}))).map(poutFxRow(dir)).join("")}</div>
-        <div class="row" style="gap:8px">${dir?`<button class="btn" type="button" id="ps-fxadd">+ Add expense</button>`:""}<span class="note" id="ps-fxtot">${poutFxTotTxt(poutFxTot(pl))}</span></div></div>
+        <div class="row" style="gap:8px">${dir?`<button class="btn" type="button" id="ps-fxadd">+ Add expense</button>`:""}<span class="note" id="ps-fxtot">${poutFxTotTxt(poutFxTot(pl))}</span></div>
+        <div class="row" style="gap:8px;margin-top:6px;align-items:center"><b>Adjustments</b><label style="display:flex;flex-direction:row;align-items:center;gap:6px;font-weight:400">for<input type="month" id="ps-adjM" value="${esc(poutF.am||poutMon)}" aria-label="Month of the adjustments" style="width:auto"></label></div>
+        <div class="note" style="white-space:normal">Typed by hand for one month only; every new month starts blank. <b>Sales</b> is added to that month's sales, <b>Purchase</b> to that month's purchases (COGS). Plus or minus: type −50000 to take ₹50,000 off.</div>
+        <div id="ps-adj" class="stack" style="gap:4px">${poutAdjL(pl,poutF.am||poutMon).map(poutAdjRow(dir)).join("")}</div>
+        <div class="row" style="gap:8px">${dir?`<button class="btn" type="button" id="ps-adjadd">+ Add adjustment</button>`:""}<span class="note" id="ps-adjtot">${poutAdjTotTxt(poutAdjL(pl,poutF.am||poutMon))}</span></div></div>
       <div class="note" style="white-space:normal;color:var(--warn,#9a6700)"><b>MY ZT:</b> ${esc(poutMyTxt(poutMyN(poutPlant())))}. Payout shows in MY ZT (amount, estimate, Payout tab, Friday reminder) only to employees whose Payout page is on, in Employee master > 📱 MY ZT pages. The ERP payslip print still follows the first switch.</div>
       <div class="note" style="white-space:normal">${dir?"":"<b>View only.</b> "}Only the Director or the Admin can change these settings or switch the payout live.</div>
       <div class="row">${dir?`<button class="btn primary" type="button" id="ps-save">Save</button>`:""}<button class="btn" type="button" id="ps-x">Close</button></div>`;
@@ -7603,13 +7626,24 @@ function renderPoutForm(){const F=$("#poutForm");if(!F)return;F.hidden=!poutF;if
     const fxBox=$("#ps-fx"),fxSum=()=>{$("#ps-fxtot").textContent=poutFxTotTxt(poutFxRead().reduce((a,x)=>a+x.a,0))};
     fxBox.addEventListener("input",fxSum);fxBox.addEventListener("click",e=>{const b=e.target.closest("[data-pfxdel]");if(b){b.closest(".zrow").remove();fxSum()}});
     if($("#ps-fxadd"))$("#ps-fxadd").onclick=()=>{fxBox.insertAdjacentHTML("beforeend",poutFxRow(true)({n:"",a:""}));const L=fxBox.querySelectorAll("[data-pfxn]");L[L.length-1].focus()};
+    const adjBox=$("#ps-adj"),adjSum=()=>{$("#ps-adjtot").textContent=poutAdjTotTxt(poutAdjRead())};
+    adjBox.addEventListener("input",adjSum);adjBox.addEventListener("change",adjSum);adjBox.addEventListener("click",e=>{const b=e.target.closest("[data-padel]");if(b){b.closest(".zrow").remove();adjSum()}});
+    if($("#ps-adjadd"))$("#ps-adjadd").onclick=()=>{adjBox.insertAdjacentHTML("beforeend",poutAdjRow(true)({n:"",k:"s",a:""}));const L=adjBox.querySelectorAll("[data-padn]");L[L.length-1].focus()};
+    /* another month: its own adjustments are shown (lines typed for the month left are not kept unless saved first) */
+    $("#ps-adjM").onchange=e=>{const v=e.target.value;if(!/^\d{4}-\d{2}$/.test(v))return;const am=poutF.am||poutMon,now=poutJs(poutAdjRead()),was=poutJs(poutAdjL(pl,am).map(x=>({n:x.n||"",k:x.k==="p"?"p":"s",a:Math.round(+x.a)})));
+      if(dir&&now!==was&&!confirm(`The adjustments typed for ${monName(am)} are not saved. Leave them?`)){e.target.value=am;return}poutF.am=v;renderPoutForm()};
     if($("#ps-save"))$("#ps-save").onclick=()=>{const fx=poutFxRead();if(fx.some(x=>!x.n)){toast("Type the name of each fixed expense");return}
+      const adj=poutAdjRead(),am=poutF.am||poutMon;if(adj.some(x=>!x.n)){toast("Type the name of each adjustment");return}if(adj.some(x=>!x.a)){toast("Type the amount of each adjustment (plus or minus)");return}
       const o={id:"set-"+pl,plant:pl,kind:"set",rule:$("#ps-rule").value,live:$("#ps-live").checked,est:$("#ps-est").checked,from:$("#ps-from").value||"",fx};
       ["pct","pmin","pmax","infl","cpp","ipp","dir","supCut","gap"].forEach(k=>{const el=$("#ps-"+k);o[k]=el?+el.value||0:S[k]});
       if(o.pmin>o.pmax||o.pct<o.pmin||o.pct>o.pmax){toast("The usual % must be between the lowest and highest");return}if(o.cpp+o.ipp>100){toast("CPP + IPP cannot be over 100%");return}
       if(o.live&&!o.from){toast("Pick the month payslips start using the ERP payout");return}
       if(o.live&&!(poutSetRec(pl)||{}).live&&!confirm(`From ${monName(o.from)}, payslips of ${plantName(pl)||pl} will use the approved ERP payout instead of the sheet's. Go ahead?`))return;
-      const old=poutSetRec(pl);if(old)Object.assign(old,o,{by:me.name,at:new Date().toISOString()});else pouts.push(Object.assign(o,{by:me.name,at:new Date().toISOString()}));savePout();poutF=null;renderPout();toast("Payout settings saved")};
+      const old=poutSetRec(pl);if(old)Object.assign(old,o,{by:me.name,at:new Date().toISOString()});else pouts.push(Object.assign(o,{by:me.name,at:new Date().toISOString()}));
+      /* the month's adjustments go on the month record; a change takes the approval off (the pot changes), like a typed Sales / Purchase */
+      const r0=poutRec(pl,am),was=poutJs(((r0||{}).adj||[]).filter(x=>x&&+x.a)),adjCh=poutJs(adj)!==was;
+      if(adjCh){const flog=((r0||{}).flog||[]).concat([{k:"adj",from:was,to:poutJs(adj),why:"Adjustments",by:me.name,at:new Date().toISOString()}]);poutPut(pl,am,{adj,flog})}else savePout();
+      poutF=null;renderPout();toast("Payout settings saved"+(adjCh?`. ${monName(am)} adjustments changed: approve that month again`:""))};
     /* the rule picked here shows its own boxes, but nothing changes until Save (owner 2026-12-06: Plant 1 had turned to the Plant 2 way, so
        production operators were paid by weightage × days; the old code changed the saved settings as soon as the list was touched) */
     $("#ps-rule").onchange=e=>{poutF.rule=e.target.value;renderPoutForm()};return}
@@ -7630,7 +7664,7 @@ $("#btn-pout-set").onclick=()=>{poutF={set:1,pl:poutPlant()};renderPoutForm();$(
 $("#btn-pout-x").onclick=()=>poutXls(poutPlant());
 function poutXls(pl){if(!window.XLSX){toast("Excel tools did not load");return}const C=poutCalc(pl,poutMon);if(!C.rows.length){toast("Nothing to download");return}
   const rows=C.rows.map(x=>({Code:x.e.code,Name:x.e.name,Department:x.dept,By:POUT_BY[x.by]||"",Supervisor:x.sup?"Yes":"",Weightage:x.w,Score:x.by?x.score:"","Actual days":x.act,"Payout days":x.tot,"Pay days":x.pay,"Attendance points":x.by==="prod"?"":x.pts,ERP:x.amt,"Director ±":x.chg?+x.chg.a:"",Reason:x.chg?x.chg.why:"",Final:x.fin,Sheet:x.sheet,Difference:x.fin-x.sheet}));
-  const T=C.R.pot,pot=[["Sale",T.sale],["ERP purchases",C.A.cogsErp],["Fixed expenses",C.A.fix],["COGS",T.cogs],["Contribution",T.contrib],["Budget %",T.pct],["Salary budget",T.budget],["Fixed CTC",T.ctc],["Inflation",T.infl],["Left over",T.left],["CPP",T.cpp],["IPP",T.ipp],["Pot",T.pot],["ERP payout",C.tot],["Sheet payout",C.sheet]];
+  const T=C.R.pot,pot=[["ERP sales",C.A.saleErp],["Sales adjustments",C.A.sadj],["Sale",T.sale],["ERP purchases",C.A.cogsErp],["Fixed expenses",C.A.fix],["Purchase adjustments",C.A.padj],["COGS",T.cogs],["Contribution",T.contrib],["Budget %",T.pct],["Salary budget",T.budget],["Fixed CTC",T.ctc],["Inflation",T.infl],["Left over",T.left],["CPP",T.cpp],["IPP",T.ipp],["Pot",T.pot],["ERP payout",C.tot],["Sheet payout",C.sheet]];
   const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(rows),"Per person");XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet([["Item","Amount"]].concat(pot)),"Pot");XLSX.writeFile(wb,`Payout-${pl}-${poutMon}.xlsx`)}
 
 /* ---------- Daily production log: the day sheets the payout scores come from (operator name compulsory, owner 2026-12-03) ---------- */
