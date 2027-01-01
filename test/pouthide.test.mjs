@@ -18,7 +18,8 @@ test("payout page, menu and employee payout fields: Admin / Director only", () =
   const s = readFileSync(new URL("../app.html", import.meta.url), "utf8");
   assert.match(s, /const poutCan=\(\)=>!!me&&isRole\("Admin","Director"\);/);
   assert.match(s, /c\[0\]!=="pay"\|\|empPoutEd\(\)/, "Employee list Payout column");
-  assert.match(s, /if\(pRO&&EMP_POUT\.includes\(k\)\)return"";/, "employee form payout boxes");
+  assert.match(s, /if\(pRO&&EMP_POUT\.includes\(k\)&&!has\("emp\.view"\)\)return"";/, "employee form payout boxes: HR sees them view only (owner 2027-01-01)");
+  assert.match(s, /dis=ro\|\|pRO&&EMP_POUT\.includes\(k\)\?" disabled":""/, "payout boxes stay locked for HR");
   const api = readFileSync(new URL("../netlify/functions/api.mjs", import.meta.url), "utf8");
   assert.match(api, /pout: \{ view: "pout\.none", edit: "pout\.none", dir: true/);
 });
