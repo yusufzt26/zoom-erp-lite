@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#1d3346">
-<meta name="zt-build" content="f0412e74b302">
+<meta name="zt-build" content="e286b0f3d542">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/favicon.png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
@@ -6008,8 +6008,8 @@ function backupBook(){
   XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(rows),"_restore");
   return new Blob([XLSX.write(wb,{bookType:"xlsx",type:"array"})],{type:"application/octet-stream"});
 }
-async function runBackup(auto){const blob=backupBook();if(!blob)return;const fn=`ZT-ERP-LITE-backup-${today()}-${String(me?me.name:"user").replace(/[^A-Za-z0-9]+/g,"-")}.xlsx`;
-  if(await deliver(blob,fn)){store.set("lastBackup",{date:today(),at:new Date().toISOString(),auto:!!auto});toast(`Backup saved: ${fn}`)}renderBackup()}
+async function runBackup(auto){let blob=null;try{blob=backupBook()}catch(e){console.error("backup",e);toast("The backup file could not be made: "+(e&&e.message||e));renderBackup();return}if(!blob)return;const fn=`ZT-ERP-LITE-backup-${today()}-${String(me?me.name:"user").replace(/[^A-Za-z0-9]+/g,"-")}.xlsx`;
+  if(await deliver(blob,fn)){const at=new Date().toISOString();store.set("lastBackup",{date:today(),at,auto:!!auto});const l=lastBk();toast(l&&l.at===at?`Backup saved: ${fn}`:`Backup saved: ${fn}. This PC could not note that it was done (its browser storage is full), so it is not tried again until the ERP is opened again.`)}renderBackup()}
 /* weekly backup: Thursday 7 PM. bkSlot = the latest Thursday 7 PM that has already passed */
 const BK_DAY=4,BK_HOUR=19;
 function bkSlot(n){const d=new Date(n||Date.now());d.setHours(BK_HOUR,0,0,0);d.setDate(d.getDate()-((d.getDay()-BK_DAY+7)%7));if(d>(n||new Date()))d.setDate(d.getDate()-7);return d}
@@ -9224,7 +9224,10 @@ $("#undoPanel").addEventListener("click",async e=>{const b=e.target.closest("[da
   if(u==="no"){U.ask=false;renderUndo();return}
   if(u==="yes"){if(!U.pick||!U.prev)return;uRun(U.pick.sel,uColls(),U.pick.when);return}
   if(u==="undo-last"){const d=U.done;if(!d||!d.undo)return;U.done=null;uRun({point:d.undo},d.colls||[],"just before the restore to "+d.when)}});
-setInterval(()=>{if(!me)return;if(backupDue()){if(!inFrame&&!backupDue.busy){backupDue.busy=true;runBackup(true).finally(()=>backupDue.busy=false)}else if(!$("#view-home").hidden)renderBackup();if(inFrame&&!backupDue.told){backupDue.told=true;toast("This week's Thursday 7 PM backup is due. Open Home to save it.")}}},60000);
+/* the automatic weekly backup is tried once per Thursday slot in each open page (owner 2027-01-01, ERP froze 3-5 s on every PC once a minute:
+   building the backup file takes a few seconds and ~2 GB of memory on live data, and when it failed or its "done" mark could not be kept on the
+   device it was built again every minute from Thursday 7 PM). A failed try says so once; Backup now on Home tries again by hand. */
+setInterval(()=>{if(!me)return;if(backupDue()){const sl=+bkSlot(new Date());if(!inFrame&&!backupDue.busy&&backupDue.tried!==sl){backupDue.tried=sl;backupDue.busy=true;runBackup(true).catch(e=>{console.error("backup",e);toast("This week's automatic backup could not be made. Open Home and press Backup now.")}).finally(()=>backupDue.busy=false)}else if(!$("#view-home").hidden)renderBackup();if(inFrame&&!backupDue.told){backupDue.told=true;toast("This week's Thursday 7 PM backup is due. Open Home to save it.")}}},60000);
 
 /* ---------- accounts ---------- */
 let acctSel=null,vendSel=null;
