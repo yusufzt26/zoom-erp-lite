@@ -272,6 +272,8 @@
       // an approved leave application decides the leave part of the day
       if (lv) {
         var part = lv.half && lv.from === (lv.to || lv.from) ? 0.5 : 1, rest = Math.min(x.pres, 1 - part);
+        /* came to work on an approved leave day (owner 2027-01-01): the leave still decides the day, HR is shown it to cancel or shorten the leave */
+        if (x.pres > rest || (part === 1 && (x.in || x.out))) { x.lvWork = 1; sum.lvWork = (sum.lvWork || 0) + 1; }
         x.lv = lv.type || "L"; x.pres = rest; if (lv.type === "LWP") { x.unpaid = part; x.paidLv = 0; } else { x.paidLv = part; x.unpaid = 0; }
       }
       if (!st && !lv) {
