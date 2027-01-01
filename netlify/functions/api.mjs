@@ -22,6 +22,7 @@ import { pcaApi } from "../pcact.mjs";
 import { helpApi } from "../help.mjs";
 import { REMIND_COLLS, remindAlerts, remindCheck } from "../remind.mjs";
 import { doOwner } from "../claude-do.mjs";
+import { frzApi } from "../frz.mjs";
 import { essApi, saleHit, hrHas, hrHasIn, acctIn, todayIST, imgOk, MRIMG_RE, mrImgId, FBIMG_RE, isShopPc } from "../ess.mjs";
 
 const COLLS = new Set(["reqs", "saved", "grns", "pays", "rgps", "slips", "deletedPOs", "suppliers", "rates", "bins", "masters", "costing", "items", "customers", "deals", "fups", "sorders", "dchallans", "invoices", "jobs", "dnotes", "cnotes", "obills", "bank", "jwins", "tallymap", "tallyout", "cash", "emps", "macs", "mreqs", "pms", "capa", "att", "leaves", "lvbal", "hols", "hrset", "sal", "adv", "kz", "kzimg", "fb", "ntc", "pcr", "pout", "plog", "plans", "plset", "stask", "wkd", "opj", "cdraft"]);
@@ -119,7 +120,7 @@ async function otDupCheck(L, ex, lock) {
 const pdfOk = (v) => typeof v === "string" && /^data:(application\/pdf|application\/vnd\.openxmlformats-officedocument\.spreadsheetml\.sheet|application\/vnd\.ms-excel(\.sheet\.macroEnabled\.12)?|text\/csv);base64,[A-Za-z0-9+/=]+$/.test(v) && v.length <= 4100000;
 // bump to make every browser reload all data once instead of using its copy on the device
 const SYNC_VER = "1";
-const NOSYNC = ["kzimg", "mrimg", "fbimg", "steps", "essnews", "helpq", "helpadd", "tallyled"]; // tallyled: Tally party ledgers (every entry), read one party at a time by Accounts > Party ledger (/api/tally/ledger); helpq / helpadd: Help questions and Admin-added answers (/api/help); steps: an employee's own walking steps, read only by their MY ZT app; essnews: MY ZT alert snapshots
+const NOSYNC = ["kzimg", "mrimg", "fbimg", "steps", "essnews", "helpq", "helpadd", "tallyled", "frz"]; // tallyled: Tally party ledgers (every entry), read one party at a time by Accounts > Party ledger (/api/tally/ledger); helpq / helpadd: Help questions and Admin-added answers (/api/help); steps: an employee's own walking steps, read only by their MY ZT app; essnews: MY ZT alert snapshots
 const SESSION_DAYS = 30;
 let db;
 const pool = () => (db = db || getDatabase(process.env.ZPO_DB_URL ? { connectionString: process.env.ZPO_DB_URL } : {})).pool;
@@ -632,6 +633,8 @@ async function remindRun(coll, id, who, by) {
 }
 const remindsRecent = async () => q("SELECT coll,id,at FROM reminders WHERE at > NOW() - INTERVAL '20 hours'");
 let help; const HELP = () => (help = help || helpApi({ q, HIST, json, body }));
+// ERP pauses over 1 s sent by each browser (netlify/frz.mjs), read by the Admin / Director
+let frzF; const FRZ = () => (frzF = frzF || frzApi({ q, json, body, todayIST }));
 let ess; const ESS = () => (ess = ess || essApi({ q, HIST, json, body, remind: remindRun, reminds: remindsRecent, hashPass, checkPass, sha, randomBytes, randomInt, mastersDoc, notify: notifyDoc, todayIST, help: HELP }));
 // ---------- email from each person's own mailbox (Users & rights email). One-time setup: their app password ----------
 let mailSeal = null;
@@ -904,6 +907,7 @@ export default async (req, context) => {
     if (path === "esslogins" && (m === "GET" || m === "POST")) return await ESS().logins(me, m, req);
     // Help: answers added by the Admin, and questions nobody found an answer for (only the Admin reads them)
     if (path === "help" && (m === "GET" || m === "POST")) return await HELP().erp(me, await isAdmin(me), m, req);
+    if (path === "frz" && (m === "GET" || m === "POST")) { const u = m === "GET" ? await profile(me) : null; return await FRZ()(me, m === "GET" && ((await isAdmin(me)) || !!(u && u.role === "Director")), m, req); }
     if (path === "remind" && m === "GET") return json({ reminds: await remindsRecent() });
     if (path === "remind" && m === "POST") {
       const b = await body(req), u = await profile(me), admin = (await isAdmin(me)) || !!(u && u.role === "Director"), R = { leaves: "lv.edit", adv: "adv.edit", kz: "kz.edit" }[String(b.coll || "")];
