@@ -24,7 +24,10 @@ assert.ok(app.includes('const flat=hodSh()==="vmc";') && app.includes('return h&
 // where it is used
 assert.ok(app.includes('const can=v=>(SAL_OFF.includes(v)&&salSimple())||hodOffV(v)||'), "pages closed through can()");
 assert.ok(app.includes('.filter(x=>!(hodSh()&&!["day","ov"].includes(x[0])))}') && app.includes('["day","📅","Today",!!hodSh()||'), "Home: Today + Overview");
-assert.ok(app.includes('if(hodSh()&&can("req")){const L=reqs.filter(r=>inPlant(r)&&canCheckReq(r));K.push(kpi("Requests to check"'), "requests tile on Overview");
+assert.ok(app.includes('if(hodSh()&&can("req")){const L=reqs.filter(r=>inPlant(r)&&canCheckReq(r));const h=kpi("Requests to check"'), "requests tile on Overview");
+// VMC HOD Overview (owner 2027-01-01 "RE ARRANGE THIS PAGE", only VMC HOD): tiles + work cards in one even grid, action first
+assert.ok(app.includes('$("#homeOv").classList.toggle("vmcov",VO);') && app.includes('pw("Plan steps ready for you");pw("My plan steps due");pw("Department plan steps late");B.push(vk("req"));B.push(vk("att"));'), "VMC HOD Home one grid, action first");
+assert.ok(/#homeOv\.vmcov #homeCards\{grid-template-columns:repeat\(4,minmax\(0,1fr\)\);grid-auto-rows:1fr\}/.test(app), "same-size boxes on PC");
 assert.ok(app.includes('!salSimple()&&!hodSh())K.push(kpi("Production this week"') && app.includes('!canUndo()||!!hodSh();'), "no production / backup tiles");
 assert.ok(app.includes('${day===t&&hodSh()?`<div id="hcHome">${hcHomeHTML()}</div>`:""}'), "morning cards on Today");
 assert.ok(app.includes('(owner 2026-12-25)') && /function p2See\(\)\{[^\n]*if\(hodSh\(\)\)/.test(app), "From Talwade only with own jobs");
