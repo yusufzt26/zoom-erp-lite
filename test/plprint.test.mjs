@@ -26,3 +26,9 @@ assert.ok(S.includes("hh<10") && S.includes("pplIsOff(LD.days[di],O)"), "day shi
 assert.ok(S.includes('class="dbkh"') && S.includes('class="dbr${') && S.includes("BW.map(w=>"), "backup rows in each machine box");
 /* owner 2026-12-12: "jobs for daily plan be modified or updated, only if the program is ready" */
 assert.ok(S.includes("const rdy=j=>") && S.includes("j.prog") && S.includes("PD.has(") && S.includes("PROGRAM NOT READY"), "only program-ready VMC jobs fill the sheet; the rest listed as waiting");
+/* owner 2027-01-01: "print should show present running job and next 36 hours jobs planned, in print and pdf, for plant 1 and 2 both" */
+assert.ok(S.includes("nowM=d===t&&!shSel") && S.includes("RUNNING NOW") && S.includes("N36=NOW+36*36e5") && S.includes("RUNM"), "today's sheet: running job first, then the next 36 h from the print time");
+assert.ok(S.includes("j.done||(j.st&&!j.urg)"), "done jobs left out; running job not listed twice");
+{ const G = body("function pplGd36(", "function pplGdPrint(");
+  assert.ok(G.includes("jwpQueue()") && G.includes("it.run||(it.s<t1&&it.e>t0)") && G.includes("RUNNING NOW"), "Plant 1: running gun drill job + next 36 h from the queue"); }
+assert.ok(app.includes("const W36=!shSel?pplGd36(d,ent,SH,T):null"), "Plant 1 sheet uses the 36 h unless one shift is picked");
