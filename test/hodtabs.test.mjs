@@ -34,3 +34,9 @@ test("VMC HOD board: drag and drop like Machine load, folded day opens on drag, 
   assert.ok(app.includes('s.allot={...s.allot,mac:o.mac,mv:me.name}') && app.includes('"qw","allot"]'), "allotment follows + undo");
   assert.ok(app.includes('${VH?pmuBtn():""}'), "Undo button");
 });
+
+test("Undo puts jobs back exactly: no re-flow of linked steps on the undo save (Machine load + HOD board + Plant 1)", () => {
+  const app = fs.readFileSync(new URL("../app.html", import.meta.url), "utf8");
+  const n = app.split('ch.forEach(p=>{pplSigTake(p);pplLog(p,"Undo in Machine load: "+U.lbl);pplPut(p,{noAuto:1})});').length - 1;
+  assert.equal(n, 2, "pmuUndo and jwuUndo");
+});
