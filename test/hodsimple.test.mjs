@@ -45,3 +45,8 @@ const hc = block("function hcData(){", "\nfunction hcHomeHTML(");
 assert.ok(hc.includes("if(hcData.g===g&&hcData.v)return hcData.v"), "hcData cached");
 assert.ok(block("function hcHomeHTML(){", "\nconst hcCard=").includes("requestAnimationFrame(()=>setTimeout("), "after the first screen");
 console.log("hodsimple ok");
+// VMC HOD job boxes (owner 2027-01-01 "only remove completed jobs"): open jobs only (plan done/closed, invoiced left out), list under boxes = same jobs
+{const app2=(await import("node:fs")).readFileSync(new URL("../app.html",import.meta.url),"utf8");
+assert.ok(app2.includes('A=hodSh()==="vmc"?vmcJobs().A:jobs.filter('), "VMC HOD job boxes use vmcJobs");
+assert.ok(app2.includes('return x!=="Completed"&&x!=="Cancelled"&&!B.has(k)&&!pplShut(P.get(k))'), "done = completed, invoiced or plan closed");
+assert.ok(app2.includes('function hjlHtml(k){const t=today(),A=vmcJobs().A'), "list uses the same jobs");}
