@@ -7623,15 +7623,20 @@ function poutFcast(pl,m){const t=today(),cm=t.slice(0,7);if(m!==cm)return null;c
   /* attendance (owner 2026-12-29 "all 3 yes"): At target and Earned now used to assume full attendance, so a person absent 15 days saw the same
      Earned now as one who came every day. Now days missed so far count, and the person is taken to come on every working day still to come
      (or not marked yet); days before joining / after leaving count as not worked. Earned now = that amount × the sales progress */
-  const people=A.people.map(p=>Object.assign({},p,{act:p.act+p.fut,pay:p.pay+p.fut}));
-  const run=(sl,cg,ct)=>HC().payout({sale:sl,cogs:cg,pct,ctc:ct,people,hrs:poutHrs(r),unnamed:(A.SC.bp||{}).gd||0},poutSetRec(pl),pl);
+  /* Plant 1 operators (owner 2027-01-01 "AT TARGET AMOUNT TO BE SHOWN TO ALL BASED ON WEIGTAGE, LATER FINAL CAN GIVEN BASED ON DRILLING LOG"):
+     in the estimate the operators' share (63 %) is split among the Production people by weightage × days (the same way as everyone else, capped at
+     the full share), not by the points logged so far, so each one has an At target from day 1; the others' 37 % is as before. Final ₹ still goes by
+     the production log. People marked Weightage who happen to have log points stay on weightage only in the estimate. */
+  const p1w=S.rule==="p1",wOp=p=>p.w>0?p.w*(p.tot>0?Math.min(1,p.act/p.tot):1):0;
+  const people=A.people.map(p=>{const q=Object.assign({},p,{act:p.act+p.fut,pay:p.pay+p.fut});if(p1w)q.score=q.by==="prod"?Math.round(wOp(q)*1e4)/1e4:q.by===""?0:q.score;return q});
+  const run=(sl,cg,ct)=>HC().payout({sale:sl,cogs:cg,pct,ctc:ct,people,hrs:poutHrs(r),unnamed:p1w?0:(A.SC.bp||{}).gd||0},poutSetRec(pl),pl);
   /* owner 2026-12-05: "IF THEY ACHIEVE SET TARGET WHAT AMOUNT EACH EMPLOYEE GET ... OUT OF THAT HOW MUCH THEY HAVE MADE TILL NOW" (confirmed "YES"):
      each person's amount at the sales target, and earned till now = that amount × sales booked so far ÷ target (more than the target amount only when
      sales are already above the target). No target set: earned till now = the pot from sales so far less the share of purchases and CTC for the days gone. "Pace" dropped. */
   /* earned till now (owner 2026-12-06, MY ZT option A): nothing until sales pass the break-even (Purchase + (CTC + inflation) ÷ budget %), then the share of the way from break-even to the target */
   const be=+r.tgt>0?HC().potOf({sale:+r.tgt,cogs,pct,ctc},HC().poutSet(poutSetRec(pl),pl)).be:0;
   const tg=+r.tgt>0?run(+r.tgt,cogs,ctc):null,prog=tg?(+r.tgt>be?Math.max(0,(sale-be)/(+r.tgt-be)):(sale>=+r.tgt?1:0)):null,now=tg?null:run(sale,cogs*f,ctc*f);
-  const per={};people.forEach(p=>{const a=x=>x?Math.round((x.rows[p.id]||{}).amt||0):null;const tt=a(tg),n=tg?Math.round(tt*prog):a(now);if(n||tt)per[p.id]={now:n,pace:null,tgt:tt,s:p.by?Math.round(p.score):null,by:p.by||""}});
+  const sc0=new Map(A.people.map(p=>[p.id,p.score])),per={};people.forEach(p=>{const a=x=>x?Math.round((x.rows[p.id]||{}).amt||0):null;const tt=a(tg),n=tg?Math.round(tt*prog):a(now);if(n||tt)per[p.id]={now:n,pace:null,tgt:tt,s:p.by?Math.round(sc0.has(p.id)?sc0.get(p.id):p.score):null,by:p.by||""}});
   const sum=x=>x?Object.values(x.rows).reduce((a,q)=>a+(q.amt||0),0):null,tgtTot=sum(tg);
   return{m,day:t,el,dim,be,sale,saleTyped,cogs,ratio,cogsMon:A.cogsMon,tgt:+r.tgt||0,ctc,per,prog,tot:{now:tg?Object.values(per).reduce((a,q)=>a+(q.now||0),0):sum(now),pace:null,tgt:tgtTot},pot:{now:now?now.pot.pot:null,tgt:tg?tg.pot.pot:null}}}
 /* the day's estimate kept in pout "est-<plant>-<month>" (only each person's own row reaches MY ZT); hist keeps the "so far" amount of each day */
