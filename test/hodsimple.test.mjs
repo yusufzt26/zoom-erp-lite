@@ -8,16 +8,19 @@ const src = block("function hodSh(){", "\n/* Customer and vendor names");
 const run = (me, depts, rights = [], hod = true, roles = []) => new Function("me", "depts", "rights", "hod", "roles", `
   const DGEN=1,has=r=>rights.includes(r),mastIsHod=()=>hod,hodDepts=()=>depts,isRole=(...a)=>a.includes(me.role);
   ${src}
-  return [hodSh(),["pjd","saved","appr","po","grn","plog","kz","board"].filter(hodOffV)]`)(me, depts, rights, hod, roles);
+  return [hodSh(),["pjd","saved","appr","po","grn","outj","adv","plog","kz","board"].filter(hodOffV)]`)(me, depts, rights, hod, roles);
 const H = (n, d) => ({ name: n, role: "Department head", dept: d });
 assert.deepEqual(run(H("DEEPU", "Tool Room"), ["Tool Room"]), ["tr", ["pjd"]], "Tool Room HOD");
-assert.deepEqual(run(H("VISHWAS", "VMC"), ["VMC"]), ["vmc", ["pjd", "saved", "appr", "po", "grn"]], "VMC HOD: no Purchase orders, no Store / GRN");
+assert.deepEqual(run(H("VISHWAS", "VMC"), ["VMC"]), ["vmc", ["pjd", "saved", "appr", "po", "grn", "outj", "adv"]], "VMC HOD: no Purchase orders, no Store / GRN, no Outside jobs, no Advances");
 assert.deepEqual(run(H("SUNIL", ""), ["GRINDING"]), ["gr", ["pjd"]], "Grinding HOD found from the Employee master");
 assert.deepEqual(run(H("NILESH", "Quality"), ["Quality"]), ["qc", ["pjd", "plog"]], "Quality HOD: no production log");
 assert.deepEqual(run(H("MANISH", "Design"), ["Design", "PROJECTS"]), ["", []], "Projects HOD unchanged");
 assert.deepEqual(run(H("SARVESH", "Design"), ["VMC"], ["ppl.create"]), ["", []], "planner unchanged");
 assert.deepEqual(run({ name: "X", role: "Admin", dept: "VMC" }, ["VMC"]), ["", []], "Admin unchanged");
 assert.deepEqual(run({ name: "X", role: "Staff", dept: "VMC" }, ["VMC"], [], false), ["", []], "VMC staff unchanged");
+assert.ok(app.includes('open:()=>{if(can("adv"))show("adv");else toast('), "VMC HOD still approves advances on To approve");
+assert.ok(app.includes('${hodSh()==="vmc"?"":/* not for the VMC HOD'), "VMC HOD: no Everything entered today list");
+assert.ok(app.includes('const flat=hodSh()==="vmc";') && app.includes('return h&&!flat?`<div class="mg'), "VMC HOD: plain left menu, no folding headings");
 // where it is used
 assert.ok(app.includes('const can=v=>(SAL_OFF.includes(v)&&salSimple())||hodOffV(v)||'), "pages closed through can()");
 assert.ok(app.includes('.filter(x=>!(hodSh()&&!["day","ov"].includes(x[0])))}') && app.includes('["day","📅","Today",!!hodSh()||'), "Home: Today + Overview");
