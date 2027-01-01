@@ -2098,7 +2098,11 @@ setInterval(frzSend,120000);document.addEventListener("visibilitychange",()=>{if
 const store0=CLOUD?{get(k,d){if(k==="me")return BOOT.me;return SYNC[k]?cloud.get(k,d):local.get(k,d)},set(k,v){if(k==="me")return;if(SYNC[k])cloud.set(k,v);else local.set(k,v)}}:local;
 /* Back navigation state (see navBack below): pages visited, and whether a form has typing that is not saved yet; any save clears it */
 const NAV={pk:{},stack:[],dirty:false,seq:0,armed:false,arrive:0,back:false};
-const store={get:(k,d)=>store0.get(k,d),set(k,v){dropIdx(k);NAV.dirty=false;return store0.set(k,v)}};
+/* UNDO ONLY THE USER'S LAST CHANGE (owner 2027-01-01 "UNDO SHOULD WORK ONLY FOR ONLY LAST STEP DONE IN ERP BY USER"): UACT counts this user's saves
+   in the ERP (any record); UBG > 0 = a save the ERP does by itself (queue re-dating), not counted. An undo picture keeps UACT as it was right after its
+   change: any later save by the user = the change is no longer the last one, so it can't be undone. */
+let UACT=0,UBG=0;
+const store={get:(k,d)=>store0.get(k,d),set(k,v){dropIdx(k);NAV.dirty=false;if(!UBG)UACT++;return store0.set(k,v)}};
 cloudStart();
 /* one number formatter each, made once (same result as toLocaleString, which makes a new one on every call) */
 const NF2=new Intl.NumberFormat("en-IN",{minimumFractionDigits:2,maximumFractionDigits:2}),NF0=new Intl.NumberFormat("en-IN",{maximumFractionDigits:2});
@@ -15765,22 +15769,23 @@ const JWU_F=["mac","ps","pe","sh","fixd","who","jo","ord","mA","q0","qps","qpe"]
 function jwuPic(){const J=new Map();jwins.forEach(c=>{if((c.plant||"P1")!==JWP_PL||!c.lines)return;c.lines.forEach((l,i)=>J.set(c.no+"|"+i,JSON.stringify(l.jp||null)))});
   const P=new Map();try{p2Rows().forEach(x=>{if(x.tp!==JWP_PL)return;const o={};JWU_F.forEach(f=>{if(x.s[f]!==undefined)o[f]=x.s[f]});P.set(x.p.id+"|"+x.s.id,JSON.stringify(o))})}catch(e){}return{J,P}}
 /* call just before a plan change; nested calls in the same click keep the first picture */
-function jwuMark(lbl){if(jwuBusy)return;jwuBusy=1;setTimeout(()=>{jwuBusy=0},0);const pic=jwuPic();JWU.push({lbl:String(lbl||"plan change"),at:Date.now(),...pic});if(JWU.length>20)JWU.shift()}
+function jwuMark(lbl){if(jwuBusy)return;jwuBusy=1;const pic=jwuPic(),U={lbl:String(lbl||"plan change"),at:Date.now(),by:me?me.name:"",n:null,...pic};setTimeout(()=>{jwuBusy=0;U.n=UACT},0);JWU.push(U);if(JWU.length>20)JWU.shift()}
 function jwuUndo(){const now=jwuPic(),same=U=>[...U.J].every(([k,v])=>now.J.get(k)===v)&&[...U.P].every(([k,v])=>now.P.get(k)===v);
   /* a picture taken for a change that did not happen (window cancelled, drop refused) is skipped */
-  while(JWU.length&&same(JWU[JWU.length-1]))JWU.pop();const U=JWU.pop();if(!U){toast("Nothing to undo in the job work plan");renderPpl();return false}let n=0,skip=0,jw=0;const ch=new Set();
+  while(JWU.length&&same(JWU[JWU.length-1]))JWU.pop();const U0=JWU.pop(),U=U0&&me&&U0.by===me.name&&(U0.n==null||U0.n===UACT)?U0:null;JWU.length=0;
+  if(!U){toast(U0?"Not undone: undo takes back only your last change in the ERP, and you have made another change since":"Nothing to undo");renderPpl();return false}let n=0,skip=0,jw=0;const ch=new Set();
   U.J.forEach((v,k)=>{if(now.J.get(k)===v)return;const[no,i]=[k.slice(0,k.lastIndexOf("|")),+k.slice(k.lastIndexOf("|")+1)],c=jwins.find(x=>String(x.no)===no),l=c&&c.lines[i];if(!l)return;
     const o=v==="null"?null:JSON.parse(v),jp=l.jp||{};if((jp.st||"")!==((o&&o.st)||"")||(jp.done||"")!==((o&&o.done)||"")){skip++;return}if(o)l.jp=o;else delete l.jp;n++;jw=1});
   U.P.forEach((v,k)=>{if(now.P.get(k)===v)return;const j=k.indexOf("|"),{p,s}=pplStep(k.slice(0,j),k.slice(j+1));if(!s)return;if(s.st||s.done){skip++;return}const o=JSON.parse(v);JWU_F.forEach(f=>{if(f in o)s[f]=o[f];else delete s[f]});ch.add(p);n++});
   if(jw)saveJw();/* exactly as before the move: the restored dates are taken as saved (pplSigTake) so the save does not re-flow linked steps (pplFlowSaved) or auto-fill;
      before, that re-dated hundreds of later steps and jobs came back in another order (2027-01-01) */
   ch.forEach(p=>{pplSigTake(p);pplLog(p,"Undo in Machine load: "+U.lbl);pplPut(p,{noAuto:1})});renderPpl();
-  toast(n?`Undone: ${U.lbl}${skip?` (${skip} job${skip===1?"":"s"} started or done since, left as they are)`:""}${JWU.length?` · ${JWU.length} more to undo`:""}`:skip?"Not undone: that job was started or done since":"Undone (nothing had changed)");return true}
-const jwuBtn=()=>{const U=JWU[JWU.length-1];return U&&jwpEd()?`<button class="btn" type="button" data-jwundo title="${esc("Undo: "+U.lbl+" (Ctrl+Z)")}">↶ Undo</button>`:""};
+  toast(n?`Undone: ${U.lbl}${skip?` (${skip} job${skip===1?"":"s"} started or done since, left as they are)`:""}`:skip?"Not undone: that job was started or done since":"Undone (nothing had changed)");return true}
+const jwuBtn=()=>{const U=JWU[JWU.length-1];return U&&me&&U.by===me.name&&(U.n==null||U.n===UACT)&&jwpEd()?`<button class="btn" type="button" data-jwundo title="${esc("Undo: "+U.lbl+" (Ctrl+Z)")}">↶ Undo</button>`:""};
 document.addEventListener("click",e=>{const b=e.target.closest&&e.target.closest("[data-jwundo]");if(!b||!b.closest("#view-ppl"))return;e.stopPropagation();jwuUndo()},true);
 /* Ctrl+Z on the Job work plan / Machines board (the form undo runs first and lets it through when no form is being edited) */
 document.addEventListener("keydown",e=>{if(!(e.ctrlKey||e.metaKey)||e.altKey||e.shiftKey||(e.key||"").toLowerCase()!=="z"||e.defaultPrevented||!me)return;const v=document.getElementById("view-ppl");if(!v||v.hidden||!p1Ppl()||!(pplTab==="jwp"||pplTab==="load"))return;
-  const a=document.activeElement;if(a&&a.matches&&a.matches("textarea,[contenteditable=true],input:not([type=checkbox]):not([type=radio]):not([type=date])")||document.querySelector(".modal"))return;if(!JWU.length||!jwpEd())return;e.preventDefault();jwuUndo()});
+  const a=document.activeElement;if(a&&a.matches&&a.matches("textarea,[contenteditable=true],input:not([type=checkbox]):not([type=radio]):not([type=date])")||document.querySelector(".modal"))return;if(!jwpEd())return;e.preventDefault();jwuUndo()});
 function jwpFind(v){const[no,i]=String(v||"").split("|");const c=jwins.find(x=>String(x.no)===no),l=c&&c.lines[+i];return l?{c,l,i:+i}:null}
 /* a hold ends (Start again or Done): kept in jp.phl like a plan step's s.phl */
 const jwpPhEnd=(jp,by,at)=>{const h=jp.ph;if(!h)return false;jp.phl=(jp.phl||[]).concat([{from:h.d||"",to:today(),by:h.by||"",why:h.why||"",rby:by||"",at:h.at||""}]).slice(-20);delete jp.ph;return true};
@@ -16411,7 +16416,7 @@ function pplRequeue(){if(!me)return 0;const R=pplQueue();let n=0;const ch=new Se
     if(ps===s.ps&&pe===s.pe)return;
     if(ps===o.ps&&pe===o.pe){s.ps=o.ps;s.pe=o.pe;delete s.q0;delete s.qps;delete s.qpe;delete s.qw}else{s.q0=o;s.ps=ps;s.pe=pe;s.qps=ps;s.qpe=pe;if(qw){lk++;if(!ex)ex=`${pplStepName(s)} waits for ${x.by}, which ends ${pplD(x.byE)}`}}c++});
     if(c||z)ch.add(p);if(c){n+=c;if(lk)pplLog(p,`Linked steps: ${lk} step${lk===1?"":"s"} moved later to start after the step${lk===1?"":"s"} before (${ex})`);if(c>lk)pplLog(p,`Machine / person queue: ${c-lk} step${c-lk===1?"":"s"} moved to when the machine or person is free`)}});
-  if(ch.size){savePlans();ch.forEach(pplSigTake);const W=pplW;if(W&&!W.dirty){const f=plans.find(x=>key(x.id)===key(W.p.id));if(f&&ch.has(f)){W.p=JSON.parse(JSON.stringify(f));try{pplDraw()}catch(e){}}}}return n}
+  if(ch.size){UBG++;try{savePlans()}finally{UBG--}ch.forEach(pplSigTake);const W=pplW;if(W&&!W.dirty){const f=plans.find(x=>key(x.id)===key(W.p.id));if(f&&ch.has(f)){W.p=JSON.parse(JSON.stringify(f));try{pplDraw()}catch(e){}}}}return n}
 function pplLoad(wk0,n=7,doneOnly,jw){const days=[...Array(n)].map((_,i)=>pplAdd(wk0,i)),by=new Map(),pl=curPlant,QU=doneOnly?new Map():pplQueue(),SH=pplSet().shifts||[],AA=pplAal();
   const JW=jw&&!doneOnly?jwpLoadQ():null;
   plans.forEach(p=>{const sh=pplShut(p);(p.steps||[]).forEach(s=>{if(!s.mac||!(+s.hrs)||!s.ps||(s.hold&&!s.done)||(sh&&!s.done)||(doneOnly&&!s.done))return;if(JW&&!s.done&&JW.S.has(s))return;if(!pplMacPlOk(s.mac,p,pl))return;
@@ -17451,9 +17456,10 @@ function pmuPic(){const M=new Map();plans.forEach(p=>{if(pplShut(p))return;(p.st
 const pmuOn=()=>pplVHo()||pplEd();
 /* the fields a person sets (machine, shift, hold, order); dates and q0/qps/qpe/qw are rewritten by the queue after every save, so they don't say who changed what */
 const pmuHand=v=>{const o=v?JSON.parse(v):{};return JSON.stringify(["mac","sh","fixd","ord","mA"].map(f=>o[f]??null))};
-function pmuMark(lbl,P){if(!pmuOn())return;const U={lbl:String(lbl||"move"),M:pmuPic(),A:null};PMU.push(U);if(PMU.length>20)PMU.shift();
-  setTimeout(()=>{const N=pmuPic(),A=new Map();U.M.forEach((v,k)=>{const n=N.get(k);if(n!==undefined&&n!==v)A.set(k,n)});U.A=A;if(!A.size){const i=PMU.indexOf(U);if(i>=0)PMU.splice(i,1);try{renderPpl()}catch(e){}}},0)}
-function pmuUndo(){const U=PMU.pop();if(!U){toast("Nothing to undo in Machine load");return}let n=0,skip=0;const ch=new Set();
+function pmuMark(lbl,P){if(!pmuOn())return;const U={lbl:String(lbl||"move"),M:pmuPic(),A:null,by:me.name,n:null};PMU.push(U);if(PMU.length>20)PMU.shift();
+  setTimeout(()=>{U.n=UACT;const N=pmuPic(),A=new Map();U.M.forEach((v,k)=>{const n=N.get(k);if(n!==undefined&&n!==v)A.set(k,n)});U.A=A;if(!A.size){const i=PMU.indexOf(U);if(i>=0)PMU.splice(i,1);try{renderPpl()}catch(e){}}},0)}
+const pmuLast=()=>{const U=PMU[PMU.length-1];return U&&me&&U.by===me.name&&(U.n==null||U.n===UACT)?U:null};
+function pmuUndo(){const U=pmuLast(),U0=PMU.length;PMU.length=0;if(!U){toast(U0?"Not undone: undo takes back only your last change in the ERP, and you have made another change since":"Nothing to undo");renderPpl();return}let n=0,skip=0;const ch=new Set();
   U.M.forEach((v,k)=>{const j=k.indexOf("|"),{p,s}=pplStep(k.slice(0,j),k.slice(j+1));if(!s)return;const o={};PMU_F.forEach(f=>{if(s[f]!==undefined)o[f]=s[f]});const cur=JSON.stringify(o);if(cur===v)return;const a=U.A&&U.A.get(k),mv=!!a&&pmuHand(a)!==pmuHand(v);if(s.st||s.done){if(mv)skip++;return}
     /* dates only (the queue) = put back; machine / shift / hold / order as this move left them = put back; changed by someone since = left */
     if(U.A&&pmuHand(cur)!==pmuHand(v)&&(!a||pmuHand(cur)!==pmuHand(a))){if(mv)skip++;return}
@@ -17461,10 +17467,10 @@ function pmuUndo(){const U=PMU.pop();if(!U){toast("Nothing to undo in Machine lo
   /* exactly as before the move: the restored dates are taken as saved (pplSigTake) so the save does not re-flow linked steps (pplFlowSaved) or auto-fill;
      before, that re-dated hundreds of later steps and jobs came back in another order (2027-01-01) */
   ch.forEach(p=>{pplSigTake(p);pplLog(p,"Undo in Machine load: "+U.lbl);pplPut(p,{noAuto:1})});renderPpl();
-  toast(n?`Undone: ${U.lbl}${skip?` (${skip} job${skip===1?"":"s"} started, done or changed by someone else since, left as they are)`:""}${PMU.length?` · ${PMU.length} more to undo`:""}`:skip?"Not undone: that job was started, done or changed by someone else since":"Undone (nothing had changed)")}
-const pmuBtn=()=>{const U=PMU[PMU.length-1];return U&&pmuOn()&&!p1Ppl()?`<button class="btn" type="button" id="ppl-pmundo" title="${esc("Undo: "+U.lbl+" (Ctrl+Z)")}">↶ Undo</button>`:""};
+  toast(n?`Undone: ${U.lbl}${skip?` (${skip} job${skip===1?"":"s"} started, done or changed by someone else since, left as they are)`:""}`:skip?"Not undone: that job was started, done or changed by someone else since":"Undone (nothing had changed)")}
+const pmuBtn=()=>{const U=pmuLast();return U&&pmuOn()&&!p1Ppl()?`<button class="btn" type="button" id="ppl-pmundo" title="${esc("Undo: "+U.lbl+" (Ctrl+Z)")}">↶ Undo</button>`:""};
 document.addEventListener("click",e=>{const b=e.target.closest&&e.target.closest("#ppl-pmundo");if(!b)return;e.stopPropagation();pmuUndo()},true);
-document.addEventListener("keydown",e=>{if(!(e.ctrlKey||e.metaKey)||e.altKey||e.shiftKey||(e.key||"").toLowerCase()!=="z"||e.defaultPrevented||!me||!PMU.length||!pmuOn())return;const v=document.getElementById("view-ppl");if(!v||v.hidden||p1Ppl()||!(pplTab==="load"||pplTab==="hod"))return;
+document.addEventListener("keydown",e=>{if(!(e.ctrlKey||e.metaKey)||e.altKey||e.shiftKey||(e.key||"").toLowerCase()!=="z"||e.defaultPrevented||!me||!pmuOn())return;const v=document.getElementById("view-ppl");if(!v||v.hidden||p1Ppl()||!(pplTab==="load"||pplTab==="hod"))return;
   const a=document.activeElement;if(a&&a.matches&&a.matches("textarea,[contenteditable=true],input:not([type=checkbox]):not([type=radio]):not([type=date])")||document.querySelector(".modal"))return;e.preventDefault();pmuUndo()});
 document.addEventListener("click",e=>{const b=e.target.closest&&e.target.closest("[data-p1bmv]");if(!b||!b.closest("#view-ppl"))return;e.stopPropagation();const v=b.dataset.p1bmv,i=v.lastIndexOf("|"),dir=+v.slice(i+1),r=v.slice(0,i),j=r.indexOf("|"),m=r.slice(0,j),k=r.slice(j+1);
   const L=jwpQueue().by.get(m)||[],n=L.findIndex(it=>jwpIK(it)===k);if(n<0)return;if(dir<0){const P=L[n-1];if(!P){toast("Already first");return}jwpOrd(m,k,jwpIK(P))}else{if(n>=L.length-1){toast("Already last");return}const N=L[n+2];jwpOrd(m,k,N?jwpIK(N):"")}},true);
