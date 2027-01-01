@@ -15,7 +15,7 @@ const pplRghNo = eval(grab("const pplRghNo=").replace("const pplRghNo=", "(").re
 const old = { plNo: { "Top Plate": ["Roughing programming", "VMC roughing", "Rough grinding", "Side setting / Angular"], Spacer: ["VMC roughing", "Rough grinding", "Roughing programming"] } };
 assert.deepEqual(pplRghNo(old), { "Top Plate": ["Side setting / Angular"] }, "old saved masters lose the roughing entries");
 assert.deepEqual(pplRghNo(Object.assign({ rgAll: 1 }, old)), old.plNo, "masters saved after the change keep the planner's own list");
-assert.ok(app.includes("return{tt,after,opTeam,plNo,rgAll:1,"), "saving masters marks them as after the change");
+assert.ok(app.includes("tt,after,opTeam,plNo,rgAll:1,"), "saving masters marks them as after the change");
 // live plans: Data check lists and adds; skips plates removed with ×, started, round parts and child parts
 assert.ok(app.includes("function pplRghMiss(p,T)") && app.includes("/^Removed step VMC roughing · (.+)$/") && app.includes("function pplRghAdd(p,L,T)"), "missing-roughing check + add");
 assert.ok(app.includes("${passBox}${fixBox}${vmcBox}${rghBox}") && app.includes('data-pplrgh=""') && app.includes("pplRghAll(t.dataset.pplrgh)"), "Data check box with Add buttons");
