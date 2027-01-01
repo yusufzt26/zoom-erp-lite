@@ -42,7 +42,7 @@ assert.ok(app.includes('if(p2See()){const i=T.findIndex(x=>x[0]==="load"),j=T.fi
 assert.ok(app.includes(':pplTab==="load"?p2Link()+pplLoadHTML():'));
 assert.ok(app.includes("function p2See(){if(!me)return false;"));
 assert.ok(app.includes('pplTab==="p2"?p2HTML()'));
-assert.equal((app.match(/\$\{pplDgB\(j,d\)\}\$\{p2Tag\(j\)\}/g) || []).length, 3);
+assert.equal((app.match(/\$\{pplDgB\(j,d\)\}\$\{pplUdB\(j,d\)\}\$\{p2Tag\(j\)\}/g) || []).length, 3);
 assert.ok(/const p2Pick=\(s,p\)=>pplXG\(p,s\)\?pplGunP1\(\):pplEd\(\)\|\|isRole\("Admin","Director"\)\|\|pplHod\(s\)\|\|pplMacHod\(s\)\|\|p2SalesOk\(p,s\)/.test(app)); // Sales picks operator + machine (2026-12-14)
 assert.ok(app.includes('data-p2mac=') && app.includes('pplHodEdit(pid,sid,"mac",v)'));
 assert.ok(app.includes('pplHodEdit(pid,sid,"who",v)'));
