@@ -10,7 +10,7 @@ const R = new Function("key", body("const PPL_CPT=", "\nconst PPL_CPST=").replac
 assert.equal(R.pplCpT("hardened"), "Hardened"); assert.equal(R.pplCpT("Non harden"), "Non-hardened"); assert.equal(R.pplCpT("NH"), "Non-hardened");
 const H = R.PPL_CPR0.filter(a => a[0] === "Hardened"), N = R.PPL_CPR0.filter(a => a[0] === "Non-hardened");
 assert.ok(H.some(a => /^hardening/i.test(a[2]) && a[4] === "outside") && !N.some(a => /^hardening/i.test(a[2])), "hardened route has hardening offloaded");
-assert.deepEqual(H.filter(a => a[1] !== "b").map(a => a[2]), ["Pre-machining", "VMC roughing", "Bench work", "Feature inspection", "Hardening", "Hardness checking", "Pre grinding", "VMC finishing", "Final grinding", "Final inspection", "Assembly"], "owner hardened process");
+assert.deepEqual(H.filter(a => a[1] !== "b").map(a => a[2]), ["Pre-machining", "Roughing programming", "VMC roughing", "Bench work", "Feature inspection", "Hardening", "Hardness checking", "Pre grinding", "Finishing programming", "VMC finishing", "Final grinding", "Final inspection", "Assembly"], "owner hardened process");
 assert.deepEqual([...new Set(N.map(a => a[1]))], ["b", "p"], "before, then process");
 assert.deepEqual(N.filter(a => a[1] === "p").map(a => a[2]), ["Programming", "VMC finishing", "Bench work", "Feature inspection", "CMM"], "owner non-hardened process");
 // upload adds: snapshot for undo, plates and other steps kept, part replaced, done kept
