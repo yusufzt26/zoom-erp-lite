@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#1d3346">
-<meta name="zt-build" content="5386b33e0567">
+<meta name="zt-build" content="7975cdd98e25">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/favicon.png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
@@ -381,6 +381,11 @@ tr.inact td input,tr.inact td select,tr.inact td:first-child{opacity:.55}.linkbt
 .flow span{font-size:12px;color:var(--muted)}
 nav .badge{display:inline-block;min-width:18px;padding:0 5px;margin-left:6px;border-radius:9px;background:var(--danger-solid);color:#fff;font-size:11px;font-weight:700;line-height:18px;text-align:center}
 /* above every pop-up (zask 1050, Excel window 9999): the customer list opened behind the Data received pop-up (owner 2026-12-29) */
+.mpk{position:fixed;z-index:10001;background:var(--panel);border:1px solid var(--line);border-radius:8px;box-shadow:0 6px 18px rgba(0,0,0,.18);padding:8px;width:244px;font-size:14px;color:var(--ink)}
+.mpk .mpky{display:flex;align-items:center;gap:6px;margin-bottom:6px}.mpk .mpky select{flex:1;min-height:34px;font-weight:700;text-align:center}.mpk .mpky button{min-width:34px;min-height:34px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink);cursor:pointer;font-size:16px}
+.mpk .mpkg{display:grid;grid-template-columns:repeat(4,1fr);gap:4px}.mpk .mpkg button{min-height:38px;border:1px solid transparent;border-radius:6px;background:transparent;color:var(--ink);cursor:pointer;font-size:14px}.mpk .mpkg button:hover,.mpk .mpkg button:focus-visible{background:var(--tint);border-color:var(--line)}
+.mpk .mpkg button[aria-current]{background:var(--accent-solid);color:#fff;font-weight:700}.mpk .mpkg button.mpkn{border-color:var(--accent)}.mpk button:disabled{opacity:.35;cursor:default}
+.mpk .mpkf{display:flex;justify-content:space-between;margin-top:6px}.mpk .mpkf button{border:0;background:none;color:var(--link,var(--accent));cursor:pointer;padding:6px 4px;font-size:13px}
 .acbox{position:fixed;z-index:10001;max-height:280px;overflow:auto;background:var(--panel);border:1px solid var(--line);border-radius:6px;box-shadow:0 6px 18px rgba(0,0,0,.15);padding:3px 0;font-size:14px}.acbox[hidden]{display:none}
 .acopt{padding:6px 10px;cursor:pointer;white-space:nowrap}.acopt .acsub{font-family:var(--mono);font-size:11.5px}.acbox .acsub{display:block;margin-top:1px}.acopt .acsub b{color:inherit;font-weight:700}
 .pgst{font-size:11.5px;font-weight:400;text-transform:none;letter-spacing:0;color:var(--muted);line-height:1.3}.pgst[hidden]{display:none}.pgst b{font-family:var(--mono);color:var(--ink,inherit);font-weight:600}.pgst .pg-new{color:var(--t-b26a00,#b26a00)}.pgst .pg-dup{color:var(--t-c0392b,#c0392b);font-weight:600}.acopt:hover,.acopt[aria-selected="true"]{background:color-mix(in srgb,var(--accent) 14%,transparent)}.acopt b{color:var(--accent)}
@@ -4491,6 +4496,37 @@ document.addEventListener("keydown",e=>{if(!AC.box||AC.box.hidden||e.target!==AC
   if(e.key==="Escape"){acHide();e.preventDefault();e.stopImmediatePropagation()}},true);
 document.addEventListener("change",e=>{if(e.target===AC.el)acHide()},true);
 document.addEventListener("mousedown",e=>{if(AC.box&&!AC.box.hidden&&e.target!==AC.el&&!AC.box.contains(e.target))acHide()},true);
+
+/* month boxes (<input type="month">): our own small calendar with a year pick list, ‹ › and 12 months, so older years are one tap away
+   (owner 2027-01-01: the browser's month calendar showed only this year and people could not go back). Typing in the box still works. */
+const MPK={el:null,box:null,y:0};
+function mpkClose(f){if(MPK.box)MPK.box.remove();const el=MPK.el;MPK.box=MPK.el=null;if(f&&el&&el.isConnected)el.focus({preventScroll:true})}
+function mpkDraw(){const el=MPK.el,b=MPK.box;if(!el||!b)return;const y=MPK.y,v=el.value||"",now=today().slice(0,7),mn=el.min||"",mx=el.max||"",
+  y0=Math.min(y,mn?+mn.slice(0,4):+now.slice(0,4)-10),y1=Math.max(y,mx?+mx.slice(0,4):+now.slice(0,4)+2);let ys="";for(let k=y1;k>=y0;k--)ys+=`<option${k===y?" selected":""}>${k}</option>`;
+  const M=["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"],off=m=>(mn&&m<mn)||(mx&&m>mx);
+  b.innerHTML=`<div class="mpky"><button type="button" data-mpy="-1" aria-label="Previous year"${y<=y0?" disabled":""}>‹</button><select data-mpys aria-label="Year">${ys}</select><button type="button" data-mpy="1" aria-label="Next year"${y>=y1?" disabled":""}>›</button></div>
+  <div class="mpkg">${M.map((n,i)=>{const m=y+"-"+String(i+1).padStart(2,"0");return`<button type="button" data-mpm="${m}"${m===v?' aria-current="true"':""}${m===now?' class="mpkn"':""}${off(m)?" disabled":""}>${n}</button>`}).join("")}</div>
+  <div class="mpkf">${el.required?"<span></span>":`<button type="button" data-mpm="">Clear</button>`}<button type="button" data-mpm="${now}"${off(now)?" disabled":""}>This month</button></div>`}
+function mpkOpen(el){if(el.disabled||el.readOnly)return;if(MPK.el===el){mpkClose();return}mpkClose();
+  const r=el.getBoundingClientRect(),b=document.createElement("div");b.className="mpk";b.setAttribute("role","dialog");b.setAttribute("aria-label","Pick a month");
+  MPK.el=el;MPK.box=b;MPK.y=+(el.value||today()).slice(0,4);mpkDraw();
+  const W=innerWidth,H=innerHeight,left=Math.max(4,Math.min(r.left,W-252)),below=H-r.bottom>250||r.top<250;
+  b.style.left=left+"px";if(below)b.style.top=(r.bottom+4)+"px";else b.style.bottom=(H-r.top+4)+"px";
+  (el.closest("dialog[open]")||document.body).appendChild(b);
+  b.addEventListener("mousedown",e=>{if(!e.target.closest("select"))e.preventDefault()});
+  b.addEventListener("change",e=>{if(e.target.matches("[data-mpys]")){MPK.y=+e.target.value;mpkDraw()}});
+  b.addEventListener("click",e=>{const yb=e.target.closest("[data-mpy]");if(yb&&!yb.disabled){MPK.y+=+yb.dataset.mpy;mpkDraw();return}
+    const mb=e.target.closest("[data-mpm]");if(!mb||mb.disabled)return;const el=MPK.el,v=mb.dataset.mpm;mpkClose(true);
+    if(el&&el.value!==v){el.value=v;el.dispatchEvent(new Event("input",{bubbles:true}));el.dispatchEvent(new Event("change",{bubbles:true}))}})}
+const mpkIs=t=>t&&t.tagName==="INPUT"&&t.type==="month";
+/* a tap on the box opens our calendar in place of the browser's one */
+document.addEventListener("mousedown",e=>{const t=e.target;if(MPK.box&&!MPK.box.contains(t)&&t!==MPK.el)mpkClose();
+  if(mpkIs(t)&&e.button===0&&!t.disabled&&!t.readOnly){e.preventDefault();t.focus({preventScroll:true});mpkOpen(t)}},true);
+document.addEventListener("click",e=>{if(mpkIs(e.target))e.preventDefault()},true);
+document.addEventListener("keydown",e=>{const t=e.target;
+  if(MPK.box&&e.key==="Escape"){e.preventDefault();e.stopImmediatePropagation();mpkClose(true);return}
+  if(mpkIs(t)&&(e.key===" "||e.key==="F4"||(e.altKey&&e.key==="ArrowDown"))){e.preventDefault();mpkOpen(t)}},true);
+addEventListener("scroll",e=>{if(MPK.box&&!MPK.box.contains(e.target))mpkClose()},true);addEventListener("resize",()=>mpkClose());
 window.addEventListener("scroll",()=>{if(AC.box&&!AC.box.hidden)acShow()},true);window.addEventListener("resize",acHide);
 /* shared pick lists are filled when a box that uses them gets focus (owner 2026-12-12: customer list did not drop down in some forms).
    They used to be filled only by the page that owns them (customers by Sales / Production / job work), so a form opened from
