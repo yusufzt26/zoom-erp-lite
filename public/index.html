@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#1d3346">
-<meta name="zt-build" content="e9911de80009">
+<meta name="zt-build" content="2469bfb20f69">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/favicon.png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
@@ -331,7 +331,7 @@ h2.dsec{margin-top:10px}
 .kfax{display:flex;justify-content:space-between;font-size:10.5px;color:var(--muted)}
 .kpi>.kfch{margin-top:auto;padding-top:2px;gap:6px}.kpi>.kfch svg[width="60"]{width:46px;height:46px}.kpi>.kfch>.kflg{font-size:10.5px;line-height:1.3;flex:1}.kpi>.kfch>.kflg:not(.kfrow)>span{display:flex;align-items:center;white-space:nowrap;gap:3px}.kpi>.kfch>.kflg:not(.kfrow)>span>i{margin-right:0;flex:none}.kpi>.kfch>.kflg:not(.kfrow)>span>b{margin-left:auto}
 /* VMC HOD Home (owner 2027-01-01): tiles and work cards in one grid of same-size boxes; the names list opens under the grid */
-#homeOv.vmcov #homeMyAtt{order:1}#homeOv.vmcov #homeCards>.kpi{min-height:0}
+#homeOv.vmcov #homeMyAtt,#homeOv.vmcov #homeJobL{order:1}#homeOv.vmcov #homeCards>.kpi{min-height:0}
 @media (min-width:761px){#homeOv.vmcov #homeCards{grid-template-columns:repeat(4,minmax(0,1fr));grid-auto-rows:1fr}#homeOv.vmcov #homeCards>.kpi{border:1px solid var(--line);border-radius:8px;padding:10px 12px;gap:4px;box-shadow:none}
 #homeOv.vmcov #homeCards>.kpi>.n{order:-1;font-family:var(--mono);font-size:24px;font-weight:500;line-height:1}#homeOv.vmcov #homeCards>.kpi>.t{font-size:inherit;letter-spacing:0;text-transform:none;color:var(--ink);font-weight:600;line-height:inherit}}
 #homeCards .card.wkc{display:flex;flex-direction:column}#homeCards .card>.kfch{margin-top:auto;padding-top:4px}#homeCards .card>.kfch svg[width="60"]{width:44px;height:44px}#homeCards .card>.kfch>.kflg{font-size:10.5px;line-height:1.3;flex:1}#homeCards .card>.kfch>.kflg>span{display:flex;align-items:center;white-space:nowrap;gap:3px}#homeCards .card>.kfch>.kflg>span>i{margin-right:0;flex:none}#homeCards .card>.kfch>.kflg>span>b{margin-left:auto}
@@ -1225,6 +1225,7 @@ setTimeout(function(){var b=document.body;if(b&&!b.classList.contains("ready")&&
   <div class="qacts" id="homeQuick" aria-label="Quick actions"></div>
   <div class="kpis" id="homeKpi"></div>
   <div id="homeMyAtt" hidden></div>
+  <div id="homeJobL" hidden></div>
   <div id="homeHqm" hidden></div>
   <div class="panel dchart" id="homeChart" hidden></div>
   <div class="hsall" id="homeSalL" hidden></div>
@@ -9632,6 +9633,12 @@ function renderRep(){
 const wkPie=P=>kfPie(P.map(([l,k,v])=>({l,c:`var(--s${k})`,v})));
 function wkAge(D,late){const t=today(),g=[0,0,0,0];D.forEach(d=>{const x=String(d||"");if(!x)return;const n=Math.max(0,Math.floor(waitHours(x)/24));g[n<=3?0:n<=7?1:n<=30?2:3]++});
   return wkPie([[late?"1-3 days late":"Up to 3 days",3,g[0]],[late?"4-7 days late":"4-7 days",4,g[1]],[late?"8-30 days late":"8-30 days",2,g[2]],[late?"Over 30 days late":"Over 30 days",5,g[3]]].filter((x,i)=>x[2]>0||i===0))}
+/* VMC HOD Home job boxes (owner 2027-01-01 "only remove completed jobs"): job cards are no longer updated by hand, so a job counts as done when
+   its plan says so (dispatched / Ready for dispatch step done / plan closed, jbSt), its plan is closed or auto-closed (pplShut: project dispatched,
+   completed or cancelled, Dispatched step done) or a sales invoice was made for the ZT. A = open jobs; the Home list under the boxes uses the same A. */
+function vmcJobs(){return idx("jobs:vmcopen",jobs,()=>{const B=new Set();invoices.forEach(v=>{if(!invVoid(v))docJobs(v).forEach(j=>B.add(key(j)))});
+  const P=new Map();plans.forEach(p=>P.set(key(p.id),p));
+  return{A:jobs.filter(j=>{if(!inPlant(j))return false;const x=jbSt(j),k=key(j.no);return x!=="Completed"&&x!=="Cancelled"&&!B.has(k)&&!pplShut(P.get(k))})}})}
 function workItems(){
   const W=[];const IP=A=>A.filter(inPlant);const add=(n,t,d,v,warn,ch)=>W.push({n,t,d,v,warn,ch});
   /* project plan steps (owner 2026-12-14: a programmer saw "Nothing waiting" with steps due): my steps due or late, steps just handed
@@ -9672,7 +9679,7 @@ function workItems(){
   if(has("rgp.manage")){{const L=IP(rgps).filter(c=>c.status!=="Closed"),t=today();add(L.length,"Returnable challans open","Material out, not yet back","grn",false,()=>wkPie([["Not due yet",3,L.filter(c=>!c.expected||c.expected>=t).length],["Overdue",5,L.filter(c=>c.expected&&c.expected<t).length]]))}
     add(IP(rgps).filter(c=>c.status!=="Closed"&&c.expected&&c.expected<today()).length,"Challans overdue for return","Follow up with the party","grn",true)}
   if((has("grn.create")||has("page.grn"))&&can("grn")){const L=IP(saved).filter(p=>p.status==="Approved"&&!p.closed&&pendingLines(p).length),t=today();add(L.length,"POs waiting for material","Create GRN when material arrives","grn",true,()=>wkPie([["Not due yet",3,L.filter(p=>!p.needBy||p.needBy>=t).length],["Late",5,L.filter(p=>p.needBy&&p.needBy<t).length]]))}
-  if(has("page.prod")&&!pgmOnly()&&!salSimple()){const t=today(),A=jobs.filter(j=>{const x=jbSt(j);return x!=="Completed"&&x!=="Cancelled"});add(A.filter(j=>j.due&&j.due<t).length,"Jobs past due date","Production behind plan","prod",true);{const L=A.filter(j=>{const x=jbSt(j);return x==="In progress"||x==="Trial"});add(L.length,"Jobs in progress","Job cards on the shop floor","prod",false,()=>wkPie([["In progress",1,L.filter(j=>jbSt(j)==="In progress").length],["Trial",4,L.filter(j=>jbSt(j)==="Trial").length]]))}}
+  if(has("page.prod")&&!pgmOnly()&&!salSimple()){const t=today(),A=hodSh()==="vmc"?vmcJobs().A:jobs.filter(j=>{const x=jbSt(j);return x!=="Completed"&&x!=="Cancelled"});add(A.filter(j=>j.due&&j.due<t).length,"Jobs past due date","Production behind plan","prod",true);{const L=A.filter(j=>{const x=jbSt(j);return x==="In progress"||x==="Trial"});add(L.length,"Jobs in progress","Job cards on the shop floor","prod",false,()=>wkPie([["In progress",1,L.filter(j=>jbSt(j)==="In progress").length],["Trial",4,L.filter(j=>jbSt(j)==="Trial").length]]))}}
   if(has("page.sales")){const t=today(),F=fups.filter(f=>!f.done&&myFup(f)&&f.date<=t);add(F.length,"Sales follow-ups due",F.some(f=>f.date<t)?"Some are overdue":"Calls and visits for today","sales",true);
     {const L=deals.filter(d=>myDeal(d)&&!["Won","Lost"].includes(d.stage)),c=st=>L.filter(d=>(d.stage||"Enquiry")===st).length;add(L.length,"Open enquiries","Quote and follow up","sales",false,()=>wkPie([["Enquiry",1,c("Enquiry")],["Quotation sent",4,c("Quotation sent")],["Negotiation",7,c("Negotiation")]]))}}
   {const SW=storeWait();if(SW.length&&has("stock.issue"))add(SW.length,"Items to hand over from store","Request lines given from store: hand over, then click Handed over","stock",true);
@@ -22485,6 +22492,15 @@ function celShow(H,nm){const ov=document.createElement("div");ov.className="cel"
     if(el<9500||P.length||R.length)requestAnimationFrame(fr)};
   requestAnimationFrame(fr)}
 let celBurst=()=>{};
+/* VMC HOD: the two job boxes open their jobs right under the boxes, the same jobs they count (vmcJobs), owner 2027-01-01 */
+let hjlOpen="";
+function hjlHtml(k){const t=today(),A=vmcJobs().A,L=(k==="late"?A.filter(j=>j.due&&j.due<t):A.filter(j=>{const x=jbSt(j);return x==="In progress"||x==="Trial"}))
+    .sort((a,b)=>String(a.due||"9").localeCompare(String(b.due||"9"))),m=jbAuto(),cu=pjCustOk(),MX=ltCapNow();
+  const late=d=>d&&d<t?Math.round((new Date(t)-new Date(d))/864e5):0;
+  return`<div class="panel stack"><div class="row"><h2 class="sec" style="margin:0">${k==="late"?"Jobs past due date":"Jobs in progress"}</h2><span class="note">${fmt0(L.length)} open job${L.length===1?"":"s"}; dispatched, invoiced and closed jobs are left out${curPlant?" · "+esc(plantName(curPlant))+" only":""}</span><span style="flex:1"></span>${can("prod")?`<button type="button" class="linkbtn" data-go="prod">Open projects →</button>`:""}<button type="button" class="btn" data-hjl="${k}">Close</button></div>
+  ${L.length?`<div class="tablebox"><table class="est hlist" style="min-width:0"><thead><tr><th>Job</th>${cu?"<th>Customer</th>":""}<th>Due</th><th class="num">Days late</th><th>Status</th><th>Now</th></tr></thead><tbody>${L.slice(0,MX).map(j=>{const o=m.get(key(j.no))||{},d=late(j.due);
+    return`<tr><td><b>${esc(j.no)}</b></td>${cu?`<td>${esc(j.cust||"")}</td>`:""}<td>${j.due?dmy(j.due):""}</td><td class="num">${d?`<b style="color:var(--danger)">${d}</b>`:""}</td><td>${esc(jbSt(j)||"")}</td><td>${esc(o.now||"")}</td></tr>`}).join("")}</tbody></table></div>${L.length>MX?`<div class="note">First ${MX} shown.</div>`:""}`:`<div class="empty">No open job here.</div>`}</div>`}
+document.addEventListener("click",ev=>{const b=ev.target.closest&&ev.target.closest("[data-hjl]");if(!b)return;const k=b.dataset.hjl;hjlOpen=hjlOpen===k?"":k;renderHome();if(hjlOpen){const J=$("#homeJobL");if(J&&!J.hidden)J.scrollIntoView({block:"nearest",behavior:"smooth"})}});
 function renderHome(){
   renderBackup();renderPend();
   $("#homeHello").textContent=`Welcome, ${me.name}`;$("#homeDate").textContent=`${me.role}${me.dept?" · "+me.dept:""} · ${dmy(today())}`;
@@ -22525,15 +22541,18 @@ function renderHome(){
     else $("#homeChart").innerHTML=`<h3>${ttl}</h3><div class="note">${nt.slice(0,-1)}${curPlant?" · "+esc(plantName(curPlant))+" only":""}.</div>`+vBars(D.MS,S,{money:true})}
   {const x=$("#homeSalL");if(x){const h=salSimple()?salOvL():"";x.innerHTML=h;x.hidden=!h}}
   const W0=workItems(),W=W0.filter(w=>!(w.n===0||w.zero||/^₹\s?0$/.test(String(w.n))));$("#homeCardsH").hidden=!W0.length;
-  const wCard=w=>{let ch="";if(w.ch)try{ch=w.ch()}catch(e){console.error(e)}return`<button class="card${w.warn&&w.n&&w.n!==0?" warn":""}${w.zero||w.n===0?" zero":""}${ch?" wkc":""}" data-go="${w.v}"><span class="n">${w.n}</span><span class="t">${esc(w.t)}</span><span class="d">${esc(w.d)}</span>${ch}</button>`};
+  const wCard0=w=>{let ch="";if(w.ch)try{ch=w.ch()}catch(e){console.error(e)}return`<button class="card${w.warn&&w.n&&w.n!==0?" warn":""}${w.zero||w.n===0?" zero":""}${ch?" wkc":""}" data-go="${w.v}"><span class="n">${w.n}</span><span class="t">${esc(w.t)}</span><span class="d">${esc(w.d)}</span>${ch}</button>`};
   /* VMC HOD (owner 2027-01-01 "RE ARRANGE THIS PAGE … ONLY FOR VMC HOD", buttons work the same): the two top tiles and the Your work cards in one
      grid of same-size boxes, what needs action first, so the page fits one screen. Other logins keep the layout below. */
   $("#homeOv").classList.toggle("vmcov",VO);
-  if(VO&&(VK.length||W.length)){const vk=k=>(VK.find(x=>x[0]===k)||[])[1]||"",wt=t=>W.find(w=>w.t===t),B=[],used=new Set(),pw=t=>{const w=wt(t);if(w){used.add(w);B.push(wCard(w))}};
+  {const J=$("#homeJobL");if(J){const h=VO&&hjlOpen?hjlHtml(hjlOpen):"";J.innerHTML=h;J.hidden=!h}}
+  if(VO&&(VK.length||W.length)){const vk=k=>(VK.find(x=>x[0]===k)||[])[1]||"",wt=t=>W.find(w=>w.t===t),B=[],used=new Set(),
+    wCard=w=>{const h=wCard0(w),k=w.t==="Jobs past due date"?"late":w.t==="Jobs in progress"?"run":"";return k?h.replace(/ data-go="[^"]*"/,` data-hjl="${k}" aria-expanded="${hjlOpen===k}"`):h},
+    pw=t=>{const w=wt(t);if(w){used.add(w);B.push(wCard(w))}};
     pw("Plan steps ready for you");pw("My plan steps due");pw("Department plan steps late");B.push(vk("req"));B.push(vk("att"));
     W.forEach(w=>{if(!used.has(w)&&!/^Jobs (past due date|in progress)$/.test(w.t)){used.add(w);B.push(wCard(w))}});W.forEach(w=>{if(!used.has(w))B.push(wCard(w))});
     $("#homeKpi").hidden=true;$("#homeKpi").innerHTML="";$("#homeCardsH").hidden=true;$("#homeCards").innerHTML=B.filter(Boolean).join("")}
-  else $("#homeCards").innerHTML=W.length?W.map(wCard).join(""):W0.length?`<div class="panel empty">Nothing is waiting for you right now.</div>`:(K.length?"":`<div class="panel empty">No tasks for your role. Ask the admin to give you rights on the Users &amp; rights page.</div>`);
+  else $("#homeCards").innerHTML=W.length?W.map(wCard0).join(""):W0.length?`<div class="panel empty">Nothing is waiting for you right now.</div>`:(K.length?"":`<div class="panel empty">No tasks for your role. Ask the admin to give you rights on the Users &amp; rights page.</div>`);
   const st=s=>reqs.filter(r=>r.status===s).length;
   $("#homeFlow").hidden=!homeSee("flow");if(plnOnly())$("#homeFlow").hidden=true;if(purSimple())$("#homeFlow").hidden=true;
   $("#flowBox").innerHTML=[["Requests with checker",st("Submitted")],["Requests with approver",st("Checked")],["Approved requests",st("Approved")+st("Estimated")],["POs for approval",saved.filter(p=>p.status==="Pending approval").length],["Approved POs open",saved.filter(p=>p.status==="Approved"&&!p.closed).length],["GRNs to book",grns.filter(g=>g.status==="With accounts").length],["GRNs unpaid",grns.filter(g=>["Booked","Part paid"].includes(g.status)).length],["POs closed",saved.filter(p=>p.closed).length]].map(([t,n])=>`<div><b>${n}</b><span>${t}</span></div>`).join("");
