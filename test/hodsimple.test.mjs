@@ -8,10 +8,10 @@ const src = block("function hodSh(){", "\n/* Customer and vendor names");
 const run = (me, depts, rights = [], hod = true, roles = []) => new Function("me", "depts", "rights", "hod", "roles", `
   const DGEN=1,has=r=>rights.includes(r),mastIsHod=()=>hod,hodDepts=()=>depts,isRole=(...a)=>a.includes(me.role);
   ${src}
-  return [hodSh(),["pjd","saved","appr","po","plog","kz","board"].filter(hodOffV)]`)(me, depts, rights, hod, roles);
+  return [hodSh(),["pjd","saved","appr","po","grn","plog","kz","board"].filter(hodOffV)]`)(me, depts, rights, hod, roles);
 const H = (n, d) => ({ name: n, role: "Department head", dept: d });
 assert.deepEqual(run(H("DEEPU", "Tool Room"), ["Tool Room"]), ["tr", ["pjd"]], "Tool Room HOD");
-assert.deepEqual(run(H("VISHWAS", "VMC"), ["VMC"]), ["vmc", ["pjd", "saved", "appr", "po"]], "VMC HOD: no Purchase orders");
+assert.deepEqual(run(H("VISHWAS", "VMC"), ["VMC"]), ["vmc", ["pjd", "saved", "appr", "po", "grn"]], "VMC HOD: no Purchase orders, no Store / GRN");
 assert.deepEqual(run(H("SUNIL", ""), ["GRINDING"]), ["gr", ["pjd"]], "Grinding HOD found from the Employee master");
 assert.deepEqual(run(H("NILESH", "Quality"), ["Quality"]), ["qc", ["pjd", "plog"]], "Quality HOD: no production log");
 assert.deepEqual(run(H("MANISH", "Design"), ["Design", "PROJECTS"]), ["", []], "Projects HOD unchanged");
