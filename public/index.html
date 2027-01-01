@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#1d3346">
-<meta name="zt-build" content="6307c9cb6e37">
+<meta name="zt-build" content="2e1f17d6f2d5">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/favicon.png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
@@ -16295,7 +16295,12 @@ function pplWhoOff(n){const C=pplWhoOff.c||(pplWhoOff.c={EB:pplEmpBy(),hs:typeof
     f=d=>{if(M.has(d))return M.get(d);const v=hd.includes(d)||L.some(a=>a.from<=d&&(a.to||a.from)>=d);M.set(d,v);return v}}
   C.m.set(k,f);return f}
 /* speed (2026-12-12): the whole-plant queue (no plan being edited) is kept until data or the day changes */
-function pplQueue(over){if(over)return pplQueue0(over);const k=DGEN+"|"+today();if(pplQueue.k!==k){pplQueue.v=pplQueue0();pplQueue.k=k}return pplQueue.v}
+/* the shift running now {d: the date it started on, k: shift no.}; between shifts, the next one to start (owner 2027-01-01 held job to the next shift) */
+function pplNowSlot(SH){SH=SH&&SH.length?SH:[["Day","08:00","20:00"]];const m=x=>{const[a,b]=String(x||"0:0").split(":").map(Number);return(a||0)*60+(b||0)},n=new Date(),now=n.getHours()*60+n.getMinutes(),t=today();let nx=null;
+  for(const[d,o]of[[pplAdd(t,-1),-1440],[t,0],[pplAdd(t,1),1440]])for(let k=0;k<SH.length;k++){const a=m(SH[k][1])+o;let b=m(SH[k][2])+o;if(b<=a)b+=1440;if(now>=a&&now<b)return{d,k};if(a>now&&(!nx||a<nx.a))nx={d,k,a}}
+  return nx?{d:nx.d,k:nx.k}:{d:t,k:0}}
+const pplNowKey=()=>{const x=pplNowSlot(pplSet().shifts);return x.d+"|"+x.k};
+function pplQueue(over){if(over)return pplQueue0(over);const k=DGEN+"|"+today()+"|"+pplNowKey();if(pplQueue.k!==k){pplQueue.v=pplQueue0();pplQueue.k=k}return pplQueue.v}
 function pplQueue0(over){pplWhoOff.c=null;const PL=(over?plans.filter(x=>key(x.id)!==key(over.id)).concat([over]):plans).filter(x=>x===over||!pplShut(x));const T=pplSet(),SH=T.shifts&&T.shifts.length?T.shifts:[["Day","08:00","20:00"]],CAP=SH.map(pplShH),PCAP=[24],DH=pplDayH(T),O=pplOffK(),Q=new Map(),R=new Map();
   /* bench work (drilling people, no machine, owner 2026-12-22) is not queued one after another on the drilling person: live P2 had 324 open bench
      steps (748 h) for 2 drilling people, which would have pushed every plan weeks later; the person is allotted, the planned dates stay */
@@ -16326,7 +16331,7 @@ function pplQueue0(over){pplWhoOff.c=null;const PL=(over?plans.filter(x=>key(x.i
     if(r&&+s.hrs&&!pplDspStep(s))E.push({p,s,r,ix,ci:s.g==="op"?cols.indexOf(s.op):-1,e0:!s.st&&BZ.has(r)&&BZ.get(r)>b0.ps?BZ.get(r):b0.ps,w:hf?w.filter(id=>{const y=S.find(z=>z.id===id);return pplMacJob(y)}):w,hf,pr:r[0]==="m"?pplPri(p):3});else N.push({p,s,b0,w})})});
   pplUrg().forEach(u=>{if(u.st==="wait"||u.st==="no"||!u.mac)return;const D=pplDays(u.from,u.to||u.from);D.forEach(d=>fixed("m|"+u.mac,d,+u.hrs/D.length))});
   {const full=CAP.reduce((a,c)=>a+c,0);pplMBusy().forEach(b=>pplMBusyDays(b).forEach(d=>fixed("m|"+b.mac,d,full)))}
-  const pin=s=>Math.max(0,SH.findIndex(x=>x[0]===s.sh)),AAL=pplAal(),TDW=pplWd(today()),TDW1=pplWdAdd(TDW,1);
+  const pin=s=>Math.max(0,SH.findIndex(x=>x[0]===s.sh)),AAL=pplAal(),TDW=pplWd(today()),TDW1=pplWdAdd(TDW,1),NS=pplNowSlot(SH),NW=pplAdd(today(),-7);
   E.sort((a,b)=>(a.s.st?0:1)-(b.s.st?0:1)||String(a.s.st&&a.s.st<a.e0?a.s.st:a.e0).localeCompare(String(b.s.st&&b.s.st<b.e0?b.s.st:b.e0))||pin(a.s)-pin(b.s)||(a.s.ord??999)-(b.s.ord??999)||(a.s.pri??999)-(b.s.pri??999)||String(a.p.id).localeCompare(String(b.p.id))||a.ci-b.ci||a.ix-b.ix);
   const end=new Map();/* step id -> [date,shift,hour of that shift] where it ends */
   /* BEFORE AND AFTER CONNECTED (owner 2026-12-10 "material receival date is put as 11th, and ERP planning for VMC on 8th"): a step is laid
@@ -16371,7 +16376,15 @@ function pplQueue0(over){pplWhoOff.c=null;const PL=(over?plans.filter(x=>key(x.i
       const ws=dy&&s.who?pplWhoSh(s.who,d):null,kk=ws?Math.min(ws.k,C.length-1):0,lim=!dy?C[k]:r[0]==="m"?(k===kk?Math.min(C[k],ws?ws.h:C[k]):0):(ws?ws.h:DH);
       const u0=qq.u.get(d+"|"+k)||0,at0=Math.max(u0,o),room=lim-at0;if(room>0.01){const put=Math.min(room,left);use(qq,d,k,at0-u0+put);seg.push([d,k,put]);eo=at0+put;left-=put;if(left<=0.01)break}
       k++;o=0;if(k>=C.length){k=0;d=pplAdd(d,1)}}
-    if(!(x.hf&&!s.st)){qq.cd=d;qq.ck=k}if(seg.length){const ps=seg[0][0],pe=seg[seg.length-1][0],held=x.by&&x.d0>x.e0;R.set(s.id,{seg,ps,pe,r,by:held?nm(x,x.by):"",byE:held?end.get(x.by)[0]:""});end.set(s.id,[pe,seg[seg.length-1][1],eo])}fin(x);tok(qq)}
+    if(!(x.hf&&!s.st)){qq.cd=d;qq.ck=k}if(seg.length){const ps=seg[0][0],pe=seg[seg.length-1][0],held=x.by&&x.d0>x.e0;R.set(s.id,{seg,ps,pe,r,by:held?nm(x,x.by):"",byE:held?end.get(x.by)[0]:""});end.set(s.id,[pe,seg[seg.length-1][1],eo])}
+    /* STARTED JOB GOES ON TO THE SHIFT NOW (owner 2027-01-01 "if one operator holds job running on machine, and start doing next job and his shift is
+       finished, the hold job is it transfered to next shift opertaor and machine shift?"): a machine job started in the last 7 days and not done
+       (running or on hold) whose planned hours from its start end before the shift running now keeps 1 h in the shift now (or the next one with
+       room), so Machine load, the HOD board and the next operator's MY ZT / shop PC card show it there until it is done, like Plant 1's gun drills.
+       Only these hours are added: its dates, the machine's free-from and the steps after it stay as they were. */
+    if(s.st&&!s.opDone&&r[0]==="m"&&String(s.st).slice(0,10)>=NW&&seg.length&&after(NS.d,NS.k,seg[seg.length-1][0],seg[seg.length-1][1])){let d2=NS.d,k2=Math.min(NS.k,C.length-1),l2=1;
+      for(let i=0;i<60&&l2>0.01;i++){if(pplIsOff(d2,O)){d2=pplAdd(d2,1);k2=0;continue}const room=C[k2]-(qq.u.get(d2+"|"+k2)||0);if(room>0.01||i>=40){const put=room>0.01?Math.min(room,l2):l2;use(qq,d2,k2,put);seg.push([d2,k2,put]);l2-=put;continue}k2++;if(k2>=C.length){k2=0;d2=pplAdd(d2,1)}}}
+    fin(x);tok(qq)}
   return R}
 /* dates of a plan being made, from the machine / person queue with every other plan (owner 2026-12-10 copy from project: "next available dates
    for machine and operation are not getting updated"): each open step goes to the first free slot of its machine / person after the steps it
@@ -17072,7 +17085,10 @@ function opjBuild(pl){return withPlant(pl,()=>{const T=pplSet(),SH=T.shifts&&T.s
         /* on a Plant 1 gun drill the machine (and operator) is picked by Plant 1 people: that is the allotment, there is no HOD board Allot there */
         if(JWM&&!j.urg)x.al=1;if(j.jw)x.jw=1;
         /* taken over from the operator of an earlier shift: "started earlier by …" on the card */
-        if(c&&j.st){x.kept=1;const w0=j.who&&whoOk(j.who);if(w0&&key(w0)!==key(n))x.by=w0}seen.set(id,x);J.push(x);gOf(n).push(x)});
+        if(c&&j.st){x.kept=1;const w0=j.who&&whoOk(j.who);if(w0&&key(w0)!==key(n))x.by=w0}
+        /* Plant 2 (owner 2027-01-01 held job to the next shift): a job started before this shift (running or on hold) = "started earlier by …", shown without a new Allot */
+        else if(!JWM&&!j.urg&&j.st&&j.sid){const y=((PM.get(key(j.p))||{}).steps||[]).find(z=>z&&z.id===j.sid),s0=String(j.st).slice(0,10);if(y&&(y.stT?stMs(s0+"T"+y.stT)<t0:s0<d)){x.kept=1;x.al=1;const w0=y.stBy&&whoOk(String(y.stBy).replace(/\s*\(.*$/,""));if(w0&&key(w0)!==key(n))x.by=w0}}
+        seen.set(id,x);J.push(x);gOf(n).push(x)});
       /* next jobs go with every machine: the shop PC opens them on every machine (owner 2026-12-24 "for shop pc, it should be auto alloted"), MY ZT only on ticked ones */
       const on=pplAalOn(AA,m),nx=AA[m]&&AA[m].off?[]:nxOf(m,o,i,k,J).slice(0,on?3:2),au=on?{au:1,nx}:AA[m]&&AA[m].off?{off:1}:nx.length?{nx}:{};
       G.forEach((JJ,n)=>{const w=pplWho(n,pl,EB);L.push({mac:m,k,n,eid:w.k==="ok"&&w.e&&w.e.id?String(w.e.id):"",v:isV(m)?1:0,J:JJ,...(n===r0?au:{})})})})});D[d]=L});
