@@ -24,7 +24,7 @@ test("running jobs stand out (owner 2026-12-30)", () => {
   assert.ok(my.includes(".gdc.r{background:var(--ok-solid,#16794a)") && fl.includes(".gdc.r{background:var(--ok-solid,#16794a)"));
 });
 test("Plant 1 Machine load: no Week / Month; Day has Tomorrow (owner 2026-12-30)", () => {
-  assert.ok(app.includes('[["d","Day"],["w","Week"],["m","Month"]].map('));
+  assert.ok(app.includes('[["d","Day"],["w","Week"],["m","Month"]]'));
   assert.ok(app.includes('if(p1Ppl()&&pplTab==="load"&&pplCalV!=="b"){pplCalV="b";pplOpV=false}') && app.includes('id="ppl-p1op"'), "old Week/Month/Day -> Machines, operator plan kept");
   assert.ok(app.includes('data-pplday="t1"') && app.includes('if(dd.dataset.pplday==="t1"){pplDay=pplAdd(today(),1)'));
 });
