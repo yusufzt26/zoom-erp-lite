@@ -48,5 +48,6 @@ test("Undo only the user's last change in the ERP (owner 2027-01-01)", () => {
   assert.ok(app.includes("U.by===me.name&&(U.n==null||U.n===UACT)"), "Machine load: same user, last change");
   assert.ok(app.includes("U0.by===me.name&&(U0.n==null||U0.n===UACT)?U0:null;JWU.length=0;"), "Plant 1: same user, last change, one step");
   assert.ok(app.includes("const U=pmuLast(),U0=PMU.length;PMU.length=0;"), "one step");
+  assert.ok(app.includes("pmuMark(`${pid} ${A.s?pplStepName(A.s):\"\"} ${dir<0?\"▲ up\":\"▼ down\"}"), "▲▼ on Machines this shift can be undone");
   assert.ok(!app.includes("PMU.length} more to undo") && !app.includes("JWU.length} more to undo"));
 });
