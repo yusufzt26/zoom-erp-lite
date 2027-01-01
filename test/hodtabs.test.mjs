@@ -40,3 +40,13 @@ test("Undo puts jobs back exactly: no re-flow of linked steps on the undo save (
   const n = app.split('ch.forEach(p=>{pplSigTake(p);pplLog(p,"Undo in Machine load: "+U.lbl);pplPut(p,{noAuto:1})});').length - 1;
   assert.equal(n, 2, "pmuUndo and jwuUndo");
 });
+
+test("Undo only the user's last change in the ERP (owner 2027-01-01)", () => {
+  const app = fs.readFileSync(new URL("../app.html", import.meta.url), "utf8");
+  assert.ok(app.includes("if(!UBG)UACT++;return store0.set(k,v)"), "user saves counted");
+  assert.ok(app.includes("UBG++;try{savePlans()}finally{UBG--}"), "queue re-dating not counted");
+  assert.ok(app.includes("U.by===me.name&&(U.n==null||U.n===UACT)"), "Machine load: same user, last change");
+  assert.ok(app.includes("U0.by===me.name&&(U0.n==null||U0.n===UACT)?U0:null;JWU.length=0;"), "Plant 1: same user, last change, one step");
+  assert.ok(app.includes("const U=pmuLast(),U0=PMU.length;PMU.length=0;"), "one step");
+  assert.ok(!app.includes("PMU.length} more to undo") && !app.includes("JWU.length} more to undo"));
+});
