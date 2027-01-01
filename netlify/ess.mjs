@@ -152,6 +152,11 @@ export const jwStep = (jp) => ({ ...(jp.st ? { st: String(jp.st).slice(0, 10) } 
   ...(!jp.done && jp.opDn ? { opBack: jp.opDn } : {}),
   // Hold (owner 2026-12-28 "give hold option as we have given in plant 2"): the job's own hold, like a plan step's s.ph / s.phl
   ...(jp.ph && typeof jp.ph === "object" ? { ph: jp.ph } : {}), ...(Array.isArray(jp.phl) ? { phl: jp.phl } : {}), jw: 1 });
+// URGENT JOB on a machine (planner / VMC HOD ⚡ Urgent job in the ERP): sid "u|<urgent id>" on the ERP's copy, with the programmer (pg) and
+// program ready (prog); Start / Hold / Stop work like a plan step's, kept in "a|u|<id>"; udn = the ERP has it done
+export const urgSid = (sid) => /^u\|/.test(String(sid || ""));
+export function urgOf(rec) { const M = new Map(); Object.values((rec && rec.d) || {}).forEach((L) => (L || []).forEach((x) => ((x && x.J) || []).forEach((j) => { if (j && j.u && urgSid(j.sid)) M.set(String(j.sid), j); }))); return M; }
+export const urgStep = (j) => (j && j.udn ? { done: "1" } : {});
 // a job's state for the phone: done by the HOD, said done by the operator, started, or not started
 // SHOP PC helpers (see shop() in essApi). The job "Shop PC" in Users & rights; department match like the ERP's pplDeptIs
 export const SHOP_ROLE = "Shop PC";
@@ -574,7 +579,7 @@ export function essApi(ctx) {
           have.add(sid); v.J.splice(Math.min(at, v.J.length), 0, { p: String(p), pl: String(s.plate || ""), op: String(s.op || ""), h: +s.hrs || 0, sid, gt: String(s.gt.by || "HOD") }); gi.set(v, at + 1); });
       }
     }
-    const sids = [], pids = new Set(), jwn = new Set(); R.vis.forEach((v) => v.J.forEach((j) => { if (!j.sid) return; sids.push(j.sid); const w = jwSid(j.sid); if (w) jwn.add(w.no); else pids.add(String(j.p).toUpperCase()); }));
+    const sids = [], pids = new Set(), jwn = new Set(); R.vis.forEach((v) => v.J.forEach((j) => { if (!j.sid) return; sids.push(j.sid); const w = jwSid(j.sid); if (w) jwn.add(w.no); else if (!urgSid(j.sid)) pids.add(String(j.p).toUpperCase()); }));
     // auto next job: the next jobs sent ahead and the steps they wait for are read with the rest
     R.vis.forEach((v) => (v.nx || []).forEach((j) => { sids.push(j.sid, ...(j.w || [])); pids.add(String(j.p).toUpperCase()); }));
     let SM = new Map(), AM = new Map();
@@ -588,6 +593,8 @@ export function essApi(ctx) {
       if (jwn.size) (await q("SELECT data FROM records WHERE coll='jwins' AND NOT deleted AND (id=ANY($1) OR data->>'no'=ANY($1))", [[...jwn]])).forEach(({ data: c }) => {
         (c && Array.isArray(c.lines) ? c.lines : []).forEach((l, i) => { const jp = (l && l.jp) || {}; SM.set(`jw|${c.no}|${i}`, jwStep(jp)); }); });
       AM = new Map(AC.map((r) => [String(r.data.sid), r.data]));
+      // urgent jobs (sid "u|<id>", owner 2027-01-01 "urgent job operator not getting start stop button"): no plan step; done = the ERP's copy says so
+      const UR = urgOf(rec); sids.forEach((id) => { if (urgSid(id) && !SM.has(id)) SM.set(id, urgStep(UR.get(id))); });
       R.vis.forEach((v) => v.J.forEach((j) => { if (!j.sid) return; const s = SM.get(j.sid), a = AM.get(j.sid); j.st = mjobState(s, a); const hd = j.st === "run" ? mjobHold(s, a) : null; if (hd) j.hold = hd; else delete j.hold; if (!s) j.gone = 1; if (j.kept && j.st === "done") j.drop = 1;
         // carried from an earlier shift: only while it is still running (on hold counts); who started it, when it was someone else
         if (j.carry) { if (j.st !== "run") j.drop = 1; const by = String((a && a.n) || (s && s.stBy) || "").replace(/\s*\(.*$/, "").trim(); if (by && ukey(by) !== ukey(e.name)) j.by = by; }
