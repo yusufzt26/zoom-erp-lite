@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#1d3346">
-<meta name="zt-build" content="5386b33e0567">
+<meta name="zt-build" content="677ceea1767b">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/favicon.png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
@@ -5146,15 +5146,17 @@ $("#jwList").addEventListener("click",e=>{{const b=e.target.closest("button"),F=
     jobFor(c.job,{cust:c.cust,desc:"Job work: "+c.lines.map(l=>(l.process?l.process+" on ":"")+l.desc).join(", "),jw:c.no,start:c.date});return}
   if(a!=null){const c=jwins.find(x=>String(x.no)===a);if(c)invFromJW(c)}
   if(d!=null){const c=jwins.find(x=>String(x.no)===d);if(!c||!confirm(`Delete job work inward ${jwLbl(c)}?`))return;jwins.splice(jwins.indexOf(c),1);saveJw();renderJwin()}});
-/* o.work: add the Plant 1 work content (per piece) to the line text, used by Make invoice in the job work plan */
-function invFromJW(c,Q,o){const P=Q||jwPend(c),wt=(l,i)=>{if(!(o&&o.work&&l.jp))return"";try{const t=jwpWTxt(jwpWork({c,l,i,jp:l.jp||{},q:+l.qty||1})),sm=l.jp&&l.jp.sm?`\nSpecial material: ${l.jp.sm}`:"";return(t?`\nPer piece: ${t}`:"")+sm}catch(e){return""}},L=c.lines.map((l,i)=>({jwi:i,...(String(l.job||"").trim()?{job:String(l.job).trim()}:{}),desc:`Job work: ${l.process||"processing"} on ${l.desc}${wt(l,i)}`,hsn:l.hsn||"998898",qty:P[i],unit:l.unit,rate:jwpLineRate(c,i)||""})).filter(l=>l.qty>0);
+/* Plant 1 job work invoice line text carries the work content per piece (owner 2027-01-01: "should display work content also, without rates"):
+   only hole lengths / counts, never a rate or cost. Every way an invoice is made from a Plant 1 inward adds it (plan, desk, inward list, invoice form) */
+function jwInvWork(c,l,i){try{if((c.plant||"P1")!==JWP_PL)return"";const jp=l.jp||{},t=jwpWTxt(jwpWork({c,l,i,jp,q:+l.qty||1})),sm=jp.sm?`\nSpecial material: ${jp.sm}`:"";return(t?`\nPer piece: ${t}`:"")+sm}catch(e){return""}}
+function invFromJW(c,Q,o){const P=Q||jwPend(c),L=c.lines.map((l,i)=>({jwi:i,...(String(l.job||"").trim()?{job:String(l.job).trim()}:{}),desc:`Job work: ${l.process||"processing"} on ${l.desc}${jwInvWork(c,l,i)}`,hsn:l.hsn||"998898",qty:P[i],unit:l.unit,rate:jwpLineRate(c,i)||""})).filter(l=>l.qty>0);
   if(!L.length){toast("Everything on this inward has been billed");return}
   if(!has("inv.create")){toast("You can view but not create sales documents");return}
   sdOpen("inv",sdNew("inv",{plant:c.plant||defPlant(),cust:c.cust,jw:c.no,job:c.job||"",custDC:c.custDC,custDCDate:c.custDCDate,custPO:c.custPO||"",vehicle:c.vehicle||"",gst:18,lines:L}),true)}
 /* job work invoice being made or edited: add what is still unbilled on its inward (other invoices and this form's own lines counted) */
 function invJwBalance(x,saved){const c=jwins.find(r=>String(r.no)===String(x.jw));if(!c)return 0;const own=i=>saved?(saved.lines||[]).filter(l=>l.jwi===i).reduce((a,l)=>a+(+l.qty||0),0):0;
   const P=jwInternal(c)?c.lines.map(()=>0):c.lines.map((l,i)=>Math.max(0,+((+l.qty||0)-(jwBill(c,i)-own(i))-jwRejQ(c,i)-x.lines.filter(y=>y.jwi===i).reduce((a,y)=>a+(+y.qty||0),0)).toFixed(3)));
-  let n=0;c.lines.forEach((l,i)=>{if(!(P[i]>0))return;const have=x.lines.find(y=>y.jwi===i);if(have){have.qty=+((+have.qty||0)+P[i]).toFixed(3)}else x.lines.push({jwi:i,...(String(l.job||"").trim()?{job:String(l.job).trim()}:{}),desc:`Job work: ${l.process||"processing"} on ${l.desc}`,hsn:l.hsn||"998898",qty:P[i],unit:l.unit,rate:jwpLineRate(c,i)||""});n++});return n}
+  let n=0;c.lines.forEach((l,i)=>{if(!(P[i]>0))return;const have=x.lines.find(y=>y.jwi===i);if(have){have.qty=+((+have.qty||0)+P[i]).toFixed(3)}else x.lines.push({jwi:i,...(String(l.job||"").trim()?{job:String(l.job).trim()}:{}),desc:`Job work: ${l.process||"processing"} on ${l.desc}${jwInvWork(c,l,i)}`,hsn:l.hsn||"998898",qty:P[i],unit:l.unit,rate:jwpLineRate(c,i)||""});n++});return n}
 /* ---------- Job work desk: one screen for Plant 1, which works mostly on customer material ---------- */
 const jwHome=()=>{try{return !!me&&!isRole("Admin","Director")&&(curPlant||userPlant())==="P1"&&has("rgp.manage")}catch(e){return false}};
 /* the customer list for job work forms: the datalist is otherwise only filled by the Sales and Production pages */
