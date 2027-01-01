@@ -221,7 +221,7 @@ console.log("jwplan data received ok");
   const J = [{ plant: "P1", lines: [{ jp: { mac: "M1", who: "Zubair", st: "2026-12-20T09:00" } }, { jp: { mac: "M1", who: "Tushar", st: "2026-12-22T09:00" } }, { jp: { mac: "M2", who: "X", st: "2026-12-28T09:00" } }] }];
   assert.equal(f(J, ["", ""]), "Tushar");              // nobody in the weekly plan: last operator on that machine
   const n = f(J, ["Day op", "Night op"]); assert.ok(n === "Day op" || n === "Night op"); // the plan's operator of the shift wins
-  assert.ok(app.includes('if(f==="mac"&&(!jp.who||jp.whoA)){const n=val?jwpOpFor(F,val):""'));
+  assert.ok(app.includes('if(f==="mac"){const w0=jp.who||"",n=val?jwpReOp(F,1):""'));
   assert.ok(app.includes('data-jwpa="${a}"') && app.includes('else if(a==="unprog"){delete jp.prog;'));
   console.log("jwplan operator ok");
 }
@@ -272,3 +272,15 @@ console.log("jwplan two-line tabs ok");
 // owner 2026-12-31 "it is taking by default this text in filter, search and filter to blank"
 assert.ok(app.includes('jwpOpen=b.dataset.jwpml;pplQ="";renderPpl()') && !app.includes("pplQ=jwLbl(F.c)") && app.includes('if(v==="ppl"&&curV()!=="ppl")pplFresh();') && app.includes("if(pplTab!==tb.dataset.pplt)pplFresh();"));
 console.log("jwplan search blank ok");
+
+// owner 2027-01-01: a job moved to another gun drill takes that machine's operator; hold = yellow; Undo / Ctrl+Z of plan changes
+{ assert.ok(app.includes("function jwpReOp(F,mc)") && app.includes("const n=jwpOpFor(F,jp.mac)"));
+  assert.ok(/function jwpMoveTo[\s\S]{0,600}jwpReOp\(F,mc\)/.test(app), "move window / drag re-picks the operator");
+  assert.ok(app.includes("jwpReOp({c:A.r.c,i:A.r.i,l:A.r.l},mcA)"), "drag in order onto another machine re-picks");
+  assert.ok(app.includes("on=pplGunReOp(p,s)"), "Plant 2 step moved on a Plant 1 gun drill re-picks");
+  assert.ok(app.includes('${it.run&&jp.ph?" hold":""}') && app.includes('.p1bc.run.hold{background:rgb(250,204,21)'), "hold card yellow");
+  assert.ok(app.includes('hold?["ON HOLD","run hold"]'), "machine heading on hold");
+  for (const f of ["function jwpSet(", "function jwpMoveTo(", "function jwpOrd(", "function pplHodMove("]) { const i = app.indexOf(f); assert.ok(app.slice(i, i + 900).includes("jwuMark("), f + " keeps an undo picture") }
+  assert.ok(app.includes("function jwuUndo()") && app.includes("data-jwundo"));
+  console.log("jwplan operator follows machine + hold yellow + undo ok");
+}
