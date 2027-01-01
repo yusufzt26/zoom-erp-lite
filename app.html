@@ -17197,7 +17197,7 @@ function pplOrdBefore(mac,d,aK,bK){if(pplP1Mk().has(key(mac))&&jwpOn()){jwpOrd(m
   DL.L.forEach(L=>{const i=L.indexOf(aK);if(i>=0){L.splice(i,1);if(L===DL.L[kb]&&i<ib)ib--}});DL.L[kb].splice(ib,0,aK);
   pplShApply(mac,d,DL,aK,`${A.p.id} ${pplStepName(A.s)} before ${B.p.id} ${pplStepName(B.s)}`);
   const R=pplQueue(),xa=R.get(A.s.id),xb=R.get(B.s.id),ok=xa&&xb&&(xa.ps<xb.ps||(xa.ps===xb.ps&&(xa.seg&&xa.seg[0]&&xb.seg&&xb.seg[0]?xa.seg[0][1]<=xb.seg[0][1]:true)));
-  if(ok)toast(`${A.p.id} ${pplStepName(A.s)} now goes before ${B.p.id} ${pplStepName(B.s)}${pplVHo()?" · Ctrl+Z to undo":""}`);else{const N=pplMvWait(A.p,A.s,d,DL.SH[kb]?DL.SH[kb][0]:"",mac);toast(N.length?"Saved, but it can't start before the other job yet: "+N[0]:"Saved. The machine queue still puts it later: a job before it on this plate is not done.",8000)}}
+  if(ok)toast(`${A.p.id} ${pplStepName(A.s)} now goes before ${B.p.id} ${pplStepName(B.s)}${pmuOn()?" · Ctrl+Z to undo":""}`);else{const N=pplMvWait(A.p,A.s,d,DL.SH[kb]?DL.SH[kb][0]:"",mac);toast(N.length?"Saved, but it can't start before the other job yet: "+N[0]:"Saved. The machine queue still puts it later: a job before it on this plate is not done.",8000)}}
 /* UP / DOWN IN A SHIFT FOR THE VMC HOD (owner 2027-01-01 "JOB NOT ABLE TO SHIFT UP AND DOWN, ON SAME DAY AND SAME SHIFT, BY DRAG AND DROP, AND ADD UP AND
    DOWN ARROW TO SHIFT JOB" ... "WITH NO REASON WINDOW" ... "CONTROL Z SHOULD DO UNDO" ... "THESE CHANGES ARE ONLY FOR VMC HOD"): the day's jobs on a
    machine, shift by shift, in the order shown. A new order holds every job of that shift on its day (📌 s.fixd) with s.ord, so the queue keeps exactly
@@ -17239,15 +17239,24 @@ document.addEventListener("click",e=>{const b=e.target.closest&&e.target.closest
 const PMU=[],PMU_F=["mac","ps","pe","sh","fixd","ord","mA","q0","qps","qpe","qw"];
 /* every open plan: the queue writes its dates into other plans after each move (pplRequeue), so only a picture of all of them puts Machine load back as it was */
 function pmuPic(){const M=new Map();plans.forEach(p=>{if(pplShut(p))return;(p.steps||[]).forEach(s=>{if(s.done)return;const o={};PMU_F.forEach(f=>{if(s[f]!==undefined)o[f]=s[f]});M.set(p.id+"|"+s.id,JSON.stringify(o))})});return M}
-function pmuMark(lbl,P){if(!pplVHo())return;PMU.push({lbl:String(lbl||"move"),M:pmuPic()});if(PMU.length>20)PMU.shift()}
+/* PLANNER TOO (owner 2027-01-01 "FOR PLANNER, CONTROL Z NOT WORKING FOR UNDO ... FOR LAST ACTIVITY"): the planner's (and Admin's) own saved job moves in
+   Machine load / HOD board (Move window, drop order) go back the same way. After the move (and the queue's re-dating) the steps it changed are kept
+   (U.A = after); Undo puts back only a step still as that move left it, so a later change by someone else or a job started / done since stays. */
+const pmuOn=()=>pplVHo()||pplEd();
+/* the fields a person sets (machine, shift, hold, order); dates and q0/qps/qpe/qw are rewritten by the queue after every save, so they don't say who changed what */
+const pmuHand=v=>{const o=v?JSON.parse(v):{};return JSON.stringify(["mac","sh","fixd","ord","mA"].map(f=>o[f]??null))};
+function pmuMark(lbl,P){if(!pmuOn())return;const U={lbl:String(lbl||"move"),M:pmuPic(),A:null};PMU.push(U);if(PMU.length>20)PMU.shift();
+  setTimeout(()=>{const N=pmuPic(),A=new Map();U.M.forEach((v,k)=>{const n=N.get(k);if(n!==undefined&&n!==v)A.set(k,n)});U.A=A;if(!A.size){const i=PMU.indexOf(U);if(i>=0)PMU.splice(i,1);try{renderPpl()}catch(e){}}},0)}
 function pmuUndo(){const U=PMU.pop();if(!U){toast("Nothing to undo in Machine load");return}let n=0,skip=0;const ch=new Set();
-  U.M.forEach((v,k)=>{const j=k.indexOf("|"),{p,s}=pplStep(k.slice(0,j),k.slice(j+1));if(!s)return;const o={};PMU_F.forEach(f=>{if(s[f]!==undefined)o[f]=s[f]});if(JSON.stringify(o)===v)return;if(s.st||s.done){skip++;return}
+  U.M.forEach((v,k)=>{const j=k.indexOf("|"),{p,s}=pplStep(k.slice(0,j),k.slice(j+1));if(!s)return;const o={};PMU_F.forEach(f=>{if(s[f]!==undefined)o[f]=s[f]});const cur=JSON.stringify(o);if(cur===v)return;const a=U.A&&U.A.get(k),mv=!!a&&pmuHand(a)!==pmuHand(v);if(s.st||s.done){if(mv)skip++;return}
+    /* dates only (the queue) = put back; machine / shift / hold / order as this move left them = put back; changed by someone since = left */
+    if(U.A&&pmuHand(cur)!==pmuHand(v)&&(!a||pmuHand(cur)!==pmuHand(a))){if(mv)skip++;return}
     const b=JSON.parse(v);PMU_F.forEach(f=>{if(f in b)s[f]=b[f];else delete s[f]});ch.add(p);n++});
   ch.forEach(p=>{pplLog(p,"Undo in Machine load: "+U.lbl);pplPut(p)});renderPpl();
-  toast(n?`Undone: ${U.lbl}${skip?` (${skip} job${skip===1?"":"s"} started or done since, left as they are)`:""}${PMU.length?` · ${PMU.length} more to undo`:""}`:skip?"Not undone: that job was started or done since":"Undone (nothing had changed)")}
-const pmuBtn=()=>{const U=PMU[PMU.length-1];return U&&pplVHo()&&!p1Ppl()?`<button class="btn" type="button" id="ppl-pmundo" title="${esc("Undo: "+U.lbl+" (Ctrl+Z)")}">↶ Undo</button>`:""};
+  toast(n?`Undone: ${U.lbl}${skip?` (${skip} job${skip===1?"":"s"} started, done or changed by someone else since, left as they are)`:""}${PMU.length?` · ${PMU.length} more to undo`:""}`:skip?"Not undone: that job was started, done or changed by someone else since":"Undone (nothing had changed)")}
+const pmuBtn=()=>{const U=PMU[PMU.length-1];return U&&pmuOn()&&!p1Ppl()?`<button class="btn" type="button" id="ppl-pmundo" title="${esc("Undo: "+U.lbl+" (Ctrl+Z)")}">↶ Undo</button>`:""};
 document.addEventListener("click",e=>{const b=e.target.closest&&e.target.closest("#ppl-pmundo");if(!b)return;e.stopPropagation();pmuUndo()},true);
-document.addEventListener("keydown",e=>{if(!(e.ctrlKey||e.metaKey)||e.altKey||e.shiftKey||(e.key||"").toLowerCase()!=="z"||e.defaultPrevented||!me||!PMU.length||!pplVHo())return;const v=document.getElementById("view-ppl");if(!v||v.hidden||p1Ppl()||pplTab!=="load")return;
+document.addEventListener("keydown",e=>{if(!(e.ctrlKey||e.metaKey)||e.altKey||e.shiftKey||(e.key||"").toLowerCase()!=="z"||e.defaultPrevented||!me||!PMU.length||!pmuOn())return;const v=document.getElementById("view-ppl");if(!v||v.hidden||p1Ppl()||!(pplTab==="load"||pplTab==="hod"))return;
   const a=document.activeElement;if(a&&a.matches&&a.matches("textarea,[contenteditable=true],input:not([type=checkbox]):not([type=radio]):not([type=date])")||document.querySelector(".modal"))return;e.preventDefault();pmuUndo()});
 document.addEventListener("click",e=>{const b=e.target.closest&&e.target.closest("[data-p1bmv]");if(!b||!b.closest("#view-ppl"))return;e.stopPropagation();const v=b.dataset.p1bmv,i=v.lastIndexOf("|"),dir=+v.slice(i+1),r=v.slice(0,i),j=r.indexOf("|"),m=r.slice(0,j),k=r.slice(j+1);
   const L=jwpQueue().by.get(m)||[],n=L.findIndex(it=>jwpIK(it)===k);if(n<0)return;if(dir<0){const P=L[n-1];if(!P){toast("Already first");return}jwpOrd(m,k,jwpIK(P))}else{if(n>=L.length-1){toast("Already last");return}const N=L[n+2];jwpOrd(m,k,N?jwpIK(N):"")}},true);

@@ -8,7 +8,10 @@ assert.ok(app.includes("const pplVHo=()=>!!me&&pplVmcHodMe();"));
 assert.ok(app.includes("const pplUdB=(j,d)=>pplVHo()&&"));
 assert.equal((app.match(/\$\{pplDgB\(j,d\)\}\$\{pplUdB\(j,d\)\}/g) || []).length, 3, "▲▼ on Week detailed, Week compact and Day chips");
 assert.ok(app.includes('if(pplVHo()&&m===J.fm&&!J.k.startsWith("§JW|")){'), "VMC HOD drop on the same machine: no Move window");
-assert.ok(app.includes("function pmuMark(lbl,P){if(!pplVHo())return;"));
+assert.ok(app.includes("function pmuMark(lbl,P){if(!pmuOn())return;"));
+// the planner (and Admin) also get Undo / Ctrl+Z of their own saved moves (owner 2027-01-01 "FOR PLANNER, CONTROL Z NOT WORKING FOR UNDO")
+assert.ok(app.includes("const pmuOn=()=>pplVHo()||pplEd();"));
+assert.ok(app.includes("if(U.A&&pmuHand(cur)!==pmuHand(v)&&(!a||pmuHand(cur)!==pmuHand(a))){if(mv)skip++;return}"), "a step changed by someone else since is left");
 assert.ok(/e\.preventDefault\(\);pmuUndo\(\)\}\);/.test(app), "Ctrl+Z undoes the last move");
 // a new order holds every job of that shift (so the queue keeps the order) and saves through one function
 assert.ok(app.includes("if(!s.fixd||s.fixd.d!==d){s.fixd={d,by:me.name,at};c=1}"));
