@@ -290,6 +290,14 @@ export function stepWait(S, s) {
   if (/^\s*bench\s*work/i.test(String(s.op || "")) && B0.some((x) => orOne(x) && dn(x))) B = B.filter((x) => !orOne(x) && !/finish\w*\s*program/i.test(String(x.op || "")));
   return B.length ? String(B[0].op || "an earlier step") : "";
 }
+// 💬 message from the HOD board on a plan step (s.msg = {t,by,at}, owner 2027-01-02 "need communication option with drilling operator and toolmaker"):
+// goes on the job card on the shop PC and in MY ZT with this step's 👁 Seen / reply (opj a.mr), only while that answers the same message (mr.of = msg.at)
+export function msgOf(s, a) {
+  const m = s && s.msg; if (!m || typeof m !== "object" || !String(m.t || "").trim()) return {};
+  const r = a && a.mr && a.mr.of === m.at ? a.mr : null;
+  return { msg: { t: String(m.t), by: String(m.by || ""), at: String(m.at || "") }, ...(r ? { mr: r } : {}) };
+}
+export const msgTxt = (v) => String(v || "").replace(/\s+/g, " ").trim().slice(0, 200);
 export function mjobState(s, a) { if (s && s.done) return "done"; if ((s && s.opDone) || dnOk(s, a)) return "said"; if ((s && s.st) || (a && a.st)) return "run"; return ""; }
 
 export const PG_OFF = "This is turned off for you in MY ZT. Speak to HR.";
@@ -595,7 +603,7 @@ export function essApi(ctx) {
       AM = new Map(AC.map((r) => [String(r.data.sid), r.data]));
       // urgent jobs (sid "u|<id>", owner 2027-01-01 "urgent job operator not getting start stop button"): no plan step; done = the ERP's copy says so
       const UR = urgOf(rec); sids.forEach((id) => { if (urgSid(id) && !SM.has(id)) SM.set(id, urgStep(UR.get(id))); });
-      R.vis.forEach((v) => v.J.forEach((j) => { if (!j.sid) return; const s = SM.get(j.sid), a = AM.get(j.sid); j.st = mjobState(s, a); const hd = j.st === "run" ? mjobHold(s, a) : null; if (hd) j.hold = hd; else delete j.hold; if (!s) j.gone = 1; if (j.kept && j.st === "done") j.drop = 1;
+      R.vis.forEach((v) => v.J.forEach((j) => { if (!j.sid) return; const s = SM.get(j.sid), a = AM.get(j.sid); delete j.msg; delete j.mr; Object.assign(j, msgOf(s, a)); j.st = mjobState(s, a); const hd = j.st === "run" ? mjobHold(s, a) : null; if (hd) j.hold = hd; else delete j.hold; if (!s) j.gone = 1; if (j.kept && j.st === "done") j.drop = 1;
         // carried from an earlier shift: only while it is still running (on hold counts); who started it, when it was someone else
         if (j.carry) { if (j.st !== "run") j.drop = 1; const by = String((a && a.n) || (s && s.stBy) || "").replace(/\s*\(.*$/, "").trim(); if (by && ukey(by) !== ukey(e.name)) j.by = by; }
         if (j.st === "said") j.act = (a && a.dn && a.dn.act) || (s && s.opDone && s.opDone.act) || ""; if (j.st === "done") j.act = (s && s.act) || ""; }));
@@ -629,6 +637,19 @@ export function essApi(ctx) {
     if (act === "done") a.dn = { at, act: hr(b.run), set: hr(b.set) };
     await put("opj", a.id, a, by);
   }
+
+  // 👁 Seen / ↩ reply to the step's message (msgOf), kept on the same opj record "a|<step>" as mr; never changes the job's Start / Done.
+  // A record made only for this has no date / eid, so the machine job and graph reads (date, eid) do not see it.
+  async function msgPut(e, job, act, b, by, via) {
+    const ex = (await one("opj", "a|" + job.sid)) || {}, at = new Date().toISOString(), m = job.msg;
+    const a = { ...ex, id: "a|" + job.sid, sid: job.sid, p: ex.p || job.p, pl: ex.pl != null ? ex.pl : job.pl || "", op: ex.op != null ? ex.op : job.op || "" };
+    const mr = ex.mr && ex.mr.of === m.at ? { ...ex.mr } : { of: m.at }, who = { at, n: e.name || "", ...(via ? { via } : {}) };
+    if (!mr.seen) mr.seen = who;
+    if (act === "reply") mr.re = { ...who, t: msgTxt(b.t) };
+    a.mr = mr; await put("opj", a.id, a, by);
+  }
+  // the checks before a Seen / reply: the job must still carry that message
+  const msgErr = (job, act, b) => !job.msg ? "This message was taken back. Tap Refresh." : act === "reply" && msgTxt(b.t).length < 2 ? "Write your reply." : "";
 
   /* SHOP PC (owner 2026-12-17): one shared ERP login per department and plant (Users & rights job "Shop PC") for people with no ERP login.
      It opens only /floor: the department's people, each picks their own name and sees only their own machine jobs + plan steps with Start / Done.
@@ -697,9 +718,13 @@ export function essApi(ctx) {
     const SP = L.length ? new Map((await q(`SELECT r.id AS p, jsonb_agg(jsonb_build_object('id',x.s->'id','op',x.s->'op','plate',x.s->'plate','g',x.s->'g','done',x.s->'done') ORDER BY x.o) AS ss
         FROM records r, jsonb_array_elements(CASE WHEN jsonb_typeof(r.data->'steps')='array' THEN r.data->'steps' ELSE '[]'::jsonb END) WITH ORDINALITY x(s,o)
         WHERE r.coll='plans' AND NOT r.deleted AND r.id=ANY($1) GROUP BY r.id`, [[...new Set(L.map((x) => x.p))]])).map((r) => [String(r.p), r.ss || []])) : new Map();
+<<<<<<< HEAD
     // design review (owner 2027-01-02): plate work waits for the first Passed review of the project (shown as the wait; the start is refused by drHold)
     const DRW = L.some((x) => x.s.g === "op") ? await drWait([...new Set(L.filter((x) => x.s.g === "op").map((x) => x.p))]).catch(() => new Set()) : new Set();
     return L.map(({ s, ...x }) => { const a = AC.get(x.sid), st = mjobState(s, a), hold = st === "run" ? mjobHold(s, a) : null, wait = st ? "" : (s.g === "op" && DRW.has(String(x.p).toUpperCase()) ? "The design review" : stepWait(SP.get(x.p), s)); return { ...x, st, ...(hold ? { hold } : {}), ...(wait ? { wait } : {}), ...(s.gt && typeof s.gt === "object" ? { gt: String(s.gt.by || "HOD") } : {}), late: !!(x.pe && x.pe < t), act: st === "said" ? (a && a.dn && a.dn.act) || (s.opDone && s.opDone.act) || "" : "" }; });
+=======
+    return L.map(({ s, ...x }) => { const a = AC.get(x.sid), st = mjobState(s, a), hold = st === "run" ? mjobHold(s, a) : null, wait = st ? "" : stepWait(SP.get(x.p), s); return { ...x, st, ...(hold ? { hold } : {}), ...(wait ? { wait } : {}), ...(s.gt && typeof s.gt === "object" ? { gt: String(s.gt.by || "HOD") } : {}), ...msgOf(s, a), late: !!(x.pe && x.pe < t), act: st === "said" ? (a && a.dn && a.dn.act) || (s.opDone && s.opDone.act) || "" : "" }; });
+>>>>>>> claude/project-thread-bbxzav
   }
   // the department's figures for the graphs under the names (floorDash), read once a minute per plant + department; the own page reuses them
   async function shopDash(u, E0) {
@@ -752,12 +777,13 @@ export function essApi(ctx) {
       const { per, ...v } = await shopDash(u); return json(v);
     }
     if (path === "floor/act" && m === "POST") {
-      const b = await body(req), sid = String((b && b.sid) || ""), act = String((b && b.act) || ""); if (!sid || !["start", "hold", "done"].includes(act)) return json({ error: "Bad request" }, 400);
+      const b = await body(req), sid = String((b && b.sid) || ""), act = String((b && b.act) || ""); if (!sid || !["start", "hold", "done", "seen", "reply"].includes(act)) return json({ error: "Bad request" }, 400);
       if (act === "hold" && !holdWhy(b.why)) return json({ error: "Write the reason for the hold." }, 400);
       const r = await shopOne(u, b.eid); if (r.error) return json({ error: r.error }, 403);
       const e = r.e, mj = await mjobFor(e, true); let job = null, slot = null; (mj ? mj.vis : []).forEach((v) => v.J.forEach((j) => { if (j.sid === sid) { job = j; slot = v; } }));
       if (!job) job = (await shopSteps(e, r.E, new Set())).find((x) => x.sid === sid) || null;
       if (!job) return json({ error: "This job is not yours in this shift any more. Tap Refresh." }, 400);
+      if (act === "seen" || act === "reply") { const er = msgErr(job, act, b); if (er) return json({ error: er }, 400); await msgPut(e, job, act, b, `${u.name} for ${label(e)}`, u.name); return json({ ok: true }); }
       if (job.st === "done") return json({ error: "Your HOD has already marked this job done." }, 400);
       if (act === "start" && job.st && !job.hold) return json({ error: "Already started." }, 400);
       if (act !== "hold" && (await drHold(job).catch(() => false))) return json({ error: DR_MSG }, 409);
@@ -989,10 +1015,11 @@ export function essApi(ctx) {
     // ▶ Start / ✓ Done on a job of the shift on show now; kept apart from the plan ("a|<step>"), the planner / HOD browsers copy it onto the step
     if (path === "ess/mjob" && m === "POST") {
       if (!pgOn(e, "mjob")) return json({ error: PG_OFF }, 403);
-      const b = await body(req), sid = String((b && b.sid) || ""), act = String((b && b.act) || ""); if (!sid || !["start", "hold", "done"].includes(act)) return json({ error: "Bad request" }, 400);
+      const b = await body(req), sid = String((b && b.sid) || ""), act = String((b && b.act) || ""); if (!sid || !["start", "hold", "done", "seen", "reply"].includes(act)) return json({ error: "Bad request" }, 400);
       if (act === "hold" && !holdWhy(b.why)) return json({ error: "Write the reason for the hold." }, 400);
       const M = await mjobFor(e); let job = null, slot = null; (M ? M.vis : []).forEach((v) => v.J.forEach((j) => { if (j.sid === sid) { job = j; slot = v; } }));
       if (!job) return json({ error: "This job is not on your machine in this shift any more. Pull down to refresh." }, 400);
+      if (act === "seen" || act === "reply") { const er = msgErr(job, act, b); if (er) return json({ error: er }, 400); await msgPut(e, job, act, b, by, ""); return json({ ok: true, mjob: await mjobFor(e) }); }
       if (job.st === "done") return json({ error: "Your HOD has already marked this job done." }, 400);
       if (act === "hold" && (job.st !== "run" || job.hold)) return json({ error: job.hold ? "Already on hold." : "Start the job first." }, 400);
       if (act !== "hold" && (await drHold(job).catch(() => false))) return json({ error: DR_MSG }, 409);
