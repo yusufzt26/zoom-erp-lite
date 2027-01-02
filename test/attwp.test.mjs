@@ -24,8 +24,8 @@ assert.equal(R.sum.present, 1); assert.equal(R.sum.hol, 1); assert.equal(R.sum.w
 // MY ZT calendar shows the same mark
 assert.ok(readFileSync(new URL("../public/my.html", import.meta.url), "utf8").includes('x.st==="P"&&x.off?(x.shifts===2?"2":"")+(x.hol?"HP":"WP")'));
 // grid totals: Present, Absent, WO, PH, Late min, Extra min (+ Leave, not marked)
-const th = /const ATT_TOT_TH=`([^`]+)`/.exec(app)[1].replace(/<div class="note">min<\/div>/g, " min").replace(/<[^>]+>/g, "|").split("|").filter(Boolean);
-assert.deepEqual(th, ["Present", "Absent", "WO", "PH", "Late min", "Extra min", "Leave", "?"]);
+const th = /const ATT_TOT_TH=`([^`]+)`/.exec(app)[1].replace(/<div class="note">(min|cover|cut)<\/div>/g, " $1").replace(/<[^>]+>/g, "|").split("|").filter(Boolean);
+assert.deepEqual(th, ["Present", "Absent", "WO", "PH", "Late min", "SL cover", "Late cut", "Extra min", "Leave", "?"]);
 assert.ok(app.includes("table.att>:is(thead,tbody)>tr>:is(th,td)+:is(th,td){border-left:1px solid var(--grid)}"), "column lines");
 // a weekly off inside an approved leave stays WO (leave days are counted without offs); half-day leave shows ½L (2026-12-27 live check)
 {
