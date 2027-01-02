@@ -977,8 +977,10 @@ export function essApi(ctx) {
     if (path === "ess/rank" && m === "GET") {
       let mo = String(url.searchParams.get("m") || ""); if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(mo) || mo > todayIST().slice(0, 7)) mo = todayIST().slice(0, 7);
       if (!pgOn(e, "rank")) return json({ m: mo, cur: null, prev: null, off: true });
-      const prev = HRC.addMon(mo, -1); const [cur, last] = await Promise.all([rankFor(e, mo), rankFor(e, prev)]);
-      return json({ m: mo, cur, prev: last && { m: prev, rank: last.rank, of: last.of, score: last.score } });
+      // one read for last month, this month and the April-March year so far (the cumulative rank, owner 2027-01-02 "cumulative results will be different")
+      const prev = HRC.addMon(mo, -1), fy = fyMonths(mo), ms = [...new Set([prev, ...fy])].sort(), per = await plantScoresMany(e.plant || "P1", ms, String(e.id)), at = (x) => per[ms.indexOf(x)];
+      const cur = rankOf(e, at(mo)), last = rankOf(e, at(prev)), yr = ytdRank(fy.map(at), String(e.id));
+      return json({ m: mo, cur, prev: last && { m: prev, rank: last.rank, of: last.of, score: last.score }, ytd: yr && { from: fy[0], to: mo, n: yr.n, rank: yr.rank, of: yr.of, score: yr.score, top: yr.top, avg: yr.avg } });
     }
     if (path === "ess/kzimg" && m === "GET") {
       const id = String(url.searchParams.get("id") || ""); const mm = /^(\d+)\|(a|b)$/.exec(id); if (!mm) return json({ error: "Not found" }, 404);
@@ -1040,8 +1042,8 @@ export function essApi(ctx) {
   }
 
   // score of every working employee of the same plant for a month, worked out on the server; only this employee's own rank and parts go back
-  async function rankFor(e, mo) {
-    const L = await plantScores(e.plant || "P1", mo, String(e.id)), mine = (L.find((x) => x.id === String(e.id)) || {}).s;
+  function rankOf(e, L) {
+    const mine = (L.find((x) => x.id === String(e.id)) || {}).s;
     if (!mine) return null;
     const all = rankIn(L, String(e.id)), D = L.filter((x) => x.dept === ukey(e.dept)), dr = D.length >= 3 ? rankIn(D, String(e.id)) : null;
     return { ...mine, ...all, dept: dr && { rank: dr.rank, of: dr.of, name: e.dept || "" } };
@@ -1079,7 +1081,7 @@ export function essApi(ctx) {
         const lvs = (LV.get(String(x.id)) || []).filter((a) => a.from <= mEnd && (a.to || a.from) >= mStart);
         const R = HRC.month(mo, { emp: x, rec, leaves: lvs, hols: H, set: set || {}, upto: today });
         const s = scoreOf(R, K.get(String(x.id) + "|" + y) || 0, rcaPart(CP.get(String(x.id)) || [], mo, today), stepsPart(ST.get(String(x.id)), mo, today)); if (!s) continue;
-        L.push({ id: x.id, dept: ukey(x.dept), score: s.score, s, e: x, R });
+        L.push({ id: x.id, dept: ukey(x.dept), score: s.score, s, e: x, R, has: !!rec });
       }
       return L;
     });
@@ -1261,6 +1263,14 @@ export function scoreOf(R, kzN, rca, stp) {
     days: base, atWork, came, late: S.late, awi: S.awi, leave: S.leave + S.lwp, otMin: S.otMin, kz: +kzN || 0, attPct: Math.round(att * 100), timePct: came ? Math.round(time * 100) : 0, coming: S.coming, attCredit: atWork + 0.5 * (S.leave + S.lwp), rca: rc, steps: st };
 }
 // rank of one employee in a list of { id, dept, score }: same score = same rank; only numbers about others go back, never names or their data
+// April-March year months from April up to mo (the same year the ERP Dashboard > Employees year view uses)
+export function fyMonths(mo) { const y = +mo.slice(0, 4) - (+mo.slice(5) < 4 ? 1 : 0), o = []; for (let m = y + "-04"; m <= mo; m = HRC.addMon(m, 1)) o.push(m); return o; }
+// cumulative rank for the year so far: each employee's monthly scores averaged over the months they have a score, ranked in the plant
+export function ytdRank(per, id) {
+  const by = new Map(); per.forEach((L) => (L || []).forEach((x) => { if (x.has === false) return; const o = by.get(x.id) || by.set(x.id, { id: x.id, n: 0, sum: 0 }).get(x.id); o.n++; o.sum += x.score; }));
+  const L = [...by.values()].map((o) => ({ id: o.id, n: o.n, score: Math.round(o.sum / o.n * 10) / 10 })), me = L.find((x) => x.id === id);
+  if (!me) return null; return { ...rankIn(L, id), n: me.n, score: me.score };
+}
 export function rankIn(L, id) {
   const me = L.find((x) => x.id === id); if (!me) return null;
   const above = L.filter((x) => x.score > me.score); const nextUp = above.length ? Math.min(...above.map((x) => x.score)) : null;
