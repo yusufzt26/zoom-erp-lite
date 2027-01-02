@@ -7,6 +7,7 @@ import { gstCall, gstStatus } from "../gst/gsp.mjs";
 import "../../public/hr-calc.js"; // HRC.otClash: the same overtime twice (sets globalThis.HRC)
 const HRC = globalThis.HRC;
 import { allotPartyCodes } from "../codes.mjs";
+import { planMerge } from "../plan-merge.mjs";
 import { tallyRecords, tallyDiff, ledgerRows, ledgerView, stable } from "../tally.mjs";
 import { gsRecords, gsDiff, gsScript, GS_MAX } from "../gsheet.mjs";
 import { ALERTS, eligible, wants, alertsFor, linkCode, maskToken, tokenOk, tg, userHas, telegramOn } from "../telegram.mjs";
@@ -127,6 +128,25 @@ const pool = () => (db = db || getDatabase(process.env.ZPO_DB_URL ? { connection
 const q = async (text, params = []) => (await pool().query(text, params)).rows;
 // every write to records also goes into record_history, so the data can be put back to any earlier date and time
 const HIST = (sql) => `WITH w AS (${sql} RETURNING coll,id,data,deleted,rev,created_rev,updated_by), h AS (INSERT INTO record_history(coll,id,data,deleted,rev,changed_by) SELECT coll,id,data,deleted,rev,updated_by FROM w) SELECT coll,id,rev,created_rev FROM w`;
+// a plan saved from base rev c.base while the server already holds a later rev: merged with what changed since (netlify/plan-merge.mjs).
+// The write only goes in if the server row is still the one merged with (rev check); else it merges again with the newer one (4th try writes).
+// Answer: merged = the page must take `data` (it holds what others changed too). c.data becomes the saved data (the alerts read it).
+async function planSave(c, id, me) {
+  for (let i = 0; i < 4; i++) {
+    const cur = (await q("SELECT rev,data FROM records WHERE coll='plans' AND id=$1 AND NOT deleted", [id]))[0];
+    let data = c.data, merged = false;
+    if (cur && Number(cur.rev) !== Number(c.base)) {
+      const b = (await q("SELECT data FROM record_history WHERE coll='plans' AND id=$1 AND rev=$2 AND NOT deleted", [id, Number(c.base)]))[0];
+      if (b && b.data) { data = planMerge(b.data, cur.data, c.data); merged = JSON.stringify(data) !== JSON.stringify(c.data); }
+    }
+    const r = cur
+      ? await q(HIST("UPDATE records SET data=$3,deleted=FALSE,rev=nextval('rev_seq'),updated_at=NOW(),updated_by=$4 WHERE coll='plans' AND id=$1 AND (rev=$2 OR $5) AND NOT deleted"), [id, cur.rev, JSON.stringify(data), me, i === 3])
+      : await q(HIST(`INSERT INTO records(coll,id,data,deleted,rev,created_rev,updated_by) VALUES('plans',$1,$2,FALSE,nextval('rev_seq'),currval('rev_seq'),$3)
+          ON CONFLICT (coll,id) DO UPDATE SET data=EXCLUDED.data,deleted=FALSE,rev=EXCLUDED.rev,updated_at=NOW(),updated_by=EXCLUDED.updated_by WHERE records.deleted`), [id, JSON.stringify(data), me]);
+    if (r[0]) { c.data = data; return { coll: "plans", id, rev: Number(r[0].rev), created_rev: Number(r[0].created_rev), ...(merged ? { merged: true, data } : {}) }; }
+  }
+  return { coll: "plans", id, error: "The plan was deleted while it was being saved" };
+}
 const CODE_PRE = { sup: "S", cust: "C" };
 const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", "cache-control": "no-store" } });
 const hashPass = (p) => { const salt = randomBytes(16); return "s1$" + salt.toString("hex") + "$" + scryptSync(p, salt, 32).toString("hex"); };
@@ -1013,7 +1033,9 @@ export default async (req, context) => {
             for (const c of E) c.data = empPoutKeep(ex.get(String(c.id)) || null, c.data); } } }
       const otBlocked = (c) => !!c && c.coll === "leaves" && otLock.has(String(c.id));
       const reqDelBlocked = (c) => (hrDelBlocked(c) || cashBlocked(c) || otBlocked(c) || !admin && c.coll === "reqs" && c.deleted && !reqDelOK.has(String(c.id))) || (!admin && (!!PRIVATE[c.coll] || c.coll === "plog") && !privOK.has(c.coll + "\u0001" + c.id));
-      const plain = list.filter((c) => COLLS.has(String(c.coll || "")) && c.id && String(c.id).length <= 200 && !c.isNew && c.coll !== "masters" && !reqDelBlocked(c));
+      // a plan saved from an older copy than the server's (base = the rev the page started from) is merged step by step (planMerge), not written over
+      const planBase = (c) => !!c && c.coll === "plans" && !c.deleted && !c.isNew && c.data && typeof c.data === "object" && Number(c.base) > 0;
+      const plain = list.filter((c) => COLLS.has(String(c.coll || "")) && c.id && String(c.id).length <= 200 && !c.isNew && c.coll !== "masters" && !planBase(c) && !reqDelBlocked(c));
       // Telegram alerts: note the status of requests and POs before this save, to see what changed
       // (a plan without its undo copies and log: the plan alerts look at steps / ho / nrd only, and those two are most of a plan's size)
       const watch = list.filter((c) => c && ["suppliers", "customers", "reqs", "saved", "mreqs", "leaves", "plans", "adv", "kz", "jobs"].includes(c.coll) && c.id && !c.deleted && c.data && typeof c.data === "object");
@@ -1057,6 +1079,7 @@ export default async (req, context) => {
           if (!r[0]) { results.push({ coll, id, conflict: true }); continue; }
           results.push({ coll, id, rev: Number(r[0].rev), created_rev: Number(r[0].created_rev) }); continue;
         }
+        if (planBase(c)) { const w = await planSave(c, id, me); results.push(w); continue; }
         const r = await q(HIST(`INSERT INTO records(coll,id,data,deleted,rev,created_rev,updated_by) VALUES($1,$2,$3,$4,nextval('rev_seq'),currval('rev_seq'),$5)
           ON CONFLICT (coll,id) DO UPDATE SET data=EXCLUDED.data,deleted=EXCLUDED.deleted,rev=EXCLUDED.rev,updated_at=NOW(),updated_by=EXCLUDED.updated_by`),
           [coll, id, c.deleted ? null : JSON.stringify(c.data ?? null), !!c.deleted, me]);
