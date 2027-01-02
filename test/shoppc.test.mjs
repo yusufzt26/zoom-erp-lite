@@ -209,6 +209,15 @@ await put("plans", "ZT6", { id: "ZT6", plant: "P1", steps: [{ id: "g1", op: "VMC
   { id: "g2", op: "VMC roughing", plate: "CORE", mac: "VMC 7", hrs: "3", ps: "2099-01-04" }, { id: "g3", op: "VMC roughing", plate: "CORE", mac: "VMC 9", hrs: "3", ps: "2099-01-04", gt: { d: D, by: "VMC HOD" } }] });
 c7 = await v7(); assert.deepEqual(c7.J.map((j) => j.sid).slice(-1), ["g1"]); assert.equal(c7.J.find((j) => j.sid === "g1").gt, "VMC HOD"); assert.ok(!c7.J.some((j) => j.sid === "g2" || j.sid === "g3"));
 assert.ok(c7.J.findIndex((j) => j.sid === "g1") >= c7.J.filter((j) => j.st === "run").length, "after the running jobs");
+// design review (2027-01-02): a plate step of a project whose review is not passed cannot be started on the shop PC; Admin / Director allow (ov) or a pass opens it
+await put("jobs", "ZT5", { no: "ZT5", status: "Open", pb: { final: D, finAt: new Date().toISOString() } });
+await put("plans", "ZT5", { id: "ZT5", plant: "P1", steps: [{ id: "d1", g: "op", op: "VMC roughing", plate: "CORE", mac: "VMC 3", hrs: "3", ps: D }, { id: "d2", g: "pre", op: "Fitting", dept: "Tool room", who: "Durgesh Yadav", ps: D }] });
+await put("opj", "plan-P1", { id: "plan-P1", plant: "P1", sh: [["Day", "00:00", "23:59"]], d: { [D]: [{ mac: "VMC 3", k: 0, n: "Ravi Patil", eid: "E1", v: 1, J: [{ p: "ZT5", pl: "CORE", op: "VMC roughing", h: 3, sid: "d1", al: 1 }] }] } });
+r = await call("VMC-PC", "floor/act", { eid: "E1", sid: "d1", act: "start", anyway: 1 }); assert.equal(r.s, 409, "plate work waits for the review, even with anyway"); assert.match(r.j.error, /design review/);
+assert.equal((await call("VMC-PC", "floor/act", { eid: "E1", sid: "d1", act: "done", run: "2" })).s, 409, "nor Done without a start");
+assert.equal((await call("TOOL-PC", "floor/act", { eid: "E5", sid: "d2", act: "start" })).s, 200, "a non-plate step goes on");
+await put("drev", "ZT5", { id: "ZT5", ov: { by: "Director", at: new Date().toISOString(), why: "customer ok on call" } });
+assert.equal((await call("VMC-PC", "floor/act", { eid: "E1", sid: "d1", act: "start" })).s, 200, "allowed by the Director");
 // logout works for the shop PC; the token is gone after
 assert.equal((await call("TOOL-PC", "logout", {})).s, 200); assert.equal((await call("TOOL-PC", "floor/names")).s, 401);
 await db.end();

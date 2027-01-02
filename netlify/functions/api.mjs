@@ -10,7 +10,7 @@ import { allotPartyCodes } from "../codes.mjs";
 import { planMerge } from "../plan-merge.mjs";
 import { tallyRecords, tallyDiff, ledgerRows, ledgerView, stable } from "../tally.mjs";
 import { gsRecords, gsDiff, gsScript, GS_MAX } from "../gsheet.mjs";
-import { ALERTS, eligible, wants, alertsFor, linkCode, maskToken, tokenOk, tg, userHas, telegramOn } from "../telegram.mjs";
+import { ALERTS, eligible, wants, alertsFor, linkCode, maskToken, tokenOk, tg, userHas, telegramOn, drTimeAlerts } from "../telegram.mjs";
 import { tgService } from "../tgsend.mjs";
 import { pushService } from "../pushsend.mjs";
 import { subOk, deviceName, pushPayload } from "../push.mjs";
@@ -26,7 +26,7 @@ import { doOwner } from "../claude-do.mjs";
 import { frzApi } from "../frz.mjs";
 import { essApi, saleHit, hrHas, hrHasIn, acctIn, todayIST, imgOk, MRIMG_RE, mrImgId, FBIMG_RE, isShopPc } from "../ess.mjs";
 
-const COLLS = new Set(["reqs", "saved", "grns", "pays", "rgps", "slips", "deletedPOs", "suppliers", "rates", "bins", "masters", "costing", "items", "customers", "deals", "fups", "sorders", "dchallans", "invoices", "jobs", "dnotes", "cnotes", "obills", "bank", "jwins", "tallymap", "tallyout", "cash", "emps", "macs", "mreqs", "pms", "capa", "att", "leaves", "lvbal", "hols", "hrset", "sal", "adv", "kz", "kzimg", "fb", "ntc", "pcr", "pout", "plog", "plans", "plset", "stask", "wkd", "opj", "cdraft"]);
+const COLLS = new Set(["reqs", "saved", "grns", "pays", "rgps", "slips", "deletedPOs", "suppliers", "rates", "bins", "masters", "costing", "items", "customers", "deals", "fups", "sorders", "dchallans", "invoices", "jobs", "dnotes", "cnotes", "obills", "bank", "jwins", "tallymap", "tallyout", "cash", "emps", "macs", "mreqs", "pms", "capa", "att", "leaves", "lvbal", "hols", "hrset", "sal", "adv", "kz", "kzimg", "fb", "ntc", "pcr", "pout", "plog", "plans", "plset", "stask", "wkd", "opj", "drev", "cdraft"]);
 // salary rates: sent to and saved by HR / Admin / Director only (sal.view / sal.edit), never to everyone's browser
 // collections only some people may read or change (by right, in the record's plant). adv: the employee's HOD also sees it and may approve it.
 // kzimg: kaizen photos are never sent in /api/sync (too big); the page fetches each one from /api/kzimg.
@@ -272,7 +272,7 @@ async function scanDoc(b) {
 async function body(req) { try { return await req.json(); } catch { return {}; } }
 
 // ---------- Restore to an earlier date (Admin and Director) ----------
-const COLL_WORDS = { reqs: "purchase requests", saved: "POs", grns: "GRNs", pays: "payments", rgps: "returnable challans", slips: "issue slips", deletedPOs: "deleted-PO log", suppliers: "suppliers", rates: "rates", bins: "stock bins", masters: "masters and settings", costing: "rates and costing", items: "items", customers: "customers", deals: "RFQs and quotations", fups: "follow-ups", sorders: "sales orders", dchallans: "sales challans", invoices: "sales invoices", jobs: "jobs", dnotes: "debit notes", cnotes: "credit notes", obills: "opening bills", bank: "bank statement lines", jwins: "job work inward" , tallymap: "Tally ledger links", tallyout: "sent-to-Tally marks", cash: "cash book", emps: "employees", capa: "QC CAPAs", plans: "project plans", plset: "planning masters", stask: "special tasks", wkd: "week's dispatch lists", opj: "machine jobs for MY ZT", cdraft: "drafts made by Claude"};
+const COLL_WORDS = { drev: "design reviews", reqs: "purchase requests", saved: "POs", grns: "GRNs", pays: "payments", rgps: "returnable challans", slips: "issue slips", deletedPOs: "deleted-PO log", suppliers: "suppliers", rates: "rates", bins: "stock bins", masters: "masters and settings", costing: "rates and costing", items: "items", customers: "customers", deals: "RFQs and quotations", fups: "follow-ups", sorders: "sales orders", dchallans: "sales challans", invoices: "sales invoices", jobs: "jobs", dnotes: "debit notes", cnotes: "credit notes", obills: "opening bills", bank: "bank statement lines", jwins: "job work inward" , tallymap: "Tally ledger links", tallyout: "sent-to-Tally marks", cash: "cash book", emps: "employees", capa: "QC CAPAs", plans: "project plans", plset: "planning masters", stask: "special tasks", wkd: "week's dispatch lists", opj: "machine jobs for MY ZT", cdraft: "drafts made by Claude"};
 async function canRestore(me) { if (await isAdmin(me)) return true; const u = await profile(me); return !!u && ["Director", "Approver"].includes(u.role); }
 const topRev = async (c = { query: (t, p) => pool().query(t, p) }) => Number((await c.query("SELECT COALESCE(MAX(rev),0)::bigint AS r FROM records")).rows[0].r);
 async function startRev() { const r = await q("SELECT rev FROM restore_points WHERE kind='start' ORDER BY pid LIMIT 1"); return r[0] ? Number(r[0].rev) : 0; }
@@ -1038,9 +1038,9 @@ export default async (req, context) => {
       const plain = list.filter((c) => COLLS.has(String(c.coll || "")) && c.id && String(c.id).length <= 200 && !c.isNew && c.coll !== "masters" && !planBase(c) && !reqDelBlocked(c));
       // Telegram alerts: note the status of requests and POs before this save, to see what changed
       // (a plan without its undo copies and log: the plan alerts look at steps / ho / nrd only, and those two are most of a plan's size)
-      const watch = list.filter((c) => c && ["suppliers", "customers", "reqs", "saved", "mreqs", "leaves", "plans", "adv", "kz", "jobs"].includes(c.coll) && c.id && !c.deleted && c.data && typeof c.data === "object");
+      const watch = list.filter((c) => c && ["suppliers", "customers", "reqs", "saved", "mreqs", "leaves", "plans", "drev", "adv", "kz", "jobs"].includes(c.coll) && c.id && !c.deleted && c.data && typeof c.data === "object");
       const before = new Map();
-      if (watch.length && watch.length <= 100) (await q("SELECT coll,id,CASE WHEN coll='plans' THEN data - 'vers' - 'log' ELSE data END AS data FROM records WHERE coll IN ('reqs','saved','mreqs','leaves','adv','kz','plans','suppliers','customers') AND id=ANY($1) AND NOT deleted", [watch.map((c) => String(c.id))])).forEach((x) => before.set(x.coll + "\u0001" + x.id, x.data));
+      if (watch.length && watch.length <= 100) (await q("SELECT coll,id,CASE WHEN coll='plans' THEN data - 'vers' - 'log' ELSE data END AS data FROM records WHERE coll IN ('reqs','saved','mreqs','leaves','adv','kz','jobs','drev','plans','suppliers','customers') AND id=ANY($1) AND NOT deleted", [watch.map((c) => String(c.id))])).forEach((x) => before.set(x.coll + "\u0001" + x.id, x.data));
       const done = new Map();
       if (plain.length) {
         const seen = new Set(); const rows = [];
@@ -1088,7 +1088,8 @@ export default async (req, context) => {
       if (watch.length && watch.length <= 100) {
         const saved = new Set(results.filter((x) => x && x.rev).map((x) => x.coll + "\u0001" + x.id));
         const send = (async () => { const md = await mastersDoc();
-          const al = watch.filter((c) => saved.has(c.coll + "\u0001" + c.id)).flatMap((c) => alertsFor(c.coll, before.get(c.coll + "\u0001" + c.id) || null, c.data, md, me));
+          const hol = watch.some((c) => c.coll === "jobs") ? await drHolidays().catch(() => []) : [];
+          const al = watch.filter((c) => saved.has(c.coll + "\u0001" + c.id)).flatMap((c) => alertsFor(c.coll, before.get(c.coll + "\u0001" + c.id) || null, c.data, md, me, hol));
           if (al.length) await Promise.all([TG().dispatch(al, md).catch((e) => console.error("telegram", e && e.message)), PUSH().dispatch(al, md).catch((e) => console.error("push", e && e.message))]); })().catch((e) => console.error("telegram", e && e.message));
         if (context && typeof context.waitUntil === "function") context.waitUntil(send); else await send;
       }
@@ -1197,4 +1198,14 @@ export default async (req, context) => {
 
 // MY ZT website pop-ups, run by the scheduled function netlify/functions/ess-alerts.mjs
 export const essNewsRun = () => ESS().newsRun();
+// design review (owner 2027-01-02): the plant holidays of Planning › Masters › Calendar (plset.hol), not counted in the 48 hours
+async function drHolidays() { const r = await q("SELECT data FROM records WHERE coll='plset' AND NOT deleted LIMIT 1"); return (r[0] && r[0].data && Array.isArray(r[0].data.hol)) ? r[0].data.hol : []; }
+// "12 hours left" / "48 hours over" alerts of the design reviews whose moment fell between the last run and this one (at most the last day)
+export async function drTimeRun(from, to) {
+  const f = Math.max(Number(from) || 0, to - 864e5);
+  const [m, J, R, hol] = await Promise.all([mastersDoc(), q("SELECT data FROM records WHERE coll='jobs' AND NOT deleted AND coalesce(data->'pb'->>'final','')<>''"), q("SELECT data FROM records WHERE coll='drev' AND NOT deleted"), drHolidays()]);
+  const al = drTimeAlerts(J.map((x) => x.data), R.map((x) => x.data), m, hol, f, to);
+  if (al.length) await Promise.all([TG().dispatch(al, m).catch((e) => console.error("telegram", e && e.message)), PUSH().dispatch(al, m).catch((e) => console.error("push", e && e.message))]);
+  return al.length;
+}
 export const config = { path: "/api/*" };
