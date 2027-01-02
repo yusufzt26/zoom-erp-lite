@@ -68,7 +68,7 @@ assert.equal(mjobState({ st: "2026-12-13" }, null), "run"); assert.equal(mjobSta
 
 // wiring
 assert.ok(hrc.includes('["mjob", "My machine jobs", "⚙️"]'), "MY ZT page on/off in Employee master");
-assert.ok(api.includes('"wkd", "opj", "cdraft"'), "opj syncs through the server");
+assert.ok(api.includes('"wkd", "opj", '), "opj syncs through the server");
 assert.ok(app.includes('plset:{doc:1},opj:{id:x=>String(x.id)}'), "opj in the browser sync list");
 assert.ok(ess.includes('if (path === "ess/mjob" && m === "POST") {\n      if (!pgOn(e, "mjob"))'), "Start / Done respect the MY ZT page switch");
 assert.ok(ess.includes('async function mjobFor(e, shop) {\n    if (!shop && !pgOn(e, "mjob")) return null;'), "no jobs when the page is off");
