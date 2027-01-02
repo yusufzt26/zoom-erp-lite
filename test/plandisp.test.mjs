@@ -13,7 +13,7 @@ assert.ok(app.includes('const M=[];pplLive().forEach(p=>(p.steps||[]).forEach(s=
 assert.ok(app.includes("let n=0;pplLive().forEach(p=>(p.steps||[]).forEach(s=>{if(!s.done&&!s.hold&&pplMine(s)"), "menu badge");
 assert.ok((app.match(/L=\[\](?:,OD=\[\])?;pplLive\(\)\.forEach\(p=>\(p\.steps\|\|\[\]\)\.forEach\(s=>\{if\(s\.done\|\|s\.hold\|\|!pplHodIn\(pplStepDept\(s,T\),dep\)\)return;/g) || []).length === 2, "HOD board list + priority");
 assert.ok(app.includes(".filter(x=>x===over||!pplShut(x));"), "machine queue");
-assert.ok(app.includes("else if(!s.done&&!sh&&pplSt(s,t)===\"late\"){o.now++;") && app.includes("(s.done||!sh)&&(key(s.who)===k"), "never late now in People / My score");
+assert.ok(app.includes("else if(!s.done&&!sh&&pplSt(s,t)===\"late\"){const f=pplFair(p,s,t);") && app.includes("(s.done||!sh)&&(key(s.who)===k"), "never late now in People / My score");
 assert.ok(app.includes("const pplOpenSet=()=>{const pl=curPlant;return new Set(pjAll().filter(r=>(!r.v.done||r.v.rw)&&!pplShutMap().has(key(r.no))&&"), "least-busy counts");
 // ways to close: plan window button, Data check ticks, Board > Closed with Reopen
 const S = body("async function pplShutSet(nos,on,why){", "const pplChkSel");
