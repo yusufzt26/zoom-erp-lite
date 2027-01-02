@@ -718,13 +718,9 @@ export function essApi(ctx) {
     const SP = L.length ? new Map((await q(`SELECT r.id AS p, jsonb_agg(jsonb_build_object('id',x.s->'id','op',x.s->'op','plate',x.s->'plate','g',x.s->'g','done',x.s->'done') ORDER BY x.o) AS ss
         FROM records r, jsonb_array_elements(CASE WHEN jsonb_typeof(r.data->'steps')='array' THEN r.data->'steps' ELSE '[]'::jsonb END) WITH ORDINALITY x(s,o)
         WHERE r.coll='plans' AND NOT r.deleted AND r.id=ANY($1) GROUP BY r.id`, [[...new Set(L.map((x) => x.p))]])).map((r) => [String(r.p), r.ss || []])) : new Map();
-<<<<<<< HEAD
     // design review (owner 2027-01-02): plate work waits for the first Passed review of the project (shown as the wait; the start is refused by drHold)
     const DRW = L.some((x) => x.s.g === "op") ? await drWait([...new Set(L.filter((x) => x.s.g === "op").map((x) => x.p))]).catch(() => new Set()) : new Set();
-    return L.map(({ s, ...x }) => { const a = AC.get(x.sid), st = mjobState(s, a), hold = st === "run" ? mjobHold(s, a) : null, wait = st ? "" : (s.g === "op" && DRW.has(String(x.p).toUpperCase()) ? "The design review" : stepWait(SP.get(x.p), s)); return { ...x, st, ...(hold ? { hold } : {}), ...(wait ? { wait } : {}), ...(s.gt && typeof s.gt === "object" ? { gt: String(s.gt.by || "HOD") } : {}), late: !!(x.pe && x.pe < t), act: st === "said" ? (a && a.dn && a.dn.act) || (s.opDone && s.opDone.act) || "" : "" }; });
-=======
-    return L.map(({ s, ...x }) => { const a = AC.get(x.sid), st = mjobState(s, a), hold = st === "run" ? mjobHold(s, a) : null, wait = st ? "" : stepWait(SP.get(x.p), s); return { ...x, st, ...(hold ? { hold } : {}), ...(wait ? { wait } : {}), ...(s.gt && typeof s.gt === "object" ? { gt: String(s.gt.by || "HOD") } : {}), ...msgOf(s, a), late: !!(x.pe && x.pe < t), act: st === "said" ? (a && a.dn && a.dn.act) || (s.opDone && s.opDone.act) || "" : "" }; });
->>>>>>> claude/project-thread-bbxzav
+    return L.map(({ s, ...x }) => { const a = AC.get(x.sid), st = mjobState(s, a), hold = st === "run" ? mjobHold(s, a) : null, wait = st ? "" : (s.g === "op" && DRW.has(String(x.p).toUpperCase()) ? "The design review" : stepWait(SP.get(x.p), s)); return { ...x, st, ...(hold ? { hold } : {}), ...(wait ? { wait } : {}), ...(s.gt && typeof s.gt === "object" ? { gt: String(s.gt.by || "HOD") } : {}), ...msgOf(s, a), late: !!(x.pe && x.pe < t), act: st === "said" ? (a && a.dn && a.dn.act) || (s.opDone && s.opDone.act) || "" : "" }; });
   }
   // the department's figures for the graphs under the names (floorDash), read once a minute per plant + department; the own page reuses them
   async function shopDash(u, E0) {
