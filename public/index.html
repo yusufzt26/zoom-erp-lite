@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#1d3346">
-<meta name="zt-build" content="6c6518b757b3">
+<meta name="zt-build" content="9d97f88c63fb">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/favicon.png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
@@ -2109,7 +2109,11 @@ setInterval(frzSend,120000);document.addEventListener("visibilitychange",()=>{if
 const store0=CLOUD?{get(k,d){if(k==="me")return BOOT.me;return SYNC[k]?cloud.get(k,d):local.get(k,d)},set(k,v){if(k==="me")return;if(SYNC[k])cloud.set(k,v);else local.set(k,v)}}:local;
 /* Back navigation state (see navBack below): pages visited, and whether a form has typing that is not saved yet; any save clears it */
 const NAV={pk:{},stack:[],dirty:false,seq:0,armed:false,arrive:0,back:false};
-const store={get:(k,d)=>store0.get(k,d),set(k,v){dropIdx(k);NAV.dirty=false;return store0.set(k,v)}};
+/* UNDO ONLY THE USER'S LAST CHANGE (owner 2027-01-01 "UNDO SHOULD WORK ONLY FOR ONLY LAST STEP DONE IN ERP BY USER"): UACT counts this user's saves
+   in the ERP (any record); UBG > 0 = a save the ERP does by itself (queue re-dating), not counted. An undo picture keeps UACT as it was right after its
+   change: any later save by the user = the change is no longer the last one, so it can't be undone. */
+let UACT=0,UBG=0;
+const store={get:(k,d)=>store0.get(k,d),set(k,v){dropIdx(k);NAV.dirty=false;if(!UBG)UACT++;return store0.set(k,v)}};
 cloudStart();
 /* one number formatter each, made once (same result as toLocaleString, which makes a new one on every call) */
 const NF2=new Intl.NumberFormat("en-IN",{minimumFractionDigits:2,maximumFractionDigits:2}),NF0=new Intl.NumberFormat("en-IN",{maximumFractionDigits:2});
@@ -7634,15 +7638,20 @@ function poutFcast(pl,m){const t=today(),cm=t.slice(0,7);if(m!==cm)return null;c
   /* attendance (owner 2026-12-29 "all 3 yes"): At target and Earned now used to assume full attendance, so a person absent 15 days saw the same
      Earned now as one who came every day. Now days missed so far count, and the person is taken to come on every working day still to come
      (or not marked yet); days before joining / after leaving count as not worked. Earned now = that amount × the sales progress */
-  const people=A.people.map(p=>Object.assign({},p,{act:p.act+p.fut,pay:p.pay+p.fut}));
-  const run=(sl,cg,ct)=>HC().payout({sale:sl,cogs:cg,pct,ctc:ct,people,hrs:poutHrs(r),unnamed:(A.SC.bp||{}).gd||0},poutSetRec(pl),pl);
+  /* Plant 1 operators (owner 2027-01-01 "AT TARGET AMOUNT TO BE SHOWN TO ALL BASED ON WEIGTAGE, LATER FINAL CAN GIVEN BASED ON DRILLING LOG"):
+     in the estimate the operators' share (63 %) is split among the Production people by weightage × days (the same way as everyone else, capped at
+     the full share), not by the points logged so far, so each one has an At target from day 1; the others' 37 % is as before. Final ₹ still goes by
+     the production log. People marked Weightage who happen to have log points stay on weightage only in the estimate. */
+  const p1w=S.rule==="p1",wOp=p=>p.w>0?p.w*(p.tot>0?Math.min(1,p.act/p.tot):1):0;
+  const people=A.people.map(p=>{const q=Object.assign({},p,{act:p.act+p.fut,pay:p.pay+p.fut});if(p1w)q.score=q.by==="prod"?Math.round(wOp(q)*1e4)/1e4:q.by===""?0:q.score;return q});
+  const run=(sl,cg,ct)=>HC().payout({sale:sl,cogs:cg,pct,ctc:ct,people,hrs:poutHrs(r),unnamed:p1w?0:(A.SC.bp||{}).gd||0},poutSetRec(pl),pl);
   /* owner 2026-12-05: "IF THEY ACHIEVE SET TARGET WHAT AMOUNT EACH EMPLOYEE GET ... OUT OF THAT HOW MUCH THEY HAVE MADE TILL NOW" (confirmed "YES"):
      each person's amount at the sales target, and earned till now = that amount × sales booked so far ÷ target (more than the target amount only when
      sales are already above the target). No target set: earned till now = the pot from sales so far less the share of purchases and CTC for the days gone. "Pace" dropped. */
   /* earned till now (owner 2026-12-06, MY ZT option A): nothing until sales pass the break-even (Purchase + (CTC + inflation) ÷ budget %), then the share of the way from break-even to the target */
   const be=+r.tgt>0?HC().potOf({sale:+r.tgt,cogs,pct,ctc},HC().poutSet(poutSetRec(pl),pl)).be:0;
   const tg=+r.tgt>0?run(+r.tgt,cogs,ctc):null,prog=tg?(+r.tgt>be?Math.max(0,(sale-be)/(+r.tgt-be)):(sale>=+r.tgt?1:0)):null,now=tg?null:run(sale,cogs*f,ctc*f);
-  const per={};people.forEach(p=>{const a=x=>x?Math.round((x.rows[p.id]||{}).amt||0):null;const tt=a(tg),n=tg?Math.round(tt*prog):a(now);if(n||tt)per[p.id]={now:n,pace:null,tgt:tt,s:p.by?Math.round(p.score):null,by:p.by||""}});
+  const sc0=new Map(A.people.map(p=>[p.id,p.score])),per={};people.forEach(p=>{const a=x=>x?Math.round((x.rows[p.id]||{}).amt||0):null;const tt=a(tg),n=tg?Math.round(tt*prog):a(now);if(n||tt)per[p.id]={now:n,pace:null,tgt:tt,s:p.by?Math.round(sc0.has(p.id)?sc0.get(p.id):p.score):null,by:p.by||""}});
   const sum=x=>x?Object.values(x.rows).reduce((a,q)=>a+(q.amt||0),0):null,tgtTot=sum(tg);
   return{m,day:t,el,dim,be,sale,saleTyped,cogs,ratio,cogsMon:A.cogsMon,tgt:+r.tgt||0,ctc,per,prog,tot:{now:tg?Object.values(per).reduce((a,q)=>a+(q.now||0),0):sum(now),pace:null,tgt:tgtTot},pot:{now:now?now.pot.pot:null,tgt:tg?tg.pot.pot:null}}}
 /* the day's estimate kept in pout "est-<plant>-<month>" (only each person's own row reaches MY ZT); hist keeps the "so far" amount of each day */
@@ -15776,20 +15785,23 @@ const JWU_F=["mac","ps","pe","sh","fixd","who","jo","ord","mA","q0","qps","qpe"]
 function jwuPic(){const J=new Map();jwins.forEach(c=>{if((c.plant||"P1")!==JWP_PL||!c.lines)return;c.lines.forEach((l,i)=>J.set(c.no+"|"+i,JSON.stringify(l.jp||null)))});
   const P=new Map();try{p2Rows().forEach(x=>{if(x.tp!==JWP_PL)return;const o={};JWU_F.forEach(f=>{if(x.s[f]!==undefined)o[f]=x.s[f]});P.set(x.p.id+"|"+x.s.id,JSON.stringify(o))})}catch(e){}return{J,P}}
 /* call just before a plan change; nested calls in the same click keep the first picture */
-function jwuMark(lbl){if(jwuBusy)return;jwuBusy=1;setTimeout(()=>{jwuBusy=0},0);const pic=jwuPic();JWU.push({lbl:String(lbl||"plan change"),at:Date.now(),...pic});if(JWU.length>20)JWU.shift()}
+function jwuMark(lbl){if(jwuBusy)return;jwuBusy=1;const pic=jwuPic(),U={lbl:String(lbl||"plan change"),at:Date.now(),by:me?me.name:"",n:null,...pic};setTimeout(()=>{jwuBusy=0;U.n=UACT},0);JWU.push(U);if(JWU.length>20)JWU.shift()}
 function jwuUndo(){const now=jwuPic(),same=U=>[...U.J].every(([k,v])=>now.J.get(k)===v)&&[...U.P].every(([k,v])=>now.P.get(k)===v);
   /* a picture taken for a change that did not happen (window cancelled, drop refused) is skipped */
-  while(JWU.length&&same(JWU[JWU.length-1]))JWU.pop();const U=JWU.pop();if(!U){toast("Nothing to undo in the job work plan");renderPpl();return false}let n=0,skip=0,jw=0;const ch=new Set();
+  while(JWU.length&&same(JWU[JWU.length-1]))JWU.pop();const U0=JWU.pop(),U=U0&&me&&U0.by===me.name&&(U0.n==null||U0.n===UACT)?U0:null;JWU.length=0;
+  if(!U){toast(U0?"Not undone: undo takes back only your last change in the ERP, and you have made another change since":"Nothing to undo");renderPpl();return false}let n=0,skip=0,jw=0;const ch=new Set();
   U.J.forEach((v,k)=>{if(now.J.get(k)===v)return;const[no,i]=[k.slice(0,k.lastIndexOf("|")),+k.slice(k.lastIndexOf("|")+1)],c=jwins.find(x=>String(x.no)===no),l=c&&c.lines[i];if(!l)return;
     const o=v==="null"?null:JSON.parse(v),jp=l.jp||{};if((jp.st||"")!==((o&&o.st)||"")||(jp.done||"")!==((o&&o.done)||"")){skip++;return}if(o)l.jp=o;else delete l.jp;n++;jw=1});
   U.P.forEach((v,k)=>{if(now.P.get(k)===v)return;const j=k.indexOf("|"),{p,s}=pplStep(k.slice(0,j),k.slice(j+1));if(!s)return;if(s.st||s.done){skip++;return}const o=JSON.parse(v);JWU_F.forEach(f=>{if(f in o)s[f]=o[f];else delete s[f]});ch.add(p);n++});
-  if(jw)saveJw();ch.forEach(p=>{pplLog(p,"Undo in Machine load: "+U.lbl);pplPut(p)});renderPpl();
-  toast(n?`Undone: ${U.lbl}${skip?` (${skip} job${skip===1?"":"s"} started or done since, left as they are)`:""}${JWU.length?` · ${JWU.length} more to undo`:""}`:skip?"Not undone: that job was started or done since":"Undone (nothing had changed)");return true}
-const jwuBtn=()=>{const U=JWU[JWU.length-1];return U&&jwpEd()?`<button class="btn" type="button" data-jwundo title="${esc("Undo: "+U.lbl+" (Ctrl+Z)")}">↶ Undo</button>`:""};
+  if(jw)saveJw();/* exactly as before the move: the restored dates are taken as saved (pplSigTake) so the save does not re-flow linked steps (pplFlowSaved) or auto-fill;
+     before, that re-dated hundreds of later steps and jobs came back in another order (2027-01-01) */
+  ch.forEach(p=>{pplSigTake(p);pplLog(p,"Undo in Machine load: "+U.lbl);pplPut(p,{noAuto:1})});renderPpl();
+  toast(n?`Undone: ${U.lbl}${skip?` (${skip} job${skip===1?"":"s"} started or done since, left as they are)`:""}`:skip?"Not undone: that job was started or done since":"Undone (nothing had changed)");return true}
+const jwuBtn=()=>{const U=JWU[JWU.length-1];return U&&me&&U.by===me.name&&(U.n==null||U.n===UACT)&&jwpEd()?`<button class="btn" type="button" data-jwundo title="${esc("Undo: "+U.lbl+" (Ctrl+Z)")}">↶ Undo</button>`:""};
 document.addEventListener("click",e=>{const b=e.target.closest&&e.target.closest("[data-jwundo]");if(!b||!b.closest("#view-ppl"))return;e.stopPropagation();jwuUndo()},true);
 /* Ctrl+Z on the Job work plan / Machines board (the form undo runs first and lets it through when no form is being edited) */
 document.addEventListener("keydown",e=>{if(!(e.ctrlKey||e.metaKey)||e.altKey||e.shiftKey||(e.key||"").toLowerCase()!=="z"||e.defaultPrevented||!me)return;const v=document.getElementById("view-ppl");if(!v||v.hidden||!p1Ppl()||!(pplTab==="jwp"||pplTab==="load"))return;
-  const a=document.activeElement;if(a&&a.matches&&a.matches("textarea,[contenteditable=true],input:not([type=checkbox]):not([type=radio]):not([type=date])")||document.querySelector(".modal"))return;if(!JWU.length||!jwpEd())return;e.preventDefault();jwuUndo()});
+  const a=document.activeElement;if(a&&a.matches&&a.matches("textarea,[contenteditable=true],input:not([type=checkbox]):not([type=radio]):not([type=date])")||document.querySelector(".modal"))return;if(!jwpEd())return;e.preventDefault();jwuUndo()});
 function jwpFind(v){const[no,i]=String(v||"").split("|");const c=jwins.find(x=>String(x.no)===no),l=c&&c.lines[+i];return l?{c,l,i:+i}:null}
 /* a hold ends (Start again or Done): kept in jp.phl like a plan step's s.phl */
 const jwpPhEnd=(jp,by,at)=>{const h=jp.ph;if(!h)return false;jp.phl=(jp.phl||[]).concat([{from:h.d||"",to:today(),by:h.by||"",why:h.why||"",rby:by||"",at:h.at||""}]).slice(-20);delete jp.ph;return true};
@@ -16420,7 +16432,7 @@ function pplRequeue(){if(!me)return 0;const R=pplQueue();let n=0;const ch=new Se
     if(ps===s.ps&&pe===s.pe)return;
     if(ps===o.ps&&pe===o.pe){s.ps=o.ps;s.pe=o.pe;delete s.q0;delete s.qps;delete s.qpe;delete s.qw}else{s.q0=o;s.ps=ps;s.pe=pe;s.qps=ps;s.qpe=pe;if(qw){lk++;if(!ex)ex=`${pplStepName(s)} waits for ${x.by}, which ends ${pplD(x.byE)}`}}c++});
     if(c||z)ch.add(p);if(c){n+=c;if(lk)pplLog(p,`Linked steps: ${lk} step${lk===1?"":"s"} moved later to start after the step${lk===1?"":"s"} before (${ex})`);if(c>lk)pplLog(p,`Machine / person queue: ${c-lk} step${c-lk===1?"":"s"} moved to when the machine or person is free`)}});
-  if(ch.size){savePlans();ch.forEach(pplSigTake);const W=pplW;if(W&&!W.dirty){const f=plans.find(x=>key(x.id)===key(W.p.id));if(f&&ch.has(f)){W.p=JSON.parse(JSON.stringify(f));try{pplDraw()}catch(e){}}}}return n}
+  if(ch.size){UBG++;try{savePlans()}finally{UBG--}ch.forEach(pplSigTake);const W=pplW;if(W&&!W.dirty){const f=plans.find(x=>key(x.id)===key(W.p.id));if(f&&ch.has(f)){W.p=JSON.parse(JSON.stringify(f));try{pplDraw()}catch(e){}}}}return n}
 function pplLoad(wk0,n=7,doneOnly,jw){const days=[...Array(n)].map((_,i)=>pplAdd(wk0,i)),by=new Map(),pl=curPlant,QU=doneOnly?new Map():pplQueue(),SH=pplSet().shifts||[],AA=pplAal();
   const JW=jw&&!doneOnly?jwpLoadQ():null;
   plans.forEach(p=>{const sh=pplShut(p);(p.steps||[]).forEach(s=>{if(!s.mac||!(+s.hrs)||!s.ps||(s.hold&&!s.done)||(sh&&!s.done)||(doneOnly&&!s.done))return;if(JW&&!s.done&&JW.S.has(s))return;if(!pplMacPlOk(s.mac,p,pl))return;
@@ -16923,7 +16935,7 @@ const pplWAdd=(d,n,O)=>{O=O||pplOffK();let x=d,c=0;const st=n<0?-1:1;while(c<Mat
 const pplStep=(pid,sid)=>{const p=pplRec(pid);return{p,s:p&&(p.steps||[]).find(x=>x.id===sid)}};
 /* "Operators say done, please confirm": only the picked department's steps (owner 2026-12-27: Tool Room bench work and assembly reached the VMC HOD).
    VMC/CAM: in 2. Machines this shift; other departments: on top of their Department work list (same walk over the plans) */
-const pplHodOdHTML=OD=>OD.length?`<div class="row" style="gap:6px;flex-wrap:wrap;background:var(--b-fff4e0,#fff4e0);border-radius:8px;padding:6px 10px"><b style="color:var(--t-7a4b00,#7a4b00)">👷 Operators say done (${OD.length}), please confirm:</b>${OD.slice(0,30).map(({p,s})=>`<span class="row" style="gap:2px"><button class="btn" type="button" data-hoddn="${esc(p.id)}|${esc(s.id)}" title="${esc((s.opDone.by||"")+(s.opDone.via?" on "+s.opDone.via:"")+" · "+(s.mac||""))}">✓ ${esc(p.id)} ${esc(s.plate||"")} · ${esc(s.op)}${s.opDone.act?" · "+esc(s.opDone.act)+"h":""}</button><button class="btn" type="button" data-hodob="${esc(p.id)}|${esc(s.id)}" title="Not done: send it back to the operator. It shows as running on the machine again; a next job already started keeps running.">↩</button></span>`).join("")}</div>`:"";
+const pplHodOdHTML=(OD,fd)=>OD.length?`<div class="row" style="gap:6px;flex-wrap:wrap;background:var(--b-fff4e0,#fff4e0);border-radius:8px;padding:6px 10px">${fd===undefined?"":`<button type="button" class="linkbtn" data-hodfold="od" aria-expanded="${!fd}" title="${fd?"Open":"Fold"} this strip">${fd?"▸":"▾"}</button>`}<b style="color:var(--t-7a4b00,#7a4b00)">👷 Operators say done${fd?"":` (${OD.length}), please confirm:`}</b>${fd?`<button type="button" class="linkbtn" data-hodfold="od"><b>${OD.length} to confirm</b> · tap to show</button>`:""}${(fd?[]:OD).slice(0,30).map(({p,s})=>`<span class="row" style="gap:2px"><button class="btn" type="button" data-hoddn="${esc(p.id)}|${esc(s.id)}" title="${esc((s.opDone.by||"")+(s.opDone.via?" on "+s.opDone.via:"")+" · "+(s.mac||""))}">✓ ${esc(p.id)} ${esc(s.plate||"")} · ${esc(s.op)}${s.opDone.act?" · "+esc(s.opDone.act)+"h":""}</button><button class="btn" type="button" data-hodob="${esc(p.id)}|${esc(s.id)}" title="Not done: send it back to the operator. It shows as running on the machine again; a next job already started keeps running.">↩</button></span>`).join("")}</div>`:"";
 function pplHodHTML(){PPL_PICK.clear();if(!pplHodOk())return`<div class="empty">The HOD board is for the planner, HODs, the Director and the Admin.</div>`;
   const T=pplSet(),SH=T.shifts,t=today(),O=pplOffK(),r1=x=>Math.round(x*10)/10,ED=true;if(!pplHodD||pplHodK<0){const n=pplHodNow();pplHodD=pplHodD||n.d;if(pplHodK<0)pplHodK=n.k}const d=pplHodD,k=Math.min(pplHodK,SH.length-1);
   /* one department at a time (owner 2026-12-22): an HOD sees only their own; the planner, Admin and Director pick any (their own first, else VMC) */
@@ -16968,14 +16980,16 @@ function pplHodHTML(){PPL_PICK.clear();if(!pplHodOk())return`<div class="empty">
   /* less scrolling (owner 2027-01-01 "check how can we optimize scrolling in this page"): only the picked shift is open (Now = the running one); the
      other shift, Tomorrow, Day after tomorrow and Later start as one line with their job count; tap opens. Kept on this device (zpo:hodfold2). */
   const FO=pplHodFO(),shOpen=kk=>(kk===k)!==FO.has("s"+kk);
-  const card=(m,dd,[j,h,ov],n,L,lab)=>{if(j.urg)return`<div class="p1bc pplhurg">⚡ Urgent: ${esc(j.plate)} · ${r1(h)}h${j.uid&&pplUrgInfo(pplUrgById(j.uid))?`<div class="note">${pplUrgInfo(pplUrgById(j.uid))}</div>`:""}</div>`;
+  const card=(m,dd,[j,h,ov],n,L,lab,kk)=>{if(j.urg)return`<div class="p1bc pplhurg">⚡ Urgent: ${esc(j.plate)} · ${r1(h)}h${j.uid&&pplUrgInfo(pplUrgById(j.uid))?`<div class="note">${pplUrgInfo(pplUrgById(j.uid))}</div>`:""}</div>`;
     const st=j.done?"done":j.st?"run":!j.prog?"wait":"";const id=esc(j.p)+"|"+esc(j.sid),x=stp(j);
     /* short card: project + plate + hours, then operation (+ started / says done); Start or Hold, Done, Move, ▲▼ in one row; Allot and Send outside under ⋯ */
     const al=j.al===2?`<span class="chip pl-g" title="Auto next job is on for this machine: every job shows to the operator by itself">📲 Auto</span>`:j.al?`<button class="btn pplhal" type="button" data-hodal="${id}|0" title="Allotted to the operator: shows in their MY ZT. Tap to take it back.">📲 Allotted</button>`:`<button class="btn" type="button" data-hodal="${id}|1" title="Show this job to the machine operator in MY ZT">📲 Allot</button>`;
-    return`<div class="p1bc pplhc ${st}${st==="run"&&x&&x.ph?" hold":""}">${st==="run"?`<div class="p1brun">${x&&x.ph?"⏸ ON HOLD"+(x.ph.why?" · "+esc(x.ph.why):""):"▶ RUNNING NOW"}</div>`:""}${lab?`<div class="note">${lab}</div>`:""}${j.done?"":`<details class="pplhmore"><summary class="btn" title="Allot to the operator${j.st?"":", send outside"}">⋯</summary>${al}${j.st?"":`<button class="btn" type="button" data-hodout="${id}" title="Send this job to a vendor">🚚 Send outside</button>`}</details>`}<div class="pplhl1"><b>${esc(j.p)}</b> ${esc(j.plate)} · ${r1(h)}h <span class="pplpg ${j.prog?"ok":"no"}" title="${j.prog?"Program ready":"Program not ready"}">💾${j.prog?"✓":"✗"}</span>${j.al&&!j.done?` <span title="${j.al===2?"Auto next job: shows to the operator by itself":"Allotted to the operator (MY ZT)"}">📲</span>`:""}</div>
+    return`<div class="p1bc pplhc ${st}${st==="run"&&x&&x.ph?" hold":""}"${VH&&m&&SH[kk]?pplDgA(j)+pplDgT(m,dd,SH[kk][0]):""}>${st==="run"?`<div class="p1brun">${x&&x.ph?"⏸ ON HOLD"+(x.ph.why?" · "+esc(x.ph.why):""):"▶ RUNNING NOW"}</div>`:""}${lab?`<div class="note">${lab}</div>`:""}${j.done?"":`<details class="pplhmore"><summary class="btn" title="Allot to the operator${j.st?"":", send outside"}">⋯</summary>${al}${j.st?"":`<button class="btn" type="button" data-hodout="${id}" title="Send this job to a vendor">🚚 Send outside</button>`}</details>`}<div class="pplhl1"><b>${esc(j.p)}</b> ${esc(j.plate)} · ${r1(h)}h <span class="pplpg ${j.prog?"ok":"no"}" title="${j.prog?"Program ready":"Program not ready"}">💾${j.prog?"✓":"✗"}</span>${j.al&&!j.done?` <span title="${j.al===2?"Auto next job: shows to the operator by itself":"Allotted to the operator (MY ZT)"}">📲</span>`:""}</div>
       <div class="pplhl2">${esc(j.op)}${ov?` <b class="pplhov">(over the shift)</b>`:""}${j.done?` · Done${j.act?" "+esc(j.act)+"h":""}`:j.st?` · started ${esc(pplD(j.st))}${x&&x.stBy?" by "+esc(x.stBy):""}`:""}${j.done?"":" "+opjChip(x)}</div>
       <div class="pplhbt">${j.done?`<button class="btn" type="button" data-hodun="${id}" title="Take Done back (hours come off the job card and production log)">↺ Undo done</button>`:`${x?pplStHoldBtns(x,`data-hodst="${id}"`,"data-hodsh"):""}<button class="btn primary" type="button" data-hoddn="${id}">✓ Done</button><button class="btn" type="button" data-hodmv="${id}">⇄ Move</button>${L?`<button class="btn" type="button" data-hodor="${esc(m)}|${id}|-1|${dd}" title="Earlier on this machine"${n?"":" disabled"}>▲</button><button class="btn" type="button" data-hodor="${esc(m)}|${id}|1|${dd}" title="Later on this machine"${n<L.length-1?"":" disabled"}>▼</button>`:""}`}</div></div>`};
-  if(VH){const DD=days,B3=by,E3=[...B3.entries()].filter(([m])=>pplMacFind(m).every(x=>key(x.type)==="VMC")).sort((a,b)=>mcd(a[0]).localeCompare(mcd(b[0]),undefined,{numeric:true})),OP3=pplShOps(D3,E3.map(x=>x[0]),SH,T);
+  if(VH){/* DRAG AND DROP (owner 2027-01-01 "DRAG AND DROP NOT WORKING ON THIS PAGE"): the same drag as Machine load (data-pplmvj cards, data-ppldrop
+     shift blocks + cards): on the same machine at once (before the job it is dropped on, or last in the shift), another machine = Move window; Ctrl+Z / ↶ Undo */
+    pplDgOk=pplMlOn();pplHodBx=i2=>COLS.map(c=>c.cell(i2)).join("");const DD=days,B3=by,E3=[...B3.entries()].filter(([m])=>pplMacFind(m).every(x=>key(x.type)==="VMC")).sort((a,b)=>mcd(a[0]).localeCompare(mcd(b[0]),undefined,{numeric:true})),OP3=pplShOps(D3,E3.map(x=>x[0]),SH,T);
     E3.forEach(([m,o])=>{const S=DD.map((dd,di)=>pplFillSlots((o.j&&o.j[di])||[],SH).slots);
       if(pplHod2Q){const A=[];S.forEach(sl=>sl.forEach(z=>z.L.forEach(([j])=>A.push([j.p,j.plate,j.op].join(" ")))));const on=OP3.get(m)||[];on.forEach(r=>(r||[]).forEach(x=>x&&x.n&&A.push(x.n)));if(!pplHodHit(pplHod2Q,m,...A)){nHid++;return}}
       const L0=S[0].flatMap(z=>z.L),RJ=L0.filter(([j])=>!j.urg&&j.st&&!j.done),hold=RJ.length&&RJ.every(([j])=>{const x=stp(j);return x&&x.ph}),any=S.slice(0,DN).some(sl=>sl.some(z=>z.L.length)),
@@ -16984,21 +16998,21 @@ function pplHodHTML(){PPL_PICK.clear();if(!pplHodOk())return`<div class="empty">
       for(let di=0;di<DN;di++)S[di].forEach(z=>z.L.forEach(([j])=>{if(j.urg)return;nJ++;if(j.done)return;if(j.st)nRun++;else if(!j.prog)nWait++}));
       const cells=(dd,di)=>{if(pplIsOff(dd,O))return`<div class="p1bcell"><div class="note p1bn">${O.h.has(dd)?"Holiday":"Weekly off"}</div></div>`;
         return`<div class="p1bcell pplhcol">${di===0?`<div class="pplhops pplhaal">${pplAalTick(m,AA)}</div>`:""}${S[di].map((z,kk)=>{const L=z.L,opr=((OP3.get(m)||[])[di]||[])[kk],used=L.filter(x=>!x[2]).reduce((a,x)=>a+x[1],0),na=L.filter(([j])=>!j.urg&&!j.done&&!j.al&&j.sid).map(([j])=>j.p+"|"+j.sid),cur=dd===d&&kk===k,op=shOpen(kk),auto=opr?(opr.chg?opr.auto||"":opr.n||""):"";
-          return`<div class="pplhsh${cur?" cur":""}${op?"":" fold"}"><button type="button" class="linkbtn pplhshh" data-hodfold="s${kk}" aria-expanded="${op}" title="${op?"Fold":"Open"} the ${esc(SH[kk][0])} shift">${op?"▾":"▸"} ${pplShNight(SH[kk])?"🌙":"☀"} <b>${esc(SH[kk][0])}</b> <span class="note">${L.length?`${L.length} job${L.length===1?"":"s"} · ${r1(used)}/${r1(z.cap)}h`:"free"}${!op&&opr&&opr.n?" · "+esc(opr.n):""}</span></button>${op?`<div class="pplhops">👷 ${pplPickSel(OPL.length?OPL:pplPeople(curPlant),opr&&opr.n||"",`data-hodop="${esc(dd+"|"+m+"|"+SH[kk][0])}" data-auto="${esc(auto)}" title="${esc((opr&&opr.chg?"Changed in the weekly operator plan. ":opr&&opr.n?"Usual operator on this HR shift. ":"")+"Change the operator of "+m+" for this shift only (the weekly operator plan keeps the rest)")}"`)}${na.length>1?`<button class="btn" type="button" data-hodall="${esc(na.join(","))}" title="Allot all ${na.length} jobs of this shift to the operator (MY ZT)">📲 All ${na.length}</button>`:""}</div>${L.map((x,n)=>card(m,dd,x,n,L)).join("")}`:""}</div>`}).join("")}</div>`};
+          return`<div class="pplhsh${cur?" cur":""}${op?"":" fold"}"${pplDgT(m,dd,SH[kk][0])}><button type="button" class="linkbtn pplhshh" data-hodfold="s${kk}" aria-expanded="${op}" title="${op?"Fold":"Open"} the ${esc(SH[kk][0])} shift">${op?"▾":"▸"} ${pplShNight(SH[kk])?"🌙":"☀"} <b>${esc(SH[kk][0])}</b> <span class="note">${L.length?`${L.length} job${L.length===1?"":"s"} · ${r1(used)}/${r1(z.cap)}h`:"free"}${!op&&opr&&opr.n?" · "+esc(opr.n):""}</span></button>${op?`<div class="pplhops">👷 ${pplPickSel(OPL.length?OPL:pplPeople(curPlant),opr&&opr.n||"",`data-hodop="${esc(dd+"|"+m+"|"+SH[kk][0])}" data-auto="${esc(auto)}" title="${esc((opr&&opr.chg?"Changed in the weekly operator plan. ":opr&&opr.n?"Usual operator on this HR shift. ":"")+"Change the operator of "+m+" for this shift only (the weekly operator plan keeps the rest)")}"`)}${na.length>1?`<button class="btn" type="button" data-hodall="${esc(na.join(","))}" title="Allot all ${na.length} jobs of this shift to the operator (MY ZT)">📲 All ${na.length}</button>`:""}</div>${L.map((x,n)=>card(m,dd,x,n,L,"",kk)).join("")}`:""}</div>`}).join("")}</div>`};
       const LL=[];for(let di=DN;di<DD.length;di++)S[di].forEach((z,kk)=>z.L.forEach(x=>LL.push([DD[di],kk,x])));
-      COLS.push({cell:di=>cells(D3[di],di),LL,n:D3.map((x,di)=>S[di].reduce((a,z)=>a+z.L.length,0))})});
+      COLS.push({m,cell:di=>cells(D3[di],di),LL,n:D3.map((x,di)=>S[di].reduce((a,z)=>a+z.L.length,0))})});
     const band=(i2,lab)=>{const n=COLS.reduce((a,c)=>a+c.n[i2],0),f=FO.has(String(i2)),dd=D3[i2];
       return`<div class="p1bday"><button type="button" class="linkbtn" data-hodfold="${i2}" aria-expanded="${!f}">${f?"▸":"▾"} <b>${lab}</b> · ${WDN[new Date(dd+"T00:00:00Z").getUTCDay()]} ${esc(pplD(dd))} · ${n} job${n===1?"":"s"}${f?" · tap to show":""}</button></div>${f?"":COLS.map(c=>c.cell(i2)).join("")}`};
     const nL=COLS.reduce((a,c)=>a+c.LL.length,0),fL=FO.has("L");
-    const later=!nL?"":`<div class="p1bday"><button type="button" class="linkbtn" data-hodfold="L" aria-expanded="${!fL}">${fL?"▸":"▾"} <b>Later</b> · ${esc(pplD(pplAdd(d,DN)))} – ${esc(pplD(pplAdd(d,DN+LD-1)))} · ${nL} job${nL===1?"":"s"}${fL?" · tap to show":""}</button></div>${fL?"":COLS.map(c=>`<div class="p1bcell">${c.LL.length?`<div class="note p1bn">${c.LL.length} job${c.LL.length===1?"":"s"}</div>`:`<div class="note p1bn">–</div>`}${c.LL.slice(0,10).map(([dd,kk,x])=>card("",dd,x,0,null,`${WDN[new Date(dd+"T00:00:00Z").getUTCDay()]} ${esc(pplD(dd))} · ${pplShNight(SH[kk])?"🌙":"☀"} ${esc(SH[kk][0])}`)).join("")}${c.LL.length>10?`<div class="note" style="padding:4px 8px">+${c.LL.length-10} more (Machine load)</div>`:""}</div>`).join("")}`;
+    const later=!nL?"":`<div class="p1bday"><button type="button" class="linkbtn" data-hodfold="L" aria-expanded="${!fL}">${fL?"▸":"▾"} <b>Later</b> · ${esc(pplD(pplAdd(d,DN)))} – ${esc(pplD(pplAdd(d,DN+LD-1)))} · ${nL} job${nL===1?"":"s"}${fL?" · tap to show":""}</button></div>${fL?"":COLS.map(c=>`<div class="p1bcell">${c.LL.length?`<div class="note p1bn">${c.LL.length} job${c.LL.length===1?"":"s"}</div>`:`<div class="note p1bn">–</div>`}${c.LL.slice(0,10).map(([dd,kk,x])=>card(c.m,dd,x,0,null,`${WDN[new Date(dd+"T00:00:00Z").getUTCDay()]} ${esc(pplD(dd))} · ${pplShNight(SH[kk])?"🌙":"☀"} ${esc(SH[kk][0])}`,kk)).join("")}${c.LL.length>10?`<div class="note" style="padding:4px 8px">+${c.LL.length-10} more (Machine load)</div>`:""}</div>`).join("")}`;
     const LB=d===t?["Today","Tomorrow","Day after tomorrow"]:["Day 1","Day 2","Day 3"];
     var cols=HC.length?`<div class="p1brd pplhbrd"><div class="p1bg" style="grid-template-columns:repeat(${HC.length},minmax(252px,1fr))">${HC.join("")}${band(0,LB[0])}<div id="pplhrest" style="display:contents">${FO.has("1")&&FO.has("2")&&(!nL||fL)?D3.slice(1).map((x,i2)=>band(i2+1,LB[i2+1])).join("")+later:""}</div></div></div>`:"";
     /* speed rule: the first day shows first; Tomorrow, Day after tomorrow and Later are put in right after the first paint */
     if(HC.length&&!(FO.has("1")&&FO.has("2")&&(!nL||fL))){const rest=()=>D3.slice(1).map((x,i2)=>band(i2+1,LB[i2+1])).join("")+later;requestAnimationFrame(()=>setTimeout(()=>{const x=document.getElementById("pplhrest");if(x&&!x.dataset.on){x.dataset.on="1";x.innerHTML=rest()}},30))}}else var cols="";
   const sec2=`<div class="panel stack"><div class="row" style="gap:8px;flex-wrap:wrap"><h3 class="sec" style="margin:0">${VH?"":"2. "}Machines this shift</h3><button class="btn" type="button" data-hodd="-1">◀</button><b>${esc(["Sun","Mon","Tue","Wed","Thu","Fri","Sat"][new Date(d+"T00:00:00Z").getUTCDay()])} ${esc(pplD(d))}</b><button class="btn" type="button" data-hodd="1">▶</button><button class="btn" type="button" data-hodd="0">Now</button>
-      <div class="dseg">${SH.map((x,n)=>`<button type="button" data-hodk="${n}" aria-pressed="${n===k}">${esc(x[0])} ${esc(x[1])}–${esc(x[2])}</button>`).join("")}</div><input id="ppl-hod2-q" type="search" placeholder="Search: machine, project, plate, operator" value="${esc(pplHod2Q)}" style="max-width:260px" autocomplete="off">${pplDnBtn(pplDnN)}<span style="flex:1"></span><span class="note">${nJ} jobs${VH?" in "+DN+" days":""} · ${nRun} running · ${nWait} waiting for program${nHid?` · ${nHid} machine${nHid===1?"":"s"} hidden by the search`:""}</span></div>
-    ${pplHodOdHTML(OD)}
-    ${off?"":opjAtwHTML(d,k,SH,ent.map(x=>x[0]),OP)}
+      <div class="dseg">${SH.map((x,n)=>`<button type="button" data-hodk="${n}" aria-pressed="${n===k}">${esc(x[0])} ${esc(x[1])}–${esc(x[2])}</button>`).join("")}</div><input id="ppl-hod2-q" type="search" placeholder="Search: machine, project, plate, operator" value="${esc(pplHod2Q)}" style="max-width:260px" autocomplete="off">${pplDnBtn(pplDnN)}${VH?pmuBtn():""}<span style="flex:1"></span><span class="note">${nJ} jobs${VH?" in "+DN+" days":""} · ${nRun} running · ${nWait} waiting for program${nHid?` · ${nHid} machine${nHid===1?"":"s"} hidden by the search`:""}</span></div>
+    ${pplHodOdHTML(OD,VH?pplHodFO().has("od"):undefined)}
+    ${off?"":opjAtwHTML(d,k,SH,ent.map(x=>x[0]),OP,VH?pplHodFO().has("atw"):undefined)}
     ${VH&&cols?cols:off?`<div class="empty">${O.h.has(d)?"Holiday":"Weekly off"}.</div>`:cards?`<div class="pplhg">${cards}</div>`:nHid?`<div class="note">Nothing matches the search.</div>`:`<div class="empty">No VMC jobs booked in this shift. Jobs need a machine, hours and dates in the plan (Stage 2).</div>`}
     ${free.length&&!off&&!VH?`<div class="note">No job this shift: ${esc(free.join(", "))}</div>`:""}
     <div class="note">📲 Allot shows a job to the machine's operator in MY ZT once you have marked them ✓ At work (or their punch-in has reached the ERP); nothing shows there until you allot it. On the shop PC every job of the shift shows by itself, and the next job opens when the operator presses Done. ✓ Done asks for the actual run and setting hours, the machine used and the operator: they go to the plan, the job card Actual hrs and the Daily production log (VMC). ⇄ Move needs no reason; Hold and Send outside still need one. The planner sees every move on the Board.</div></div>`;
@@ -17225,7 +17239,7 @@ const opjChip=s=>!s||s.done||!s.opDone?"":`<span class="chip pl-a" title="${esc(
 const opjNowM=()=>{const x=new Date(Date.now()+330*60000);return Math.round(Date.parse(x.toISOString().slice(0,10)+"T00:00:00Z")/864e5)*1440+x.getUTCHours()*60+x.getUTCMinutes()};
 function opjWin(d,sh){const hm=t=>{const a=String(t||"").split(":");return(+a[0]||0)*60+(+a[1]||0)},a=hm(sh[1]),b=hm(sh[2]),D=Math.round(Date.parse(d+"T00:00:00Z")/864e5)*1440,S=D+a,E=D+b+(b<=a?1440:0),n=opjNowM();
   return{open:n>=S-180&&n<=E,soon:n<S-180,S,E}}
-function opjAtwHTML(d,k,SH,macs,OP){const sh=SH[k];if(!sh)return"";const W=opjWin(d,sh),EB=pplEmpBy(),P=new Map();
+function opjAtwHTML(d,k,SH,macs,OP,fd){const sh=SH[k];if(!sh)return"";const W=opjWin(d,sh),EB=pplEmpBy(),P=new Map();
   macs.forEach(m=>{const r=((OP.get(m)||[])[0]||[])[k];if(!r||!r.n)return;const x=P.get(key(r.n))||{n:r.n,m:[]};x.m.push(m);P.set(key(r.n),x)});
   if(!P.size)return"";const L=[...P.values()].sort((a,b)=>a.n.localeCompare(b.n)),M=new Map(opjs.filter(x=>x&&/^w\|/.test(x.id||"")).map(x=>[x.id,x]));
   const tm=a=>new Date(a).toLocaleTimeString("en-IN",{timeZone:"Asia/Kolkata",hour:"2-digit",minute:"2-digit",hour12:false});let nOn=0;const todo=[];
@@ -17233,7 +17247,9 @@ function opjAtwHTML(d,k,SH,macs,OP){const sh=SH[k];if(!sh)return"";const W=opjWi
     const lab=`<b>${esc(o.n)}</b> <span class="note">${esc(o.m.join(", "))}</span>`;
     if(!eid)return`<span class="btn" style="opacity:.7;cursor:default" title="Not found in the Employee master, so MY ZT cannot show this person's jobs">${lab} · ⚠ not in Employee master</span>`;
     return`<button class="btn" type="button" data-opjatw="${esc(d)}|${k}|${esc(eid)}|${r?0:1}"${W.open?"":" disabled"} ${r?`style="background:var(--b-e3f4ea,#e3f4ea);color:var(--t-16794a,#16794a);border-color:var(--ok)" title="${esc("Marked by "+(r.by||"")+". Tap to take it back.")}"`:`title="Tap when you see this person inside the company: their jobs open in MY ZT"`}>${r?"✓":"○"} ${lab}${r?" · at work "+esc(tm(r.at)):""}</button>`}).join("");
-  return`<div class="stack" style="gap:6px;border:1px solid var(--line);border-radius:8px;padding:8px 10px"><div class="row" style="gap:8px;flex-wrap:wrap"><b>👷 Operators at work · ${esc(sh[0])}</b><span class="chip ${nOn===L.length?"pl-g":"pl-a"}">${nOn} of ${L.length}</span>${W.open&&todo.length>1?`<button class="btn primary" type="button" data-opjatw="${esc(d)}|${k}|${esc(todo.join(","))}|1">✓ All here (${todo.length})</button>`:""}<span class="note">${W.open?"Tap a name when you see the person inside the company. Their jobs open in MY ZT only after this, until the shift ends. On the shop PC names open by themselves at the shift start.":W.soon?"Marking opens 3 hours before this shift starts.":"This shift is over."}</span></div>
+  const fb=fd===undefined?"":`<button type="button" class="linkbtn" data-hodfold="atw" aria-expanded="${!fd}" title="${fd?"Open":"Fold"} this box">${fd?"▸":"▾"}</button>`;
+  if(fd)return`<div class="row" style="gap:8px;flex-wrap:wrap;border:1px solid var(--line);border-radius:8px;padding:6px 10px">${fb}<button type="button" class="linkbtn" data-hodfold="atw"><b>👷 Operators at work · ${esc(sh[0])}</b></button><span class="chip ${nOn===L.length?"pl-g":"pl-a"}">${nOn} of ${L.length} at work</span><span class="note">tap to show</span></div>`;
+  return`<div class="stack" style="gap:6px;border:1px solid var(--line);border-radius:8px;padding:8px 10px"><div class="row" style="gap:8px;flex-wrap:wrap">${fb}<b>👷 Operators at work · ${esc(sh[0])}</b><span class="chip ${nOn===L.length?"pl-g":"pl-a"}">${nOn} of ${L.length}</span>${W.open&&todo.length>1?`<button class="btn primary" type="button" data-opjatw="${esc(d)}|${k}|${esc(todo.join(","))}|1">✓ All here (${todo.length})</button>`:""}<span class="note">${W.open?"Tap a name when you see the person inside the company. Their jobs open in MY ZT only after this, until the shift ends. On the shop PC names open by themselves at the shift start.":W.soon?"Marking opens 3 hours before this shift starts.":"This shift is over."}</span></div>
     <div class="row" style="gap:6px;flex-wrap:wrap">${B}</div></div>`}
 function opjAtw([d,k,ids,on]){const sh=(pplSet().shifts||[])[+k];if(!sh||!opjWin(d,sh).open){toast("Marking is open from 3 hours before the shift until it ends");renderPpl();return}
   const at=new Date().toISOString();let n=0;String(ids).split(",").filter(Boolean).forEach(eid=>{const id=`w|${d}|${k}|${eid}`,i=opjs.findIndex(x=>x&&x.id===id);
@@ -17275,6 +17291,9 @@ function pplHodUndo(p,s){if(!confirm(`Take Done back for ${p.id} ${pplStepName(s
    HOD board); who, when, from and to stay in the plan history and p.moves. Hold and Send outside still ask why. */
 function pplHodMove(p,s,o){if(!pplXGok(p,s)||(o.mac&&o.mac!==s.mac&&pplGunMac(o.mac)&&p.plant!==PPL_GUN_PL&&!pplGunP1())){toast("Gun drilling: Plant 1 people pick the machine and the time");return}if(p1Ppl()&&(jwpP1Mac(s.mac)||jwpP1Mac(o.mac)))jwuMark(`${p.id} ${pplStepName(s)} moved ${s.mac||"–"} → ${o.mac}`);else pmuMark(`${p.id} ${pplStepName(s)} moved ${s.mac||"–"} ${pplD(s.ps)} → ${o.mac} ${pplD(o.d)}`,[p]);const O=pplOffK(),old={mac:s.mac||"",ps:s.ps||"",pe:s.pe||"",sh:s.sh||""},len=s.ps?Math.max(1,pplDays(s.ps,s.pe||s.ps).length):1,nd=pplIsOff(o.d,O)?pplWAdd(o.d,1,O):o.d;
   const dl=!s.ps?0:nd>s.ps?pplDays(pplAdd(s.ps,1),nd).length:-pplDays(pplAdd(nd,1),s.ps).length;
+  /* VMC HOD (owner 2027-01-01 "IF MACHINE SHIFTS AUTO SELECTION OF OPERATOR NAME OF THAT MACHINE AND THAT SHIFT"): the operator already follows the machine
+     + shift (opjBuild / board take the machine's shift operator); a job allotted (📲) on the old machine stays allotted on the new one */
+  if(pplVHo()&&!s.st&&o.mac&&s.mac!==o.mac&&pplAlOk(s))s.allot={...s.allot,mac:o.mac,mv:me.name};
   if(s.mac!==o.mac)delete s.mA;s.mac=o.mac;s.ps=nd;s.pe=pplWAdd(nd,len-1,O);s.sh=o.sh||"";s.ord=undefined;let n=0;
   /* the job stays on this day (pplFixOn): it no longer waits for its linked steps; a date typed in the plan later ends the hold */
   if(!s.st)s.fixd={d:nd,by:me.name,at:new Date().toISOString()};
@@ -17301,7 +17320,18 @@ const pplMlDN=d=>{const k=String(d||"").trim();return/^(sg|cg|grind)/i.test(k)?"
 const pplMlDeptOk=d=>!!d&&pplMlDeps().some(x=>pplDeptIs(pplMlDN(x),pplMlDN(d)));
 const pplMlMacOk=mac=>{if(pplMlAll()||(pplGunP1()&&pplGunMac(mac)))return true;if(!mac||!pplMlDeps().length)return false;const m=pplMacFind(mac)[0];return!!m&&pplMlDeptOk(m.dept)};
 const pplMlJobOk=j=>{if(j.jw)return true;if(pplGunOp([j.op])){const{p,s}=pplStep(j.p,j.sid);if(s&&pplXG(p,s))return pplGunP1()}if(pplMlAll()||(pplGunP1()&&pplGunMac(j.mac)))return true;if(!pplMlDeps().length)return false;const m=j.mac?pplMacFind(j.mac)[0]:null;if(m&&pplMlDeptOk(m.dept))return true;const{s}=pplStep(j.p,j.sid);return!!s&&(pplMlDeptOk(s.dept)||pplMlDeptOk(pplStepDept(s)))};
-let pplDgOk=false,pplDgJ=null,pplDgOv=null;
+let pplDgOk=false,pplDgJ=null,pplDgOv=null,pplHodBx=null;
+/* VMC HOD board while a job is dragged: a folded day (Tomorrow / Day after tomorrow) opens after a short hold over its line; near the board's edge it scrolls
+   sideways / up-down so a machine off screen can be reached. The board's size is read once at drag start (no layout reads per move). */
+let pplHdT=null,pplHdR=null;
+document.addEventListener("dragstart",e=>{const b=e.target.closest&&e.target.closest(".pplhbrd");pplHdR=b?{b,r:b.getBoundingClientRect()}:null},true);
+document.addEventListener("dragend",()=>{pplHdR=null;if(pplHdT)clearTimeout(pplHdT.id);pplHdT=null},true);
+document.addEventListener("dragover",e=>{if(!pplDgJ||!pplHdR)return;const{b,r}=pplHdR,x=e.clientX,y=e.clientY,E=60;
+  const dx=x<r.left+E?-1:x>r.right-E?1:0,dy=y<r.top+E+30?-1:y>r.bottom-E?1:0;if(dx)b.scrollLeft+=dx*28;if(dy&&x>r.left&&x<r.right)b.scrollTop+=dy*22;
+  const f=e.target.closest&&e.target.closest('.pplhbrd .p1bday [data-hodfold][aria-expanded="false"]');
+  if(!f||!/^\d$/.test(f.dataset.hodfold)){if(!f&&pplHdT){clearTimeout(pplHdT.id);pplHdT=null}return}if(pplHdT&&pplHdT.f===f)return;if(pplHdT)clearTimeout(pplHdT.id);
+  const t=setTimeout(()=>{if(!pplHodBx||f.getAttribute("aria-expanded")!=="false")return;const i2=+f.dataset.hodfold,F=pplHodFO();F.delete(String(i2));try{localStorage.setItem("zpo:hodfold2",JSON.stringify([...F]))}catch(x){}
+    f.setAttribute("aria-expanded","true");f.innerHTML=f.innerHTML.replace("▸","▾").replace(" · tap to show","");f.parentElement.insertAdjacentHTML("afterend",pplHodBx(i2))},600);pplHdT={id:t,f}});
 const pplDgYes=j=>pplDgOk&&!j.urg&&!j.done&&!!j.sid&&(!j.jw||jwpEd())&&pplMlJobOk(j);
 const pplDgK=j=>j.jw?"§JW|"+j.jw.replace("|","~"):j.p+"|"+j.sid;
 const pplDgA=j=>pplDgYes(j)?` draggable="true" data-pplmvj="${esc(pplDgK(j))}"`:"";
@@ -17433,7 +17463,7 @@ document.addEventListener("click",e=>{const b=e.target.closest&&e.target.closest
   const v=b.dataset.pplud,i=v.lastIndexOf("|"),z=b.closest("[data-ppldrop]");if(!z)return;const[m,d]=z.dataset.ppldrop.split("|");pplUpDn(m,d,v.slice(0,i),+v.slice(i+1))},true);
 /* UNDO OF JOB MOVES IN MACHINE LOAD (VMC HOD, Plant 2 plans; Plant 1 gun drills have their own, jwuUndo): every move / order keeps a "before" picture
    of the plans it touches; ↶ Undo or Ctrl+Z (outside a text box) puts the last one back, the last 20 per session. A job started or done since is left. */
-const PMU=[],PMU_F=["mac","ps","pe","sh","fixd","ord","mA","q0","qps","qpe","qw"];
+const PMU=[],PMU_F=["mac","ps","pe","sh","fixd","ord","mA","q0","qps","qpe","qw","allot"];
 /* every open plan: the queue writes its dates into other plans after each move (pplRequeue), so only a picture of all of them puts Machine load back as it was */
 function pmuPic(){const M=new Map();plans.forEach(p=>{if(pplShut(p))return;(p.steps||[]).forEach(s=>{if(s.done)return;const o={};PMU_F.forEach(f=>{if(s[f]!==undefined)o[f]=s[f]});M.set(p.id+"|"+s.id,JSON.stringify(o))})});return M}
 /* PLANNER TOO (owner 2027-01-01 "FOR PLANNER, CONTROL Z NOT WORKING FOR UNDO ... FOR LAST ACTIVITY"): the planner's (and Admin's) own saved job moves in
@@ -17442,18 +17472,21 @@ function pmuPic(){const M=new Map();plans.forEach(p=>{if(pplShut(p))return;(p.st
 const pmuOn=()=>pplVHo()||pplEd();
 /* the fields a person sets (machine, shift, hold, order); dates and q0/qps/qpe/qw are rewritten by the queue after every save, so they don't say who changed what */
 const pmuHand=v=>{const o=v?JSON.parse(v):{};return JSON.stringify(["mac","sh","fixd","ord","mA"].map(f=>o[f]??null))};
-function pmuMark(lbl,P){if(!pmuOn())return;const U={lbl:String(lbl||"move"),M:pmuPic(),A:null};PMU.push(U);if(PMU.length>20)PMU.shift();
-  setTimeout(()=>{const N=pmuPic(),A=new Map();U.M.forEach((v,k)=>{const n=N.get(k);if(n!==undefined&&n!==v)A.set(k,n)});U.A=A;if(!A.size){const i=PMU.indexOf(U);if(i>=0)PMU.splice(i,1);try{renderPpl()}catch(e){}}},0)}
-function pmuUndo(){const U=PMU.pop();if(!U){toast("Nothing to undo in Machine load");return}let n=0,skip=0;const ch=new Set();
+function pmuMark(lbl,P){if(!pmuOn())return;const U={lbl:String(lbl||"move"),M:pmuPic(),A:null,by:me.name,n:null};PMU.push(U);if(PMU.length>20)PMU.shift();
+  setTimeout(()=>{U.n=UACT;const N=pmuPic(),A=new Map();U.M.forEach((v,k)=>{const n=N.get(k);if(n!==undefined&&n!==v)A.set(k,n)});U.A=A;if(!A.size){const i=PMU.indexOf(U);if(i>=0)PMU.splice(i,1);try{renderPpl()}catch(e){}}},0)}
+const pmuLast=()=>{const U=PMU[PMU.length-1];return U&&me&&U.by===me.name&&(U.n==null||U.n===UACT)?U:null};
+function pmuUndo(){const U=pmuLast(),U0=PMU.length;PMU.length=0;if(!U){toast(U0?"Not undone: undo takes back only your last change in the ERP, and you have made another change since":"Nothing to undo");renderPpl();return}let n=0,skip=0;const ch=new Set();
   U.M.forEach((v,k)=>{const j=k.indexOf("|"),{p,s}=pplStep(k.slice(0,j),k.slice(j+1));if(!s)return;const o={};PMU_F.forEach(f=>{if(s[f]!==undefined)o[f]=s[f]});const cur=JSON.stringify(o);if(cur===v)return;const a=U.A&&U.A.get(k),mv=!!a&&pmuHand(a)!==pmuHand(v);if(s.st||s.done){if(mv)skip++;return}
     /* dates only (the queue) = put back; machine / shift / hold / order as this move left them = put back; changed by someone since = left */
     if(U.A&&pmuHand(cur)!==pmuHand(v)&&(!a||pmuHand(cur)!==pmuHand(a))){if(mv)skip++;return}
     const b=JSON.parse(v);PMU_F.forEach(f=>{if(f in b)s[f]=b[f];else delete s[f]});ch.add(p);n++});
-  ch.forEach(p=>{pplLog(p,"Undo in Machine load: "+U.lbl);pplPut(p)});renderPpl();
-  toast(n?`Undone: ${U.lbl}${skip?` (${skip} job${skip===1?"":"s"} started, done or changed by someone else since, left as they are)`:""}${PMU.length?` · ${PMU.length} more to undo`:""}`:skip?"Not undone: that job was started, done or changed by someone else since":"Undone (nothing had changed)")}
-const pmuBtn=()=>{const U=PMU[PMU.length-1];return U&&pmuOn()&&!p1Ppl()?`<button class="btn" type="button" id="ppl-pmundo" title="${esc("Undo: "+U.lbl+" (Ctrl+Z)")}">↶ Undo</button>`:""};
+  /* exactly as before the move: the restored dates are taken as saved (pplSigTake) so the save does not re-flow linked steps (pplFlowSaved) or auto-fill;
+     before, that re-dated hundreds of later steps and jobs came back in another order (2027-01-01) */
+  ch.forEach(p=>{pplSigTake(p);pplLog(p,"Undo in Machine load: "+U.lbl);pplPut(p,{noAuto:1})});renderPpl();
+  toast(n?`Undone: ${U.lbl}${skip?` (${skip} job${skip===1?"":"s"} started, done or changed by someone else since, left as they are)`:""}`:skip?"Not undone: that job was started, done or changed by someone else since":"Undone (nothing had changed)")}
+const pmuBtn=()=>{const U=pmuLast();return U&&pmuOn()&&!p1Ppl()?`<button class="btn" type="button" id="ppl-pmundo" title="${esc("Undo: "+U.lbl+" (Ctrl+Z)")}">↶ Undo</button>`:""};
 document.addEventListener("click",e=>{const b=e.target.closest&&e.target.closest("#ppl-pmundo");if(!b)return;e.stopPropagation();pmuUndo()},true);
-document.addEventListener("keydown",e=>{if(!(e.ctrlKey||e.metaKey)||e.altKey||e.shiftKey||(e.key||"").toLowerCase()!=="z"||e.defaultPrevented||!me||!PMU.length||!pmuOn())return;const v=document.getElementById("view-ppl");if(!v||v.hidden||p1Ppl()||!(pplTab==="load"||pplTab==="hod"))return;
+document.addEventListener("keydown",e=>{if(!(e.ctrlKey||e.metaKey)||e.altKey||e.shiftKey||(e.key||"").toLowerCase()!=="z"||e.defaultPrevented||!me||!pmuOn())return;const v=document.getElementById("view-ppl");if(!v||v.hidden||p1Ppl()||!(pplTab==="load"||pplTab==="hod"))return;
   const a=document.activeElement;if(a&&a.matches&&a.matches("textarea,[contenteditable=true],input:not([type=checkbox]):not([type=radio]):not([type=date])")||document.querySelector(".modal"))return;e.preventDefault();pmuUndo()});
 document.addEventListener("click",e=>{const b=e.target.closest&&e.target.closest("[data-p1bmv]");if(!b||!b.closest("#view-ppl"))return;e.stopPropagation();const v=b.dataset.p1bmv,i=v.lastIndexOf("|"),dir=+v.slice(i+1),r=v.slice(0,i),j=r.indexOf("|"),m=r.slice(0,j),k=r.slice(j+1);
   const L=jwpQueue().by.get(m)||[],n=L.findIndex(it=>jwpIK(it)===k);if(n<0)return;if(dir<0){const P=L[n-1];if(!P){toast("Already first");return}jwpOrd(m,k,jwpIK(P))}else{if(n>=L.length-1){toast("Already last");return}const N=L[n+2];jwpOrd(m,k,N?jwpIK(N):"")}},true);
@@ -17486,7 +17519,7 @@ document.addEventListener("drop",e=>{if(!pplDgJ)return;const z=e.target.closest&
    it never moves a job to another machine. Changing the machine is only the explicit ⇄ Move or the Machine box. */
 /* ▲▼: the order of a day's jobs on one machine (s.ord), for every job that day */
 function pplHodOrd(mac,pid,sid,dir,dd){const d=dd||pplHodD,wk=pplMon(d),{days,by}=pplLoad(wk),i=days.indexOf(d);pplDnCut(by);const o=by.get(mac);if(!o||i<0)return;const J=pplFillSlots((o.j&&o.j[i])||[],pplSet().shifts).J.filter(j=>!j.urg);
-  const a=J.findIndex(j=>j.sid===sid),b=a+dir;if(a<0||b<0||b>=J.length)return;[J[a],J[b]]=[J[b],J[a]];const ch=new Set();
+  const a=J.findIndex(j=>j.sid===sid),b=a+dir;if(a<0||b<0||b>=J.length)return;{const A=pplStep(pid,sid);pmuMark(`${pid} ${A.s?pplStepName(A.s):""} ${dir<0?"▲ up":"▼ down"} on ${mac} ${pplD(d)}`,[A.p])}[J[a],J[b]]=[J[b],J[a]];const ch=new Set();
   /* the machine queue goes by planned start first: the job now first may start as early as the other one could */
   {const F=pplStep(J[Math.min(a,b)].p,J[Math.min(a,b)].sid),G=pplStep(J[Math.max(a,b)].p,J[Math.max(a,b)].sid),e=x=>x.q0&&x.ps===x.qps?x.q0.ps:x.ps;
     if(F.s&&G.s&&!F.s.st&&e(G.s)<e(F.s)){F.s.ps=e(G.s);if(F.s.pe<F.s.ps)F.s.pe=F.s.ps;ch.add(F.p)}}J.forEach((j,n)=>{const{p,s}=pplStep(j.p,j.sid);if(s&&s.ord!==n*10){s.ord=n*10;ch.add(p)}});ch.forEach(p=>pplPut(p));renderPpl()}

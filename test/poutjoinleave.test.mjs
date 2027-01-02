@@ -18,7 +18,7 @@ assert.match(auto, /const tot=S\?S\.workDays\+naW:0,/);
 assert.match(auto, /fut:S\?S\.coming\+S\.notMarked:0/);
 // 3. the estimate takes the days missed so far and assumes the rest are worked (no more act = tot for everyone)
 const fc = src.slice(src.indexOf("function poutFcast("), src.indexOf("function poutSnap("));
-assert.match(fc, /const people=A\.people\.map\(p=>Object\.assign\(\{\},p,\{act:p\.act\+p\.fut,pay:p\.pay\+p\.fut\}\)\);/);
+assert.match(fc, /const people=A\.people\.map\(p=>\{const q=Object\.assign\(\{\},p,\{act:p\.act\+p\.fut,pay:p\.pay\+p\.fut\}\);/);
 assert.doesNotMatch(fc, /act:p\.tot/);
 // 4. with the Plant 2 rule: one weightage worth 6,906; a leaver with 8 of 27 days gets 2,046 and no attendance points
 // (before: 8 / 8 days = full share + 2 points); a person absent half the month gets half, the rest is shared back
