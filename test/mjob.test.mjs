@@ -78,14 +78,14 @@ assert.ok(!/cust/i.test(app.slice(app.indexOf("function opjBuild("), app.indexOf
 assert.ok(app.includes("const saveOpj=()=>store0.set(\"opj\",opjs)"), "saving the copy does not clear the kept figures");
 assert.ok(app.includes("opjKick(60000)") && app.includes("requestAnimationFrame(()=>setTimeout(opjRun,30))"), "made after the first screen, never on a click");
 assert.ok(my.includes("$(\"#app\").innerHTML=mjobCard()+P.hero"), "card at the top of Home");
-assert.ok(app.includes("Operators say done (${OD.length})"), "HOD board lists operator Done to confirm");
+assert.ok(app.includes("Operators say done${fd?\"\":` (${OD.length}), please confirm:`}"), "HOD board lists operator Done to confirm");
 // only VMC machines wait for the HOD (owner 2026-12-17 "for rest every machine they can see it live")
 const grind = { sh: rec.sh, d: { "2026-12-13": [{ mac: "Surface grinder 1", k: 0, n: "Ravi Patil", eid: "E1", v: 0, J: [{ p: "ZT5", sid: "g", h: 4, al: 1 }] }, { mac: "M-7", k: 0, n: "Ravi Patil", eid: "E1", v: 1, J: [{ p: "ZT6", sid: "h", h: 4, al: 1 }] }] } };
 r = mjobPick(grind, E, "2026-12-13", 9 * 60, () => "", NONE);
 assert.deepEqual(r.vis.map((v) => v.mac), ["Surface grinder 1"]); assert.equal(r.vis[0].why, "shift"); assert.deepEqual(r.lock.map((v) => v.mac), ["M-7"], "v:1 from the ERP = VMC even without VMC in the name");
 assert.ok(app.includes('v:isV(m)?1:0,J:JJ,...(n===r0?au:{})})'), "the ERP copy marks VMC slots");
 // HOD board "Operators at work" (owner 2026-12-17)
-assert.ok(app.includes("${off?\"\":opjAtwHTML(d,k,SH,ent.map(x=>x[0]),OP)}"), "strip on the HOD board machines section");
+assert.ok(app.includes("${off?\"\":opjAtwHTML(d,k,SH,ent.map(x=>x[0]),OP,VH?pplHodFO().has(\"atw\"):undefined)}"), "strip on the HOD board machines section");
 assert.ok(app.includes("const id=`w|${d}|${k}|${eid}`"), "mark record id = date + shift + employee");
 assert.ok(app.includes("return{open:n>=S-180&&n<=E"), "marking open from 3 h before the shift to its end");
 assert.ok(/data-opjatw=.*All here/.test(app), "All here button");
