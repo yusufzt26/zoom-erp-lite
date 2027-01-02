@@ -2,7 +2,7 @@
 // Close plan, Undo and History only for the planner (Plan create), Admin and Director.
 import assert from "node:assert";import fs from "node:fs";
 const app=fs.readFileSync(new URL("../app.html",import.meta.url),"utf8");
-assert.ok(app.includes('hv=ro||pplHodOnly();pplW={p,v:r.v,tab:ro?"g":hv?"our":'), "HOD (not planner) opens a plan on Our steps");
+assert.ok(app.includes('hv=ro||pplHodOnly();pplW={p,o:p0?JSON.parse(JSON.stringify(p0)):null,v:r.v,tab:ro?"g":hv?"our":'), "HOD (not planner) opens a plan on Our steps");
 assert.ok(app.includes('function pplEd(){return!!me&&!pplHVon()&&'), "no planner edit rights while the HOD view is open");
 assert.ok(app.includes('const pplOurSteps=p=>(p&&p.steps||[]).filter(pplHodStep);'), "only the HOD's department steps");
 assert.ok(app.includes('pplHodEdit(p.id,s.id,f,el.value)') && app.includes('pplMark(p.id,r.dataset.hvr,m.dataset.hvm)'), "person / machine / Start / Hold / Done saved at once like the HOD board");

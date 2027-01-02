@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#1d3346">
-<meta name="zt-build" content="518bf442ebc6">
+<meta name="zt-build" content="b885dd7d795a">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/favicon.png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
@@ -1976,15 +1976,19 @@ function cloudPart(){const out=[];let size=0;for(const c of cloud.pending.values
     if(out.length&&(size+n>CLOUD_MAX||out.length>=500))break;out.push(c);size+=n;if(size>CLOUD_MAX)break}return out}
 async function cloudFlush(){if(cloud.busy){cloudSoon(500);return}if(!cloud.pending.size){cloudBadge("ok");return}
   cloud.busy=true;cloudBadge("saving");if(cloud.pending.size>500){const el=$("#syncState");if(el)el.textContent=`Saving… ${cloud.pending.size} left, keep this page open`}const batch=cloudPart();batch.forEach(c=>cloud.pending.delete(c.coll+"\u0001"+c.id));cloud.fly=batch;
-  try{const res=await api("sync",{method:"POST",body:{changes:batch}});const confl=[],errs=[];
+  try{const res=await api("sync",{method:"POST",body:{changes:batch}});const confl=[],errs=[];let mrg=false;
     res.results.forEach((x,i)=>{if(x.conflict)confl.push(batch[i]);else if(x.error)errs.push(x.error);
       /* the page now holds the saved version; not for masters (the server may change what is saved) or a save that failed */
       const c=batch[i],rv=c&&cloudRv(c.coll);if(rv){if(x.rev&&!x.error&&!x.conflict&&c.coll!=="masters"&&!c.deleted)rv[c.id]=x.rev;else delete rv[c.id]}
-      /* a newer edit of the same record, made while this one was on its way, now builds on the version just saved */
-      const nx=c&&x.rev&&!x.error&&!x.conflict&&cloud.pending.get(c.coll+"\u0001"+c.id);if(nx)nx.base=x.rev});
+      /* a newer edit of the same record, made while this one was on its way, now builds on the version just saved;
+         a plan the server merged with others' changes (x.merged, see netlify/plan-merge.mjs): the newer edit still builds on the old base, so the server merges it too */
+      const nx=c&&x.rev&&!x.error&&!x.conflict&&cloud.pending.get(c.coll+"\u0001"+c.id);if(nx&&!x.merged)nx.base=x.rev;
+      /* the merged plan (the page's change + what others changed since) is taken in now, as if it came by sync */
+      if(c&&x.merged&&x.data&&!nx){delete cloud.shadow[c.coll][c.id];if(cloudApply({coll:c.coll,id:c.id,data:x.data,rev:x.rev,deleted:false}))mrg=true}});
     if(errs.length)toast(errs[0]);
     cloud.busy=false;cloud.fly=null;if(cloudKeep.had)cloudKeep();
     if(confl.length)await cloudRenumber(confl);
+    if(mrg)try{cloudRefresh()}catch(e){console.error(e)}
     await cloudPull();cloudBadge(cloud.pending.size?"saving":errs.length?"error":"ok");if(cloud.pending.size)cloudSoon(200);
   }catch(e){cloud.busy=false;cloud.fly=null;if(e.auth){cloudKeep();return}batch.forEach(c=>{const kk=c.coll+"\u0001"+c.id;if(!cloud.pending.has(kk))cloud.pending.set(kk,c)});cloudKeep();
     /* only a call that never reached the server is "offline"; a server answer (too big, server error) says "Not saved, will retry" */
@@ -2023,7 +2027,7 @@ async function cloudPull(){if(!Number.isFinite(cloud.rev))return;try{const d=awa
     if(miss.length){const f=await api("sync/full",{method:"POST",body:{keys:miss}});(f.records||[]).forEach(use)}
     if(gs&&typeof gsAuto==="function")gsAuto();cloud.rev=Math.max(cloud.rev,+d.rev);
     if(ch)cloudRefresh();if(cloud.status==="offline")cloudBadge(cloud.pending.size?"saving":"ok")}catch(e){if(!e.auth)cloudBadge("offline")}}
-function cloudRefresh(){PCX=null;
+function cloudRefresh(){PCX=null;try{if(typeof pplWSync==="function")pplWSync()}catch(e){console.error(e)}
   if(me){const nm=me.name;const u=M.users.find(x=>x.name===nm);if(u&&u!==me){me=u;plantFix();views.forEach(v=>$("#tab-"+v).hidden=!can(v))}}
   clearTimeout(cloudRefresh.pe);cloudRefresh.pe=setTimeout(poutSnapAll,3000);
   renderBadges();const v=curV();const a=document.activeElement;
@@ -13879,6 +13883,26 @@ const PPL_SIG=new Map(),pplSig=s=>[s.done,s.st,s.ps,s.pe,s.hrs,s.mac].map(x=>x||
 const pplSigTake=p=>{if(p&&p.id)PPL_SIG.set(key(p.id),new Map((p.steps||[]).map(s=>[s.id,pplSig(s)])))};
 function pplFlowSaved(p){const o=PPL_SIG.get(key(p.id));if(!o||p.hold)return[];const ch=(p.steps||[]).filter(s=>o.has(s.id)&&o.get(s.id)!==pplSig(s)).map(s=>s.id);if(!ch.length)return[];
   const mv=pplFlow(p,ch);if(mv.length){const by=new Map(p.steps.map(s=>[s.id,s])),c=by.get(ch[0]);pplLog(p,`Linked steps re-dated: ${mv.length} step${mv.length===1?"":"s"} after ${c?pplStepName(c):"the change"} (${pplStepName(mv[0])} now ${pplD(mv[0].ps)})`)}return mv}
+/* PLAN SAVES MERGE STEP BY STEP (owner 2027-01-02 "If vmc hod modifying programmer name and allowing to someone else, in few hours, it is automatically
+   going to planned person"): a page that held an older copy of a plan (plan window open or minimised for hours, idle page, slept PC) saved it whole over
+   the HOD's change. Same rule as the server (netlify/plan-merge.mjs, test/planmerge): b = the copy the window started from, c = the plan now, n = the window's;
+   what the window did not change comes from c (field by field in each step), log / moves keep both sides' lines. */
+function pplMerge3(b,c,n){const J=x=>JSON.stringify(x===undefined?null:x),O=x=>!!x&&typeof x==="object"&&!Array.isArray(x);
+  const F=(b,c,n)=>{b=O(b)?b:{};c=O(c)?c:{};n=O(n)?n:{};const o={};for(const k of new Set([...Object.keys(c),...Object.keys(n)])){const v=J(n[k])===J(b[k])?c[k]:n[k];if(v!==undefined)o[k]=v}return o};
+  const L=(b,c,n)=>{if(!Array.isArray(n))return Array.isArray(c)?c:n;const h=new Set(n.map(J)),w=new Set((Array.isArray(b)?b:[]).map(J)),a=(Array.isArray(c)?c:[]).filter(x=>{const k=J(x);return!h.has(k)&&!w.has(k)});if(!a.length)return n;
+    return n.concat(a).map((x,i)=>[x,i]).sort((x,z)=>String((x[0]&&x[0].at)||"").localeCompare(String((z[0]&&z[0].at)||""))||x[1]-z[1]).map(x=>x[0])};
+  const S=(b,c,n)=>{if(!Array.isArray(n)||!Array.isArray(c))return n;if([...(b||[]),...c,...n].some(s=>!O(s)||s.id==null||s.id===""))return n;const B=new Map((b||[]).map(s=>[s.id,s])),C=new Map(c.map(s=>[s.id,s])),N=new Set(n.map(s=>s.id)),out=[];
+    for(const s of n){const bs=B.get(s.id),cs=C.get(s.id);if(!bs){out.push(s);continue}if(!cs){if(J(s)!==J(bs))out.push(s);continue}out.push(F(bs,cs,s))}
+    c.forEach((s,i)=>{if(B.has(s.id)||N.has(s.id))return;let at=-1;for(let j=i-1;j>=0&&at<0;j--)at=out.findIndex(x=>x.id===c[j].id);out.splice(at+1,0,s)});return out};
+  if(!O(b)||!O(c)||!O(n))return n;const o={};
+  for(const k of new Set([...Object.keys(c),...Object.keys(n)])){let v;if(k==="steps")v=S(b.steps,c.steps,n.steps);else if(k==="log"||k==="moves")v=L(b[k],c[k],n[k]);else if(k==="at"||k==="by")v=n[k]!==undefined?n[k]:c[k];
+    else if(J(n[k])===J(b[k]))v=c[k];else if(O(n[k])&&O(c[k])&&O(b[k]))v=F(b[k],c[k],n[k]);else v=n[k];if(v!==undefined)o[k]=v}
+  if(Array.isArray(o.moves)&&o.moves.length>100)o.moves=o.moves.slice(-100);return o}
+/* the plan window's copy (W.p) and the stored plan it started from (W.o, for pplMerge3 when it is saved) */
+function pplWSet(W,p,live){W.p=live?p:JSON.parse(JSON.stringify(p));W.o=JSON.parse(JSON.stringify(p))}
+/* a plan window that has no unsaved change shows the plan as it is now (another person's change that came in by sync), not the copy it opened with */
+function pplWSync(){const W=pplW,a=document.activeElement;if(!W||W.dirty||!W.o||!W.p||(a&&a.closest&&a.closest("#pplWin")&&a.matches("input,select,textarea")))return;const L=plans.find(x=>key(x.id)===key(W.p.id));if(!L)return;const s=JSON.stringify(L);if(s===JSON.stringify(W.o))return;
+  pplWSet(W,L);try{pplSugFill(W.p);pplPdiAdd(W.p)}catch(e){}if($("#pplWin"))try{pplDraw()}catch(e){console.error(e)}}
 function pplPut(p,o){try{pplPdiAdd(p)}catch(e){console.error(e)}try{pplPccDrop(p)}catch(e){console.error(e)}try{pplDbomApply(p);if(p&&!p.hold&&!(o&&o.noAuto))pplAutoFill(p)}catch(e){console.error(e)}try{pplPhTidy(p)}catch(e){console.error(e)}try{pplHandOff(p)}catch(e){console.error(e)}try{pplFlowSaved(p)}catch(e){console.error(e)}try{pplRwSync(p)}catch(e){console.error(e)}try{pplCpHeal(p)}catch(e){console.error(e)}{const J=jobs.find(x=>key(x.no)===key(p.id));if(J&&J.status==="On hold"){const h=J.hold||{};if(!p.hold)p.hold={from:h.from||"",why:h.why||""};(p.steps||[]).forEach(s=>{if(!s.done)s.hold=1})}}p.at=new Date().toISOString();p.by=me?me.name:"";const i=plans.findIndex(x=>key(x.id)===key(p.id));if(i>=0)plans[i]=p;else plans.unshift(p);savePlans();pplSigTake(p);if(!pplPut.q){pplPut.q=1;queueMicrotask(()=>{pplPut.q=0;try{pplRequeue()}catch(e){console.error(e)}})}}
 /* Start / Done straight from My tasks or the step window: saved at once on the live record */
 function pplMark(no,id,act,rem,why){const p=pplRec(no);if(!p)return;const s=(p.steps||[]).find(x=>x.id===id);if(!s)return;if(!pplDoneOk(s)&&!p2SalesOk(p,s)){toast("Only the person named on this step, their HOD or the planner can mark it");return}
@@ -14408,7 +14432,7 @@ function pplDeptFix(p,T,EB){T=T||pplSet();EB=EB||pplEmpBy();const PU=d=>/^purcha
 async function pplDeptFixAll(){if(!pplEd())return;const T=pplSet(),EB=pplEmpBy(),F=pplOpenRows().filter(x=>x.p).map(x=>({p:x.p,L:pplDeptFix(x.p,T,EB)})).filter(x=>x.L.length||x.L.s1.length);if(!F.length)return;
   const n=F.reduce((a,x)=>a+x.L.length+x.L.s1.length,0);if(!(await zAsk(`Give ${n} Stage 1 box${n===1?"":"es"} / open step${n===1?"":"s"} in ${F.length} plan${F.length===1?"":"s"} to Purchase people? Steps already Done are not changed.`,"Give to Purchase")))return;
   F.forEach(({p,L})=>{p.s1=p.s1||{};L.s1.forEach(([k,o,w])=>{p.s1[k]=w});L.forEach(([s,w])=>{s.who=w});pplLog(p,`Given to the right department's person: ${L.s1.map(([k,o,w])=>"Stage 1 "+((PPL_S1.find(x=>x[0]===k)||[])[1]||k)+" → "+w).concat(L.map(([s,w])=>pplStepName(s)+" → "+w)).slice(0,10).join(", ")}${L.length+L.s1.length>10?" …":""}`);
-    if(pplW&&key(pplW.p.id)===key(p.id))pplW.p=p;pplPut(p)});toast(`${n} given to Purchase`);renderPpl();if(pplW&&$("#pplWin"))pplDraw()}
+    if(pplW&&key(pplW.p.id)===key(p.id))pplWSet(pplW,p,1);pplPut(p)});toast(`${n} given to Purchase`);renderPpl();if(pplW&&$("#pplWin"))pplDraw()}
 /* VMC and programming steps on the wrong person (owner 2026-12-13 "still right person is not selected for programming"): plans loaded from the
    Project Plan sheet put the programmer or the planner on VMC roughing / finishing, and those steps carried department "Programmer".
    VMC work -> department VMC and, when its person is a CAM programmer or someone of another department, the VMC team's least busy person;
@@ -14433,7 +14457,7 @@ async function pplVmcFixAll(){if(!pplEd())return;const T=pplSet(),EB=pplEmpBy(),
     if(L.length>W.length)pplLog(p,`${L.length-W.length} VMC step${L.length-W.length===1?"":"s"} moved to department VMC`);const MC=L.filter(x=>x.length>3);
     if(MC.length)pplLog(p,`Side setting / Angular taken off a non-VMC machine (VMC picked by auto-fill): ${MC.slice(0,10).map(([s])=>pplStepName(s)+" "+(s.mac||"-")).join(", ")}`);
     L.forEach(x=>{const[s,nw,d]=x;s.who=nw;s.dept=d;if(x.length>3){s.mac="";delete s.mA}});
-    if(pplW&&key(pplW.p.id)===key(p.id))pplW.p=p;pplPut(p)});toast(`${n} step${n===1?"":"s"} corrected`);renderPpl();if(pplW&&$("#pplWin"))pplDraw()}
+    if(pplW&&key(pplW.p.id)===key(p.id))pplWSet(pplW,p,1);pplPut(p)});toast(`${n} step${n===1?"":"s"} corrected`);renderPpl();if(pplW&&$("#pplWin"))pplDraw()}
 /* ROUGHING ON EVERY PLATE (owner 2026-12-16 "vmc roughing is not showing for some plates, it is required plates, if not required planner will press
    cross mark and remove it"). Plans made before that left Roughing programming > VMC roughing > Rough grinding out of 12 plates (Top plate, Spacer,
    Ejector plates ...) from the sheet's "N" list. Plates still missing VMC roughing in open plans: not a round part, not a VMC child part, has plate steps,
@@ -14456,14 +14480,14 @@ async function pplRghAll(no){if(!pplEd())return;const T=pplSet(),F=pplOpenRows()
   const n=F.reduce((a,x)=>a+x.L.length,0);
   if(!(await zAsk(`Add Roughing programming, VMC roughing and Rough grinding to ${n} plate${n===1?"":"s"} in ${F.length} plan${F.length===1?"":"s"}? Where a plate does not need roughing, remove it in the plan with ×.`,"Add roughing")))return;
   let k=0;F.forEach(({p,L})=>{const c=pplRghAdd(p,L,T);if(!c)return;k+=c;pplLog(p,`Roughing added to ${L.length} plate${L.length===1?"":"s"} (Data check): ${L.slice(0,8).join(", ")}${L.length>8?" …":""}`);
-    if(pplW&&key(pplW.p.id)===key(p.id))pplW.p=p;pplPut(p)});toast(`${k} roughing step${k===1?"":"s"} added. Put the hours in the plans; × removes one that is not needed.`);renderPpl();if(pplW&&$("#pplWin"))pplDraw()}
+    if(pplW&&key(pplW.p.id)===key(p.id))pplWSet(pplW,p,1);pplPut(p)});toast(`${k} roughing step${k===1?"":"s"} added. Put the hours in the plans; × removes one that is not needed.`);renderPpl();if(pplW&&$("#pplWin"))pplDraw()}
 /* heading rows of the BOM taken in as plates (owner 2026-12-28): Data check removes them with their steps, done ones too (no real work on them) */
 async function pplHeadDelAll(no){if(!pplEd())return;const F=pplOpenRows().filter(x=>x.p&&(!no||key(x.r.no)===key(no))).map(x=>({p:x.p,L:pplHeadPls(x.p)})).filter(x=>x.L.length);if(!F.length)return;
   const n=F.reduce((a,x)=>a+x.L.length,0),ns=F.reduce((a,x)=>a+x.p.steps.filter(s=>x.L.includes(s.plate)).length,0);
   if(!(await zAsk(`Remove ${n} heading row${n===1?"":"s"} and their ${ns} step${ns===1?"":"s"} from ${F.length===1?"plan "+F[0].p.id:F.length+" plans ("+F.map(x=>x.p.id).slice(0,8).join(", ")+(F.length>8?" …":"")+")"}? They are column headings of the BOM sheet, not parts.`,"Remove","Each plan keeps a copy: Undo in the plan brings them back.")))return;
   let k=0;F.forEach(({p,L})=>{pplSnap(p,"Heading rows removed (Data check)");const S=new Set(L),c=p.steps.length;p.steps=p.steps.filter(s=>!S.has(s.plate));k+=c-p.steps.length;
     p.plates=(p.plates||[]).filter(x=>!S.has(x));if(p.cparts)p.cparts=p.cparts.filter(x=>!S.has(x));["psz","pmat","pqty","ctype"].forEach(f=>{if(p[f])L.forEach(pl=>delete p[f][pl])});
-    pplLog(p,`Heading rows removed (Data check): ${L.join(", ")}, ${c-p.steps.length} step${c-p.steps.length===1?"":"s"}`);if(pplW&&key(pplW.p.id)===key(p.id))pplW.p=p;pplPut(p)});
+    pplLog(p,`Heading rows removed (Data check): ${L.join(", ")}, ${c-p.steps.length} step${c-p.steps.length===1?"":"s"}`);if(pplW&&key(pplW.p.id)===key(p.id))pplWSet(pplW,p,1);pplPut(p)});
   toast(`${n} heading row${n===1?"":"s"} and ${k} step${k===1?"":"s"} removed.`);renderPpl();if(pplW&&$("#pplWin"))pplDraw()}
 const pplChkSel=new Set();
 function pplOpenRows(){const pl=curPlant,t=today();return pjAll().filter(r=>(!r.v.done||r.v.rw)&&!pplShutMap().has(key(r.no))&&r.v.st!=="Cancelled"&&(!pl||!r.v.plant||r.v.plant===pl)).map(r=>{const p=pplRec(r.no);return{r,p,s:pplProj(p,t,r.v.pb&&r.v.pb.final||"")}}).sort((a,b)=>zNum(b.r.no)-zNum(a.r.no))}
@@ -16457,7 +16481,7 @@ function pplRequeue(){if(!me)return 0;const R=pplQueue();let n=0;const ch=new Se
     if(ps===s.ps&&pe===s.pe)return;
     if(ps===o.ps&&pe===o.pe){s.ps=o.ps;s.pe=o.pe;delete s.q0;delete s.qps;delete s.qpe;delete s.qw}else{s.q0=o;s.ps=ps;s.pe=pe;s.qps=ps;s.qpe=pe;if(qw){lk++;if(!ex)ex=`${pplStepName(s)} waits for ${x.by}, which ends ${pplD(x.byE)}`}}c++});
     if(c||z)ch.add(p);if(c){n+=c;if(lk)pplLog(p,`Linked steps: ${lk} step${lk===1?"":"s"} moved later to start after the step${lk===1?"":"s"} before (${ex})`);if(c>lk)pplLog(p,`Machine / person queue: ${c-lk} step${c-lk===1?"":"s"} moved to when the machine or person is free`)}});
-  if(ch.size){UBG++;try{savePlans()}finally{UBG--}ch.forEach(pplSigTake);const W=pplW;if(W&&!W.dirty){const f=plans.find(x=>key(x.id)===key(W.p.id));if(f&&ch.has(f)){W.p=JSON.parse(JSON.stringify(f));try{pplDraw()}catch(e){}}}}return n}
+  if(ch.size){UBG++;try{savePlans()}finally{UBG--}ch.forEach(pplSigTake);const W=pplW;if(W&&!W.dirty){const f=plans.find(x=>key(x.id)===key(W.p.id));if(f&&ch.has(f)){pplWSet(W,f);try{pplDraw()}catch(e){}}}}return n}
 function pplLoad(wk0,n=7,doneOnly,jw){const days=[...Array(n)].map((_,i)=>pplAdd(wk0,i)),by=new Map(),pl=curPlant,QU=doneOnly?new Map():pplQueue(),SH=pplSet().shifts||[],AA=pplAal();
   const JW=jw&&!doneOnly?jwpLoadQ():null;
   plans.forEach(p=>{const sh=pplShut(p);(p.steps||[]).forEach(s=>{if(!s.mac||!(+s.hrs)||!s.ps||(s.hold&&!s.done)||(sh&&!s.done)||(doneOnly&&!s.done))return;if(JW&&!s.done&&JW.S.has(s))return;if(!pplMacPlOk(s.mac,p,pl))return;
@@ -17998,7 +18022,7 @@ function pplOpen(no,tab){const r=pjAll().find(x=>key(x.no)===key(no));if(!r){toa
   try{pplPdiAdd(p)}catch(e){}
   /* Gantt is view only for the VMC HOD (owner 2027-01-01 "MAKE GANT CHART TAB ONLY VIEW"): a plan opened from the Gantt opens on its Gantt,
      Whole plan view only, no Our steps tab, and its step windows are view only (pplRoOn) */
-  const ro=tab==="g"&&pplBoardOff(),hv=ro||pplHodOnly();pplW={p,v:r.v,tab:ro?"g":hv?"our":tab||(p.s1At?"s2":"s1"),dirty:false,open:{pre:false,op:true,post:false},hv,ro};pplDraw()}
+  const ro=tab==="g"&&pplBoardOff(),hv=ro||pplHodOnly();pplW={p,o:p0?JSON.parse(JSON.stringify(p0)):null,v:r.v,tab:ro?"g":hv?"our":tab||(p.s1At?"s2":"s1"),dirty:false,open:{pre:false,op:true,post:false},hv,ro};pplDraw()}
 /* a picked person's open load (owner 2026-12-11: "if planner still selects some other name, projects open with him also should be displayed"):
    open projects (not dispatched / cancelled, this plant) where the person holds this Stage 1 job, other Stage 1 jobs, or open Stage 2 steps.
    Same first-name match as the least-busy count. skip = the plan being edited. */
@@ -18028,7 +18052,7 @@ const pplSideBtn=()=>pplSide?`<button class="btn pplsideb" type="button" id="ppl
 document.addEventListener("pointerdown",e=>{const g=e.target.closest&&e.target.closest(".pplsdrag");if(!g)return;e.preventDefault();const mv=ev=>{pplSideW=Math.round(Math.min(75,Math.max(30,(innerWidth-ev.clientX)/innerWidth*100)));document.body.style.setProperty("--pplsw",pplSideW+"vw")},
   up=()=>{removeEventListener("pointermove",mv);removeEventListener("pointerup",up);try{localStorage.setItem("zpo:pplSideW",String(pplSideW))}catch(err){}};addEventListener("pointermove",mv);addEventListener("pointerup",up)});
 function pplDraw(){const W=pplW;if(!W||!W.hv)return pplDraw0();pplHVf=true;
-  try{const L=pplRec(W.p.id);if(L)W.p=JSON.parse(JSON.stringify(L));if(W.ro){if(!["g","s2","cp"].includes(W.tab))W.tab="g";pplDraw0()}else if(W.tab==="our")pplOurDraw(W);else{if(W.tab!=="cp")W.tab="s2";pplDraw0()}}finally{pplHVf=false}}
+  try{const L=pplRec(W.p.id);if(L)pplWSet(W,L);if(W.ro){if(!["g","s2","cp"].includes(W.tab))W.tab="g";pplDraw0()}else if(W.tab==="our")pplOurDraw(W);else{if(W.tab!=="cp")W.tab="s2";pplDraw0()}}finally{pplHVf=false}}
 /* HOD view "Our steps" (owner picked B 2026-12-22): only the HOD's department steps of this plan, late first, then running, next, done (folded).
    Person / machine change and Start / Hold / Done save at once on the live plan (pplHodEdit / pplMark, same as the HOD board); no Save button.
    Dates, hours, outside, adding / removing steps stay with the planner. Whole plan = the normal window, view only. */
@@ -18141,7 +18165,7 @@ function pplDraw0(){const W=pplW;if(!W)return;if(W.tab==="h"&&!pplTopOk())W.tab=
     ${(W.tab==="s2"||W.tab==="cp")&&ED&&(p.steps||[]).length?`<div class="row" style="gap:8px"><span class="chip pl-g">Done</span><span class="chip pl-b">Started</span><span class="chip pl-a">Due</span><span class="chip pl-r">Late</span><span class="chip pl-n">To do</span><span style="flex:1"></span><button class="btn" type="button" id="ppl-cancel">Close</button><button class="btn primary" type="button" id="ppl-save">Save plan</button></div>`:""}</div>`;
   {const x=d.querySelector("#ppl-dls");if(x)x.outerHTML=dlH()}
   document.body.appendChild(d);pplWire(d);if(W.tab==="g")pplGanttScroll(d)}
-function pplSaveW(msg){const W=pplW,p=W.p;delete p._sug;pplCpStamp(p,pplRec(p.id));{const o=pplRec(p.id);if(o){p.vers=(o.vers||[]).slice();pplSnap(p,msg,o)}}if((p.steps||[]).length&&!p.s2At)p.s2At=new Date().toISOString();pplLog(p,msg);pplPut(JSON.parse(JSON.stringify(p)));W.dirty=false;NAV.dirty=false;renderPpl();try{renderBadges()}catch(e){}}
+function pplSaveW(msg){const W=pplW;{const o=pplRec(W.p.id);if(W.o&&o&&JSON.stringify(o)!==JSON.stringify(W.o)){const m=pplMerge3(W.o,o,W.p);Object.keys(W.p).forEach(k=>delete W.p[k]);Object.assign(W.p,m)}}const p=W.p;delete p._sug;pplCpStamp(p,pplRec(p.id));{const o=pplRec(p.id);if(o){p.vers=(o.vers||[]).slice();pplSnap(p,msg,o)}}if((p.steps||[]).length&&!p.s2At)p.s2At=new Date().toISOString();pplLog(p,msg);pplPut(JSON.parse(JSON.stringify(p)));W.o=JSON.parse(JSON.stringify(pplRec(p.id)||p));W.dirty=false;NAV.dirty=false;renderPpl();try{renderBadges()}catch(e){}}
 /* hours typed in the grid (owner 2026-12-09 "regular planning takes 7 to 8 minutes in google sheet, in this it is taking 40 minutes"): like the sheet,
    type the hours across, Tab / Enter / arrows move on, and a block copied from Excel pastes into the cells from where you are. Machines and
    the rest are filled when you leave the grid (no redraw while typing). */
