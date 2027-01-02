@@ -6,7 +6,7 @@
 import { newsItems, newsDiff } from "./essnews.mjs";
 import { pushService } from "./pushsend.mjs";
 import { subOk, deviceName } from "./push.mjs";
-import { userHas } from "./telegram.mjs";
+import { userHas, drStartOf, DR_FROM } from "./telegram.mjs";
 import "../public/hr-calc.js"; // the same attendance rules as the ERP and the phone (sets globalThis.HRC)
 const HRC = globalThis.HRC;
 
@@ -664,6 +664,17 @@ export function essApi(ctx) {
   // plan steps with the person's name (tool room, drilling, QC, grinding, CAM...): open, not on hold, late or due by tomorrow, already started,
   // or given for today by the HOD (s.gt, 📌 Give today on the HOD board, owner 2026-12-27: ZT2407 bench work planned 3 Jan was put at priority 4-11
   // for SANDIP SONWANE but did not show). In the HOD's order (s.pri), started first. The planned dates are not changed.
+  // projects whose plate work waits for the design review: final data saved from DR_FROM, project open, no Passed round and no Admin allow
+  async function drWait(ids) {
+    const R = await q("SELECT coll,data FROM records WHERE coll IN ('jobs','drev') AND NOT deleted AND upper(id)=ANY($1)", [ids.map((x) => String(x).toUpperCase())]), W = new Set();
+    const rv = new Map(R.filter((r) => r.coll === "drev" && r.data).map((r) => [String(r.data.id || "").toUpperCase(), r.data]));
+    R.filter((r) => r.coll === "jobs" && r.data).forEach(({ data: j }) => {
+      if ((j.pb && j.pb.actual) || ["Completed", "Cancelled", "On hold"].includes(String(j.status || ""))) return;
+      const st = drStartOf(j); if (!st || st.slice(0, 10) < DR_FROM) return; const r = rv.get(String(j.no || "").toUpperCase());
+      if (r && (r.pass || r.ov)) return; W.add(String(j.no || "").toUpperCase());
+    });
+    return W;
+  }
   async function shopSteps(e, E, skip) {
     const t = todayIST(), lim = new Date(Date.parse(t + "T00:00:00Z") + 864e5).toISOString().slice(0, 10), pl = e.plant || "P1";
     const R = await q(`SELECT r.id AS p, s FROM records r, jsonb_array_elements(CASE WHEN jsonb_typeof(r.data->'steps')='array' THEN r.data->'steps' ELSE '[]'::jsonb END) s
@@ -676,7 +687,9 @@ export function essApi(ctx) {
     const SP = L.length ? new Map((await q(`SELECT r.id AS p, jsonb_agg(jsonb_build_object('id',x.s->'id','op',x.s->'op','plate',x.s->'plate','g',x.s->'g','done',x.s->'done') ORDER BY x.o) AS ss
         FROM records r, jsonb_array_elements(CASE WHEN jsonb_typeof(r.data->'steps')='array' THEN r.data->'steps' ELSE '[]'::jsonb END) WITH ORDINALITY x(s,o)
         WHERE r.coll='plans' AND NOT r.deleted AND r.id=ANY($1) GROUP BY r.id`, [[...new Set(L.map((x) => x.p))]])).map((r) => [String(r.p), r.ss || []])) : new Map();
-    return L.map(({ s, ...x }) => { const a = AC.get(x.sid), st = mjobState(s, a), hold = st === "run" ? mjobHold(s, a) : null, wait = st ? "" : stepWait(SP.get(x.p), s); return { ...x, st, ...(hold ? { hold } : {}), ...(wait ? { wait } : {}), ...(s.gt && typeof s.gt === "object" ? { gt: String(s.gt.by || "HOD") } : {}), late: !!(x.pe && x.pe < t), act: st === "said" ? (a && a.dn && a.dn.act) || (s.opDone && s.opDone.act) || "" : "" }; });
+    // design review (owner 2027-01-02): plate work waits for the first Passed review of the project (only a warning here, like the earlier steps)
+    const DRW = L.some((x) => x.s.g === "op") ? await drWait([...new Set(L.filter((x) => x.s.g === "op").map((x) => x.p))]).catch(() => new Set()) : new Set();
+    return L.map(({ s, ...x }) => { const a = AC.get(x.sid), st = mjobState(s, a), hold = st === "run" ? mjobHold(s, a) : null, wait = st ? "" : (s.g === "op" && DRW.has(String(x.p).toUpperCase()) ? "The design review" : stepWait(SP.get(x.p), s)); return { ...x, st, ...(hold ? { hold } : {}), ...(wait ? { wait } : {}), ...(s.gt && typeof s.gt === "object" ? { gt: String(s.gt.by || "HOD") } : {}), late: !!(x.pe && x.pe < t), act: st === "said" ? (a && a.dn && a.dn.act) || (s.opDone && s.opDone.act) || "" : "" }; });
   }
   // the department's figures for the graphs under the names (floorDash), read once a minute per plant + department; the own page reuses them
   async function shopDash(u, E0) {
@@ -737,7 +750,7 @@ export function essApi(ctx) {
       if (!job) return json({ error: "This job is not yours in this shift any more. Tap Refresh." }, 400);
       if (job.st === "done") return json({ error: "Your HOD has already marked this job done." }, 400);
       if (act === "start" && job.st && !job.hold) return json({ error: "Already started." }, 400);
-      if (act === "start" && job.wait && !b.anyway) return json({ error: `${job.wait} of this plate is not done yet in the plan. Ask your HOD before you start.`, wait: job.wait }, 409);
+      if (act === "start" && job.wait && !b.anyway) return json({ error: job.wait === "The design review" ? "The design review of this project is not passed yet. Ask your HOD before you start." : `${job.wait} of this plate is not done yet in the plan. Ask your HOD before you start.`, wait: job.wait }, 409);
       if (act === "hold" && (job.st !== "run" || job.hold)) return json({ error: job.hold ? "Already on hold." : "Start the job first." }, 400);
       await opjPut(e, job, slot, act, b, `${u.name} for ${label(e)}`, u.name);
       FLOOR_C.delete((u.plant || "P1") + "|" + ukey(u.dept)); // the graphs show the press at once on this PC
