@@ -35,6 +35,7 @@ export const ALERTS = [
   { k: "dr_late", label: "Design review not signed off in 48 hours (Design HOD, Sales, Directors, Admin)", who: "named", def: true, group: true },
   { k: "party_new", label: "New supplier or customer waiting for my approval (Admin; Director for suppliers)", who: "named", def: true, group: true },
   { k: "my_party", label: "New supplier or customer I added approved or rejected", who: "named", def: true, group: false },
+  { k: "wa_acct", label: "Customer pressed Talk to accounts on WhatsApp", who: "right:acct.view", def: true, group: true },
 ];
 // Telegram sending is switched off until the owner asks for it (set TELEGRAM_ALERTS=on on Netlify and TG_ON in app.html).
 // Phone pop-ups use the same alert list and work either way.
@@ -73,7 +74,7 @@ export function wants(u, prefs, k) {
   if (!eligible(u).includes(k)) return false;
   const p = prefs && typeof prefs === "object" ? prefs[k] : undefined;
   if (typeof p === "boolean") return p;
-  if (u && u.role === "Admin" && !["po_approval", "pay_due", "my_req", "my_po", "mnt_new", "my_mnt", "mnt_hod", "lv_new", "adv_new", "kz_new", "fb_new", "bud_alert", "party_new"].includes(k)) return false;
+  if (u && u.role === "Admin" && !["po_approval", "pay_due", "my_req", "my_po", "mnt_new", "my_mnt", "mnt_hod", "lv_new", "adv_new", "kz_new", "fb_new", "bud_alert", "party_new", "wa_acct"].includes(k)) return false;
   return !!AL[k].def;
 }
 
