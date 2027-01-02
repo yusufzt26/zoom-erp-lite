@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#1d3346">
-<meta name="zt-build" content="b0c359e80513">
+<meta name="zt-build" content="12e3777c041f">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/favicon.png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
@@ -13611,7 +13611,7 @@ const pplSupL=()=>`<datalist id="ppl-sups">${(venOff()?[]:suppliers).map(partyOp
 const pplOV=s=>!s||!s.out||!s.out.v?"":venOff()?"vendor chosen":s.out.v;
 /* returnable challan from an outside step: every outside step of the project for the same vendor and operation not on a challan yet */
 function pplOutChallan(pid,sid){if(!has("rgp.manage")){toast("Making returnable challans needs the Store right (returnable challans)");return}const p=pplRec(pid),s=p&&(p.steps||[]).find(x=>x.id===sid);if(!s||!s.out)return;
-  if(s.out.rc){toast(`Already on challan RC-${s.out.rc}`);return}if(!s.out.v){toast("Choose the vendor first");return}if(pplW&&pplW.dirty&&key(pplW.p.id)===key(p.id)){toast("Save the plan first, then make the challan");return}
+  if(s.out.rc){toast(`Already on challan RC-${s.out.rc}`);return}if(!drGate(p,s))return;if(!s.out.v){toast("Choose the vendor first");return}if(pplW&&pplW.dirty&&key(pplW.p.id)===key(p.id)){toast("Save the plan first, then make the challan");return}
   const L=(p.steps||[]).filter(x=>x.out&&!x.done&&!x.out.rc&&key(x.out.v)===key(s.out.v)&&key(x.op)===key(s.op)),sp=suppliers.find(x=>key(x.name)===key(s.out.v)),days=Math.max(...L.map(x=>pplOutDays(x.out)));
   $("#pplStep")&&$("#pplStep").remove();if(pplW){pplW=null;NAV.dirty=false;$("#pplWin")&&$("#pplWin").remove()}rgpOpenNew();if(!rgp)return;
   Object.assign(rgp,{plant:p.plant||rgp.plant,party:sp?sp.name:s.out.v,addr:sp?sp.addr||"":"",gstin:sp?sp.gstin||"":"",purpose:s.op,job:p.id,expected:pplWdAdd(today(),days-1),
@@ -14626,7 +14626,8 @@ function drWin(no){const o=drOfNo(no);if(!o){toast("No design review for "+no+":
     if(t.closest("[data-drok]")){const R=save("");if(!R)return;d.remove();toast(R.res==="prob"?"Saved: waiting for the customer's revised data":"Design review saved");drRedraw()}}}
 function drRedraw(){try{if(!$("#view-pj").hidden)renderPj()}catch(e){}try{if(!$("#view-ppl").hidden)renderPpl()}catch(e){}try{drHomeDraw()}catch(e){}}
 /* plate steps wait for the first Passed review (owner: "should be completed in 48 hours"; planning goes on alongside) */
-function drGate(p,s){if(!s||s.g!=="op"||s.st||s.done)return true;const o=drOfNo(p.id);if(!o||o.ever||o.k==="pass")return true;drStop(o);return false}
+function drBlk(p,s){if(!p||!s||s.g!=="op"||s.st||s.done)return null;const o=drOfNo(p.id);return!o||o.ever||o.k==="pass"?null:o}
+function drGate(p,s){const o=drBlk(p,s);if(!o)return true;drStop(o);return false}
 function drStop(o){const boss=isRole("Admin","Director"),d=document.createElement("div");d.className="modal zask";d.setAttribute("role","alertdialog");d.setAttribute("aria-modal","true");
   d.innerHTML=`<div class="zask-box" style="max-width:440px"><div class="zask-q"><b>⛔ ${esc(o.no)}: plate work cannot start yet.</b><br>The design review is ${o.k==="wait"?"waiting for the customer's revised data":"not passed yet (due by "+esc(drT(o.due))+")"}. The Design HOD and Sales sign it off first.</div>
   <div class="zask-b" style="flex-wrap:wrap"><button type="button" class="btn" data-zno>Close</button><button type="button" class="btn" data-drgo>🔎 Open design review</button>${boss?`<button type="button" class="btn" data-drov style="color:var(--danger)">Allow before the review…</button>`:""}</div></div>`;
@@ -17387,7 +17388,7 @@ function opjAtw([d,k,ids,on]){const sh=(pplSet().shifts||[])[+k];if(!sh||!opjWin
     else if(i>=0){opjs.splice(i,1);n++}});
   if(n){saveOpj();toast(on==="1"?(n>1?n+" operators marked at work: their jobs open in MY ZT":"Marked at work: their jobs open in MY ZT"):"Taken back: their jobs are locked in MY ZT again")}renderPpl()}
 /* popups for Done and Move */
-function pplHodWin(kind,pid,sid){const{p,s}=pplStep(pid,sid);if(!s)return;const T=pplSet(),SH=T.shifts,d=pplHodD||today(),k=Math.max(0,pplHodK),pl=p.plant||curPlant,ML=pplMacs(pplOpPl(s.op,pl),"VMC"),opr=(pplShOps([d],[s.mac],SH,T).get(s.mac)||[[]])[0][k]||{},late=s.pe&&today()>s.pe,PE=pplPeople(pl);
+function pplHodWin(kind,pid,sid){const{p,s}=pplStep(pid,sid);if(!s)return;if(kind==="done"&&!drGate(p,s))return;const T=pplSet(),SH=T.shifts,d=pplHodD||today(),k=Math.max(0,pplHodK),pl=p.plant||curPlant,ML=pplMacs(pplOpPl(s.op,pl),"VMC"),opr=(pplShOps([d],[s.mac],SH,T).get(s.mac)||[[]])[0][k]||{},late=s.pe&&today()>s.pe,PE=pplPeople(pl);
   $("#pplHodW")&&$("#pplHodW").remove();const w=document.createElement("div");w.id="pplHodW";w.className="modal";
   const mo=v=>`<option value="">–</option>${[...new Set(ML.concat(v?[v]:[]))].map(x=>`<option${x===v?" selected":""}>${esc(x)}</option>`).join("")}`;
   const body=kind==="done"?`<h3 class="sec">✓ Done: ${esc(p.id)} · ${esc(pplStepName(s))}</h3><div class="note">Plan ${esc(s.hrs||"–")}h on ${esc(s.mac||"–")}</div>
@@ -17674,7 +17675,7 @@ if(mb){const[pid,sid,d]=mb.dataset.pplmvb.split("|"),fz=mb.closest("[data-ppldro
   const aa=t.closest("[data-hodall]");if(aa){pplHodAllot(aa.dataset.hodall.split(",").map(x=>x.split("|")),true);return true}
   const st=t.closest("[data-hodst]");if(st){const[pid,sid]=st.dataset.hodst.split("|"),{p,s}=pplStep(pid,sid);if(!s)return true;
     if(st.dataset.hodsh==="hold"){pplHoldAsk(p,s).then(w=>{if(w&&pplPhSet(p,s,w)){pplPut(p);renderPpl();toast("On hold: "+w)}});return true}
-    if(s.ph)pplPhEnd(p,s,"Started again on HOD board");else{s.st=today();s.stT=nowHM();pplLog(p,"Started on HOD board: "+pplStepName(s))}pplPut(p);renderPpl();return true}
+    if(!s.ph&&!drGate(p,s))return true;if(s.ph)pplPhEnd(p,s,"Started again on HOD board");else{s.st=today();s.stT=nowHM();pplLog(p,"Started on HOD board: "+pplStepName(s))}pplPut(p);renderPpl();return true}
   const ob=t.closest("[data-hodob]");if(ob){const[pid,sid]=ob.dataset.hodob.split("|");pplOpBack(pid,sid);return true}
   const dn=t.closest("[data-hoddn]");if(dn){const[pid,sid]=dn.dataset.hoddn.split("|");pplHodWin("done",pid,sid);return true}
   /* ✓ Done on any Department work row (owner 2026-12-25, T3): the HOD closes finished work even when the person did not press Done; doneBy = the HOD */
@@ -18332,7 +18333,7 @@ function pplWire(d){const W=pplW,p=W.p,q=x=>d.querySelector(x),stepOf=el=>{const
 async function pplHXInPlan(f){const W=pplW;if(!W||!pplEd())return;const R=await pplHXRows(f);if(!R)return;const o=pplHXApply(R,zt=>key(zt)===key(W.p.id)?W.p:null);if(o.ch.size){try{pplQueueApply(W.p)}catch(e){console.error(e)}W.dirty=true;NAV.dirty=true;pplLog(W.p,"Hours / machines from Excel")}pplDraw();toast(pplHXMsg(o)+(o.ch.size?". Save the plan to keep.":""))}
 function pplQf(t){const W=pplW;if(!W||!pplEd())return false;const p=W.p,d=$("#pplWin"),q=x=>d&&d.querySelector(x),tt=today(),ch=()=>{W.dirty=true;NAV.dirty=true};
   const hx=t.closest("[data-qfx]");if(hx){if(hx.dataset.qfx==="out")pplHXOut([p],`Plate-hours-${p.id}-${tt}.xlsx`);else{const f=q("#qf-xfile");if(f){f.value="";f.click()}}return true}
-  const doneOn=s=>s.pe&&s.pe<tt?s.pe:tt,mark=(L,yes)=>{let n=0;L.forEach(s=>{if(yes&&!s.done){s.done=doneOn(s);s.doneBy=me.name;if(!s.st)s.st=s.ps&&s.ps<=s.done?s.ps:s.done;n++}else if(!yes&&s.done){s.done="";s.doneBy="";n++}});return n};
+  const doneOn=s=>s.pe&&s.pe<tt?s.pe:tt,mark=(L,yes)=>{let n=0,nb=0;L.forEach(s=>{if(yes&&!s.done&&drBlk(p,s)){nb++;return}if(yes&&!s.done){s.done=doneOn(s);s.doneBy=me.name;if(!s.st)s.st=s.ps&&s.ps<=s.done?s.ps:s.done;n++}else if(!yes&&s.done){s.done="";s.doneBy="";n++}});if(nb)setTimeout(()=>toast(`${nb} plate step${nb===1?"":"s"} left open: the design review is not passed yet`),1600);return n};
   const shown=()=>{const ids=new Set([...d.querySelectorAll("[data-qf] tr[data-psid]")].filter(r=>r.style.display!=="none").map(r=>r.dataset.psid));return(p.steps||[]).filter(s=>s.g==="op"&&ids.has(s.id))},pick=()=>{const L=shown(),S=W.qsel||new Set(),T=L.filter(s=>S.has(s.id));return T.length?T:L};
   const v=t.closest("[data-qfv]");if(v){W.qf=v.dataset.qfv==="1";pplDraw();return true}
   const o=t.closest("[data-qop]");if(o){W.qop=o.dataset.qop;pplDraw();return true}
@@ -18383,7 +18384,7 @@ function pplStepWin(no,sid,inPlan,opt){opt=opt||{};{const o=mmFind("pplStep",no+
     if(ED&&c.checked&&!y.out)return pplOutSet(P,y,n);if(ED&&!c.checked&&y.out)return pplOutSet(P,y,null);
     if(y.out&&!y.out.rc&&(ED||VOK)&&(String(n.v).trim()!==(y.out.v||"")||Math.max(0,+n.d||0)!==+y.out.d||pplOutT(n)!==pplOutT(y.out)))return pplOutSet(P,y,n);return false};
   /* correct a started / done step (owner 2026-12-09 "plan done option to correct if required"): planner or the step's HOD, logged */
-  const fix=()=>{const a=q("#pps-st"),b=q("#pps-dn");if(!a||!b)return;const st=a.value,dn=b.value;if(st===(s.st||"")&&dn===(s.done||""))return;if(dn&&st&&dn<st){toast("Done on is before Started on: kept the old dates");return}if(dn&&!s.done&&(pplIsPdi(s)||pplIsDsp(s))&&!pplDoneGate(p,s))return;
+  const fix=()=>{const a=q("#pps-st"),b=q("#pps-dn");if(!a||!b)return;const st=a.value,dn=b.value;if(st===(s.st||"")&&dn===(s.done||""))return;if((st||dn)&&drBlk(p,s)){toast("Design review not passed yet: started / done dates kept");return}if(dn&&st&&dn<st){toast("Done on is before Started on: kept the old dates");return}if(dn&&!s.done&&(pplIsPdi(s)||pplIsDsp(s))&&!pplDoneGate(p,s))return;
     const was=`started ${pplD(s.st)||"-"}, done ${pplD(s.done)||"-"}`;const wd=!!s.done;s.st=st||(dn?dn:"");if(dn!==(s.done||"")){s.done=dn;s.doneBy=dn?(wd&&s.doneBy?s.doneBy:(me?me.name:"")):""}
     pplLog(p,`Corrected ${pplStepName(s)} by ${me?me.name:""}: was ${was}, now started ${pplD(s.st)||"-"}, done ${pplD(s.done)||"-"}`)};
   const take=()=>{fix();const oc=(q("#pps-out")||{}).checked,nOut=ED&&!s.out&&oc,bOut=ED&&!!s.out&&!oc,bw=q("#pps-who").value.trim();if(ED){if(!nOut)s.who=bw;if(!s.out&&s.mac!==q("#pps-mac").value&&pplXGok(p,s)){s.mac=q("#pps-mac").value;delete s.mA}s.hrs=q("#pps-hrs").value;s.ps=q("#pps-ps").value;s.pe=q("#pps-pe").value;if(s.ps&&s.pe&&s.pe<s.ps)s.pe=s.ps;if(inPlan&&W&&W.p===p){const mv=pplFlow(p,[s.id]);if(mv.length)toast(`${mv.length} linked step${mv.length===1?"":"s"} moved after it`)}}if(ED||OK)s.rem=q("#pps-rem").value.trim();

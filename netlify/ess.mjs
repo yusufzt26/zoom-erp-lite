@@ -675,6 +675,16 @@ export function essApi(ctx) {
     });
     return W;
   }
+  // a plate step (g op) not started yet of a project whose design review is not passed: the start is refused everywhere (MY ZT, shop PC), like the ERP
+  // (coordinator for the owner 2027-01-02: same rule as My tasks; Admin / Director allow = r.ov). Urgent (u|) and job work (jw|) jobs are not plan steps.
+  async function drHold(job) {
+    if (!job || !job.p || !job.sid || job.st || /^(u|jw)\|/.test(String(job.sid))) return false;
+    const r = await q(`SELECT s->>'g' AS g FROM records r, jsonb_array_elements(CASE WHEN jsonb_typeof(r.data->'steps')='array' THEN r.data->'steps' ELSE '[]'::jsonb END) s
+      WHERE r.coll='plans' AND NOT r.deleted AND upper(r.id)=$1 AND s->>'id'=$2`, [String(job.p).toUpperCase(), String(job.sid)]);
+    if (!r.length || r[0].g !== "op") return false;
+    return (await drWait([job.p])).has(String(job.p).toUpperCase());
+  }
+  const DR_MSG = "The design review of this project is not passed yet. Plate work can start only after it. Ask your HOD.";
   async function shopSteps(e, E, skip) {
     const t = todayIST(), lim = new Date(Date.parse(t + "T00:00:00Z") + 864e5).toISOString().slice(0, 10), pl = e.plant || "P1";
     const R = await q(`SELECT r.id AS p, s FROM records r, jsonb_array_elements(CASE WHEN jsonb_typeof(r.data->'steps')='array' THEN r.data->'steps' ELSE '[]'::jsonb END) s
@@ -687,7 +697,7 @@ export function essApi(ctx) {
     const SP = L.length ? new Map((await q(`SELECT r.id AS p, jsonb_agg(jsonb_build_object('id',x.s->'id','op',x.s->'op','plate',x.s->'plate','g',x.s->'g','done',x.s->'done') ORDER BY x.o) AS ss
         FROM records r, jsonb_array_elements(CASE WHEN jsonb_typeof(r.data->'steps')='array' THEN r.data->'steps' ELSE '[]'::jsonb END) WITH ORDINALITY x(s,o)
         WHERE r.coll='plans' AND NOT r.deleted AND r.id=ANY($1) GROUP BY r.id`, [[...new Set(L.map((x) => x.p))]])).map((r) => [String(r.p), r.ss || []])) : new Map();
-    // design review (owner 2027-01-02): plate work waits for the first Passed review of the project (only a warning here, like the earlier steps)
+    // design review (owner 2027-01-02): plate work waits for the first Passed review of the project (shown as the wait; the start is refused by drHold)
     const DRW = L.some((x) => x.s.g === "op") ? await drWait([...new Set(L.filter((x) => x.s.g === "op").map((x) => x.p))]).catch(() => new Set()) : new Set();
     return L.map(({ s, ...x }) => { const a = AC.get(x.sid), st = mjobState(s, a), hold = st === "run" ? mjobHold(s, a) : null, wait = st ? "" : (s.g === "op" && DRW.has(String(x.p).toUpperCase()) ? "The design review" : stepWait(SP.get(x.p), s)); return { ...x, st, ...(hold ? { hold } : {}), ...(wait ? { wait } : {}), ...(s.gt && typeof s.gt === "object" ? { gt: String(s.gt.by || "HOD") } : {}), late: !!(x.pe && x.pe < t), act: st === "said" ? (a && a.dn && a.dn.act) || (s.opDone && s.opDone.act) || "" : "" }; });
   }
@@ -750,6 +760,7 @@ export function essApi(ctx) {
       if (!job) return json({ error: "This job is not yours in this shift any more. Tap Refresh." }, 400);
       if (job.st === "done") return json({ error: "Your HOD has already marked this job done." }, 400);
       if (act === "start" && job.st && !job.hold) return json({ error: "Already started." }, 400);
+      if (act !== "hold" && (await drHold(job).catch(() => false))) return json({ error: DR_MSG }, 409);
       if (act === "start" && job.wait && !b.anyway) return json({ error: job.wait === "The design review" ? "The design review of this project is not passed yet. Ask your HOD before you start." : `${job.wait} of this plate is not done yet in the plan. Ask your HOD before you start.`, wait: job.wait }, 409);
       if (act === "hold" && (job.st !== "run" || job.hold)) return json({ error: job.hold ? "Already on hold." : "Start the job first." }, 400);
       await opjPut(e, job, slot, act, b, `${u.name} for ${label(e)}`, u.name);
@@ -984,6 +995,7 @@ export function essApi(ctx) {
       if (!job) return json({ error: "This job is not on your machine in this shift any more. Pull down to refresh." }, 400);
       if (job.st === "done") return json({ error: "Your HOD has already marked this job done." }, 400);
       if (act === "hold" && (job.st !== "run" || job.hold)) return json({ error: job.hold ? "Already on hold." : "Start the job first." }, 400);
+      if (act !== "hold" && (await drHold(job).catch(() => false))) return json({ error: DR_MSG }, 409);
       await opjPut(e, job, slot, act, b, by, "");
       return json({ ok: true, mjob: await mjobFor(e) });
     }

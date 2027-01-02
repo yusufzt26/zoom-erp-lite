@@ -34,9 +34,15 @@ assert.ok(T.drStartOf({ pb: { final: "2027-01-05", finAt: "a", rev: "x", revAt: 
 // wiring: own collection (a stale whole-plan save never drops it), revision time stamped, gates on start / done, chips, banner, To clear
 assert.ok(app.includes("wkd:{id:x=>String(x.id)},drev:{id:x=>String(x.id)},") && /const COLLS = new Set\(\[[^\]]*"drev"/.test(api));
 assert.ok(app.includes("if(j.pb&&j.pb.rev&&(!was||!was.pb||was.pb.rev!==j.pb.rev))j.pb.revAt=new Date().toISOString();"));
+// every other start path follows the same rule (coordinator 2027-01-02): HOD board Start, HOD Done window, plan window quick Done, date correction, outside challan, shop PC, MY ZT
+for (const g of ['if(!s.ph&&!drGate(p,s))return true;if(s.ph)pplPhEnd(p,s,"Started again on HOD board")', 'if(kind==="done"&&!drGate(p,s))return;', 'if(yes&&!s.done&&drBlk(p,s)){nb++;return}', 'if((st||dn)&&drBlk(p,s)){toast(', 'return}if(!drGate(p,s))return;if(!s.out.v)'])
+  assert.ok(app.includes(g), "gate missing: " + g);
+{ const ess = readFileSync(new URL("../netlify/ess.mjs", import.meta.url), "utf8");
+  assert.equal((ess.match(/if \(act !== "hold" && \(await drHold\(job\)/g) || []).length, 2, "floor/act + ess/mjob refuse the start");
+  assert.ok(readFileSync(new URL("../public/floor.html", import.meta.url), "utf8").includes('w.wait==="The design review"'), "shop PC: no Start anyway"); }
 for (const g of ['function pplDoneGate(p,s){if(typeof drGate==="function"&&!drGate(p,s))return false;', 'else if(act==="start"){if(!drGate(p,s))return;', 'else if(a==="start"){if(!drGate(p,s)){d.remove();return}'])
   assert.ok(app.includes(g), "gate missing: " + g);
-{ const src = cut("function drGate(", "function drStop(");
+{ const src = cut("function drBlk(", "function drStop(");
   const st = []; let o = null; const g = new Function("drOfNo", "drStop", src + "\nreturn drGate")(() => o, (x) => st.push(x.no));
   const plate = { g: "op", op: "Roughing programming" };
   assert.equal(g({ id: "ZT1" }, plate), true, "no review = no stop");
