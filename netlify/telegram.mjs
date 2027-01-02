@@ -28,6 +28,11 @@ export const ALERTS = [
   { k: "pdi_due", label: "PDI report pending: final assembly started (QC, then daily 9:30 AM until mailed to Sales)", who: "named", def: true, group: true },
   { k: "pdi_sales", label: "PDI report mailed by QC: send it to the customer (Sales)", who: "named", def: true, group: true },
   { k: "pdi_sent", label: "PDI report sent to the customer: mould can be dispatched (Store, QC)", who: "named", def: true, group: true },
+  { k: "dr_due", label: "Design review due: final or revised data saved, 12 hours left (Design HOD, Sales, planner, CAM / VMC and QC HODs)", who: "named", def: true, group: true },
+  { k: "dr_sign", label: "Design review signed by the other side: waiting for my sign (Design HOD, Sales)", who: "named", def: true, group: false },
+  { k: "dr_prob", label: "Design review found a problem in the customer's data (Sales, Directors)", who: "named", def: true, group: true },
+  { k: "dr_pass", label: "Design review passed: plate work can start (planner, Sales, CAM / VMC HOD)", who: "named", def: true, group: true },
+  { k: "dr_late", label: "Design review not signed off in 48 hours (Design HOD, Sales, Directors, Admin)", who: "named", def: true, group: true },
   { k: "party_new", label: "New supplier or customer waiting for my approval (Admin; Director for suppliers)", who: "named", def: true, group: true },
   { k: "my_party", label: "New supplier or customer I added approved or rejected", who: "named", def: true, group: false },
 ];
@@ -80,12 +85,13 @@ const poMaker = (p) => lastBy(p, /approval|pre-estimate|draft/i) || ((p.history 
 
 // One saved document changed from `before` to `after` (data objects; before is null for a new one).
 // Returns alerts: { k, to: [names] (users), text }. Groups get every alert whose key they are set up for.
-export function alertsFor(coll, before, after, masters, me) {
+export function alertsFor(coll, before, after, masters, me, hol) {
   if (!after || after.old) return [];
   if (coll === "leaves") return leaveAlerts(before, after, masters, me);
   if (coll === "adv" || coll === "kz" || coll === "fb") return hrAlerts(coll, before, after, masters, me);
   if (coll === "mreqs") return mntAlerts(before, after, masters, me);
-  if (coll === "jobs") return holdAlerts(before, after, masters, me);
+  if (coll === "jobs") return [...holdAlerts(before, after, masters, me), ...drJobAlerts(before, after, masters, me, hol)];
+  if (coll === "drev") return drAlerts(before, after, masters, me);
   if (coll === "plans") return planAlerts(before, after, me, Date.now(), masters);
   if (coll === "suppliers" || coll === "customers") return partyAlerts(coll, before, after, masters, me);
   const was = before ? String(before.status || "") : "", st = String(after.status || "");
@@ -349,4 +355,67 @@ export async function tg(token, method, params = {}, ms = 8000) {
   const j = await r.json().catch(() => ({}));
   if (!j.ok) throw Object.assign(new Error(j.description || "Telegram error " + r.status), { code: j.error_code || r.status });
   return j.result;
+}
+
+// Design review after final data (owner 2027-01-02): due 48 hours after Sales SAVES the Final data date in Part B (pb.finAt), or the
+// Revision data date when revised data comes later (pb.revAt, a new round); Thursdays ("our weekly off is on thursday") and the plant
+// holidays are not counted. The Design HOD and Sales both sign it off. Alerts carry the project number only. Same rules as drAddH / drStart in app.html.
+export const DR_FROM = "2027-01-02";
+const DR_IST = 19800000, DR_OFF = 4;
+const drOffDay = (d, H) => new Date(d + "T00:00:00Z").getUTCDay() === DR_OFF || H.has(d);
+export function drAddH(iso, h, hol) {
+  const H = hol instanceof Set ? hol : new Set(Array.isArray(hol) ? hol : []); let t = Date.parse(iso) + DR_IST, left = h * 36e5; if (!Number.isFinite(t)) return "";
+  for (let i = 0; i < 90 && left > 0; i++) { const d = new Date(t).toISOString().slice(0, 10), e = Date.parse(d + "T00:00:00Z") + 864e5; if (drOffDay(d, H)) { t = e; continue; } const k = Math.min(left, e - t); t += k; left -= k; }
+  return new Date(t - DR_IST).toISOString();
+}
+export function drStartOf(j) {
+  const pb = (j && j.pb) || {}; if (!pb.final) return ""; const f = pb.finAt || String(pb.final).slice(0, 10) + "T04:00:00.000Z", r = pb.rev && pb.revAt ? pb.revAt : "";
+  return r && r > f ? r : f;
+}
+const drOpenJob = (j) => !!j && !(j.pb && j.pb.actual) && !["Completed", "Cancelled", "On hold"].includes(String(j.status || ""));
+const drPassed = (c) => !!c && (c.res === "pass" || c.res === "passp") && !!c.sDes && !!c.sSal && c.sDes.res === c.res && c.sSal.res === c.res;
+const drWhen = (iso) => { const d = new Date(Date.parse(iso) + DR_IST); return isNaN(d) ? "" : ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][d.getUTCDay()] + " " + d.toISOString().slice(8, 10) + "/" + d.toISOString().slice(5, 7) + " " + d.toISOString().slice(11, 16); };
+const drIsHod = (u) => ["Department head", "HOD", "Checker"].includes(String(u.role || ""));
+export function drTeam(masters) {
+  const users = (masters && Array.isArray(masters.users) ? masters.users : []).filter((u) => u && u.name && !u.off && !u.disabled);
+  const dep = (re, hod) => users.filter((u) => re.test(String(u.dept || "").trim()) && (!hod || drIsHod(u))).map((u) => u.name);
+  let des = dep(/design/i, true); if (!des.length) des = dep(/design/i);
+  const sales = [...new Set([...users.filter((u) => u.role === "Sales").map((u) => u.name), ...dep(/^sales\b/i)])];
+  const boss = users.filter((u) => u.role === "Director").map((u) => u.name), admin = users.filter((u) => u.role === "Admin").map((u) => u.name);
+  const plan = users.filter((u) => u.role !== "Admin" && Array.isArray(u.rights) && u.rights.includes("ppl.create")).map((u) => u.name);
+  return { des, sales, boss, admin, plan, cam: dep(/vmc|cam|prog|machin/i, true), qc: dep(/^(qc|qa|quality)\b/i, true) };
+}
+const drHead = (no, plant) => `🔎 <b>Project ${esc(String(no || "").toUpperCase())}</b>${plant ? " · " + esc(plant) : ""}`;
+// the Final data (or Revision data) date saved: the review team is told when it is due
+export function drJobAlerts(before, after, masters, me, hol) {
+  if (!after || !drOpenJob(after)) return [];
+  const st = drStartOf(after); if (!st || st.slice(0, 10) < DR_FROM || st === drStartOf(before)) return [];
+  const T = drTeam(masters), rv = !!(after.pb && after.pb.revAt === st), due = drAddH(st, 48, hol);
+  return tidyAlerts([{ k: "dr_due", to: [...T.des, ...T.sales, ...T.plan, ...T.cam, ...T.qc], text: `${drHead(after.no, after.plant)}\n${rv ? "Revised data from the customer saved: a new design review round" : "Final data saved: design review"} is due by ${drWhen(due)} (48 hours, Thursdays and holidays not counted).\nThe Design HOD and Sales sign it off in Projects › Design review. Plate work waits for it.` }], me);
+}
+// a review saved: problem in the customer's data -> Sales + Directors; one side signed -> the other side; passed -> planner, Sales, CAM / VMC HOD
+export function drAlerts(before, after, masters, me) {
+  if (!after || !after.st) return [];
+  const b = before && before.st === after.st ? before : {}, T = drTeam(masters), h = drHead(after.id, after.plant), out = [];
+  if (after.res === "prob" && b.res !== "prob") out.push({ k: "dr_prob", to: [...T.sales, ...T.boss], text: `${h}\n⛔ Design review found a problem in the customer's data${after.why ? ": " + esc(String(after.why).slice(0, 200)) : "."}\nSales: ask the customer. When the revised data comes, save the Revision data date in the project (Part B): a new 48-hour review starts.` });
+  if (drPassed(after) && !drPassed(b)) out.push({ k: "dr_pass", to: [...T.plan, ...T.sales, ...T.cam, ...T.des], text: `${h}\n✅ Design review ${after.res === "passp" ? "passed with points" : "passed"}: signed by ${esc(after.sDes.by)} (Design HOD) and ${esc(after.sSal.by)} (Sales).\nPlate programming and machining can start.${after.res === "passp" ? "\nOpen points: " + esc((after.pts || []).filter((p) => p && !p.c).map((p) => p.t).join("; ").slice(0, 300)) : ""}` });
+  else {
+    const fresh = (k) => after[k] && after[k].res === after.res && !(b[k] && b[k].at === after[k].at);
+    if (fresh("sDes") && !(after.sSal && after.sSal.res === after.res)) out.push({ k: "dr_sign", to: T.sales, text: `${h}\n✍ Design HOD ${esc(after.sDes.by)} signed the design review. Waiting for the Sales sign (Projects › Design review).` });
+    if (fresh("sSal") && !(after.sDes && after.sDes.res === after.res)) out.push({ k: "dr_sign", to: T.des, text: `${h}\n✍ Sales (${esc(after.sSal.by)}) signed the design review. Waiting for the Design HOD sign (Projects › Design review).` });
+  }
+  return tidyAlerts(out, me);
+}
+// run with the MY ZT alert run (every 15 minutes, netlify/functions/ess-alerts.mjs): reviews whose "12 hours left" or "48 hours over" moment
+// fell between the last run and this one. No mark is written: the time window itself makes each alert go once.
+export function drTimeAlerts(jobs, revs, masters, hol, from, to) {
+  const R = new Map((Array.isArray(revs) ? revs : []).filter((r) => r && r.id).map((r) => [String(r.id).toUpperCase(), r])), T = drTeam(masters), out = [];
+  (Array.isArray(jobs) ? jobs : []).forEach((j) => {
+    if (!drOpenJob(j)) return; const st = drStartOf(j); if (!st || st.slice(0, 10) < DR_FROM) return;
+    const r = R.get(String(j.no || "").toUpperCase()), cur = r && r.st === st ? r : null; if (drPassed(cur) || (cur && cur.res === "prob")) return;
+    const due = Date.parse(drAddH(st, 48, hol)), w = due - 12 * 36e5, h = drHead(j.no, j.plant);
+    if (w > from && w <= to && due > to) out.push({ k: "dr_due", to: [...T.des, ...T.sales], text: `${h}\n⏳ Design review: 12 hours left (due ${drWhen(new Date(due).toISOString())}). The Design HOD and Sales sign it off in Projects › Design review.` });
+    if (due > from && due <= to) out.push({ k: "dr_late", to: [...T.des, ...T.sales, ...T.boss, ...T.admin], text: `${h}\n⏱ Design review not signed off in 48 hours (due ${drWhen(new Date(due).toISOString())}). Plate work is waiting for it.` });
+  });
+  return tidyAlerts(out, null);
 }

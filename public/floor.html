@@ -31,6 +31,9 @@ main{max-width:1330px;margin:0 auto;padding:16px 18px 40px}
 .nm:hover:not(:disabled){border-color:var(--acc);background:var(--sel)}.nm:disabled{opacity:.42;cursor:default}
 .dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--ok);margin-right:6px;vertical-align:2px}
 .card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin-bottom:12px}
+/* 💬 message from the HOD on this job (owner 2027-01-02: special threads NPT / BSPT / UNC for drilling) */
+.msg{margin-top:8px;padding:8px 10px;border:2px solid var(--warn);background:var(--warn-bg);border-radius:8px}.msg .mt{font-weight:700;font-size:17px}
+.msg .msgb{display:flex;gap:8px;flex-wrap:wrap;margin-top:6px}.msg .btn{padding:8px 14px;min-width:96px}
 .card h2{font-size:17px;margin:0 0 2px}.muted{color:var(--muted);font-size:14px}
 .job{border:1px solid var(--line);border-radius:8px;padding:10px 12px;margin-top:8px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
 .job .grow{flex:1;min-width:220px}.job .t{font-weight:700;font-size:17px}.job.run{border-left:6px solid var(--ok)}.job.dn{opacity:.6}
@@ -79,7 +82,7 @@ async function api(p,b){const r=await fetch("/api/"+p,{method:b?"POST":"GET",hea
   const j=await r.json().catch(()=>({}));if(r.status===401&&p!=="login"){setTok("");gate();throw new Error(j.error||"Please log in")}
   if(!r.ok){const e=new Error(j.error||"Something went wrong. Check the internet and try again.");e.j=j;e.s=r.status;throw e}return j}
 const tick=()=>{$("#clock").textContent=new Date().toLocaleTimeString("en-IN",{timeZone:"Asia/Kolkata",hour:"2-digit",minute:"2-digit",hour12:false})};tick();setInterval(tick,15000);
-let N=null,ME=null,J=null,OPEN="",HOLD="";
+let N=null,ME=null,J=null,OPEN="",HOLD="",RE="";
 /* ---- sign in this PC (once; the Admin gives the department login) ---- */
 function gate(msg){N=ME=J=null;$("#hsub").textContent="";$("#hbtn").innerHTML="";
   $("#main").innerHTML=`<form class="gate" autocomplete="on"><h2 style="margin:0">Sign in this shop PC</h2>${msg?`<div class="err">${esc(msg)}</div>`:""}
@@ -91,7 +94,7 @@ function gate(msg){N=ME=J=null;$("#hsub").textContent="";$("#hbtn").innerHTML=""
       if(!j.floor){await fetch("/api/logout",{method:"POST",headers:{authorization:"Bearer "+j.token}}).catch(()=>{});gate("This is a personal ERP login, not a shop PC login. Open the ERP instead.");return}
       setTok(j.token);names()}catch(err){gate(err.message)}}}
 /* ---- 1. the department's names ---- */
-async function names(quiet){ME=J=null;OPEN="";HOLD="";idle(false);if(!quiet)NQ="";
+async function names(quiet){ME=J=null;OPEN="";HOLD="";RE="";idle(false);if(!quiet)NQ="";
   if(!quiet)$("#main").innerHTML=`<div class="empty">Loading names…</div>`;
   try{N=await api("floor/names")}catch(e){if(e.s===401)return;$("#main").innerHTML=`<div class="err">${esc(e.message)}</div><p><button class="btn" onclick="names()">Try again</button></p>`;return}
   $("#hsub").textContent=`${N.dept} · ${N.plant}`;
@@ -116,13 +119,21 @@ const hh=x=>String(Math.round((+x||0)*10)/10),dmy=d=>d?(+d.slice(8))+"/"+(+d.sli
 function jobH(j,mach){if(j.u&&!j.sid)return`<div class="job"><div class="grow"><div class="t">⚡ Urgent job ${esc(j.pl)}</div><div class="muted">${hh(j.h)} h · ask your HOD what to do</div></div></div>`;
   const s=j.hold&&j.st==="run"?["On hold: "+esc(j.hold.why),"var(--warn-bg)","var(--warn)"]:ST[j.st],form=OPEN===j.sid&&!["done","said"].includes(j.st),ho=HOLD===j.sid&&j.st==="run"&&!j.hold;
   return`<div class="job${j.st==="run"?" run":""}${j.st==="done"?" dn":""}"><div class="grow"><div class="t">${[j.p,j.pl,j.op].filter(Boolean).map(esc).join(" · ")}</div>
-    <div class="muted">${mach?(j.gt&&!j.st?"📌 given for today by "+esc(j.gt)+" · "+hh(j.h)+" h":j.nx?"⏩ next job, moved up · "+hh(j.h)+" h":j.kept?"started earlier"+(j.by?" by "+esc(j.by):"")+(j.mac&&j.mac!==mach.mac?" on "+esc(j.mac):""):hh(j.h)+" h this shift")+(j.pg?" · 💾 "+esc(j.pg)+(j.prog?" · program ready":" · program not ready yet"):j.prog?" · program ready":""):(j.mac?esc(j.mac)+" · ":"")+(j.ps?"planned "+esc(dmy(j.ps))+(j.pe&&j.pe!==j.ps?"–"+esc(dmy(j.pe)):""):"")+(j.late?' · <b style="color:var(--bad)">late</b>':"")}</div>${!mach&&j.gt&&!j.st?`<div class="muted"><b>📌 Given for today by ${esc(j.gt)}</b></div>`:""}${j.wait?`<div class="muted" style="color:var(--warn)">⏳ Waits for ${esc(j.wait)} (not done yet)</div>`:""}
+    <div class="muted">${mach?(j.gt&&!j.st?"📌 given for today by "+esc(j.gt)+" · "+hh(j.h)+" h":j.nx?"⏩ next job, moved up · "+hh(j.h)+" h":j.kept?"started earlier"+(j.by?" by "+esc(j.by):"")+(j.mac&&j.mac!==mach.mac?" on "+esc(j.mac):""):hh(j.h)+" h this shift")+(j.pg?" · 💾 "+esc(j.pg)+(j.prog?" · program ready":" · program not ready yet"):j.prog?" · program ready":""):(j.mac?esc(j.mac)+" · ":"")+(j.ps?"planned "+esc(dmy(j.ps))+(j.pe&&j.pe!==j.ps?"–"+esc(dmy(j.pe)):""):"")+(j.late?' · <b style="color:var(--bad)">late</b>':"")}</div>${!mach&&j.gt&&!j.st?`<div class="muted"><b>📌 Given for today by ${esc(j.gt)}</b></div>`:""}${j.wait?`<div class="muted" style="color:var(--warn)">⏳ Waits for ${esc(j.wait)} (not done yet)</div>`:""}${j.msg?msgH(j):""}
     ${s?`<span class="st" style="background:${s[1]};color:${s[2]}">${s[0]}${j.act?" · "+esc(j.act)+" h":""}</span>`:""}</div>
     ${ho?`<div class="form"><label style="flex:1">Reason for hold (needed)<input id="f-why" style="width:100%;box-sizing:border-box" placeholder="e.g. waiting for cutter, machine breakdown, power cut"></label>
       <button class="btn" type="button" data-x="1">Cancel</button><button class="btn pri" type="button" data-hd="${esc(j.sid)}">Hold</button></div>`
     :form?`<div class="form">${mach?`<label>Hours run<input id="f-run" inputmode="decimal" placeholder="${hh(j.h)}"></label><label>Setting hours<input id="f-set" inputmode="decimal" placeholder="0"></label>`:`<span class="muted" style="flex:1">Is this work finished? Your HOD will check it.</span>`}
       <button class="btn" type="button" data-x="1">Cancel</button><button class="btn stop" type="button" data-dn="${esc(j.sid)}">■ Stop · finished</button></div>`
     :["done","said"].includes(j.st)?"":`${!j.st||j.hold?`<button class="btn go" type="button" data-st="${esc(j.sid)}">Start</button>`:`<button class="btn" type="button" data-ho="${esc(j.sid)}">Hold</button>`}<button class="btn stop" type="button" data-op="${esc(j.sid)}">■ Stop</button>`}</div>`}
+/* the HOD's message on the job: 👁 Seen / ↩ Reply go back to the HOD board (saved with this PC's name) */
+function msgH(j){const r=j.mr||null,sid=esc(j.sid);return`<div class="msg"><div class="mt">💬 ${esc(j.msg.t)}</div><div class="muted">Message from ${esc(j.msg.by||"your HOD")}${r&&r.re?` · your reply: “${esc(r.re.t)}”`:r&&r.seen?" · 👁 seen":""}</div>
+  ${RE===j.sid?`<div class="form" style="margin-top:6px"><input id="f-re" maxlength="200" style="flex:1;min-width:200px" placeholder="Your reply, e.g. OK, NPT taps are ready"><button class="btn" type="button" data-x="1">Cancel</button><button class="btn pri" type="button" data-rs="${sid}">Send</button></div>`
+  :`<div class="msgb">${r&&r.seen?"":`<button class="btn go" type="button" data-ms="${sid}">👁 Seen</button>`}<button class="btn" type="button" data-mr="${sid}">↩ Reply</button></div>`}</div>`}
+async function msgAct(sid,a){const b={eid:ME.id,sid,act:a};if(a==="reply"){const v=(($("#f-re")||{}).value||"").trim();if(v.length<2){toast("Write your reply");const x=$("#f-re");if(x)x.focus();return}b.t=v}
+  document.querySelectorAll("#main button").forEach(x=>x.disabled=true);
+  try{await api("floor/act",b);toast(a==="seen"?"Seen. Your HOD can see it.":"Reply sent to your HOD.");RE="";J=await api("floor/jobs?eid="+encodeURIComponent(ME.id));draw()}
+  catch(e){if(e.s===401)return;toast(e.message);if(e.s===403){names();return}draw()}}
 function draw(){if(!J||!ME)return;const M=J.mjob,V=(M&&M.vis)||[],S=J.steps||[];let h="";
   V.forEach(v=>{h+=`<div class="card"><h2>⚙️ ${esc(v.mac)} · ${v.night?"🌙":"☀️"} ${esc(v.sh)} ${esc(v.s)}–${esc(v.e)}</h2>${v.J.length?v.J.map(j=>jobH(j,v)).join(""):`<div class="muted" style="margin-top:6px">${v.na?"Your HOD has not given you the jobs for this shift yet.":"No job planned on your machine this shift. Ask your HOD."}</div>`}${v.J.length&&v.na?`<div class="muted" style="margin-top:8px">More jobs show here when your HOD allots them.</div>`:""}</div>`});
   if(M&&M.lock&&M.lock.length&&!V.length)h+=`<div class="card"><h2>🔒 ${esc([...new Set(M.lock.map(x=>x.mac))].join(", "))}</h2><div class="muted">Your machine jobs open when your HOD marks you at work.</div></div>`;
@@ -145,16 +156,18 @@ document.addEventListener("input",e=>{const t=e.target;if(t.id==="nq"){idle(fals
 document.addEventListener("change",e=>{const t=e.target;if(t.dataset&&t.dataset.sf){idle(true);SF[t.dataset.sf]=t.value;draw()}});
 async function act(sid,a){const b={eid:ME.id,sid,act:a};
   /* an earlier step of the plate is still open in the plan (owner 2026-12-27, ZT2444): ask first; the server refuses without the yes */
-  const w=a==="start"&&((J&&J.steps)||[]).find(x=>x.sid===sid&&x.wait);if(w){if(!confirm(`${w.wait} of ${w.pl||"this plate"} is not done yet in the plan.\n\nStart ${w.op} anyway? Ask your HOD if you are not sure.`))return;b.anyway=1}if(a==="done"){const r=$("#f-run"),s=$("#f-set");if(r)b.run=r.value;if(s)b.set=s.value}
+  const w=a==="start"&&((J&&J.steps)||[]).find(x=>x.sid===sid&&x.wait);if(w&&w.wait==="The design review"){toast("The design review of this project is not passed yet. Plate work can start only after it. Ask your HOD.");return}if(w){if(!confirm(`${w.wait} of ${w.pl||"this plate"} is not done yet in the plan.\n\nStart ${w.op} anyway? Ask your HOD if you are not sure.`))return;b.anyway=1}if(a==="done"){const r=$("#f-run"),s=$("#f-set");if(r)b.run=r.value;if(s)b.set=s.value}
   if(a==="hold"){const w=(($("#f-why")||{}).value||"").trim();if(w.length<3){toast("Write the reason for the hold");const x=$("#f-why");if(x)x.focus();return}b.why=w}
   document.querySelectorAll("#main button").forEach(x=>x.disabled=true);
   try{await api("floor/act",b);toast(a==="start"?`Started. Saved for ${ME.name}.`:a==="hold"?`On hold. ${ME.name}'s HOD can see the reason.`:`Stopped as finished. ${ME.name}'s HOD will check it.`);OPEN="";HOLD="";J=await api("floor/jobs?eid="+encodeURIComponent(ME.id));draw()}
   catch(e){if(e.s===401)return;toast(e.message);if(e.s===403){names();return}draw()}}
-document.addEventListener("click",e=>{const t=e.target.closest("[data-eid],[data-st],[data-op],[data-dn],[data-x],[data-sclr],[data-ho],[data-hd]");if(!t)return;idle(!!ME);
+document.addEventListener("click",e=>{const t=e.target.closest("[data-eid],[data-st],[data-op],[data-dn],[data-x],[data-sclr],[data-ho],[data-hd],[data-ms],[data-mr],[data-rs]");if(!t)return;idle(!!ME);
+  if(t.dataset.ms){msgAct(t.dataset.ms,"seen");return}if(t.dataset.rs){msgAct(t.dataset.rs,"reply");return}
+  if(t.dataset.mr){RE=t.dataset.mr;OPEN="";HOLD="";draw();const r=$("#f-re");if(r)r.focus();return}
   if(t.dataset.sclr){SF={};draw();return}
   if(t.dataset.ho){HOLD=t.dataset.ho;OPEN="";draw();const r=$("#f-why");if(r)r.focus();return}if(t.dataset.hd){act(t.dataset.hd,"hold");return}
   if(t.dataset.eid){open1(t.dataset.eid);return}if(t.dataset.st){act(t.dataset.st,"start");return}if(t.dataset.dn){act(t.dataset.dn,"done");return}
-  if(t.dataset.op){OPEN=t.dataset.op;HOLD="";draw();const r=$("#f-run");if(r)r.focus();return}if(t.dataset.x){OPEN="";HOLD="";draw()}});
+  if(t.dataset.op){OPEN=t.dataset.op;HOLD="";draw();const r=$("#f-run");if(r)r.focus();return}if(t.dataset.x){OPEN="";HOLD="";RE="";draw()}});
 /* ---- graphs under the names (owner 2026-12-23): the whole department's day and week, from /api/floor/dash (no money, no customer names).
    Drawn from the last answer at once, then fresh (the server keeps the figures for 60 s). The own page shows the person's week (J.me). */
 let DS=null;
@@ -208,6 +221,7 @@ function meH(m){if(!m)return"";const W=m.d.map((v,i)=>{const x=new Date(m.ws+"T0
     <div class="leg"><span class="sw" style="background:var(--runi)"></span><span>Machine running (typed at Stop)</span><b>${m.run} h</b><span class="sw" style="background:var(--gday)"></span><span>Setting</span><b>${m.set} h</b></div>`:""}<div class="ft">Only you see this page.</div></div></div>`}
 /* back to the names after 60 seconds untouched, so the next person never works as the last one */
 function idle(on){clearTimeout(idle.h);if(on)idle.h=setTimeout(()=>{if(ME){names();toast("Back to the names (60 seconds untouched)")}},60000)}
+document.addEventListener("keydown",e=>{if(e.key==="Enter"&&e.target&&e.target.id==="f-re"&&RE){e.preventDefault();msgAct(RE,"reply")}});
 ["keydown","pointerdown","input"].forEach(k=>document.addEventListener(k,()=>{if(ME)idle(true)},{passive:true}));
 TOK?names():gate();
 </script>
