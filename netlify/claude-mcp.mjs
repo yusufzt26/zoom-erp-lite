@@ -7,6 +7,8 @@
 // Passwords (MY ZT pw), PINs, keys, tokens, employee bank, ID and pay fields are removed before anything leaves the server.
 import { createHash } from "node:crypto";
 import { DO_TOOLS, DO_NAMES, callDo, doWho } from "./claude-do.mjs";
+import { waService, PERSON_COLS } from "./wasend.mjs";
+import { TEMPLATES as WA_TPL, TOPICS as WA_TOPICS, windowOpen, showPhone, waReady, waMissing } from "./whatsapp.mjs";
 
 export const MCP_KIND = "claude";
 const PROTOCOLS = ["2025-06-18", "2025-03-26", "2024-11-05"];
@@ -101,6 +103,12 @@ export const TOOLS = [
     inputSchema: { type: "object", properties: { since: S("Optional date-time or date (YYYY-MM-DD), Indian time"), limit: I("Max messages, default 30") }, additionalProperties: false } },
   { name: "label_contact", description: "Give a name to a Telegram contact from telegram_people (e.g. 'Siddaling Giraniwaddar - Stores P1') so messages and replies show who it is.",
     inputSchema: { type: "object", required: ["id", "label"], properties: { id: S("Contact id from telegram_people"), label: S("Name to show") }, additionalProperties: false } },
+  { name: "whatsapp_people", description: "Who can get WhatsApp messages from Zoom Technologies' WhatsApp number: staff and customer contacts with what they agreed to (work / orders / invoices / payments), who replied STOP, and whether free text is open (they wrote in the last 24 hours). Anyone not listed, or not agreed, stays on mail. Also says if WhatsApp is switched on.",
+    inputSchema: { type: "object", properties: { kind: { type: "string", enum: ["staff", "customer", "all"], description: "Default all" }, q: S("Optional part of a name, customer or number") }, additionalProperties: false } },
+  { name: "whatsapp_inbox", description: "WhatsApp replies and button presses (Done, Need more time, Already paid...), newest first, with the message each one answers.",
+    inputSchema: { type: "object", properties: { since: S("Optional date-time or date (YYYY-MM-DD), Indian time"), limit: I("Max messages, default 30") }, additionalProperties: false } },
+  { name: "whatsapp_log", description: "WhatsApp messages sent, with Meta's status (sent, delivered, read, failed and why), newest first. Also lists customer messages prepared from new sales orders / invoices that wait for the owner's yes (status draft).",
+    inputSchema: { type: "object", properties: { to: S("Optional person id, name or number"), status: { type: "string", enum: ["draft", "sent", "delivered", "read", "failed", "all"], description: "Default all" }, limit: I("Max messages, default 30") }, additionalProperties: false } },
   { name: "totals", description: "Money totals in one call (e.g. sales this month, POs by supplier, quotations won): before GST, GST and with GST, with the count, grouped by party, month, plant or status. Cancelled invoices are left out. Amounts are worked out from the lines (qty x rate less discount, GST % of the line or the document).",
     inputSchema: { type: "object", required: ["coll"], additionalProperties: false, properties: { coll: { type: "string", enum: Object.keys(TOTAL_COLLS), description: Object.entries(TOTAL_COLLS).map(([k, v]) => k + " = " + v).join("; ") },
       from: S("Optional date YYYY-MM-DD (on or after)"), to: S("Optional date YYYY-MM-DD (on or before)"), plant: S("Optional P1 / P2"), status: S("Optional status, any part, several with commas"), q: S("Optional text to find in the record (party, item, project...)"),
@@ -112,6 +120,17 @@ export const TOOLS = [
   { name: "describe_collection", description: "The fields used in a collection (from its newest records), with an example value for each, so you know what to search for.",
     inputSchema: { type: "object", required: ["coll"], properties: { coll: { type: "string", enum: COLL_ENUM } }, additionalProperties: false } },
 ];
+
+// WhatsApp sending: only the owner's own key, and only after the owner has approved the exact message and who gets it
+const WA_FMT = { type: "string", enum: Object.keys(WA_TPL), description: Object.entries(WA_TPL).map(([k, t]) => `${k} (${t.kind}, ${t.n} values: e.g. ${t.sample.join("; ")})`).join(" | ") };
+export const WA_SEND_TOOLS = [
+  { name: "send_whatsapp", description: "Send one WhatsApp message to one person from whatsapp_people. ONLY call this after the owner has seen and approved the exact message and who gets it. Use an approved format with its values, or free text only if they wrote in the last 24 hours. Refused (with the reason) for anyone who has not agreed to that kind of update, replied STOP, or outside 10 AM-6 PM Mon-Sat for customers. The signature comes from the format: add no 'From' line.",
+    inputSchema: { type: "object", required: ["to"], properties: { to: S("Person id (best), name or number from whatsapp_people"), format: WA_FMT, values: { type: "array", items: { type: "string" }, description: "The format's values in order ({{1}}, {{2}}...), one line each" }, text: S("Free text instead of a format (only within 24 h of their last message)") }, additionalProperties: false } },
+  { name: "send_whatsapp_team", description: "Send the same WhatsApp message as a separate copy to each person of one department (staff formats or free text). The first value ({{1}}) is replaced by each person's own name. Returns a result for each person, including who was left out and why. ONLY after the owner has approved the exact message and the department.",
+    inputSchema: { type: "object", required: ["dept"], properties: { dept: S("Department name as in the ERP (e.g. VMC, Design)"), plant: S("Optional P1 / P2"), format: WA_FMT, values: { type: "array", items: { type: "string" } }, text: S("Free text instead of a format") }, additionalProperties: false } },
+];
+const WA_SEND_NAMES = new Set(WA_SEND_TOOLS.map((t) => t.name));
+const waMsg = (a) => (a.format ? { tpl: String(a.format), vals: (Array.isArray(a.values) ? a.values : []).map(String) } : { text: String(a.text || "") });
 
 const SUMMARY_KEYS = ["t", "co", "ledger", "bill", "dueOn", "type", "vtype", "group", "op", "cl", "no", "num", "date", "plant", "status", "sup", "supplier", "party", "cust", "customer", "name", "code", "by", "dept", "job", "ref", "poNo", "reqNo", "total", "grand", "amount", "amt", "due", "dueDate", "remark", "title", "what", "kind", "role", "mobile", "phone", "email"];
 function summary(coll, id, d) {
@@ -196,6 +215,40 @@ export async function callTool(q, name, a = {}, ctx = {}) {
     const r = await q("UPDATE tg_contacts SET label=$2 WHERE chat_id=$1 RETURNING chat_id", [String(a.id), String(a.label || "").slice(0, 120)]);
     return { ok: !!r[0] };
   }
+  if (name === "whatsapp_people") {
+    const p = []; let w = "TRUE"; if (a.kind === "staff" || a.kind === "customer") { p.push(a.kind); w += ` AND kind=$${p.length}`; }
+    if (a.q) { p.push("%" + String(a.q).replace(/[%_\\]/g, "") + "%"); w += ` AND (name ILIKE $${p.length} OR coalesce(ref,'') ILIKE $${p.length} OR phone LIKE $${p.length})`; }
+    const r = await q(`SELECT ${PERSON_COLS} FROM wa_people WHERE ${w} ORDER BY kind DESC, name LIMIT 500`, p), now = Date.now();
+    return { switched_on: waReady(), missing_settings: waReady() ? undefined : waMissing(),
+      people: r.map((x) => ({ id: Number(x.id), name: x.name, kind: x.kind, of: x.ref || "", phone: showPhone(x.phone), agreed_to: (x.topics || []).map((k) => WA_TOPICS[k] || k), agreed_on: x.agreed_on, how: x.agreed_how || "",
+        can_message: !!x.agreed_on && !x.stopped_at && (x.topics || []).length > 0, stopped: x.stopped_at || undefined, free_text_open: windowOpen(x.last_in, now), last_message_from_them: x.last_in || undefined, channel: x.kind === "staff" ? { wa: "WhatsApp", tg: "Telegram", both: "Both" }[x.chan] : undefined })),
+      note: "Anyone not listed, not agreed or stopped stays on mail: do not message them on WhatsApp." };
+  }
+  if (name === "whatsapp_inbox") {
+    const lim = Math.min(Math.max(Number(a.limit) || 30, 1), 200); const p = [lim]; let w = "";
+    if (a.since) { p.push(String(a.since)); w = "WHERE i.at >= ($2::timestamp AT TIME ZONE 'Asia/Kolkata')"; }
+    const r = await q(`SELECT i.at, i.phone, coalesce(pp.name, i.name, '') AS name, pp.id AS pid, i.text, i.button, l.text AS answers FROM wa_inbox i LEFT JOIN wa_people pp ON pp.phone=i.phone LEFT JOIN wa_log l ON l.msg_id=i.ctx AND i.ctx<>'' ${w} ORDER BY i.at DESC LIMIT $1`, p);
+    return { count: r.length, messages: r.map((x) => ({ at: x.at, from: x.name, person_id: x.pid == null ? undefined : Number(x.pid), phone: showPhone(x.phone), text: x.text || undefined, button: x.button || undefined, answers: x.answers ? String(x.answers).slice(0, 300) : undefined })) };
+  }
+  if (name === "whatsapp_log") {
+    const lim = Math.min(Math.max(Number(a.limit) || 30, 1), 200); const p = [lim]; const w = [];
+    if (a.status && a.status !== "all") { p.push(String(a.status)); w.push(`l.status=$${p.length}`); }
+    if (a.to) { const s0 = String(a.to).trim(); p.push(s0); w.push(/^\d{1,9}$/.test(s0) ? `l.person_id=$${p.length}::bigint` : `(pp.name ILIKE $${p.length} OR l.phone LIKE '%'||right(regexp_replace($${p.length},'[^0-9]','','g'),10))`); }
+    const r = await q(`SELECT l.id, l.at, l.phone, coalesce(pp.name,'') AS name, l.tpl, l.text, l.by_name, l.status, l.status_at, l.error FROM wa_log l LEFT JOIN wa_people pp ON pp.id=l.person_id ${w.length ? "WHERE " + w.join(" AND ") : ""} ORDER BY l.at DESC LIMIT $1`, p);
+    return { count: r.length, messages: r.map((x) => ({ id: Number(x.id), at: x.at, to: x.name, phone: showPhone(x.phone), format: x.tpl || "free text", text: String(x.text || "").slice(0, 600), by: x.by_name || "", status: x.status, status_at: x.status_at || undefined, error: x.error || undefined })),
+      note: "status draft = prepared from a new sales order / invoice, waiting for the owner's yes in ZT-ERP > Users & rights > WhatsApp." };
+  }
+  if (WA_SEND_NAMES.has(name)) {
+    if (!ctx.doer) throw new Error("Only the owner's own Claude key can send WhatsApp messages");
+    const W = ctx.wa || waService(q), by = "Claude (" + (typeof ctx.doer === "string" ? ctx.doer : "owner") + ")";
+    if (name === "send_whatsapp") { if (!a.format && !a.text) throw new Error("Give a format with its values, or text"); return await W.send(a.to, waMsg(a), by); }
+    const d = String(a.dept || "").trim().toLowerCase(); if (!d) throw new Error("Say which department");
+    const m = await masters(q);
+    const members = [...(m.users || []).filter((u) => u && String(u.dept || "").trim().toLowerCase() === d && (!a.plant || !u.plant || u.plant === a.plant)).map((u) => ({ name: u.name, code: u.name, mobile: u.mobile || u.phone })),
+      ...(await q("SELECT data FROM records WHERE coll='emps' AND NOT deleted AND lower(trim(coalesce(data->>'dept','')))=$1 AND coalesce(data->>'status','Active')<>'Left'", [d])).map((x) => x.data).filter((e) => !a.plant || (e.plant || "P1") === a.plant).map((e) => ({ name: e.name, code: e.code, mobile: e.mobile }))];
+    if (!members.length) return { sent: 0, why: "Nobody found in department " + a.dept };
+    return await W.team(members, waMsg(a), by);
+  }
   if (name === "totals") {
     if (!TOTAL_COLLS[coll]) throw new Error("totals works on: " + Object.keys(TOTAL_COLLS).join(", "));
     const where = ["coll=$1", "NOT deleted"], p = [coll], df = dateExpr(coll);
@@ -264,13 +317,13 @@ export async function handleRpc(q, msg, ctx = {}) {
   if (method === "initialize") {
     const v = PROTOCOLS.includes(params.protocolVersion) ? params.protocolVersion : PROTOCOLS[0];
     return rpcOk(id, { protocolVersion: v, capabilities: { tools: { listChanged: false } }, serverInfo: { name: "zt-erp-lite", title: "ZT-ERP LITE (Zoom Technologies)", version: "1.2.0" },
-      instructions: "ZT-ERP LITE of Zoom Technologies (Pune). Plant P1 = Talawade, P2 = Jadhavwadi. Start with erp_overview; use search_records with q / plant / status / dates, then get_record for details; totals for money sums; attendance_day for who is absent. send_telegram sends a message from the bot, only after the owner approves the text." +
+      instructions: "ZT-ERP LITE of Zoom Technologies (Pune). Plant P1 = Talawade, P2 = Jadhavwadi. Start with erp_overview; use search_records with q / plant / status / dates, then get_record for details; totals for money sums; attendance_day for who is absent. send_telegram sends a message from the bot, only after the owner approves the text. whatsapp_people / whatsapp_inbox / whatsapp_log read WhatsApp; send_whatsapp (owner's key) only after the owner approves the exact message and who gets it." +
         (ctx.doer ? " This is the owner's key: prepare_po / prepare_invoice / prepare_master / prepare_rights / prepare_capa only PREVIEW a change; show the preview and call confirm_action only after the owner says yes. POs and invoices are saved as drafts only. Never confirm on your own." : " This key is read only.") });
   }
   if (method === "ping") return rpcOk(id, {});
-  if (method === "tools/list") return rpcOk(id, { tools: ctx.doer ? TOOLS.concat(DO_TOOLS) : TOOLS });
+  if (method === "tools/list") return rpcOk(id, { tools: ctx.doer ? TOOLS.concat(WA_SEND_TOOLS, DO_TOOLS) : TOOLS });
   if (method === "tools/call") {
-    const isDo = DO_NAMES.has(params.name), t = TOOLS.find((x) => x.name === params.name);
+    const isDo = DO_NAMES.has(params.name), t = TOOLS.find((x) => x.name === params.name) || (ctx.doer ? WA_SEND_TOOLS.find((x) => x.name === params.name) : null);
     if (isDo && !ctx.doer) return rpcOk(id, { ...txt("Error: only the owner's own Claude key can do this (ERP user " + "YUSUF" + ", Admin). This key can only read."), isError: true });
     if (!t && !isDo) return rpcErr(id, -32602, "Unknown tool: " + params.name);
     try { return rpcOk(id, txt(isDo ? await callDo(q, params.name, params.arguments || {}, ctx) : await callTool(q, params.name, params.arguments || {}, ctx))); }

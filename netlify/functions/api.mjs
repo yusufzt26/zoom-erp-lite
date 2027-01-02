@@ -12,6 +12,8 @@ import { tallyRecords, tallyDiff, ledgerRows, ledgerView, stable } from "../tall
 import { gsRecords, gsDiff, gsScript, GS_MAX } from "../gsheet.mjs";
 import { ALERTS, eligible, wants, alertsFor, linkCode, maskToken, tokenOk, tg, userHas, telegramOn, drTimeAlerts } from "../telegram.mjs";
 import { tgService } from "../tgsend.mjs";
+import { waService, personIn, PERSON_COLS } from "../wasend.mjs";
+import { waOn, waMissing, waReady, waCfg, TEMPLATES as WA_TPL, TOPICS as WA_TOPICS, HOW as WA_HOW, customerHours as waHours, windowOpen as waWin } from "../whatsapp.mjs";
 import { pushService } from "../pushsend.mjs";
 import { subOk, deviceName, pushPayload } from "../push.mjs";
 import { guessService, smtpCandidates, savesSent, sealer, cleanSend, fromLine, smtpWhy, EMAIL_RE, SERVICE_LIST } from "../mail.mjs";
@@ -632,6 +634,59 @@ async function telegramApi(me, m, req, url) {
   return json({ error: "Unknown action" }, 400);
 }
 
+// ---------- WhatsApp (Meta Cloud API, beside Telegram; switched off until WHATSAPP_ON=on and the keys are on Netlify) ----------
+const WA = () => waService(q);
+// "Talk to accounts" pressed on a customer message: the accounts people get the usual ERP alert (Telegram / phone pop-up)
+async function waAccounts(p, msg) {
+  const md = await mastersDoc(); const users = ((md && md.users) || []).filter(Boolean);
+  let to = users.filter((u) => u.role !== "Admin" && userHas(u, "acct.view")).map((u) => u.name); if (!to.length) to = users.filter((u) => u.role === "Admin").map((u) => u.name);
+  const e = (t) => String(t ?? "").replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c]);
+  const al = [{ k: "wa_acct", to, text: `📞 <b>WhatsApp: talk to accounts</b>\n${e((p && (p.name + (p.ref ? " · " + p.ref : ""))) || msg.name || msg.from)}\n+${e(msg.from)} pressed "Talk to accounts". Please call them.` }];
+  await Promise.all([TG().dispatch(al, md).catch(() => 0), PUSH().dispatch(al, md).catch(() => 0)]);
+}
+async function whatsappApi(me, m, req, url) {
+  if (!(await isAdmin(me))) return json({ error: "Only the Admin can see and change WhatsApp" }, 403);
+  const W = WA(), c = waCfg();
+  const state = async () => {
+    const people = await q(`SELECT ${PERSON_COLS} FROM wa_people ORDER BY kind DESC, name LIMIT 2000`);
+    const drafts = await q("SELECT id,phone,person_id,tpl,text,by_name,at,ref_coll,ref_id FROM wa_log WHERE status='draft' ORDER BY at DESC LIMIT 100");
+    const n = (await q("SELECT (SELECT COUNT(*)::int FROM wa_inbox WHERE NOT seen) AS unseen, (SELECT COUNT(*)::int FROM wa_log WHERE status='failed' AND at > NOW() - interval '7 days') AS failed"))[0];
+    const site = (process.env.URL || url.origin).replace(/\/$/, "");
+    return { on: c.on, ready: waReady(), missing: waMissing(), version: c.version, hook: site + "/api/whatsapp/hook", hours: waHours(Date.now()),
+      people: people.map((p) => ({ ...p, open: waWin(p.last_in, Date.now()) })), drafts, unseen: n.unseen, failed: n.failed,
+      templates: Object.entries(WA_TPL).map(([k, t]) => ({ k, label: t.label, kind: t.kind, topics: t.topics, n: t.n, sample: t.sample })), topics: WA_TOPICS, how: WA_HOW };
+  };
+  if (m === "GET") {
+    const part = url.searchParams.get("part");
+    if (part === "log") return json({ log: await q("SELECT l.id,l.phone,coalesce(p.name,'') AS name,l.tpl,l.text,l.by_name,l.at,l.status,l.status_at,l.error FROM wa_log l LEFT JOIN wa_people p ON p.id=l.person_id WHERE l.status<>'draft' ORDER BY l.at DESC LIMIT 100") });
+    if (part === "inbox") return json({ inbox: await q("SELECT i.id,i.phone,coalesce(p.name,i.name,'') AS name,i.text,i.button,i.at,i.seen,l.text AS answers FROM wa_inbox i LEFT JOIN wa_people p ON p.phone=i.phone LEFT JOIN wa_log l ON l.msg_id=i.ctx AND i.ctx<>'' ORDER BY i.at DESC LIMIT 100") });
+    return json(await state());
+  }
+  const b = await body(req), action = String(b.action || ""), id = +b.id || 0;
+  if (action === "save") {
+    let p; try { p = personIn(b); } catch (e) { return json({ error: e.message }, 400); }
+    const dup = (await q("SELECT id,name FROM wa_people WHERE phone=$1 AND id<>$2", [p.phone, id]))[0]; if (dup) return json({ error: `This number is already in the list for ${dup.name}` }, 400);
+    const v = [p.phone, p.name, p.kind, p.ref, JSON.stringify(p.topics), p.agreed_on, p.agreed_how, p.chan, me];
+    if (id) await q("UPDATE wa_people SET phone=$1,name=$2,kind=$3,ref=$4,topics=$5,agreed_on=$6,agreed_how=$7,chan=$8,added_by=coalesce(added_by,$9),updated_at=NOW() WHERE id=$10", [...v, id]);
+    else await q("INSERT INTO wa_people(phone,name,kind,ref,topics,agreed_on,agreed_how,chan,added_by) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)", v);
+    return json({ ok: true, ...(await state()) });
+  }
+  if (action === "remove") { await q("DELETE FROM wa_people WHERE id=$1", [id]); return json({ ok: true, ...(await state()) }); }
+  if (action === "stop") { await q("UPDATE wa_people SET stopped_at=NOW(),updated_at=NOW() WHERE id=$1 AND stopped_at IS NULL", [id]); return json({ ok: true, ...(await state()) }); }
+  // only when the person asked to hear from us again (they said STOP before)
+  if (action === "restart") { await q("UPDATE wa_people SET stopped_at=NULL,agreed_on=CURRENT_DATE,agreed_how=$2,updated_at=NOW() WHERE id=$1", [id, String(b.how || "Asked to start again").slice(0, 200)]); return json({ ok: true, ...(await state()) }); }
+  if (action === "test") {
+    const p = (await q(`SELECT ${PERSON_COLS} FROM wa_people WHERE kind='staff' AND lower(coalesce(ref,''))=lower($1) ORDER BY id LIMIT 1`, [me]))[0];
+    if (!p) return json({ error: "Add yourself to the list first (Staff, ERP user " + me + "), with your own mobile and agreement" }, 400);
+    const r = await W.send(p, { tpl: "zt_team_task", vals: [p.name, "Test message from ZT-ERP LITE", "TEST", "No action needed"] }, me);
+    return r.sent ? json({ ok: true, ...(await state()) }) : json({ error: r.why }, 400);
+  }
+  if (action === "approve") { const r = await W.approve(id, me); return r.sent ? json({ ok: true, ...(await state()) }) : json({ error: r.why }, 400); }
+  if (action === "drop") { await W.drop(id, me); return json({ ok: true, ...(await state()) }); }
+  if (action === "seen") { await q("UPDATE wa_inbox SET seen=TRUE WHERE NOT seen"); return json({ ok: true }); }
+  return json({ error: "Unknown action" }, 400);
+}
+
 // ---------- Phone pop-up notifications (free Web Push from the installed app; same alerts as Telegram) ----------
 const PUSH = () => pushService(q);
 // alerts for a document written outside /api/sync (employee app): same alerts, same senders
@@ -906,6 +961,8 @@ export default async (req, context) => {
       return await gsheetPush(b, k.label);
     }
 
+    // WhatsApp (Meta Cloud API): Meta's first check (GET) and messages / delivery updates signed with the app secret (POST). Only while WhatsApp is on.
+    if (path === "whatsapp/hook" && (m === "GET" || m === "POST")) { if (!waOn()) return json({ error: "Not found" }, 404); try { return await WA().hook(req, waAccounts); } catch (e) { console.error("wa hook", e && e.message); return json({ ok: false }, 500); } }
     // Telegram calls this with its own secret header (set when the Admin saved the bot token)
     if (path === "telegram/hook" && m === "POST" && telegramOn()) { try { return await tgHook(req); } catch (e) { console.error("tg hook", e && e.message); return json({ ok: true }); } }
 
@@ -1085,6 +1142,9 @@ export default async (req, context) => {
           [coll, id, c.deleted ? null : JSON.stringify(c.data ?? null), !!c.deleted, me]);
         results.push({ coll, id, rev: Number(r[0].rev), created_rev: Number(r[0].created_rev) });
       }
+      // WhatsApp (when on): a new sales order / tax invoice prepares the customer's order or dispatch message, sent only after the owner's yes
+      if (waOn()) { const nw = list.filter((c) => c && c.isNew && !c.deleted && (c.coll === "sorders" || c.coll === "invoices") && c.data && results.some((x) => x && x.rev && x.coll === c.coll && x.id === c.id)).slice(0, 20);
+        if (nw.length) { const w = (async () => { for (const c of nw) await WA().prepare(c.coll, c.id, c.data, me); })().catch((e) => console.error("wa prepare", e && e.message)); if (context && typeof context.waitUntil === "function") context.waitUntil(w); else await w; } }
       if (watch.length && watch.length <= 100) {
         const saved = new Set(results.filter((x) => x && x.rev).map((x) => x.coll + "\u0001" + x.id));
         const send = (async () => { const md = await mastersDoc();
@@ -1176,6 +1236,7 @@ export default async (req, context) => {
     if (path === "pca" && (m === "GET" || m === "POST")) { if (!(await isAdmin(me))) return json({ error: "Only the Admin can see PC activity" }, 403); return await pcaApi(pool(), me, m, req, url); }
     if (path === "gsheet/key" && (m === "GET" || m === "POST")) return await gsheetKeyApi(me, m, req, url);
     if (path === "telegram" && (m === "GET" || m === "POST")) return await telegramApi(me, m, req, url);
+    if (path === "whatsapp" && (m === "GET" || m === "POST")) return await whatsappApi(me, m, req, url);
     if (path === "push" && (m === "GET" || m === "POST")) return await pushApi(me, m, req, url);
     if (path === "mail" && (m === "GET" || m === "POST")) return await mailApi(me, m, req);
 
