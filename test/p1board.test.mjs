@@ -17,7 +17,7 @@ test("drag a job ON another job = just before it (same shift, other day, other m
   assert.ok(app.includes("if(bK&&m===J.fm&&d===J.fd){pplOrdBefore(m,d,J.k,bK);return}"), "same cell reorders (was: nothing)");
   assert.ok(app.includes("function jwpOrd(m,aK,bK,dd){") && app.includes("const oc=(a,b)=>(a.o?0:1)-(b.o?0:1)"), "Plant 1 queue keeps the dragged order");
   assert.ok(app.includes("is running: a job can't go before it"), "says why a job can't move");
-  assert.ok(app.includes('${jwpBUd(it,m,ED)}</div></div>`}') && !app.includes('jwpBUd(it,"",0)'), "Plant 2 jobs on Plant 1 gun drills get ▲▼ too");
+  assert.ok(app.includes('${jwpBUd(it,m,ED)}</div>${jwpBSS(it)}</div>`}') && !app.includes('jwpBUd(it,"",0)'), "Plant 2 jobs on Plant 1 gun drills get ▲▼ too");
 });
 test("running jobs stand out (owner 2026-12-30)", () => {
   assert.ok(app.includes(".p1bc.run{background:var(--ok-solid)") && app.includes("▶ RUNNING NOW"));
@@ -70,4 +70,9 @@ test("Plant 1 Day: no Today / Tomorrow buttons, opens on today (owner 2026-12-30
 test("Plant 1: no Day page; print + weekly operator plan on the Machines page, shift operators per day (owner 2026-12-30)", () => {
   assert.ok(app.includes('id="ppl-dprint" title="Print the gun drill plan sheet') && app.includes("function jwpOpWkHTML()") && app.includes("${jwpOpOpen?jwpOpWkHTML():\"\"}"));
   assert.ok(app.includes("OPS=pplShOps(D3,M,SH0,pplSet())") && app.includes('data-pplprd="1"') && app.includes('id="ppl-prd"'));
+});
+test("Start / Hold / Done on the Machines board tiles (owner 2027-01-02)", () => {
+  assert.ok(app.includes("function jwpBSS(it,id){"), "tile buttons");
+  assert.ok(app.includes('${jwpBSS(it,id)}</div>`}') && app.includes('${jwpBSS(it)}</div>`}'), "job work and Plant 2 tiles both get them");
+  assert.ok(app.includes('if(jp.done||!(jwpEd()||jwpMine(jp)))return""') && app.includes('if(s.done||!pplDoneOk(s))return""'), "same people as the list rows");
 });
